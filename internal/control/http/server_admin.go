@@ -8,7 +8,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -190,38 +189,46 @@ func (s *Server) handleManagedServiceAction(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) handleServerReauthenticate(w http.ResponseWriter, r *http.Request) {
+	htmlResponse := wantsReauthRedirect(r)
+	replyError := func(status int, message string) {
+		if htmlResponse {
+			http.Error(w, message, status)
+			return
+		}
+		writeSPAError(w, status, message)
+	}
 	user, ok := s.currentUser(w, r, func() {
-		writeSPAError(w, http.StatusUnauthorized, "Session could not be reauthenticated")
+		replyError(http.StatusUnauthorized, "Session could not be reauthenticated")
 	})
 	if !ok {
 		return
 	}
 	cookie, err := r.Cookie(SessionCookieName)
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
-		writeSPAError(w, http.StatusUnauthorized, "Session could not be reauthenticated")
+		replyError(http.StatusUnauthorized, "Session could not be reauthenticated")
 		return
 	}
 	sessionKey := auth.TokenHash(cookie.Value)
 	if retryAfter := s.reauthLimiter.allowed(sessionKey, time.Now()); retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryAfter.Round(time.Second)/time.Second))))
-		writeSPAError(w, http.StatusTooManyRequests, "Too many failed attempts; try again later")
+		replyError(http.StatusTooManyRequests, "Too many failed attempts; try again later")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		writeSPAError(w, http.StatusBadRequest, "Invalid reauthentication request")
+		replyError(http.StatusBadRequest, "Invalid reauthentication request")
 		return
 	}
 	for key := range r.Form {
 		switch key {
 		case "password", "csrf_token":
 		default:
-			writeSPAError(w, http.StatusBadRequest, "Invalid reauthentication request")
+			replyError(http.StatusBadRequest, "Invalid reauthentication request")
 			return
 		}
 	}
 	account, err := s.users.FindUserByEmail(r.Context(), user.Email)
 	if err != nil {
-		writeSPAError(w, http.StatusUnauthorized, "Password verification failed")
+		replyError(http.StatusUnauthorized, "Password verification failed")
 		return
 	}
 	valid, err := auth.VerifyPassword(r.Form.Get("password"), account.PasswordHash)
@@ -234,19 +241,19 @@ func (s *Server) handleServerReauthenticate(w http.ResponseWriter, r *http.Reque
 		})
 		if locked {
 			w.Header().Set("Retry-After", strconv.Itoa(int(reauthenticationLockout/time.Second)))
-			writeSPAError(w, http.StatusTooManyRequests, "Too many failed attempts; try again later")
+			replyError(http.StatusTooManyRequests, "Too many failed attempts; try again later")
 			return
 		}
-		writeSPAError(w, http.StatusUnauthorized, "Password verification failed")
+		replyError(http.StatusUnauthorized, "Password verification failed")
 		return
 	}
 	if s.sessions.MarkReauthenticated(r.Context(), cookie.Value) != nil {
-		writeSPAError(w, http.StatusUnauthorized, "Session could not be reauthenticated")
+		replyError(http.StatusUnauthorized, "Session could not be reauthenticated")
 		return
 	}
 	s.reauthLimiter.reset(sessionKey)
 	s.recordAudit(r.Context(), user, 0, 0, "server.reauthenticated", "session", 0, nil)
-	if wantsReauthRedirect(r) {
+	if htmlResponse {
 		http.Redirect(w, r, reauthRedirectTarget(r), http.StatusSeeOther)
 		return
 	}
@@ -265,22 +272,12 @@ func wantsReauthRedirect(r *http.Request) bool {
 }
 
 func reauthRedirectTarget(r *http.Request) string {
-	const fallback = "/account/2fa"
-	referer := strings.TrimSpace(r.Header.Get("Referer"))
-	if referer == "" {
-		return fallback
+	target := sameOriginReturnPath(r)
+	path, _, _ := strings.Cut(target, "?")
+	if target == "" || path == "/tools-settings/reauthenticate" {
+		return "/account/2fa"
 	}
-	parsed, err := url.Parse(referer)
-	if err != nil || parsed.Path == "" || !strings.HasPrefix(parsed.Path, "/") || strings.HasPrefix(parsed.Path, "//") {
-		return fallback
-	}
-	if (parsed.Host != "" || parsed.Scheme != "") && !sameOriginHeader(referer, r) {
-		return fallback
-	}
-	if parsed.Path == "/tools-settings/reauthenticate" {
-		return fallback
-	}
-	return parsed.EscapedPath() + querySuffix(parsed.RawQuery)
+	return target
 }
 
 func decodeManagedServiceAction(r *http.Request) (managedServiceActionInput, error) {

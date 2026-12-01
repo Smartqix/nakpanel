@@ -322,3 +322,34 @@ func TestIconsSpriteConsolidated(t *testing.T) {
 		t.Errorf("static/mail-help.svg should be removed after sprite consolidation")
 	}
 }
+
+func TestTwoFactorControlsRequireRecentAuthentication(t *testing.T) {
+	for _, state := range []struct {
+		view    TwoFactorView
+		buttons []string
+	}{
+		{TwoFactorView{}, []string{"Start enrollment"}},
+		{TwoFactorView{Pending: true, Secret: "example"}, []string{"Activate two-factor authentication"}},
+		{TwoFactorView{Enrolled: true}, []string{"Regenerate recovery codes", "Disable two-factor authentication"}},
+	} {
+		for _, recent := range []bool{false, true} {
+			tf := state.view
+			tf.RecentAuth = recent
+			var buf bytes.Buffer
+			if err := twoFactorSection(auth.SessionUser{}, WorkspaceView{TwoFactor: &tf}).Render(context.Background(), &buf); err != nil {
+				t.Fatal(err)
+			}
+			html := buf.String()
+			for _, label := range state.buttons {
+				before, _, ok := strings.Cut(html, ">"+label+"</button>")
+				start := strings.LastIndex(before, "<button ")
+				if !ok || start < 0 || strings.Contains(before[start:], " disabled") == recent {
+					t.Errorf("%s: wrong submit availability for recent authentication %t", label, recent)
+				}
+			}
+			if strings.Contains(html, `action="/tools-settings/reauthenticate"`) == recent {
+				t.Error("password confirmation must be available when recent authentication has expired")
+			}
+		}
+	}
+}

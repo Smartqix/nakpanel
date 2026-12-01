@@ -3787,12 +3787,12 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
 				</select>
 			</label>
 		</div>
-		<div class="np-onboarding-fields" data-np-customer-mode="new" hidden?={ hasCustomers }>
+		<div class="np-onboarding-fields" data-np-customer-mode="new">
 			<label>Email<input type="email" name="customer_email"/></label>
 			<label>Name<input name="customer_name"/></label>
 			<label>Company<input name="company"/></label>
 			<label class="np-check"><input type="checkbox" name="enable_login" value="true" data-np-onboarding-login-toggle/>Enable panel login</label>
-			<label data-np-onboarding-password-wrap hidden>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Show password" aria-label="Show password" aria-pressed="false" data-np-toggle-password>@icon("eye")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label>
+			<label data-np-onboarding-password-wrap>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Show password" aria-label="Show password" aria-pressed="false" data-np-toggle-password>@icon("eye")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label>
 		</div>
 	</section>
 }
@@ -4414,28 +4414,28 @@ templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
 					<pre>{ tf.Secret }</pre>
 					<form class="np-form np-login-form" method="post" action="/account/2fa/activate">
 						@csrfInput(view)
-						<label>Code from your app <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus/></label>
-						<button type="submit">Activate two-factor authentication</button>
+						<label>Code from your app <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus?={ tf.RecentAuth }/></label>
+						<button type="submit" disabled?={ !tf.RecentAuth }>Activate two-factor authentication</button>
 					</form>
 				} else if tf.Enrolled {
 					<p>@statusPill("active")</p>
 					<p>{ strconv.Itoa(tf.RecoveryUnused) } unused recovery codes remain.</p>
 					<form class="np-form np-login-form" method="post" action="/account/2fa/recovery-codes">
 						@csrfInput(view)
-						<label>Current code <input type="text" name="code" inputmode="numeric" maxlength="6"/></label>
-						<button type="submit" class="np-secondary-button">Regenerate recovery codes</button>
+						<label>Current code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required/></label>
+						<button type="submit" class="np-secondary-button" disabled?={ !tf.RecentAuth }>Regenerate recovery codes</button>
 					</form>
 					<form class="np-form np-login-form" method="post" action="/account/2fa/disable">
 						@csrfInput(view)
 						<label>Current code <input type="text" name="code" inputmode="numeric" maxlength="6"/></label>
 						<label>Or a recovery code <input type="text" name="recovery_code" placeholder="XXXXX-XXXXX"/></label>
-						<button type="submit" class="np-danger-button">Disable two-factor authentication</button>
+						<button type="submit" class="np-danger-button" disabled?={ !tf.RecentAuth }>Disable two-factor authentication</button>
 					</form>
 				} else {
 					<p>Protect this account with an authenticator app (TOTP).</p>
 					<form class="np-form np-login-form" method="post" action="/account/2fa/setup">
 						@csrfInput(view)
-						<button type="submit">Start enrollment</button>
+						<button type="submit" disabled?={ !tf.RecentAuth }>Start enrollment</button>
 					</form>
 				}
 			}

@@ -8,7 +8,7 @@ import (
 )
 
 func TestPostgresManagedSiteAcknowledgedOnlyAfterHealthyCurrentResult(t *testing.T) {
-	for _, scenario := range []string{"healthy", "deployment", "pending", "site_suspended", "subscription_suspended", "customer_suspended", "provider_suspended", "provider_allocation_suspended", "ownership_changed", "application_suspended", "stale_revision"} {
+	for _, scenario := range []string{"healthy", "deployment", "pending", "site_suspended", "subscription_suspended", "customer_suspended", "provider_suspended", "provider_allocation_suspended", "ownership_changed", "application_suspended", "stale_revision", "newer_site_settings"} {
 		t.Run(scenario, func(t *testing.T) {
 			db := phpApplicationPostgres(t)
 			_, err := db.Exec(`
@@ -67,6 +67,14 @@ INSERT INTO php_deployments(id,application_id,status) VALUES(11,7,'preparing');`
 			loaded := loadedApplication{record: applicationRecord{spec: types.PHPApplicationSpec{
 				ApplicationID: 7, SiteID: 3, SubscriptionID: 1, HostingMode: types.PHPHostingModeManaged, DesiredState: "active", PHPVersion: "8.4",
 			}, activeDeploymentID: 11}}
+			if err := db.QueryRow(`SELECT updated_at FROM sites WHERE id=3`).Scan(&loaded.record.siteUpdatedAt); err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "newer_site_settings" {
+				if _, err := db.Exec(`UPDATE sites SET updated_at=updated_at+interval '1 second',desired_https_redirect=false WHERE id=3`); err != nil {
+					t.Fatal(err)
+				}
+			}
 			result := types.ReconcilePHPApplicationResult{ApplicationID: 7, ActiveDeploymentID: 11, ObservedState: "healthy"}
 			if scenario == "pending" {
 				result.ObservedState = "pending"

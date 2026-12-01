@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -333,7 +334,7 @@ func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if err := parseFileFormValues(r); err != nil {
 		writeFileManagerError(w, r, fmt.Errorf("%w: invalid form", controlfiles.ErrValidation))
 		return
 	}
@@ -485,8 +486,16 @@ func wantsFileJSON(r *http.Request) bool {
 	return wantsSPAJSON(r) || strings.Contains(r.Header.Get("Accept"), "application/json")
 }
 
+func parseFileFormValues(r *http.Request) error {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType == "multipart/form-data" {
+		return r.ParseMultipartForm(maxFormBodyBytes)
+	}
+	return r.ParseForm()
+}
+
 func parseFileManagerForm(w http.ResponseWriter, r *http.Request) bool {
-	if err := r.ParseForm(); err != nil {
+	if err := parseFileFormValues(r); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			writeFileManagerError(w, r, controlfiles.ErrTooLarge)

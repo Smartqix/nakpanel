@@ -1144,6 +1144,9 @@ test('app.js subscription onboarding handles domain normalization, name sync, pa
   assert.equal(summaryFields['[data-np-summary-price]'].textContent, '$19.00 / mo');
   assert.equal(summaryFields['[data-np-summary-owner]'].textContent, 'Alice Owner · alice@acme.test');
   assert.equal(phpSelect.value, '8.4');
+  phpSelect.value = '';
+  docListeners.input.forEach((fn) => fn({ target: domainInput }));
+  assert.equal(phpSelect.value, '', 'refreshing the draft must preserve an explicit Plan default choice');
   assert.equal(summaryFields['[data-np-summary-caps]'].children.length, 4);
 
   // 2. Domain normalization + subscription_name auto-sync + manual override

@@ -94,7 +94,7 @@ func TOTPChallengePage(csrfToken, errorMessage string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "\"> <label>Authenticator code <input type=\"text\" name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" pattern=\"[0-9]*\" maxlength=\"6\" autofocus></label> <button type=\"submit\">Verify</button></form><details><summary>Use a recovery code instead</summary><form class=\"np-form np-login-form\" method=\"post\" action=\"/login/2fa\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "\"> <label>Authenticator code <input type=\"text\" name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" pattern=\"[0-9]{6}\" maxlength=\"6\" required autofocus></label> <button type=\"submit\">Verify</button></form><details><summary>Use a recovery code instead</summary><form class=\"np-form np-login-form\" method=\"post\" action=\"/login/2fa\"><input type=\"hidden\" name=\"csrf_token\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -107,7 +107,7 @@ func TOTPChallengePage(csrfToken, errorMessage string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "\"> <label>Recovery code <input type=\"text\" name=\"recovery_code\" autocomplete=\"off\" placeholder=\"XXXXX-XXXXX\"></label> <button type=\"submit\">Use recovery code</button></form></details><p><a href=\"/login\">Back to login</a></p></section></main><script defer src=\"/assets/interaction.js\"></script><script defer src=\"/assets/app.js\"></script></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "\"> <label>Recovery code <input type=\"text\" name=\"recovery_code\" autocomplete=\"off\" placeholder=\"XXXXX-XXXXX\" required></label> <button type=\"submit\">Use recovery code</button></form></details><p><a href=\"/login\">Back to login</a></p></section></main><script defer src=\"/assets/interaction.js\"></script><script defer src=\"/assets/app.js\"></script></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

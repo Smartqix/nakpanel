@@ -266,6 +266,12 @@ func userFacingErrorCopy(status int, raw string) (string, string) {
 		}
 		return "Unable to complete request", message
 	case http.StatusUnauthorized:
+		switch message {
+		case "Password verification failed":
+			return "Password verification failed", "Enter your account password and try again."
+		case "Invalid email or password":
+			return "Sign-in failed", "Check your email address and password and try again."
+		}
 		return "Sign in required", "Your session is missing or has expired. Sign in and try again."
 	case http.StatusForbidden:
 		return "Action not allowed", "You do not have permission to perform this action."
@@ -318,16 +324,20 @@ func userFacingFieldLabel(field string) string {
 }
 
 func safeErrorReturnPath(r *http.Request) string {
+	if target := sameOriginReturnPath(r); target != "" {
+		return target
+	}
+	return "/dashboard"
+}
+
+func sameOriginReturnPath(r *http.Request) string {
 	referer := strings.TrimSpace(r.Header.Get("Referer"))
-	if referer == "" {
-		return "/dashboard"
-	}
 	parsed, err := url.Parse(referer)
-	if err != nil || parsed.Path == "" || !strings.HasPrefix(parsed.Path, "/") {
-		return "/dashboard"
+	if err != nil || !strings.HasPrefix(parsed.Path, "/") || strings.HasPrefix(parsed.Path, "//") || strings.Contains(parsed.Path, "\\") {
+		return ""
 	}
-	if parsed.Host != "" && !strings.EqualFold(parsed.Host, r.Host) {
-		return "/dashboard"
+	if (parsed.Host != "" || parsed.Scheme != "") && !sameOriginHeader(referer, r) {
+		return ""
 	}
 	return parsed.EscapedPath() + querySuffix(parsed.RawQuery)
 }

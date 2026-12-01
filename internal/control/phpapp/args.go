@@ -39,6 +39,9 @@ func (RollbackPHPReleaseArgs) InsertOpts() river.InsertOpts {
 type ReconcilePHPApplicationArgs struct {
 	ApplicationID   int64 `json:"application_id" river:"unique"`
 	DesiredRevision int64 `json:"desired_revision" river:"unique"`
+	// Site edits do not advance the application revision. Include their timestamp
+	// so River keeps a follow-up when a worker is already applying older settings.
+	SiteUpdatedAtMicros int64 `json:"site_updated_at_micros,omitempty" river:"unique"`
 }
 
 func (ReconcilePHPApplicationArgs) Kind() string { return "reconcile_php_application" }

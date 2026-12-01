@@ -3172,7 +3172,7 @@ func TestOnboardingSPAWithoutSiteAndValidationErrors(t *testing.T) {
 		},
 		{
 			name: "new_customer_invalid_email",
-			form: url.Values{"customer_mode": {"new"}, "customer_email": {"not-an-email"}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
+			form: url.Values{"customer_mode": {"new"}, "customer_email": {"input@@invalid.test"}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
 			want: "Customer email is invalid",
 		},
 		{

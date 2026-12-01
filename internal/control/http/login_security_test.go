@@ -10,11 +10,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 )
@@ -254,6 +257,28 @@ func TestTwoFactorFragmentRequestsRenderInsideMainShell(t *testing.T) {
 	if strings.Contains(strings.ToLower(postBody), "<!doctype html") || !strings.Contains(postBody, `data-np-fragment="main"`) || !strings.Contains(postBody, `data:image/png;base64,`) {
 		t.Fatalf("POST /account/2fa/setup did not return fragment with QR code:\n%s", postBody)
 	}
+	for _, tc := range []struct {
+		name, action string
+		db           loginSecurityConnector
+		status       int
+	}{
+		{"confirmed enrollment", "activate", loginSecurityConnector{envelope: []byte(`{}`)}, http.StatusConflict},
+		{"unavailable enrollment", "setup", loginSecurityConnector{totpError: errors.New("connection unavailable")}, http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := NewServer(nil, sessions, ServerOptions{SecurityDB: loginSecurityDB(t, tc.db), SecurityKeyring: keyring}).Handler()
+			req := httptest.NewRequest(http.MethodPost, "https://panel.test/account/2fa/"+tc.action, nil)
+			req.Header.Set("X-Nakpanel-CSRF", csrfMatch[1])
+			req.Header.Set("Origin", "https://panel.test")
+			req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: token})
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tc.status || strings.Contains(rec.Body.String(), "data:image/png") {
+				t.Fatalf("returned status %d; expected %d and no enrollment form", rec.Code, tc.status)
+			}
+		})
+	}
+
 }
 
 func TestClientReauthenticateFlowsForAccount2FA(t *testing.T) {
@@ -298,7 +323,20 @@ func TestClientReauthenticateFlowsForAccount2FA(t *testing.T) {
 		t.Fatalf("valid JSON reauth status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// 3. No-JS HTML form POST with Referer: /account/2fa redirects 303 -> /account/2fa
+	// Native form errors and success retain the HTML navigation contract.
+	badForm.Set("csrf_token", csrf)
+	req = httptest.NewRequest(http.MethodPost, "https://panel.test/tools-settings/reauthenticate", strings.NewReader(badForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "text/html")
+	req.Header.Set("Origin", "https://panel.test")
+	req.Header.Set("Referer", "https://panel.test/account/2fa")
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") || !strings.Contains(rec.Body.String(), "Enter your account password") {
+		t.Fatalf("native reauth error status=%d content=%s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+
 	noJSForm := url.Values{"password": {"NakpanelClient!2026"}, "csrf_token": {csrf}}
 	req = httptest.NewRequest(http.MethodPost, "https://panel.test/tools-settings/reauthenticate", strings.NewReader(noJSForm.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -311,4 +349,129 @@ func TestClientReauthenticateFlowsForAccount2FA(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/account/2fa" {
 		t.Fatalf("no-JS reauth redirect status=%d location=%q", rec.Code, rec.Header().Get("Location"))
 	}
+}
+
+func TestTwoFactorEnrollmentTransitionsPostgres(t *testing.T) {
+	dsn := os.Getenv("NAKPANEL_OPERATIONS_TEST_DSN")
+	if dsn == "" {
+		t.Skip("local PostgreSQL DSN not configured")
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(cfg.Host, "/") && cfg.Host != "localhost" && cfg.Host != "127.0.0.1" && cfg.Host != "::1" {
+		t.Skip("local PostgreSQL required")
+	}
+	db := stdlib.OpenDB(*cfg)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	ctx := context.Background()
+	_, err = db.Exec(`
+CREATE TEMP TABLE user_totp(user_id bigint PRIMARY KEY,secret_envelope jsonb NOT NULL,confirmed_at timestamptz,last_used_step bigint NOT NULL DEFAULT 0,updated_at timestamptz DEFAULT now());
+CREATE TEMP TABLE user_recovery_codes(id bigserial PRIMARY KEY,user_id bigint NOT NULL,code_hash text NOT NULL,used_at timestamptz);
+CREATE TEMP TABLE sessions(user_id bigint,token_hash text);
+CREATE TEMP TABLE login_challenges(user_id bigint,token_hash text,expires_at timestamptz DEFAULT now()+interval '1 minute',attempts int DEFAULT 0);
+INSERT INTO sessions VALUES (1,'current'),(1,'second'),(2,'different');
+INSERT INTO login_challenges(user_id,token_hash) VALUES (1,'old'),(2,'different');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyring, err := serveradmin.NewKeyring(1, map[int][]byte{1: make([]byte, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Server{securityDB: db, securityKeyring: keyring}
+	start := func() userTOTPRecord {
+		secret, err := auth.GenerateTOTPSecret()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.upsertProvisionalTOTP(ctx, 1, secret); err != nil {
+			t.Fatal(err)
+		}
+		rec, ok, err := s.getUserTOTP(ctx, 1)
+		if err != nil || !ok || rec.Confirmed {
+			t.Fatalf("pending factor: exists=%t confirmed=%t err=%v", ok, rec.Confirmed, err)
+		}
+		return rec
+	}
+	count := func(query string, want int) {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(query).Scan(&n); err != nil || n != want {
+			t.Fatalf("row count %d want %d: %v", n, want, err)
+		}
+	}
+	earlier, pending := start(), start()
+	if _, err := s.replaceRecoveryCodes(ctx, 1, 10, earlier, "current"); !errors.Is(err, errTOTPStateChanged) {
+		t.Fatalf("replaced setup result %v", err)
+	}
+	// A recovery-code persistence failure rolls back enrollment and session revocation.
+	if _, err := db.Exec(`ALTER TABLE pg_temp.user_recovery_codes ADD CHECK (user_id<>1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.replaceRecoveryCodes(ctx, 1, 11, pending, "current"); err == nil {
+		t.Fatal("expected code persistence failure")
+	}
+	count("SELECT count(*) FROM pg_temp.user_totp WHERE confirmed_at IS NULL", 1)
+	count("SELECT count(*) FROM pg_temp.sessions", 3)
+	count("SELECT count(*) FROM pg_temp.login_challenges", 2)
+	if _, err := db.Exec(`ALTER TABLE pg_temp.user_recovery_codes DROP CONSTRAINT user_recovery_codes_user_id_check`); err != nil {
+		t.Fatal(err)
+	}
+	codes, err := s.replaceRecoveryCodes(ctx, 1, 11, pending, "current")
+	if err != nil || len(codes) != auth.RecoveryCodeCount {
+		t.Fatalf("activate %v", err)
+	}
+	count("SELECT count(*) FROM pg_temp.sessions WHERE token_hash IN ('current','different')", 2)
+	count("SELECT count(*) FROM pg_temp.sessions WHERE token_hash='second'", 0)
+	count("SELECT count(*) FROM pg_temp.login_challenges WHERE user_id=1", 0)
+	count("SELECT count(*) FROM pg_temp.login_challenges WHERE user_id=2", 1)
+	if err := s.upsertProvisionalTOTP(ctx, 1, []byte("unused")); !errors.Is(err, errTOTPStateChanged) {
+		t.Fatalf("confirmed enrollment overwrite: %v", err)
+	}
+	enabled, _, err := s.getUserTOTP(ctx, 1)
+	if err != nil || !enabled.Confirmed {
+		t.Fatal("confirmed enrollment missing")
+	}
+	if _, err := s.replaceRecoveryCodes(ctx, 1, 11, enabled, ""); !errors.Is(err, errTOTPStateChanged) {
+		t.Fatalf("reusing same step: %v", err)
+	}
+	challenge := loginChallenge{UserID: 1, TokenHash: "new"}
+	secret, err := s.openTOTPSecret(enabled, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := auth.TOTPCode(secret, auth.TOTPStep(time.Now()))
+	if _, err := s.verifyLoginChallenge(ctx, challenge, code, ""); !errors.Is(err, errTOTPStateChanged) {
+		t.Fatalf("missing challenge %v", err)
+	}
+	count("SELECT count(*) FROM pg_temp.user_totp WHERE last_used_step=11", 1)
+	if _, err := db.Exec(`INSERT INTO pg_temp.login_challenges(user_id,token_hash) VALUES(1,'new')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.verifyLoginChallenge(ctx, challenge, code, ""); err != nil {
+		t.Fatalf("TOTP sign-in: %v", err)
+	}
+	count("SELECT count(*) FROM pg_temp.login_challenges WHERE token_hash='new'", 0)
+	if _, err := s.verifyLoginChallenge(ctx, challenge, "", codes[0]); !errors.Is(err, errTOTPStateChanged) {
+		t.Fatalf("recovery code without live challenge %v", err)
+	}
+	count("SELECT count(*) FROM pg_temp.user_recovery_codes WHERE used_at IS NOT NULL", 0)
+	if _, err := db.Exec(`INSERT INTO pg_temp.login_challenges(user_id,token_hash) VALUES(1,'new')`); err != nil {
+		t.Fatal(err)
+	}
+	if remaining, err := s.verifyLoginChallenge(ctx, challenge, "", codes[1]); err != nil || remaining != len(codes)-1 {
+		t.Fatalf("recovery sign-in remaining=%d err=%v", remaining, err)
+	}
+	if err := s.deleteTOTP(ctx, 1, enabled, "current", 0, "not-a-code"); !errors.Is(err, errTOTPProofRequired) {
+		t.Fatalf("expected missing proof: %v", err)
+	}
+	count("SELECT count(*) FROM pg_temp.user_totp", 1)
+	if err := s.deleteTOTP(ctx, 1, enabled, "current", 0, codes[0]); err != nil {
+		t.Fatal(err)
+	}
+	count("SELECT count(*) FROM pg_temp.user_totp", 0)
+	count("SELECT count(*) FROM pg_temp.user_recovery_codes", 0)
 }

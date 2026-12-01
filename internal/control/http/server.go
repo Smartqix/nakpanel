@@ -12,6 +12,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -1490,6 +1491,11 @@ func normalizeOnboardingDomain(raw string) string {
 	return strings.TrimSpace(domain)
 }
 
+func validOnboardingEmail(email string) bool {
+	address, err := mail.ParseAddress(email)
+	return err == nil && address.Address == email
+}
+
 func validateOnboardingRequest(req types.OnboardSubscriptionReq) string {
 	switch req.CustomerMode {
 	case "", "existing", "new":
@@ -1501,7 +1507,7 @@ func validateOnboardingRequest(req types.OnboardSubscriptionReq) string {
 		return "Customer and plan are required"
 	case req.CustomerMode == "new" && strings.TrimSpace(req.Customer.Email) == "":
 		return "Customer email is required"
-	case req.CustomerMode == "new" && (!strings.Contains(req.Customer.Email, "@") || strings.ContainsAny(req.Customer.Email, "\x00\r\n")):
+	case req.CustomerMode == "new" && !validOnboardingEmail(req.Customer.Email):
 		return "Customer email is invalid"
 	case req.CustomerMode == "new" && (strings.ContainsAny(req.Customer.DisplayName, "\x00\r\n") || strings.ContainsAny(req.Customer.Company, "\x00\r\n")):
 		return "Customer details contain invalid characters"

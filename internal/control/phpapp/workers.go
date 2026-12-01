@@ -886,11 +886,12 @@ WHERE application.id=$1 AND application.desired_revision=$2 AND application.appl
  AND application.hosting_mode='managed' AND application.desired_state='active'
  AND application.observed_state='healthy' AND application.convergence_status='in_sync' AND application.active_deployment_id IS NOT NULL
  AND site.id=application.site_id AND site.subscription_id=application.subscription_id AND site.desired_status='active'
+ AND site.updated_at=$3
  AND subscription.status='active' AND customer.status='active'
  AND (customer.reseller_id IS NULL OR EXISTS (
   SELECT 1 FROM reseller_accounts reseller JOIN reseller_subscriptions allocation
   ON allocation.reseller_id=reseller.id AND allocation.status='active'
-  WHERE reseller.id=customer.reseller_id AND reseller.status='active'))`, loaded.record.spec.ApplicationID, revision)
+  WHERE reseller.id=customer.reseller_id AND reseller.status='active'))`, loaded.record.spec.ApplicationID, revision, loaded.record.siteUpdatedAt)
 	return err
 }
 

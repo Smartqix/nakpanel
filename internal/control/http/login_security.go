@@ -175,7 +175,11 @@ func (s *Server) securitySettings(ctx context.Context) (requireTOTPAdmin bool) {
 
 // --- TOTP persistence ------------------------------------------------------
 
+var errTOTPStateChanged = errors.New("two-factor state has changed")
+var errTOTPProofRequired = errors.New("a current authenticator or recovery code is required")
+
 type userTOTPRecord struct {
+	envelopeJSON string
 	Envelope     serveradmin.Envelope
 	Confirmed    bool
 	LastUsedStep int64
@@ -204,6 +208,7 @@ func (s *Server) getUserTOTP(ctx context.Context, userID int64) (userTOTPRecord,
 	if err := json.Unmarshal(envelope, &record.Envelope); err != nil {
 		return record, false, fmt.Errorf("decode totp envelope: %w", err)
 	}
+	record.envelopeJSON = string(envelope)
 	record.Confirmed = confirmedAt.Valid
 	return record, true, nil
 }
@@ -227,40 +232,63 @@ func (s *Server) upsertProvisionalTOTP(ctx context.Context, userID int64, secret
 	if err != nil {
 		return err
 	}
-	_, err = s.securityDB.ExecContext(ctx, `INSERT INTO user_totp(user_id, secret_envelope)
+	result, err := s.securityDB.ExecContext(ctx, `INSERT INTO user_totp(user_id, secret_envelope)
 		VALUES ($1, $2::jsonb)
 		ON CONFLICT (user_id) DO UPDATE SET secret_envelope=EXCLUDED.secret_envelope,
-			confirmed_at=NULL, last_used_step=0, updated_at=now()`, userID, string(payload))
-	return err
+			last_used_step=0, updated_at=now() WHERE user_totp.confirmed_at IS NULL`, userID, string(payload))
+	return checkTOTPChange(result, err)
 }
 
-func (s *Server) confirmTOTP(ctx context.Context, userID, acceptedStep int64) error {
-	_, err := s.securityDB.ExecContext(ctx,
-		`UPDATE user_totp SET confirmed_at=now(), last_used_step=$2, updated_at=now() WHERE user_id=$1`,
-		userID, acceptedStep)
-	return err
-}
-
-func (s *Server) advanceTOTPStep(ctx context.Context, userID, acceptedStep int64) (bool, error) {
-	result, err := s.securityDB.ExecContext(ctx,
-		`UPDATE user_totp SET last_used_step=$2, updated_at=now()
-		 WHERE user_id=$1 AND last_used_step < $2`, userID, acceptedStep)
+func checkTOTPChange(result sql.Result, err error) error {
 	if err != nil {
-		return false, err
-	}
-	affected, _ := result.RowsAffected()
-	return affected == 1, nil
-}
-
-func (s *Server) deleteTOTP(ctx context.Context, userID int64) error {
-	if _, err := s.securityDB.ExecContext(ctx, `DELETE FROM user_totp WHERE user_id=$1`, userID); err != nil {
 		return err
 	}
-	_, err := s.securityDB.ExecContext(ctx, `DELETE FROM user_recovery_codes WHERE user_id=$1`, userID)
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errTOTPStateChanged
+	}
+	return nil
+}
+
+func (s *Server) deleteTOTP(ctx context.Context, userID int64, record userTOTPRecord, sessionHash string, step int64, recoveryCode string) error {
+	tx, err := s.securityDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := checkTOTPChange(tx.ExecContext(ctx, `DELETE FROM user_totp WHERE user_id=$1 AND confirmed_at IS NOT NULL AND secret_envelope=$2::jsonb AND ($3::bigint=0 OR last_used_step<$3)`, userID, record.envelopeJSON, step)); err != nil {
+		return err
+	}
+	if step == 0 {
+		_, ok, err := consumeRecoveryCode(ctx, tx, userID, recoveryCode)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errTOTPProofRequired
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_recovery_codes WHERE user_id=$1`, userID); err != nil {
+		return err
+	}
+	if err := revokeOtherAuth(ctx, tx, userID, sessionHash); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func revokeOtherAuth(ctx context.Context, tx *sql.Tx, userID int64, sessionHash string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash <> $2`, userID, sessionHash); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM login_challenges WHERE user_id=$1`, userID)
 	return err
 }
 
-func (s *Server) replaceRecoveryCodes(ctx context.Context, userID int64) ([]string, error) {
+func (s *Server) replaceRecoveryCodes(ctx context.Context, userID, step int64, record userTOTPRecord, sessionHash string) ([]string, error) {
 	codes, err := auth.GenerateRecoveryCodes(auth.RecoveryCodeCount)
 	if err != nil {
 		return nil, err
@@ -269,7 +297,18 @@ func (s *Server) replaceRecoveryCodes(ctx context.Context, userID int64) ([]stri
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer tx.Rollback()
+	// Only the secret verified by this request may transition. Activation,
+	// recovery codes and session revocation must succeed together.
+	if err := checkTOTPChange(tx.ExecContext(ctx, `UPDATE user_totp SET confirmed_at=COALESCE(confirmed_at,now()), last_used_step=$2, updated_at=now()
+		WHERE user_id=$1 AND last_used_step<$2 AND secret_envelope=$3::jsonb AND (confirmed_at IS NOT NULL)=$4`, userID, step, record.envelopeJSON, record.Confirmed)); err != nil {
+		return nil, err
+	}
+	if !record.Confirmed {
+		if err := revokeOtherAuth(ctx, tx, userID, sessionHash); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM user_recovery_codes WHERE user_id=$1`, userID); err != nil {
 		return nil, err
 	}
@@ -289,12 +328,12 @@ func (s *Server) replaceRecoveryCodes(ctx context.Context, userID int64) ([]stri
 	return codes, nil
 }
 
-func (s *Server) consumeRecoveryCode(ctx context.Context, userID int64, code string) (remaining int, ok bool, err error) {
+func consumeRecoveryCode(ctx context.Context, tx *sql.Tx, userID int64, code string) (remaining int, ok bool, err error) {
 	normalized := auth.NormalizeRecoveryCode(code)
 	if normalized == "" {
 		return 0, false, nil
 	}
-	rows, err := s.securityDB.QueryContext(ctx,
+	rows, err := tx.QueryContext(ctx,
 		`SELECT id, code_hash FROM user_recovery_codes WHERE user_id=$1 AND used_at IS NULL`, userID)
 	if err != nil {
 		return 0, false, err
@@ -321,7 +360,7 @@ func (s *Server) consumeRecoveryCode(ctx context.Context, userID int64, code str
 		if verifyErr != nil || !match {
 			continue
 		}
-		result, err := s.securityDB.ExecContext(ctx,
+		result, err := tx.ExecContext(ctx,
 			`UPDATE user_recovery_codes SET used_at=now() WHERE id=$1 AND used_at IS NULL`, c.id)
 		if err != nil {
 			return 0, false, err
@@ -380,35 +419,33 @@ type loginChallenge struct {
 	UserAgent string
 }
 
-func (s *Server) loadLoginChallenge(ctx context.Context, token string) (loginChallenge, bool) {
+func (s *Server) readLoginChallenge(w http.ResponseWriter, r *http.Request, increment bool) (loginChallenge, bool) {
 	var challenge loginChallenge
-	if s.securityDB == nil || token == "" {
+	cookie, err := r.Cookie(loginChallengeCookieName)
+	if err != nil || cookie.Value == "" {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return challenge, false
 	}
-	challenge.TokenHash = auth.TokenHash(token)
-	err := s.securityDB.QueryRowContext(ctx,
-		`SELECT user_id, attempts, ip_address, user_agent FROM login_challenges
-		 WHERE token_hash=$1 AND expires_at > now()`, challenge.TokenHash).
-		Scan(&challenge.UserID, &challenge.Attempts, &challenge.IPAddress, &challenge.UserAgent)
+	if s.securityDB == nil {
+		http.Error(w, "Verification is unavailable", http.StatusServiceUnavailable)
+		return challenge, false
+	}
+	challenge.TokenHash = auth.TokenHash(cookie.Value)
+	query := `SELECT user_id,attempts,ip_address,user_agent FROM login_challenges WHERE token_hash=$1 AND expires_at>now()`
+	if increment {
+		query = `UPDATE login_challenges SET attempts=attempts+1 WHERE token_hash=$1 AND expires_at>now() RETURNING user_id,attempts,ip_address,user_agent`
+	}
+	err = s.securityDB.QueryRowContext(r.Context(), query, challenge.TokenHash).Scan(&challenge.UserID, &challenge.Attempts, &challenge.IPAddress, &challenge.UserAgent)
+	if errors.Is(err, sql.ErrNoRows) {
+		clearChallengeCookie(w)
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return challenge, false
+	}
 	if err != nil {
+		http.Error(w, "Verification is unavailable", http.StatusServiceUnavailable)
 		return challenge, false
 	}
 	return challenge, true
-}
-
-func (s *Server) bumpChallengeAttempts(ctx context.Context, tokenHash string) int {
-	var attempts int
-	err := s.securityDB.QueryRowContext(ctx,
-		`UPDATE login_challenges SET attempts=attempts+1 WHERE token_hash=$1 RETURNING attempts`,
-		tokenHash).Scan(&attempts)
-	if err != nil {
-		return loginChallengeMaxAttempts + 1
-	}
-	return attempts
-}
-
-func (s *Server) deleteLoginChallenge(ctx context.Context, tokenHash string) {
-	_, _ = s.securityDB.ExecContext(ctx, `DELETE FROM login_challenges WHERE token_hash=$1`, tokenHash)
 }
 
 func setChallengeCookie(w http.ResponseWriter, token string) {
@@ -586,25 +623,18 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, userID int6
 		if requireTOTP := s.securitySettings(r.Context()); requireTOTP {
 			// Soft enforcement: the session exists, but administrators are
 			// steered into enrollment until a confirmed authenticator exists.
-			if _, exists, _ := s.getUserTOTP(r.Context(), userID); !exists {
-				target = "/account/2fa"
-			}
+			target = "/account/2fa"
 		}
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func (s *Server) handleTOTPChallengeForm(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie(loginChallengeCookieName)
-	if err != nil || cookie.Value == "" {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	if _, ok := s.readLoginChallenge(w, r, false); !ok {
 		return
 	}
-	if _, ok := s.loadLoginChallenge(r.Context(), cookie.Value); !ok {
-		clearChallengeCookie(w)
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-		return
-	}
+	cookie, _ := r.Cookie(loginChallengeCookieName)
+	w.Header().Set("Cache-Control", "private, no-store")
 	renderPage(w, r, web.TOTPChallengePage(challengeCSRFToken(cookie.Value), ""))
 }
 
@@ -613,30 +643,29 @@ func (s *Server) handleTOTPChallenge(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid form", http.StatusBadRequest)
 		return
 	}
-	cookie, err := r.Cookie(loginChallengeCookieName)
-	if err != nil || cookie.Value == "" {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-		return
-	}
-	challenge, ok := s.loadLoginChallenge(r.Context(), cookie.Value)
+	challenge, ok := s.readLoginChallenge(w, r, true)
 	if !ok {
-		clearChallengeCookie(w)
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
+	cookie, _ := r.Cookie(loginChallengeCookieName)
+	w.Header().Set("Cache-Control", "private, no-store")
 	ip := clientIP(r)
 
 	var email string
 	var role string
 	if err := s.securityDB.QueryRowContext(r.Context(),
 		`SELECT email, role FROM users WHERE id=$1`, challenge.UserID).Scan(&email, &role); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "Verification is unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		clearChallengeCookie(w)
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
 
-	if attempts := s.bumpChallengeAttempts(r.Context(), challenge.TokenHash); attempts > loginChallengeMaxAttempts {
-		s.deleteLoginChallenge(r.Context(), challenge.TokenHash)
+	if challenge.Attempts > loginChallengeMaxAttempts {
+		_, _ = s.securityDB.ExecContext(r.Context(), `DELETE FROM login_challenges WHERE token_hash=$1`, challenge.TokenHash)
 		clearChallengeCookie(w)
 		s.recordLoginAttempt(r.Context(), email, ip, "totp", false)
 		logAuthFailure(email, ip)
@@ -648,62 +677,93 @@ func (s *Server) handleTOTPChallenge(w http.ResponseWriter, r *http.Request) {
 	code := strings.TrimSpace(r.Form.Get("code"))
 	recoveryCode := strings.TrimSpace(r.Form.Get("recovery_code"))
 
+	stage := "totp"
 	if recoveryCode != "" {
-		remaining, consumed, err := s.consumeRecoveryCode(r.Context(), challenge.UserID, recoveryCode)
-		if err != nil {
-			http.Error(w, "Verification is unavailable", http.StatusInternalServerError)
-			return
+		stage = "recovery"
+	}
+	remaining, err := s.verifyLoginChallenge(r.Context(), challenge, code, recoveryCode)
+	if errors.Is(err, errTOTPProofRequired) {
+		s.recordLoginAttempt(r.Context(), email, ip, stage, false)
+		logAuthFailure(email, ip)
+		reason, message := "code", "That code is not valid. Codes are single-use and expire quickly."
+		if recoveryCode != "" {
+			reason, message = "recovery_code", "That recovery code is not valid."
 		}
-		if !consumed {
-			s.recordLoginAttempt(r.Context(), email, ip, "recovery", false)
-			logAuthFailure(email, ip)
-			s.auditAuth(r.Context(), "auth.totp_challenge_failed", challenge.UserID, email, map[string]any{"ip": ip, "reason": "recovery_code"})
-			renderPage(w, r, web.TOTPChallengePage(challengeCSRFToken(cookie.Value), "That recovery code is not valid."))
-			return
-		}
-		s.recordLoginAttempt(r.Context(), email, ip, "recovery", true)
-		s.auditAuth(r.Context(), "auth.recovery_code_used", challenge.UserID, email, map[string]any{"ip": ip, "remaining": remaining})
-		if remaining <= 2 {
-			s.insertLoginNotification(r.Context(), "login_new_device", "warning",
-				"Recovery codes running low",
-				fmt.Sprintf("Account %s has %d unused two-factor recovery codes left. Generate a fresh set from Account Security.", email, remaining),
-				fmt.Sprintf("login_new_device:recovery-low:%d", challenge.UserID), challenge.UserID)
-		}
-		s.deleteLoginChallenge(r.Context(), challenge.TokenHash)
-		clearChallengeCookie(w)
-		s.finishLogin(w, r, challenge.UserID, email, role, ip, challenge.UserAgent, true)
+		s.auditAuth(r.Context(), "auth.totp_challenge_failed", challenge.UserID, email, map[string]any{"ip": ip, "reason": reason})
+		renderPage(w, r, web.TOTPChallengePage(challengeCSRFToken(cookie.Value), message))
 		return
 	}
-
-	record, exists, err := s.getUserTOTP(r.Context(), challenge.UserID)
-	if err != nil || !exists || !record.Confirmed {
+	if errors.Is(err, errTOTPStateChanged) {
 		clearChallengeCookie(w)
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	secret, err := s.openTOTPSecret(record, challenge.UserID)
 	if err != nil {
-		http.Error(w, "Verification is unavailable", http.StatusInternalServerError)
+		http.Error(w, "Verification is unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	acceptedStep, valid := auth.VerifyTOTP(secret, code, time.Now(), record.LastUsedStep)
-	if valid {
-		advanced, err := s.advanceTOTPStep(r.Context(), challenge.UserID, acceptedStep)
-		if err != nil || !advanced {
-			valid = false
+	s.recordLoginAttempt(r.Context(), email, ip, stage, true)
+	if recoveryCode != "" {
+		s.auditAuth(r.Context(), "auth.recovery_code_used", challenge.UserID, email, map[string]any{"ip": ip, "remaining": remaining})
+		if remaining <= 2 {
+			s.insertLoginNotification(r.Context(), "login_new_device", "warning", "Recovery codes running low",
+				fmt.Sprintf("Account %s has %d unused two-factor recovery codes left. Generate a fresh set from Account Security.", email, remaining),
+				fmt.Sprintf("login_new_device:recovery-low:%d", challenge.UserID), challenge.UserID)
 		}
 	}
-	if !valid {
-		s.recordLoginAttempt(r.Context(), email, ip, "totp", false)
-		logAuthFailure(email, ip)
-		s.auditAuth(r.Context(), "auth.totp_challenge_failed", challenge.UserID, email, map[string]any{"ip": ip, "reason": "code"})
-		renderPage(w, r, web.TOTPChallengePage(challengeCSRFToken(cookie.Value), "That code is not valid. Codes are single-use and expire quickly."))
-		return
-	}
-	s.recordLoginAttempt(r.Context(), email, ip, "totp", true)
-	s.deleteLoginChallenge(r.Context(), challenge.TokenHash)
 	clearChallengeCookie(w)
 	s.finishLogin(w, r, challenge.UserID, email, role, ip, challenge.UserAgent, true)
+}
+
+// Consume the proof and its still-valid challenge in one transaction.
+func (s *Server) verifyLoginChallenge(ctx context.Context, challenge loginChallenge, code, recovery string) (int, error) {
+	record, exists, err := s.getUserTOTP(ctx, challenge.UserID)
+	if err != nil {
+		return 0, err
+	}
+	if !exists || !record.Confirmed {
+		return 0, errTOTPStateChanged
+	}
+	var step int64
+	if recovery == "" {
+		secret, err := s.openTOTPSecret(record, challenge.UserID)
+		if err != nil {
+			return 0, err
+		}
+		var valid bool
+		step, valid = auth.VerifyTOTP(secret, code, time.Now(), record.LastUsedStep)
+		if !valid {
+			return 0, errTOTPProofRequired
+		}
+	}
+	tx, err := s.securityDB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	remaining := 0
+	if recovery != "" {
+		var ok bool
+		remaining, ok, err = consumeRecoveryCode(ctx, tx, challenge.UserID, recovery)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, errTOTPProofRequired
+		}
+	} else {
+		err := checkTOTPChange(tx.ExecContext(ctx, `UPDATE user_totp SET last_used_step=$2,updated_at=now() WHERE user_id=$1 AND confirmed_at IS NOT NULL AND last_used_step<$2 AND secret_envelope=$3::jsonb`, challenge.UserID, step, record.envelopeJSON))
+		if errors.Is(err, errTOTPStateChanged) {
+			return 0, errTOTPProofRequired
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	if err := checkTOTPChange(tx.ExecContext(ctx, `DELETE FROM login_challenges WHERE token_hash=$1 AND user_id=$2 AND expires_at>now() AND attempts<=$3`, challenge.TokenHash, challenge.UserID, loginChallengeMaxAttempts)); err != nil {
+		return 0, err
+	}
+	return remaining, tx.Commit()
 }
 
 // --- enrollment ------------------------------------------------------------
@@ -721,8 +781,10 @@ func (s *Server) requireRecentAuth(w http.ResponseWriter, r *http.Request) (auth
 }
 
 func (s *Server) renderTwoFactorPage(w http.ResponseWriter, r *http.Request, user auth.SessionUser, tf web.TwoFactorView) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, keepShell := workspaceFragmentTarget(r)
 	data := dashboard.Data{}
-	if s.dashboard != nil {
+	if s.dashboard != nil && !keepShell {
 		loaded, err := s.loadDashboardSections(r.Context(), user, sectionsForRoute("account-2fa", "", 0, true))
 		if err == nil {
 			data = loaded
@@ -766,7 +828,12 @@ func (s *Server) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 	// Re-enrolling would clear confirmed_at and drop the account back to
 	// password-only immediately, bypassing the second-factor proof that
 	// handleTwoFactorDisable requires. Disable explicitly first.
-	if record, exists, err := s.getUserTOTP(r.Context(), user.ID); err == nil && exists && record.Confirmed {
+	record, exists, err := s.getUserTOTP(r.Context(), user.ID)
+	if err != nil {
+		http.Error(w, "Two-factor state is unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if exists && record.Confirmed {
 		http.Error(w, "Two-factor authentication is already enabled; disable it first (which requires a current code or a recovery code) before enrolling a new authenticator.", http.StatusConflict)
 		return
 	}
@@ -776,7 +843,11 @@ func (s *Server) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.upsertProvisionalTOTP(r.Context(), user.ID, secret); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		if errors.Is(err, errTOTPStateChanged) {
+			http.Error(w, "Two-factor enrollment has changed. Reopen account security.", http.StatusConflict)
+		} else {
+			http.Error(w, "Could not start two-factor enrollment", http.StatusInternalServerError)
+		}
 		return
 	}
 	uri := auth.OTPAuthURI(totpIssuer, user.Email, secret)
@@ -809,7 +880,15 @@ func (s *Server) handleTwoFactorActivate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	record, exists, err := s.getUserTOTP(r.Context(), user.ID)
-	if err != nil || !exists {
+	if err != nil {
+		http.Error(w, "Two-factor state is unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if exists && record.Confirmed {
+		http.Error(w, "Two-factor authentication is already enabled.", http.StatusConflict)
+		return
+	}
+	if !exists {
 		http.Error(w, "Start enrollment first", http.StatusBadRequest)
 		return
 	}
@@ -829,19 +908,15 @@ func (s *Server) handleTwoFactorActivate(w http.ResponseWriter, r *http.Request)
 		s.renderTwoFactorPage(w, r, user, view)
 		return
 	}
-	if err := s.confirmTOTP(r.Context(), user.ID, acceptedStep); err != nil {
-		http.Error(w, "Could not activate two-factor authentication", http.StatusInternalServerError)
-		return
-	}
-	codes, err := s.replaceRecoveryCodes(r.Context(), user.ID)
+	cookie, _ := r.Cookie(SessionCookieName)
+	codes, err := s.replaceRecoveryCodes(r.Context(), user.ID, acceptedStep, record, auth.TokenHash(cookie.Value))
 	if err != nil {
-		http.Error(w, "Could not generate recovery codes", http.StatusInternalServerError)
+		if errors.Is(err, errTOTPStateChanged) {
+			http.Error(w, "Enrollment has changed. Reopen account security.", http.StatusConflict)
+		} else {
+			http.Error(w, "Could not activate two-factor authentication", http.StatusInternalServerError)
+		}
 		return
-	}
-	// Any other session for this user predates the second factor.
-	if cookie, cookieErr := r.Cookie(SessionCookieName); cookieErr == nil {
-		_, _ = s.securityDB.ExecContext(r.Context(),
-			`DELETE FROM sessions WHERE user_id=$1 AND token_hash <> $2`, user.ID, auth.TokenHash(cookie.Value))
 	}
 	s.auditAuth(r.Context(), "auth.totp_enrolled", user.ID, user.Email, nil)
 	view := web.TwoFactorView{
@@ -861,37 +936,43 @@ func (s *Server) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	record, exists, err := s.getUserTOTP(r.Context(), user.ID)
-	if err != nil || !exists || !record.Confirmed {
+	if err != nil {
+		http.Error(w, "Two-factor state is unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if !exists || !record.Confirmed {
 		http.Error(w, "Two-factor authentication is not enabled", http.StatusBadRequest)
 		return
 	}
-	verified := false
+	var step int64
+	recoveryCode := strings.TrimSpace(r.Form.Get("recovery_code"))
 	if code := strings.TrimSpace(r.Form.Get("code")); code != "" {
-		if secret, err := s.openTOTPSecret(record, user.ID); err == nil {
-			if step, valid := auth.VerifyTOTP(secret, code, time.Now(), record.LastUsedStep); valid {
-				// Consume the step so the same code cannot be replayed.
-				if advanced, err := s.advanceTOTPStep(r.Context(), user.ID, step); err == nil && advanced {
-					verified = true
-				}
+		secret, err := s.openTOTPSecret(record, user.ID)
+		if err != nil && recoveryCode == "" {
+			http.Error(w, "Two-factor state is unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if err == nil {
+			if verifiedStep, valid := auth.VerifyTOTP(secret, code, time.Now(), record.LastUsedStep); valid {
+				step = verifiedStep
 			}
 		}
 	}
-	if !verified {
-		if _, consumed, _ := s.consumeRecoveryCode(r.Context(), user.ID, r.Form.Get("recovery_code")); consumed {
-			verified = true
+	if step == 0 && recoveryCode == "" {
+		http.Error(w, "A current authenticator code or recovery code is required", http.StatusForbidden)
+		return
+	}
+	cookie, _ := r.Cookie(SessionCookieName)
+	if err := s.deleteTOTP(r.Context(), user.ID, record, auth.TokenHash(cookie.Value), step, recoveryCode); err != nil {
+		switch {
+		case errors.Is(err, errTOTPProofRequired):
+			http.Error(w, "A current authenticator code or recovery code is required", http.StatusForbidden)
+		case errors.Is(err, errTOTPStateChanged):
+			http.Error(w, "Two-factor state changed. Reopen account security.", http.StatusConflict)
+		default:
+			http.Error(w, "Could not disable two-factor authentication", http.StatusInternalServerError)
 		}
-	}
-	if !verified {
-		http.Error(w, "A current authenticator code or recovery code is required to disable two-factor authentication", http.StatusForbidden)
 		return
-	}
-	if err := s.deleteTOTP(r.Context(), user.ID); err != nil {
-		http.Error(w, "Could not disable two-factor authentication", http.StatusInternalServerError)
-		return
-	}
-	if cookie, cookieErr := r.Cookie(SessionCookieName); cookieErr == nil {
-		_, _ = s.securityDB.ExecContext(r.Context(),
-			`DELETE FROM sessions WHERE user_id=$1 AND token_hash <> $2`, user.ID, auth.TokenHash(cookie.Value))
 	}
 	s.auditAuth(r.Context(), "auth.totp_disabled", user.ID, user.Email, nil)
 	http.Redirect(w, r, "/account/2fa", http.StatusSeeOther)
@@ -907,7 +988,11 @@ func (s *Server) handleTwoFactorRecoveryCodes(w http.ResponseWriter, r *http.Req
 		return
 	}
 	record, exists, err := s.getUserTOTP(r.Context(), user.ID)
-	if err != nil || !exists || !record.Confirmed {
+	if err != nil {
+		http.Error(w, "Two-factor state is unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if !exists || !record.Confirmed {
 		http.Error(w, "Two-factor authentication is not enabled", http.StatusBadRequest)
 		return
 	}
@@ -921,20 +1006,13 @@ func (s *Server) handleTwoFactorRecoveryCodes(w http.ResponseWriter, r *http.Req
 		http.Error(w, "A current authenticator code is required to regenerate recovery codes", http.StatusForbidden)
 		return
 	}
-	// Honour single-use: a code whose step was already consumed must not be
-	// replayable here, which is exactly the action worth replaying.
-	advanced, err := s.advanceTOTPStep(r.Context(), user.ID, acceptedStep)
+	codes, err := s.replaceRecoveryCodes(r.Context(), user.ID, acceptedStep, record, "")
 	if err != nil {
-		http.Error(w, "Could not regenerate recovery codes", http.StatusInternalServerError)
-		return
-	}
-	if !advanced {
-		http.Error(w, "That authenticator code was already used; wait for the next one", http.StatusForbidden)
-		return
-	}
-	codes, err := s.replaceRecoveryCodes(r.Context(), user.ID)
-	if err != nil {
-		http.Error(w, "Could not regenerate recovery codes", http.StatusInternalServerError)
+		if errors.Is(err, errTOTPStateChanged) {
+			http.Error(w, "The authenticator changed or the code was already used.", http.StatusConflict)
+		} else {
+			http.Error(w, "Could not regenerate recovery codes", http.StatusInternalServerError)
+		}
 		return
 	}
 	s.auditAuth(r.Context(), "auth.recovery_codes_regenerated", user.ID, user.Email, nil)

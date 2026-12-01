@@ -953,7 +953,7 @@
           });
         }
         if (!hasPlan || versions.length === 0) php.value = "";
-        else if (!planChanged && previous && versions.indexOf(previous) !== -1) php.value = previous;
+        else if (!planChanged && (previous === "" || versions.indexOf(previous) !== -1)) php.value = previous;
         else if (defaultPHP && versions.indexOf(defaultPHP) !== -1) php.value = defaultPHP;
         else php.value = versions[0];
         php.disabled = !hasPlan || !createChecked || versions.length === 0;

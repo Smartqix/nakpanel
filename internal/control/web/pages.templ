@@ -57,14 +57,14 @@ templ TOTPChallengePage(csrfToken, errorMessage string) {
 					}
 					<form class="np-form np-login-form" method="post" action="/login/2fa">
 						<input type="hidden" name="csrf_token" value={ csrfToken }/>
-						<label>Authenticator code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" autofocus/></label>
+						<label>Authenticator code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus/></label>
 						<button type="submit">Verify</button>
 					</form>
 					<details>
 						<summary>Use a recovery code instead</summary>
 						<form class="np-form np-login-form" method="post" action="/login/2fa">
 							<input type="hidden" name="csrf_token" value={ csrfToken }/>
-							<label>Recovery code <input type="text" name="recovery_code" autocomplete="off" placeholder="XXXXX-XXXXX"/></label>
+							<label>Recovery code <input type="text" name="recovery_code" autocomplete="off" placeholder="XXXXX-XXXXX" required/></label>
 							<button type="submit">Use recovery code</button>
 						</form>
 					</details>

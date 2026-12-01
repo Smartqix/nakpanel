@@ -7,7 +7,8 @@ LDFLAGS := -X github.com/nakroteck/nakpanel/internal/version.Version=$(VERSION) 
 TAILWIND_VERSION ?= v4.3.5
 TAILWIND_BIN ?= bin/tailwindcss
 
-generate: sqlc-generate templ-generate tailwind-build
+generate: sqlc-generate templ-generate
+	@$(MAKE) tailwind-build
 
 sqlc-generate:
 	go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0 generate
@@ -16,28 +17,10 @@ templ-generate:
 	go run github.com/a-h/templ/cmd/templ@v0.3.960 generate
 
 tailwind-download:
-	@mkdir -p bin
-	@if [ ! -x "$(TAILWIND_BIN)" ] || ! "$(TAILWIND_BIN)" --help 2>&1 | grep -q "$(TAILWIND_VERSION)"; then \
-		os="$$(uname -s | tr '[:upper:]' '[:lower:]')"; \
-		arch="$$(uname -m)"; \
-		case "$$os" in darwin) os="macos" ;; linux) os="linux" ;; *) echo "unsupported OS for Tailwind standalone: $$os" >&2; exit 1 ;; esac; \
-		case "$$arch" in x86_64|amd64) arch="x64" ;; arm64|aarch64) arch="arm64" ;; *) echo "unsupported architecture for Tailwind standalone: $$arch" >&2; exit 1 ;; esac; \
-		if curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o "$(TAILWIND_BIN)" "https://github.com/tailwindlabs/tailwindcss/releases/download/$(TAILWIND_VERSION)/tailwindcss-$$os-$$arch"; then \
-			chmod +x "$(TAILWIND_BIN)"; \
-		elif [ -s internal/control/web/static/app.css ]; then \
-			echo "warning: Tailwind download unavailable; using committed embedded CSS" >&2; \
-		else \
-			exit 1; \
-		fi; \
-	fi
+	@sh deploy/build/tailwind.sh download "$(TAILWIND_BIN)" "$(TAILWIND_VERSION)"
 
-tailwind-build: tailwind-download
-	@if [ -x "$(TAILWIND_BIN)" ]; then \
-		BROWSERSLIST_IGNORE_OLD_DATA=1 "$(TAILWIND_BIN)" -i internal/control/web/assets/input.css -o internal/control/web/static/app.css --minify; \
-	elif [ ! -s internal/control/web/static/app.css ]; then \
-		echo "Tailwind compiler and committed embedded CSS are both unavailable" >&2; \
-		exit 1; \
-	fi
+tailwind-build:
+	@sh deploy/build/tailwind.sh build "$(TAILWIND_BIN)" "$(TAILWIND_VERSION)"
 
 build: generate
 	mkdir -p bin

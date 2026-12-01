@@ -53,16 +53,19 @@ func (s *SQLStore) ReconcileSiteApplication(ctx context.Context, siteID int64) e
 		return err
 	}
 	defer tx.Rollback()
-	var applicationID, revision int64
-	err = tx.QueryRowContext(ctx, `SELECT id,desired_revision FROM php_applications WHERE site_id=$1 FOR UPDATE`, siteID).
-		Scan(&applicationID, &revision)
+	var args ReconcilePHPApplicationArgs
+	var siteUpdatedAt time.Time
+	err = tx.QueryRowContext(ctx, `SELECT application.id,application.desired_revision,site.updated_at
+FROM php_applications application JOIN sites site ON site.id=application.site_id WHERE site.id=$1 FOR UPDATE OF application`, siteID).
+		Scan(&args.ApplicationID, &args.DesiredRevision, &siteUpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tx.Commit()
 	}
 	if err != nil {
 		return err
 	}
-	if err = s.enqueueTx(ctx, tx, ReconcilePHPApplicationArgs{ApplicationID: applicationID, DesiredRevision: revision}); err != nil {
+	args.SiteUpdatedAtMicros = siteUpdatedAt.UnixMicro()
+	if err = s.enqueueTx(ctx, tx, args); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -97,6 +100,7 @@ type applicationRecord struct {
 	subscriptionStatus   string
 	customerStatus       string
 	siteStatus           string
+	siteUpdatedAt        time.Time
 	providerActive       bool
 }
 
@@ -123,7 +127,7 @@ func scanApplication(row interface{ Scan(...any) error }) (applicationRecord, er
 		&record.activeDeploymentID, &record.previousDeploymentID,
 		&record.spec.DesiredRevision, &record.appliedRevision, &record.convergenceStatus,
 		&record.observedMessage, &record.lastError, &record.subscriptionStatus,
-		&record.customerStatus, &record.siteStatus, &record.providerActive, &record.spec.HTTPSRedirect,
+		&record.customerStatus, &record.siteStatus, &record.providerActive, &record.spec.HTTPSRedirect, &record.siteUpdatedAt,
 	)
 	if err != nil {
 		return record, err
@@ -149,7 +153,7 @@ customer.status,site.desired_status,
 CASE WHEN customer.reseller_id IS NULL THEN TRUE ELSE EXISTS (
  SELECT 1 FROM reseller_accounts reseller JOIN reseller_subscriptions allocation
  ON allocation.reseller_id=reseller.id AND allocation.status='active'
- WHERE reseller.id=customer.reseller_id AND reseller.status='active') END,site.desired_https_redirect
+ WHERE reseller.id=customer.reseller_id AND reseller.status='active') END,site.desired_https_redirect,site.updated_at
 FROM php_applications application
 JOIN sites site ON site.id=application.site_id
 JOIN subscriptions subscription ON subscription.id=application.subscription_id

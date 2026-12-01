@@ -405,7 +405,7 @@ func TestPleskSubscriptionOnboardingRenderAndDrawer(t *testing.T) {
 		`data-np-customer-select`,
 		`data-search="alice owner acme corp owner@example.test"`,
 		`data-np-onboarding-login-toggle`,
-		`data-np-onboarding-password-wrap hidden`,
+		`data-np-onboarding-password-wrap>Password`,
 		`data-np-toggle-password`,
 		`data-np-generate-password`,
 		`data-np-copy-password`,
