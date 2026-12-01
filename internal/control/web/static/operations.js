@@ -383,7 +383,7 @@
   if (!ui || !notifications) return;
 
   const endpoint = '/api/workspace/operations';
-  let current = '', currentShell, mountedIdentity = '', detailVersion = 0, detailController, returnFocus, selectedIssue, confirmation, selectedDetail;
+  let current = '', currentShell, mountedIdentity = '', detailVersion = 0, detailController, returnFocus, returnFocusToggle = 'inbox', selectedIssue, confirmation, selectedDetail;
   const $ = (s, r = doc) => r.querySelector(s), $$ = (s, r = doc) => Array.from(r.querySelectorAll(s));
   const notificationViews = new Map(), receiptBusy = new Set(), sharedConsumed = new Map(), handledToastIDs = new Set();
   let previewStatus = 'all', shellObserver, receiptActions, toastManager = null, taskDock = null, lastCounts = null, scopedRefreshController = null;
@@ -757,6 +757,7 @@
         identity: mountedIdentity,
         onOpenTask: id => { selectedIssue = null; openDetail('tasks', id); }
       });
+      if (typeof CustomEvent === 'function' && doc.dispatchEvent) doc.dispatchEvent(new CustomEvent('np:operations-updated'));
     },
     events: handleEvents,
     error: (failed, cause) => {
@@ -910,7 +911,7 @@
   }
 
   function modal() { return $('#np-operation-detail'); }
-  function restoreDetailFocus() { notifications.restoreNotificationFocus(returnFocus, $('[data-np-op-toggle="inbox"]') || $('#np-operations-title') || $('#main-content')); }
+  function restoreDetailFocus() { notifications.restoreNotificationFocus(returnFocus, $('[data-np-op-toggle="' + returnFocusToggle + '"]') || $('#np-operations-title') || $('#main-content')); }
 
   function closeDetail(refresh = true) {
     detailVersion++;
@@ -926,6 +927,7 @@
   }
 
   function showDetail(dialog, trigger) {
+    if (!dialog.open) returnFocusToggle = $('#np-op-tasks')?.hidden === false ? 'tasks' : 'inbox';
     closeQuick();
     dialog.classList.toggle('np-notification-detail', selectedDetail?.kind === 'notifications');
     if (ui.dialogs) ui.dialogs.open(dialog, trigger);
@@ -1186,6 +1188,8 @@
     if (ui.dialogs) openRequested();
     else doc.addEventListener('DOMContentLoaded', openRequested, { once: true });
   }
+
+  doc.addEventListener('np:operations-refresh', refreshView);
 
   doc.addEventListener('click', async event => {
     const target = event.target.closest('button');

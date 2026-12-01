@@ -398,6 +398,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings/mail/restart", s.handleRestartMail)
 	mux.HandleFunc("POST /tools-settings/inventory/refresh", s.handleRefreshServerInventory)
 	mux.HandleFunc("POST /tools-settings/services/action", s.handleManagedServiceAction)
+	mux.HandleFunc("GET /tools-settings/services/operations", s.handleServiceOperations)
 	s.registerPhase26CoreRoutes(mux)
 	s.registerPhase26OperationsRoutes(mux)
 	s.registerServerSecurityRoutes(mux)
@@ -3659,6 +3660,9 @@ func limitPostBody(next http.Handler, files FileManagerService) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			limit := int64(maxFormBodyBytes)
+			if isServerAdminFormRequest(r) {
+				limit = maxServerAdminJSONBytes
+			}
 			if strings.HasPrefix(r.URL.Path, "/database-manager/") {
 				limit = 17 << 20
 			}
@@ -3748,7 +3752,12 @@ func csrfGuard(next http.Handler) http.Handler {
 		if provided == "" {
 			// ParseForm caches partial values even on error. The narrow plan API
 			// must reject that first error before a later cached parse hides it.
-			if err := r.ParseForm(); err != nil && isPlanPHPVersionsRequest(r) {
+			if isServerAdminFormRequest(r) {
+				if err := parseServerAdminForm(r); err != nil {
+					http.Error(w, "Invalid service form", http.StatusBadRequest)
+					return
+				}
+			} else if err := r.ParseForm(); err != nil && isPlanPHPVersionsRequest(r) {
 				writePlanPHPError(w, http.StatusBadRequest, "invalid_php_versions", "Malformed PHP version form", 0)
 				return
 			}

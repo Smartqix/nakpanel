@@ -106,13 +106,13 @@ test('SSE error falls back to poller preserving 401 detection via ui.fetch and s
   close(){this.closed=true;}
  }
 
- let return401=true,pollRequests=0;
+ let return401=false,pollRequests=0;
  const client=createClient({
   baseURL:'https://panel.example',csrf:()=> 'token',
   fetch:async url=>{
    if(url.includes('/api/workspace/operations'))pollRequests++;
    if(return401)return new Response(null,{status:401});
-   if(url.includes('/events'))return new Response(JSON.stringify({cursor:4,events:[],more:false}),{status:200,headers:{'Content-Type':'application/json'}});
+   if(url.includes('/events'))return new Response(JSON.stringify({cursor:3,events:[],more:false}),{status:200,headers:{'Content-Type':'application/json'}});
    if(url.includes('/tasks'))return new Response(JSON.stringify({items:[]}),{status:200,headers:{'Content-Type':'application/json'}});
    return new Response(JSON.stringify({counts:{unread:0,active_tasks:0,open_issues:0},issues:[],notifications:[],checked_at:'2026-11-30T10:00:00Z'}),{status:200,headers:{'Content-Type':'application/json'}});
   }
@@ -133,6 +133,13 @@ test('SSE error falls back to poller preserving 401 detection via ui.fetch and s
  vm.runInContext(fs.readFileSync(require.resolve('./operations.js'),'utf8'),ctx);
 
  assert.equal(sources.length,1);
+ const refreshRequests=docListeners.get('np:operations-refresh:false') || [];
+ assert.equal(refreshRequests.length,1,'accepted service actions refresh Tasks even while SSE owns updates');
+ await refreshRequests[0]();
+ assert.ok(pollRequests>0,'streaming mode fetches the current Tasks state once');
+ assert.equal(sources[0].closed,false);
+ pollRequests=0;
+ return401=true;
  sources[0].emit('error');
  await new Promise(r=>setTimeout(r,20));
 
@@ -152,4 +159,23 @@ test('SSE error falls back to poller preserving 401 detection via ui.fetch and s
  // Unmounting .np-routed-top closes the upgraded stream
  lifecycle.unmount(topbar);
  assert.equal(sources.at(-1).closed,true);
+});
+
+test('closing a quick Task detail returns focus to Tasks even after its row was replaced',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(__dirname+'/operations.js','utf8');
+ const {restoreNotificationFocus}=require('./notifications.js');
+ for(const origin of ['tasks','inbox']){
+  let focused;
+  const target=name=>({isConnected:true,getClientRects:()=>[{}],tabIndex:0,focus(){focused=name}});
+  const tasks=target('tasks'),inbox=target('inbox'),panel={hidden:origin!=='tasks'},dialog={open:false,classList:{toggle(){}}};
+  const context=vm.createContext({returnFocus:{isConnected:false},returnFocusToggle:'inbox',selectedDetail:{kind:origin==='tasks'?'tasks':'notifications'},notifications:{restoreNotificationFocus},ui:{dialogs:{open(){dialog.open=true}}},closeQuick(){panel.hidden=true},$:s=>s==='#np-op-tasks'?panel:s==='[data-np-op-toggle="tasks"]'?tasks:s==='[data-np-op-toggle="inbox"]'?inbox:{focus(){}},dialog});
+  for(const name of ['restoreDetailFocus','showDetail']){
+   const start=source.indexOf('  function '+name+'(');
+   assert.notEqual(start,-1);
+   const definition=source.slice(start).split(/\n  (?:async )?function /,1)[0];
+   vm.runInContext(definition,context);
+  }
+  vm.runInContext('showDetail(dialog,returnFocus);restoreDetailFocus();',context);
+  assert.equal(focused,origin);
+ }
 });
