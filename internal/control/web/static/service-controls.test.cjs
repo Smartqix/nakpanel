@@ -39,3 +39,22 @@ test('network uncertainty is retained without replay; confirmed rejection releas
  tracker.clearUncertain();assert.equal(rendered.has('web'),false);
  tracker.pending('web','restart');tracker.reject('web',true);assert.equal(rendered.has('web'),false);tracker.destroy();
 });
+
+
+test('polls for an accepted task after a tab resumes outside recent history', async () => {
+ const task = {service_id:'web', operation_id:'op_watched', task_id:42, status:'running'};
+ let rendered;
+ const tracker=createServiceTracker({
+  load:async (_, watched) => watched.includes(task.task_id) ? [{...task}] : [],
+  render:items => { rendered=items; },
+  isCurrent:() => true
+ });
+ tracker.pending('web','reload');
+ tracker.accept('web', {operation_id:task.operation_id, task_id:task.task_id});
+ await tracker.refresh();
+ assert.equal(rendered.get('web').status, 'running');
+ task.status='succeeded';
+ await tracker.refresh();
+ assert.equal(rendered.get('web').status, 'succeeded');
+ tracker.destroy();
+});

@@ -244,3 +244,24 @@ func TestFileManagerDeleteRejectsMalformedFormBeforeAgentCall(t *testing.T) {
 		t.Fatalf("invalid delete status=%d calls=%d body=%s", rec.Code, len(files.batches), rec.Body.String())
 	}
 }
+
+func TestMultipartFileBatchRetainsAllPaths(t *testing.T) {
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	for _, path := range []string{"one.php", "two.php"} {
+		if err := form.WriteField("paths", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/sites/7/files/copy", &body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	if err := parseFileFormValues(req); err != nil {
+		t.Fatal(err)
+	}
+	if got := batchRequest(req).Paths; !reflect.DeepEqual(got, []string{"one.php", "two.php"}) {
+		t.Fatalf("batch paths = %v", got)
+	}
+}

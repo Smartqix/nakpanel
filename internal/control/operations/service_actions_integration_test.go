@@ -82,6 +82,15 @@ func TestServiceActionLinksOneDurableTaskAndSerializesItsService(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].Status != serveradmin.OperationSucceeded || items[0].DurationMS != 12 {
 		t.Fatalf("service result mismatch: %#v %v", items, err)
 	}
+	if _, err := db.Exec(`UPDATE server_operations SET updated_at=now()-interval '11 minutes' WHERE operation_id=$1`, req.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	if recent, err := m.ServiceOperations(ctx); err != nil || len(recent) != 0 {
+		t.Fatalf("expired service action still in recent activity: %+v, %v", recent, err)
+	}
+	if watched, err := m.ServiceOperations(ctx, result.TaskID); err != nil || len(watched) != 1 || watched[0].OperationID != req.OperationID || watched[0].Status != serveradmin.OperationSucceeded {
+		t.Fatalf("accepted task missing after polling resumed: %+v, %v", watched, err)
+	}
 	// Recovering a persisted terminal failure must not turn it into success.
 	failed := serveradmin.NewManager(serveradmin.NewStore(db, nil), q, serviceActionAgent{fail: true})
 	req.OperationID = "op_services_failure_1234567890"

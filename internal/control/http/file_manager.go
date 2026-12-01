@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -270,7 +271,7 @@ func (s *Server) handleFileRename(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 	request, ok := s.currentFileRequest(w, r)
-	if !ok {
+	if !ok || !parseFileBatchForm(w, r) {
 		return
 	}
 	_, err := s.files.Copy(r.Context(), request.user, request.siteID, batchRequest(r))
@@ -279,7 +280,7 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleFileMove(w http.ResponseWriter, r *http.Request) {
 	request, ok := s.currentFileRequest(w, r)
-	if !ok {
+	if !ok || !parseFileBatchForm(w, r) {
 		return
 	}
 	_, err := s.files.Move(r.Context(), request.user, request.siteID, batchRequest(r))
@@ -291,8 +292,7 @@ func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := r.ParseForm(); err != nil {
-		writeFileManagerError(w, r, fmt.Errorf("%w: invalid form", controlfiles.ErrValidation))
+	if !parseFileBatchForm(w, r) {
 		return
 	}
 	_, err := s.files.Delete(r.Context(), request.user, request.siteID, types.FileBatchReq{Paths: r.Form["paths"]})
@@ -301,7 +301,7 @@ func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleFileArchive(w http.ResponseWriter, r *http.Request) {
 	request, ok := s.currentFileRequest(w, r)
-	if !ok {
+	if !ok || !parseFileBatchForm(w, r) {
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
@@ -336,6 +336,22 @@ func (s *Server) handleFilePermissions(w http.ResponseWriter, r *http.Request) {
 		err = fmt.Errorf("%w: mode must be octal", controlfiles.ErrValidation)
 	}
 	s.finishFileMutation(w, r, request, r.FormValue("path"), "file-permissions", err)
+}
+
+func parseFileFormValues(r *http.Request) error {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType == "multipart/form-data" {
+		return r.ParseMultipartForm(maxFormBodyBytes)
+	}
+	return r.ParseForm()
+}
+
+func parseFileBatchForm(w http.ResponseWriter, r *http.Request) bool {
+	if err := parseFileFormValues(r); err != nil {
+		writeFileManagerError(w, r, fmt.Errorf("%w: invalid form", controlfiles.ErrValidation))
+		return false
+	}
+	return true
 }
 
 func batchRequest(r *http.Request) types.FileBatchReq {

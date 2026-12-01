@@ -22,10 +22,23 @@
    reject(id,confirmed){invalidate();if(confirmed)pending.delete(id);else pending.set(id,{...pending.get(id),service_id:id,status:'unknown'});emit()},
    clearUncertain(){let count=0;pending.forEach((item,id)=>{if(item.status==='unknown'){pending.delete(id);count++}});emit();return count},
    async refresh(){invalidate();if(stopped||!env.isCurrent())return false;const ticket=version;controller=new AbortController();try{
-    const items=await env.load(controller.signal);
+    const watchedTasks = Array.from(pending.values(), item => item.task_id).filter(id => Number.isSafeInteger(id) && id > 0);
+    const items=await env.load(controller.signal, watchedTasks);
     if(stopped||ticket!==version||!env.isCurrent())return false;
-    remote=new Map();const known=new Set();for(const item of items){if(!remote.has(item.service_id))remote.set(item.service_id,item);known.add(item.operation_id)}
-    pending.forEach((item,id)=>{if(item.operation_id&&known.has(item.operation_id))pending.delete(id)});emit();return true;
+    remote = new Map();
+    const byOperation = new Map();
+    for (const item of items) {
+      if (!remote.has(item.service_id)) remote.set(item.service_id, item);
+      byOperation.set(item.operation_id, item);
+    }
+    pending.forEach((item, id) => {
+      const observed = byOperation.get(item.operation_id);
+      if (!observed) return;
+      if (serviceProgress(observed).busy) pending.set(id, observed);
+      else pending.delete(id);
+    });
+    emit();
+    return true;
    }catch(error){if(!stopped&&ticket===version&&env.isCurrent()&&error.name!=='AbortError')env.error?.(error);return false}},
    render:emit,
    destroy(){stopped=true;invalidate();pending.clear();remote.clear()}

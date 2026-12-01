@@ -193,13 +193,27 @@ func (s *Server) handleServiceOperations(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	reader, ok := s.serverAdmin.(interface {
-		ServiceOperations(context.Context) ([]serveradmin.ServiceOperation, error)
+		ServiceOperations(context.Context, ...int64) ([]serveradmin.ServiceOperation, error)
 	})
 	if !ok {
 		writeSPAError(w, http.StatusServiceUnavailable, "Service progress is unavailable")
 		return
 	}
-	items, err := reader.ServiceOperations(r.Context())
+	rawIDs := r.URL.Query()["task_id"]
+	if len(rawIDs) > 6 {
+		writeSPAError(w, http.StatusBadRequest, "Too many watched service tasks")
+		return
+	}
+	var ids []int64
+	for _, raw := range rawIDs {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			writeSPAError(w, http.StatusBadRequest, "Invalid service task ID")
+			return
+		}
+		ids = append(ids, id)
+	}
+	items, err := reader.ServiceOperations(r.Context(), ids...)
 	if err != nil {
 		writeSPAError(w, http.StatusServiceUnavailable, "Service progress could not be checked")
 		return

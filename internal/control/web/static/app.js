@@ -1016,7 +1016,18 @@
     serviceInventoryResult = "";
     serviceTracker = window.NakpanelServices.createServiceTracker({
       isCurrent: function () { return root.isConnected && document.querySelector("[data-np-focus-services]") === root; },
-      load: function (signal) { return fetch("/tools-settings/services/operations", {signal:signal, headers:{Accept:"application/json"}}).then(function(response){return response.json().then(function(payload){if(!response.ok || !payload.ok || !Array.isArray(payload.operations))throw new Error(payload.error || "Service progress is unavailable");return payload.operations;});}); },
+      load: function (signal, watchedTasks) {
+        var url = new URL("/tools-settings/services/operations", window.location.origin);
+        watchedTasks.forEach(function (id) { url.searchParams.append("task_id", String(id)); });
+        return fetch(url, {signal: signal, headers: {Accept: "application/json"}}).then(function (response) {
+          return response.json().then(function (payload) {
+            if (!response.ok || !payload.ok || !Array.isArray(payload.operations)) {
+              throw new Error(payload.error || "Service progress is unavailable");
+            }
+            return payload.operations;
+          });
+        });
+      },
       render: renderServiceOperations,
       error: function () { var notice=document.querySelector("[data-np-service-operation]");if(notice){notice.hidden=false;notice.setAttribute("role","alert");notice.textContent="Service progress is unavailable. Check Tasks and refresh before trying the action again.";} }
     });

@@ -57,13 +57,15 @@ func TestServiceBrowserFormsReachTheirHandlers(t *testing.T) {
 }
 
 type serviceProgressFake struct {
+	watched []int64
 	phase26ServerAdminFake
 	calls int
 	err   error
 }
 
-func (f *serviceProgressFake) ServiceOperations(context.Context) ([]serveradmin.ServiceOperation, error) {
+func (f *serviceProgressFake) ServiceOperations(_ context.Context, watched ...int64) ([]serveradmin.ServiceOperation, error) {
 	f.calls++
+	f.watched = watched
 	return []serveradmin.ServiceOperation{{OperationID: "op_fixture_123456789012345", TaskID: 42, ServiceID: "web", Action: "restart", Status: serveradmin.OperationRunning}}, f.err
 }
 
@@ -74,7 +76,7 @@ func TestServiceProgressIsAdministratorOnlyAndNeverCached(t *testing.T) {
 			h, _ := newTestHandlerWithOptions(t, role, ServerOptions{ServerAdmin: svc})
 			password := "Nakpanel" + strings.ToUpper(string(role[:1])) + string(role[1:]) + "!2026"
 			cookie := login(t, h, string(role)+"@nakpanel.test", password)
-			req := httptest.NewRequest("GET", "https://panel.test/tools-settings/services/operations", nil)
+			req := httptest.NewRequest("GET", "https://panel.test/tools-settings/services/operations?task_id=42", nil)
 			req.Header.Set("Accept", "application/json")
 			addAuthenticatedCookie(req, cookie)
 			w := httptest.NewRecorder()
@@ -84,6 +86,9 @@ func TestServiceProgressIsAdministratorOnlyAndNeverCached(t *testing.T) {
 					t.Fatalf("service state disclosed to %s: %d", role, w.Code)
 				}
 				return
+			}
+			if len(svc.watched) != 1 || svc.watched[0] != 42 {
+				t.Fatalf("watched tasks = %v", svc.watched)
 			}
 			if w.Code != 200 || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") || !strings.Contains(w.Body.String(), `"task_id":42`) {
 				t.Fatalf("progress response: %d %s", w.Code, w.Body.String())

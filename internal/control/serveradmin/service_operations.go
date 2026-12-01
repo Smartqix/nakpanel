@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 // ServiceOperation contains presentation-safe state, never agent errors, request
@@ -23,11 +25,24 @@ type ServiceOperation struct {
 	Error       string          `json:"error,omitempty"`
 }
 
-func (m *Manager) ServiceOperations(ctx context.Context) ([]ServiceOperation, error) {
+func (m *Manager) ServiceOperations(ctx context.Context, watchedTasks ...int64) ([]ServiceOperation, error) {
 	if m == nil || m.store == nil {
 		return nil, errors.New("service operation store is unavailable")
 	}
-	rows, err := m.store.db.QueryContext(ctx, `SELECT operation_id,COALESCE(task_id,0),target_key,action,status,COALESCE(result->>'stage',''),created_at,updated_at,completed_at,COALESCE((result->>'duration_ms')::bigint,0) FROM server_operations WHERE category='services' AND target_type='server_service' AND (status IN ('pending','running','awaiting_confirmation') OR updated_at>=now()-interval '10 minutes') ORDER BY CASE WHEN status IN ('pending','running','awaiting_confirmation') THEN 0 ELSE 1 END,id DESC LIMIT 64`)
+	// Always include explicitly watched tasks. A suspended browser tab can
+	// resume after its accepted operation has left the recent activity window.
+	rows, err := m.store.db.QueryContext(ctx, `WITH recent AS (
+		SELECT id FROM server_operations
+		WHERE category='services' AND target_type='server_service'
+		  AND (status IN ('pending','running','awaiting_confirmation') OR updated_at>=now()-interval '10 minutes')
+		ORDER BY status IN ('pending','running','awaiting_confirmation') DESC,id DESC LIMIT 64
+	)
+	SELECT operation_id,COALESCE(task_id,0),target_key,action,status,COALESCE(result->>'stage',''),
+	       created_at,updated_at,completed_at,COALESCE((result->>'duration_ms')::bigint,0)
+	FROM server_operations
+	WHERE category='services' AND target_type='server_service'
+	  AND (id IN (SELECT id FROM recent) OR task_id=ANY($1::bigint[]))
+	ORDER BY status IN ('pending','running','awaiting_confirmation') DESC,id DESC`, pq.Array(watchedTasks))
 	if err != nil {
 		return nil, err
 	}
