@@ -7,7 +7,7 @@ templ dnsSettingsFocus(view WorkspaceView) {
 		<script defer src="/assets/dns-template.js"></script>
 	}
 	<div class="np-settings-focus-head">
-		<div><span class="np-kicker">Web &amp; PHP</span><h2 id="settings-focus-title">DNS Settings</h2><p>Versioned defaults for new authoritative zones, safe synchronization, SOA policy, and transfer restrictions.</p></div>
+		<div><span class="np-kicker">Web &amp; PHP</span><h1 id="settings-focus-title">DNS Settings</h1><p>Versioned defaults for new authoritative zones, safe synchronization, SOA policy, and transfer restrictions.</p></div>
 		if view.DNSSettings.Template.ID > 0 {
 			<span class="np-pill np-pill-ok">revision { formatJobID(view.DNSSettings.Template.Revision) }</span>
 		} else {

@@ -570,7 +570,9 @@
     var openTrigger = event.target && event.target.closest && event.target.closest('[data-np-palette-open]');
     if (openTrigger) {
       event.preventDefault();
-      openPalette(openTrigger);
+      var inSide = openTrigger.closest && openTrigger.closest('.np-routed-side');
+      var returnTarget = inSide ? ((document.querySelector && document.querySelector('[data-np-menu]')) || openTrigger) : openTrigger;
+      openPalette(returnTarget);
       return;
     }
     var itemEl = event.target && event.target.closest && event.target.closest('#np-command-palette [data-np-palette-item]');

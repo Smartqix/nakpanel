@@ -231,6 +231,9 @@ test('browser runtime keeps SSE alive across #main-content unmount and wires toa
  const unreadBadge=new MockNode('span',doc);unreadBadge.dataset.npOpCount='unread';
  const activeBadge=new MockNode('span',doc);activeBadge.dataset.npOpCount='active_tasks';
  const quickTasks=new MockNode('div',doc);quickTasks.dataset.npOpQuickTasks='';
+ const activityLink=new MockNode('a',doc);activityLink.className='np-routed-nav-item';activityLink.setAttribute('aria-label','Activity');activityLink.setAttribute('data-np-tooltip','Activity');
+ const issueBadge=new MockNode('span',doc);issueBadge.className='np-nav-badge';issueBadge.dataset.npOpCount='open_issues';issueBadge.hidden=true;
+ activityLink.append(issueBadge);doc.body.append(activityLink);
  const resultSurface=new MockNode('section',doc);resultSurface.dataset.npOpResults='';resultSurface.hidden=true;
  const resultList=new MockNode('div',doc);resultList.dataset.npOpResultList='';
  resultSurface.append(resultList);
@@ -298,11 +301,14 @@ test('browser runtime keeps SSE alive across #main-content unmount and wires toa
  // Snapshot updates counts, taskDock, quick-tasks, and dispatches nakpanel:operations-update
  sources[0].emit('snapshot',{
   cursor:14,
-  counts:{unread:4,active_tasks:1,open_issues:0},
+  counts:{unread:4,active_tasks:1,open_issues:5},
   tasks:[{id:41,title:'Create backup',target:'alpha.example',state:'running',stage:'Uploading',updated_at:'2026-11-30T10:01:00Z'}]
  });
  assert.equal(unreadBadge.textContent,'4');
  assert.equal(activeBadge.textContent,'1');
+ assert.equal(issueBadge.textContent,'5');
+ assert.equal(issueBadge.hidden,false);
+ assert.equal(activityLink.getAttribute('data-np-tooltip'),'Activity (5)');
  assert.equal(quickTasks.querySelectorAll('.np-op-row').length,1);
  const dock=doc.body.querySelector('.np-task-dock');
  assert.ok(dock);

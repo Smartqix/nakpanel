@@ -139,7 +139,7 @@ templ domainMail(user auth.SessionUser, site dashboard.Site, subscription types.
 			@mailDomainWorkspace(site,subscription,domain,data,view)
 		} else {
 			if view.MailView=="enable-domain" {
-				<a class="np-mail-back" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"addresses")) }>@icon("arrow-left") Back to Mail</a>
+				@backLink(mailWorkspaceURL(view,site.ID,"addresses"), "Back to Mail")
 				<section class="np-mail-form-page np-mail-settings-page"><h3>Enable mail</h3>@mailDomainForm(subscription,dashboard.MailDomain{SiteID:site.ID,Domain:site.Domain},data,view,"site-mail",site.ID)</section>
 			} else {
 				<section class="np-panel np-mail-empty-domain"><div class="np-mail-section-head"><div><h3>Mail service is not configured</h3><p>Enable Stalwart mail service for this hosted domain before creating mailboxes.</p></div><a class="np-primary-link" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"enable-domain")) } data-np-dialog-open={ mailDialogID("domain", subscription.ID, 0) }>@icon("plus")<span>Enable mail</span></a></div></section>

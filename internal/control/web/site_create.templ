@@ -6,7 +6,7 @@ import (
 
 templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities types.RuntimeCapabilities, actions DashboardActions, view WorkspaceView) {
 	@pageHead("Hosting services", "Add website", "Choose what to host. PHP and resource limits come from the subscription.") {
-		<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view, "/sites")) }>Back to websites</a>
+		@backLink(workspacePath(view, "/sites"), "Back to websites")
 	}
 	<div class="np-v2-create">
 		if view.SiteCreated != nil {

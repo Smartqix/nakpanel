@@ -49,7 +49,7 @@ templ domainGoAccess(siteID int64, stats webstatistics.Workspace, view Workspace
 
 templ statisticsSettings(settings webstatistics.Settings,view WorkspaceView) {
 	<section class="np-statistics-workspace">
-	@pageSectionHead("Web Statistics", "")
+	<div class="np-settings-focus-head"><div><span class="np-kicker">Web &amp; PHP</span><h1 id="settings-focus-title">Web Statistics</h1><p>Server-wide GoAccess traffic analytics availability and retention defaults.</p></div></div>
 	<dl class="np-detail-list"><dt>Engine</dt><dd>GoAccess</dd><dt>Status</dt><dd>
 		if settings.Engine.Available {
 			{ settings.Engine.Version }

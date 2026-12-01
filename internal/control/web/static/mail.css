@@ -99,7 +99,6 @@
 .np-mail-connection-page {max-width:640px;}
 .np-mail-connection-page>.np-mail-client-view {background:var(--np-surface);border:1px solid var(--np-border);border-radius:6px;}
 .np-mail-connection-page [data-np-dialog-close] {display:none;}
-.np-mail-back {display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-bottom:12px;}
 .np-mail-settings-page {max-width:640px;background:var(--np-surface);border:1px solid var(--np-border);border-radius:var(--np-radius-md,6px);padding:24px;}
 .np-mail-settings-page .np-dialog-form {display:flex;flex-direction:column;align-items:stretch;gap:20px;}
 .np-mail-settings-page .np-dialog-form>label {display:flex;flex-direction:column;gap:8px;}

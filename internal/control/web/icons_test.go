@@ -59,8 +59,10 @@ func TestTemplateIconsExistInBundledSprite(t *testing.T) {
 			}
 		}
 	}
-	if !ids["lock"] {
-		t.Errorf("icons.svg missing required #lock symbol")
+	for _, required := range []string{"lock", "panel-left-close", "panel-left-open", "briefcase", "log-out"} {
+		if !ids[required] {
+			t.Errorf("icons.svg missing required #%s symbol", required)
+		}
 	}
 	rawSprite, err := os.ReadFile("static/icons.svg")
 	if err != nil {

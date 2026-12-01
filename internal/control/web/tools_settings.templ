@@ -7,15 +7,17 @@ import (
 )
 
 templ settingsSection(data dashboard.Data, actions DashboardActions, view WorkspaceView) {
-	<section class={ "np-settings-page " + settingsFocusClass(view) } aria-labelledby="settings-title">
-		<div class="np-routed-page-head">
-			<div>
-				<span class="np-kicker">Server management</span>
-				<h1 id="settings-title">Tools &amp; Settings</h1>
-				<p>Manage the panel, hosting policies, and connected services from one server administration workspace.</p>
+	<section class={ "np-settings-page " + settingsFocusClass(view) } aria-labelledby={ settingsHeadingID(view) }>
+		if view.SettingsFocus == "" {
+			<div class="np-routed-page-head">
+				<div>
+					<span class="np-kicker">Server management</span>
+					<h1 id="settings-title">Tools &amp; Settings</h1>
+					<p>Manage the panel, hosting policies, and connected services from one server administration workspace.</p>
+				</div>
+				<span class="np-pill np-pill-run">admin only</span>
 			</div>
-			<span class="np-pill np-pill-run">admin only</span>
-		</div>
+		}
 		if view.SettingsFocus != "" {
 			@settingsFocusPanel(data,view)
 		}
@@ -314,14 +316,16 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 
 templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 	<section class="np-settings-focus" data-np-settings-inventory aria-labelledby="settings-focus-title">
-		<a class="np-back-link" href="/tools-settings">@icon("corner-up-left") All tools and settings</a>
+		@subpageBar("/tools-settings", "All tools and settings", settingsFocusTrail(view.SettingsFocus)) {
+			<span class="np-pill np-pill-run">admin only</span>
+		}
 		switch view.SettingsFocus {
 			case "web-statistics":
 				if view.StatisticsSettings != nil {
 					@statisticsSettings(*view.StatisticsSettings,view)
 				}
 			case "server":
-					<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h2 id="settings-focus-title">Server Information</h2><p>Latest host, time, resource, and component inventory collected by the agent.</p></div><span class="np-pill np-pill-susp" data-np-server-inventory-state>unknown</span></div>
+					<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h1 id="settings-focus-title">Server Information</h1><p>Latest host, time, resource, and component inventory collected by the agent.</p></div><span class="np-pill np-pill-susp" data-np-server-inventory-state>unknown</span></div>
 				<dl class="np-settings-facts">
 					<div><dt>Hostname</dt><dd data-np-focus-hostname>Unknown</dd></div>
 					<div><dt>Operating system</dt><dd data-np-focus-os>Unknown</dd></div>
@@ -334,7 +338,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				@phpRuntimeInventory(view)
 			case "services":
 				<div class="np-settings-focus-head">
-					<div><span class="np-kicker">Server Management</span><h2 id="settings-focus-title">Managed Services</h2><p>Monitor the allowlisted services that power the panel and hosting stack. Changes are validated and serialized through the system operation queue.</p></div>
+					<div><span class="np-kicker">Server Management</span><h1 id="settings-focus-title">Managed Services</h1><p>Monitor the allowlisted services that power the panel and hosting stack. Changes are validated and serialized through the system operation queue.</p></div>
 					<div class="np-service-head-actions">
 						<span class="np-pill np-pill-susp" data-np-server-inventory-state>checking</span>
 						<button type="button" class="np-secondary-button np-service-refresh" data-np-service-refresh>
@@ -367,7 +371,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				<div class="np-settings-service-groups" data-np-focus-services aria-live="polite"><p class="np-empty">Loading managed services...</p></div>
 			case "updates":
 				<div class="np-settings-focus-head">
-					<div><span class="np-kicker">Server Management</span><h2 id="settings-focus-title">System Updates</h2><p>Review signed repository inventory, simulate package changes, and schedule guarded installations.</p></div>
+					<div><span class="np-kicker">Server Management</span><h1 id="settings-focus-title">System Updates</h1><p>Review signed repository inventory, simulate package changes, and schedule guarded installations.</p></div>
 					<div class="np-update-head-actions">
 						<span class="np-pill np-pill-susp" data-np-update-state>checking</span>
 						<button type="button" class="np-secondary-button np-update-refresh" data-np-update-refresh>
@@ -438,7 +442,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					<button type="submit" class="np-danger-button" data-np-update-install disabled data-np-confirm="Install the selected updates? Package services may restart.">Install updates</button>
 				</form>
 			case "security":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h2 id="settings-focus-title">Security Policy</h2><p>Managed nftables firewall (staged with timed auto-rollback), operational Fail2ban with panel-login protection, and login alerting.</p></div><span class="np-pill np-pill-susp" data-np-security-state>checking</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h1 id="settings-focus-title">Security Policy</h1><p>Managed nftables firewall (staged with timed auto-rollback), operational Fail2ban with panel-login protection, and login alerting.</p></div><span class="np-pill np-pill-susp" data-np-security-state>checking</span></div>
 				<p class="np-notice" data-np-security-smtp-warning hidden>SMTP delivery is not configured (NAKPANEL_SMTP_HOST / NAKPANEL_SMTP_FROM), so login and backup alerts stay in the panel only.</p>
 				<dl class="np-settings-facts">
 					<div><dt>Managed firewall</dt><dd data-np-security-firewall>Unknown</dd></div>
@@ -469,7 +473,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				</form>
 				<p class="np-notice" data-np-security-action-state hidden></p>
 			case "backups":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h2 id="settings-focus-title">Server Backups &amp; Disaster Recovery</h2><p>Whole-server archives (panel database, configuration, tenant data, mail, DNS, certificates) encrypted with AES-256-GCM and shipped to local, SFTP, or S3-compatible destinations on a schedule.</p></div><span class="np-pill np-pill-susp" data-np-backup-state>checking</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h1 id="settings-focus-title">Server Backups &amp; Disaster Recovery</h1><p>Whole-server archives (panel database, configuration, tenant data, mail, DNS, certificates) encrypted with AES-256-GCM and shipped to local, SFTP, or S3-compatible destinations on a schedule.</p></div><span class="np-pill np-pill-susp" data-np-backup-state>checking</span></div>
 				<p class="np-notice" data-np-backup-smtp-warning hidden>SMTP delivery is not configured (NAKPANEL_SMTP_HOST / NAKPANEL_SMTP_FROM), so backup failure alerts will stay in the panel only.</p>
 				<dl class="np-settings-facts">
 					<div><dt>Archive key</dt><dd data-np-backup-key>Unknown</dd></div>
@@ -498,7 +502,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				</div>
 				<p class="np-notice" data-np-backup-error hidden></p>
 			case "logs":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Monitoring &amp; Logs</span><h2 id="settings-focus-title">Diagnostics &amp; Activity</h2><p>Journal reads are source-allowlisted, capped at 1,000 entries, and limited to a 30-day window.</p></div><span class="np-pill np-pill-ok">bounded</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Monitoring &amp; Logs</span><h1 id="settings-focus-title">Diagnostics &amp; Activity</h1><p>Journal reads are source-allowlisted, capped at 1,000 entries, and limited to a 30-day window.</p></div><span class="np-pill np-pill-ok">bounded</span></div>
 				<form class="np-settings-log-toolbar" data-np-journal-filter>
 					<label>Source<select name="source">
 						<option value="panel">Panel</option>
@@ -524,7 +528,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 			case "dns":
 				@dnsSettingsFocus(view)
 			case "mail":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Mail</span><h2 id="settings-focus-title">Mail Queue &amp; Logs</h2><p>Metadata-only Stalwart queue inspection and bounded mail journal reads. Message bodies and arbitrary queries are never exposed.</p></div><span class="np-pill np-pill-ok">read only</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Mail</span><h1 id="settings-focus-title">Mail Queue &amp; Logs</h1><p>Metadata-only Stalwart queue inspection and bounded mail journal reads. Message bodies and arbitrary queries are never exposed.</p></div><span class="np-pill np-pill-ok">read only</span></div>
 				<form class="np-settings-log-toolbar" data-np-mail-queue-filter>
 					<label>State<select name="state"><option value="">All</option><option value="queued">Queued</option><option value="deferred">Deferred</option></select></label>
 					<label>Older than<select name="older_than_minutes"><option value="">Any age</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="1440">1 day</option></select></label>
@@ -551,7 +555,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					</table>
 				</div>
 			case "databases":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Databases</span><h2 id="settings-focus-title">MariaDB Administration</h2><p>Live health and tracked database checks. Names and principals come only from Nakpanel records.</p></div><span class="np-pill np-pill-susp" data-np-database-state>checking</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Databases</span><h1 id="settings-focus-title">MariaDB Administration</h1><p>Live health and tracked database checks. Names and principals come only from Nakpanel records.</p></div><span class="np-pill np-pill-susp" data-np-database-state>checking</span></div>
 					<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
 						<label><span>Confirm administrator password before rotating credentials or changing roles</span><input type="password" name="password" autocomplete="current-password" required/></label>
 						<button type="submit" class="np-secondary-button">Reauthenticate</button>
@@ -566,7 +570,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					</table>
 				</div>
 			case "applications":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Containers</span><h2 id="settings-focus-title">Provider Application Catalog</h2><p>Provider-curated, digest-pinned OCI recipes. Managed PHP releases and WordPress Toolkit live in their domain workspaces; Node.js and Python adapters remain unavailable.</p></div><span class="np-pill np-pill-ok">OCI catalog</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Containers</span><h1 id="settings-focus-title">Provider Application Catalog</h1><p>Provider-curated, digest-pinned OCI recipes. Managed PHP releases and WordPress Toolkit live in their domain workspaces; Node.js and Python adapters remain unavailable.</p></div><span class="np-pill np-pill-ok">OCI catalog</span></div>
 				<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Recipe</th><th scope="col">Runtime</th><th scope="col">Image</th><th scope="col">Status</th></tr></thead><tbody>
 					for _, preset := range data.SubscriptionServices.ApplicationPresets {
 						<tr><td data-label="Recipe"><strong>{ preset.Name }</strong><small>{ preset.Slug }</small></td><td data-label="Runtime">{ preset.Runtime }</td><td data-label="Image"><code>{ shortImageReference(preset.ImageRef) }</code></td><td data-label="Status">
@@ -590,7 +594,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					</table>
 				</div>
 			case "operations":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h2 id="settings-focus-title">Host Operations</h2><p>Disruptive operations run on the single-worker system queue and require recent authentication plus typed confirmation.</p></div><span class="np-pill np-pill-pend">guarded</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h1 id="settings-focus-title">Host Operations</h1><p>Disruptive operations run on the single-worker system queue and require recent authentication plus typed confirmation.</p></div><span class="np-pill np-pill-pend">guarded</span></div>
 					<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
 						<label><span>Confirm administrator password for host operations</span><input type="password" name="password" autocomplete="current-password" required/></label>
 						<button type="submit" class="np-secondary-button">Reauthenticate</button>
@@ -616,7 +620,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 }
 
 templ phpRuntimeInventory(view WorkspaceView) {
-	<div class="np-settings-focus-head"><div><span class="np-kicker">Web &amp; PHP</span><h2 id="settings-focus-title">PHP Runtime Inventory</h2><p>Only complete, validated PHP-FPM runtimes are offered to hosting plans and websites. System package controls remain outside the browser.</p></div>
+	<div class="np-settings-focus-head"><div><span class="np-kicker">Web &amp; PHP</span><h1 id="settings-focus-title">PHP Runtime Inventory</h1><p>Only complete, validated PHP-FPM runtimes are offered to hosting plans and websites. System package controls remain outside the browser.</p></div>
 		if view.PHPRuntimeInventory != nil && len(view.PHPRuntimeInventory.PHPVersions) > 0 {
 			<span class="np-pill np-pill-ok">{ formatPlanLimit(len(view.PHPRuntimeInventory.PHPVersions)) } ready</span>
 		} else {
@@ -636,8 +640,17 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 		<dl class="np-php-tool-summary"><div><dt>Composer</dt><dd>{ phpToolStatus(inventory.ComposerAvailable,"Composer "+inventory.ComposerVersion) }</dd><small>self-update disabled</small></div><div><dt>WP-CLI</dt><dd>{ phpToolStatus(inventory.WPCLIAvailable,"WP-CLI "+inventory.WPCLIVersion) }</dd><small>compatibility tooling</small></div><div><dt>Production default</dt><dd>PHP 8.4</dd><small>recommended for new sites</small></div></dl>
 		<div class="np-php-runtime-list">
 			for _, runtime := range inventory.PHPRuntimes {
-				<article class={ "np-php-runtime " + phpRuntimeState(runtime) }><header><div><span class="np-object-icon">PHP</span><div><h3>PHP { runtime.Version }</h3><p>{ phpRuntimeRecommendation(runtime) } · { phpSupportLabel(runtime.SupportStatus) }</p></div></div>@statusPill(phpRuntimeState(runtime))</header>
-					<dl><div><dt>CLI</dt><dd>{ yesNo(runtime.CLIAvailable) }</dd><code>{ runtime.CLIPath }</code></div><div><dt>PHP-FPM</dt><dd>{ yesNo(runtime.FPMAvailable) }</dd><code>{ runtime.FPMPath }</code></div><div><dt>FPM validation</dt><dd>{ yesNo(runtime.FPMConfigValid) }</dd></div><div><dt>OPcache</dt><dd>{ yesNo(runtime.OPcacheAvailable) }</dd></div></dl>
+				<article class={ "np-php-runtime " + phpRuntimeState(runtime) }><header><div><span class="np-object-icon">PHP</span><div><div class="np-php-runtime-title"><h3>PHP { runtime.Version }</h3>
+					if runtime.Version == "8.4" {
+						<span class="np-pill np-pill-run">Default</span>
+					}
+				</div><p>{ phpRuntimeRecommendation(runtime) } · { phpSupportLabel(runtime.SupportStatus) }</p></div></div>@statusPill(phpRuntimeState(runtime))</header>
+					<dl>
+						<div><dt>CLI</dt><dd class={ phpCheckClass(runtime.CLIAvailable) }>@icon(phpCheckIcon(runtime.CLIAvailable))<span>{ yesNo(runtime.CLIAvailable) }</span></dd><code>{ runtime.CLIPath }</code></div>
+						<div><dt>PHP-FPM</dt><dd class={ phpCheckClass(runtime.FPMAvailable) }>@icon(phpCheckIcon(runtime.FPMAvailable))<span>{ yesNo(runtime.FPMAvailable) }</span></dd><code>{ runtime.FPMPath }</code></div>
+						<div><dt>FPM validation</dt><dd class={ phpCheckClass(runtime.FPMConfigValid) }>@icon(phpCheckIcon(runtime.FPMConfigValid))<span>{ yesNo(runtime.FPMConfigValid) }</span></dd><small>pool syntax check</small></div>
+						<div><dt>OPcache</dt><dd class={ phpCheckClass(runtime.OPcacheAvailable) }>@icon(phpCheckIcon(runtime.OPcacheAvailable))<span>{ yesNo(runtime.OPcacheAvailable) }</span></dd><small>opcode cache</small></div>
+					</dl>
 					@phpExtensionSummary(runtime)
 					if len(runtime.ValidationErrors) > 0 {
 						<div class="np-php-validation-errors"><strong>Capability checks</strong><ul>

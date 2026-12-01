@@ -24,7 +24,7 @@ templ mailDomainWorkspace(site dashboard.Site, subscription types.SubscriptionSu
 		<div class="np-mail-notice" role="status">Mail service is disabled. Enable it in Mail domain settings before connecting to this domain.</div>
 	}
 	if mailFormView(view.MailView) {
-		<a class="np-mail-back" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"addresses")) }>@icon("arrow-left") Back to email addresses</a>
+		@backLink(mailWorkspaceURL(view,site.ID,"addresses"), "Back to email addresses")
 		<section class="np-mail-form-page np-mail-settings-page">
 			if view.MailView=="webmail" {
 				<h3>{ mailWebmailSiteAction(site,subscription,data) }</h3>
@@ -42,9 +42,9 @@ templ mailDomainWorkspace(site dashboard.Site, subscription types.SubscriptionSu
 			}
 		</section>
 	} else if view.MailView=="connection" {
-		<div class="np-mail-connection-page"><a class="np-mail-back" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"addresses")) }>@icon("arrow-left") Back to email addresses</a>@MailClientContent(view)</div>
+		<div class="np-mail-connection-page">@backLink(mailWorkspaceURL(view,site.ID,"addresses"), "Back to email addresses")@MailClientContent(view)</div>
 	} else if view.MailView=="settings" {
-		<a class="np-mail-back" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"addresses")) }>@icon("arrow-left") Back to email addresses</a>
+		@backLink(mailWorkspaceURL(view,site.ID,"addresses"), "Back to email addresses")
 		<section class="np-mail-settings-page"><h3>Mail domain settings</h3>@mailDomainForm(subscription,domain,data,view,"site-mail",site.ID)@mailWebmailControls(site,subscription,domain,data,view,"site-mail")</section>
 	} else {
 		<nav class="np-mail-tabs" aria-label="Mail resources"><a class={ mailTabClass(view.MailView!="aliases") } href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"addresses")) } aria-current={ mailCurrent(view.MailView!="aliases") }>Email addresses ({ formatPlanLimit(len(mailboxes)) })</a><a class={ mailTabClass(view.MailView=="aliases") } href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"aliases")) } aria-current={ mailCurrent(view.MailView=="aliases") }>Aliases ({ formatPlanLimit(len(aliases)) })</a></nav>

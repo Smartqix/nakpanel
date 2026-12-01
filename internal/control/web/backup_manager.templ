@@ -6,7 +6,7 @@ import (
 )
 
 templ BackupRemovalContent(view WorkspaceView, model BackupRemovalView) {
-	<header class="np-dialog-head"><div><span class="np-eyebrow">Backup Manager</span><h2 id="np-backup-removal-title">Remove selected backups?</h2><p>Only the selected recovery points will be permanently removed.</p></div><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close confirmation">@icon("x")</button></header>
+	<header class="np-dialog-head"><div><span class="np-kicker">Backup Manager</span><h2 id="np-backup-removal-title">Remove selected backups?</h2><p>Only the selected recovery points will be permanently removed.</p></div><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close confirmation">@icon("x")</button></header>
 	<form method="post" action={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(model.Preview.SubscriptionID)+"/backups/remove")) } data-np-backup-remove-form>
 		@csrfInput(view)
 		<input type="hidden" name="approval" value={ model.Approval }/>

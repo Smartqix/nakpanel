@@ -174,62 +174,95 @@ templ RoutedFragment(title string, user auth.SessionUser, data dashboard.Data, a
 }
 
 templ routedSidebar(user auth.SessionUser, data dashboard.Data, view WorkspaceView) {
-
+	{{ sideHealth := sidebarAttention(data, view) }}
 	<aside class="np-routed-side" data-np-sidebar>
 		<div class="np-side-brand">
-			<span class="np-brand-mark" aria-hidden="true">n</span>
+			<span class="np-brand-mark" aria-hidden="true">n<span class={ "np-brand-health-dot " + attentionHealthClass(sideHealth) } title={ attentionHealthLabel(sideHealth) }></span></span>
 			<span class="np-side-brand-text"><strong>nakpanel</strong><small>{ panelHostname(ctx) }</small></span>
-			{{ sideHealth := sidebarAttention(data, view) }}
-			<span class={ "np-side-health " + attentionHealthClass(sideHealth) } title={ attentionHealthLabel(sideHealth) }>
-				<span class="np-side-health-dot" aria-hidden="true"></span>
-				<span class="np-sr-only">{ attentionHealthLabel(sideHealth) }</span>
-			</span>
-			<button type="button" class="np-icon-button np-sidebar-toggle" data-np-sidebar-toggle aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">@icon("arrow-left")</button>
+			<button type="button" class="np-icon-button np-sidebar-toggle" data-np-sidebar-toggle aria-label="Collapse sidebar" aria-expanded="true" aria-keyshortcuts="[" title="Collapse sidebar" data-np-tooltip="Collapse sidebar ([)">
+				<span class="np-sidebar-icon-collapse" aria-hidden="true">@icon("panel-left-close")</span>
+				<span class="np-sidebar-icon-expand" aria-hidden="true">@icon("panel-left-open")</span>
+			</button>
+			<button type="button" class="np-icon-button np-mobile-close" data-np-menu-close aria-label="Close navigation" title="Close navigation">@icon("x")</button>
 		</div>
 		if view.SupportCustomerID > 0 {
 			<div class="np-side-support" role="status">
-				<span>Support view</span>
-				<strong>Viewing as { view.SupportCustomerName }</strong>
-				<form method="post" action={ templ.SafeURL("/support/customers/" + formatJobID(view.SupportCustomerID) + "/exit") }>
+				<div class="np-side-support-full">
+					<span>Support view</span>
+					<strong>Viewing as { view.SupportCustomerName }</strong>
+					<form method="post" action={ templ.SafeURL("/support/customers/" + formatJobID(view.SupportCustomerID) + "/exit") }>
+						@csrfInput(view)
+						<button type="submit">Exit support view</button>
+					</form>
+				</div>
+				<form class="np-side-support-rail" method="post" action={ templ.SafeURL("/support/customers/" + formatJobID(view.SupportCustomerID) + "/exit") }>
 					@csrfInput(view)
-					<button type="submit">Exit support view</button>
+					<button type="submit" class="np-side-support-rail-btn" aria-label={ "Exit support view for " + view.SupportCustomerName } data-np-tooltip={ "Support view: " + view.SupportCustomerName + " — Exit" }>
+						@icon("eye")
+						<span class="np-side-support-dot" aria-hidden="true"></span>
+					</button>
 				</form>
 			</div>
 		} else {
 			<div class="np-side-scope">
 				<span class="np-side-scope-pill">{ roleScopeLabel(user.Role) }</span>
+				<a href={ templ.SafeURL(workspacePath(view, "/activity")) } class={ "np-side-health " + attentionHealthClass(sideHealth) } title={ attentionHealthLabel(sideHealth) } aria-label={ attentionHealthLabel(sideHealth) }>
+					<span class="np-side-health-dot" aria-hidden="true"></span>
+					<span class="np-side-health-text">{ attentionHealthShortLabel(sideHealth) }</span>
+				</a>
 			</div>
 		}
+		<div class="np-side-mobile-search">
+			<button type="button" class="np-side-search-btn" data-np-palette-open data-np-menu-close aria-label="Open command palette">
+				@icon("search")
+				<span>Search sites, tools...</span>
+				<kbd>⌘K</kbd>
+			</button>
+		</div>
 		<nav class="np-routed-nav" aria-label="Primary navigation">
-			@navRoute(workspacePath(view, "/dashboard"), "Home", "home", routeActive(view.Route, "dashboard"), "")
+			<div class="np-nav-group" role="group">
+				@navRoute(workspacePath(view, "/dashboard"), "Home", "home", routeActive(view.Route, "dashboard"), "")
+			</div>
 			if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
-				<span class="np-nav-label">Hosting services</span>
-				@navRoute("/customers", "Customers", "users", routeActive(view.Route, "customers", "customer-detail"), "")
-				@navRoute("/resellers", "Resellers", "users", routeActive(view.Route, "resellers", "reseller-detail"), "")
-				@navRoute("/sites", "Websites", "globe", routeActive(view.Route, "sites", "site-new", "site-detail", "site-files", "site-file-edit", "site-setup", "site-removal", "site-removal-progress"), "")
-				@navRoute("/subscriptions", "Subscriptions", "card", routeActive(view.Route, "subscriptions", "subscription-detail", "subscription-new"), "")
-				@navRoute("/service-plans", "Service Plans", "layers", routeActive(view.Route, "service-plans", "plan-detail", "plan-new", "addon-detail", "addon-new", "reseller-plan-new"), "")
-				<span class="np-nav-label">Server management</span>
-				@navRoute("/activity", "Activity", "activity", routeActive(view.Route, "activity"),formatBadgeCount(view.Operations.Counts.OpenIssues))
-				@navRoute("/tools-settings", "Tools & Settings", "settings", routeActive(view.Route, "tools-settings"), "")
+				<div class="np-nav-group" role="group" aria-labelledby="np-nav-hosting">
+					<span class="np-nav-label" id="np-nav-hosting">Hosting services</span>
+					@navRoute("/customers", "Customers", "users", routeActive(view.Route, "customers", "customer-detail"), "")
+					@navRoute("/resellers", "Resellers", "briefcase", routeActive(view.Route, "resellers", "reseller-detail"), "")
+					@navRoute("/sites", "Websites", "globe", routeActive(view.Route, "sites", "site-new", "site-detail", "site-files", "site-file-edit", "site-setup", "site-removal", "site-removal-progress"), "")
+					@navRoute("/subscriptions", "Subscriptions", "card", routeActive(view.Route, "subscriptions", "subscription-detail", "subscription-new"), "")
+					@navRoute("/service-plans", "Service Plans", "layers", routeActive(view.Route, "service-plans", "plan-detail", "plan-new", "addon-detail", "addon-new", "reseller-plan-new"), "")
+				</div>
+				<div class="np-nav-group" role="group" aria-labelledby="np-nav-server">
+					<span class="np-nav-label" id="np-nav-server">Server management</span>
+					@navRoute("/activity", "Activity", "activity", routeActive(view.Route, "activity"),formatBadgeCount(view.Operations.Counts.OpenIssues))
+					@navRoute("/tools-settings", "Tools & Settings", "settings", routeActive(view.Route, "tools-settings"), "")
+				</div>
 			} else if user.Role == auth.RoleReseller && view.SupportCustomerID == 0 {
-				<span class="np-nav-label">Hosting services</span>
-				@navRoute("/customers", "Customers", "users", routeActive(view.Route, "customers", "customer-detail"), "")
-				@navRoute("/sites", "Websites", "globe", routeActive(view.Route, "sites", "site-new", "site-detail", "site-files", "site-file-edit", "site-setup", "site-removal", "site-removal-progress"), "")
-				@navRoute("/subscriptions", "Subscriptions", "card", routeActive(view.Route, "subscriptions", "subscription-detail", "subscription-new"), "")
-		@navRoute("/service-plans", "Service Plans", "layers", routeActive(view.Route, "service-plans", "plan-detail", "plan-new", "addon-detail", "addon-new"), "")
-				<span class="np-nav-label">Account</span>
-				@navRoute("/activity", "Activity", "activity", routeActive(view.Route, "activity"), formatBadgeCount(view.Operations.Counts.OpenIssues))
-				@navRoute("/tools-utilities", "Tools & Utilities", "settings", routeActive(view.Route, "tools-utilities"), "")
-				@navRoute("/my-resources", "My Resources", "activity", routeActive(view.Route, "my-resources"), "")
+				<div class="np-nav-group" role="group" aria-labelledby="np-nav-hosting">
+					<span class="np-nav-label" id="np-nav-hosting">Hosting services</span>
+					@navRoute("/customers", "Customers", "users", routeActive(view.Route, "customers", "customer-detail"), "")
+					@navRoute("/sites", "Websites", "globe", routeActive(view.Route, "sites", "site-new", "site-detail", "site-files", "site-file-edit", "site-setup", "site-removal", "site-removal-progress"), "")
+					@navRoute("/subscriptions", "Subscriptions", "card", routeActive(view.Route, "subscriptions", "subscription-detail", "subscription-new"), "")
+					@navRoute("/service-plans", "Service Plans", "layers", routeActive(view.Route, "service-plans", "plan-detail", "plan-new", "addon-detail", "addon-new"), "")
+				</div>
+				<div class="np-nav-group" role="group" aria-labelledby="np-nav-account">
+					<span class="np-nav-label" id="np-nav-account">Account</span>
+					@navRoute("/activity", "Activity", "activity", routeActive(view.Route, "activity"), formatBadgeCount(view.Operations.Counts.OpenIssues))
+					@navRoute("/tools-utilities", "Tools & Utilities", "settings", routeActive(view.Route, "tools-utilities"), "")
+					@navRoute("/my-resources", "My Resources", "chart", routeActive(view.Route, "my-resources"), "")
+				</div>
 			} else {
-				<span class="np-nav-label">Hosting services</span>
-				@navRoute(workspacePath(view, "/sites"), "Websites & Domains", "globe", routeActive(view.Route, "sites", "site-new", "site-detail", "site-files", "site-file-edit", "site-setup", "site-removal", "site-removal-progress"), "")
-				@navRoute(workspacePath(view, "/mail"), "Mail", "mail", routeActive(view.Route, "mail"), "")
-				@navRoute(workspacePath(view, "/backups"), "Backups", "archive", routeActive(view.Route, "backups"), "")
- @navRoute(workspacePath(view,"/activity"),"Activity","activity",routeActive(view.Route,"activity"),formatBadgeCount(view.Operations.Counts.OpenIssues))
-				<span class="np-nav-label">Account</span>
-				@navRoute(workspacePath(view, "/subscriptions"), "Account & Usage", "card", routeActive(view.Route, "subscriptions", "subscription-detail"), "")
+				<div class="np-nav-group" role="group" aria-labelledby="np-nav-hosting">
+					<span class="np-nav-label" id="np-nav-hosting">Hosting services</span>
+					@navRoute(workspacePath(view, "/sites"), "Websites & Domains", "globe", routeActive(view.Route, "sites", "site-new", "site-detail", "site-files", "site-file-edit", "site-setup", "site-removal", "site-removal-progress"), "")
+					@navRoute(workspacePath(view, "/mail"), "Mail", "mail", routeActive(view.Route, "mail"), "")
+					@navRoute(workspacePath(view, "/backups"), "Backups", "archive", routeActive(view.Route, "backups"), "")
+					@navRoute(workspacePath(view,"/activity"),"Activity","activity",routeActive(view.Route,"activity"),formatBadgeCount(view.Operations.Counts.OpenIssues))
+				</div>
+				<div class="np-nav-group" role="group" aria-labelledby="np-nav-account">
+					<span class="np-nav-label" id="np-nav-account">Account</span>
+					@navRoute(workspacePath(view, "/subscriptions"), "Account & Usage", "card", routeActive(view.Route, "subscriptions", "subscription-detail"), "")
+				</div>
 			}
 		</nav>
 		<div class="np-side-footer">
@@ -239,18 +272,18 @@ templ routedSidebar(user auth.SessionUser, data dashboard.Data, view WorkspaceVi
 				<small>{ accountRoleLabel(user, view) }</small>
 			</span>
 			if view.SupportCustomerID == 0 {
-				<a href="/account/2fa" class={ "np-side-signout np-side-security " + routeActive(view.Route, "account-2fa") } title="Two-factor authentication" aria-label="Two-factor authentication" aria-current={ ariaCurrent(routeActive(view.Route, "account-2fa")) }>@icon("lock")</a>
+				<a href="/account/2fa" class={ "np-side-signout np-side-security " + routeActive(view.Route, "account-2fa") } aria-label="Two-factor authentication" aria-current={ ariaCurrent(routeActive(view.Route, "account-2fa")) } data-np-tooltip="Two-factor authentication">@icon("lock")</a>
 			}
 			<form method="post" action="/logout">
 				@csrfInput(view)
-				<button class="np-side-signout" type="submit" title={ "Sign out " + user.Email } aria-label={ "Sign out " + user.Email }>@icon("corner-up-left")</button>
+				<button class="np-side-signout" type="submit" aria-label={ "Sign out " + user.Email } data-np-tooltip="Sign out">@icon("log-out")</button>
 			</form>
 		</div>
 	</aside>
 }
 
 templ navRoute(path string, label string, iconName string, active string, badge string) {
-	<a href={ templ.SafeURL(path) } class={ "np-routed-nav-item " + active } aria-current={ ariaCurrent(active) } title={ label } aria-label={ label }>
+	<a href={ templ.SafeURL(path) } class={ "np-routed-nav-item " + active } aria-current={ ariaCurrent(active) } aria-label={ label } data-np-tooltip={ navTooltipLabel(label, badge) }>
 		@icon(iconName)
 		<span>{ label }</span>
 		if label == "Activity" {
@@ -1391,7 +1424,19 @@ templ phpDeploymentDetail(deployment types.PHPDeployment, workspace controlphpap
 }
 
 templ phpExtensionSummary(runtime types.PHPRuntimeCapability) {
-	<div class="np-php-extension-summary"><div><strong>Loaded extension baseline</strong><span>{ phpExtensionList(runtime.Extensions) }</span></div><div><strong>Missing required extensions</strong><span class={ phpMissingExtensionClass(runtime.MissingExtensions) }>{ phpMissingExtensionList(runtime.MissingExtensions) }</span></div></div>
+	<div class="np-php-extension-summary">
+		<div class="np-php-extension-baseline">
+			<strong>Loaded extension baseline</strong>
+			@tagDisclosure(phpExtensionCountLabel(runtime.Extensions), runtime.Extensions)
+		</div>
+		<div class="np-php-extension-missing">
+			if len(runtime.MissingExtensions) == 0 {
+				<span class="np-pill np-pill-ok">@icon("shield-check")<span>0 missing required extensions</span></span>
+			} else {
+				<span class="np-pill np-pill-fail">@icon("triangle-alert")<span>Missing required: { phpMissingExtensionList(runtime.MissingExtensions) }</span></span>
+			}
+		</div>
+	</div>
 }
 
 templ phpApplicationDialogs(item dashboard.Site, data dashboard.Data, workspace controlphpapp.Workspace, mutationGate phpMutationGate, view WorkspaceView) {
@@ -1905,7 +1950,7 @@ templ wordpressUninstallDialog(item dashboard.Site, instance controlwordpress.In
 templ routedFileManager(view WorkspaceView) {
 	if data := view.FileManager; data != nil {
 		@pageHead("Website files", "File Manager", data.Domain + " · public_html") {
-			<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(data.SiteID))) }>Back to website</a>
+			@backLink(workspacePath(view,"/sites/"+formatJobID(data.SiteID)), "Back to website")
 		}
 		<div class="np-domain-commandbar">
 			<div>@statusPill("active")<span>{ data.Domain }</span><span>public_html</span></div>
@@ -2047,7 +2092,7 @@ templ fileBatchDialog(view WorkspaceView, data *FileManagerView, id string, titl
 templ routedFileEditor(view WorkspaceView) {
 	if data := view.FileEditor; data != nil {
 		@pageHead("File Manager", data.Name, data.Domain + " · public_html/" + data.Path) {
-			<a class="np-secondary-link" href={ templ.SafeURL(fileManagerPath(view,data.SiteID,fileParent(data.Path))) }>Back to files</a>
+			@backLink(fileManagerPath(view,data.SiteID,fileParent(data.Path)), "Back to files")
 		}
 		<div class="np-domain-commandbar">
 			<div>@statusPill("active")<span>{ data.Domain }</span><span>public_html/{ data.Path }</span></div>
@@ -2449,7 +2494,7 @@ templ routedCustomers(data dashboard.Data, view WorkspaceView) {
 templ routedCustomerDetail(data dashboard.Data, user auth.SessionUser, view WorkspaceView) {
 	if customer, ok := customerByID(data.Customers, view.DetailID); ok {
 		@pageHead("Customer", displayCustomer(customer), customer.Email) {
-			<a class="np-secondary-link" href="/customers">Back to customers</a>
+			@backLink("/customers", "Back to customers")
 		}
 		<div class="np-detail-grid">
 			<section class="np-panel"><div class="np-panel-title"><h2>Profile</h2>@statusPill(customer.Status)</div>

@@ -1,0 +1,36 @@
+package web
+
+templ backLink(href string, label string) {
+	<a class="np-back-link" href={ templ.SafeURL(href) }>@icon("arrow-left")<span>{ label }</span></a>
+}
+
+templ subpageBar(backHref string, backLabel string, trail string) {
+	<div class="np-subpage-bar">
+		<div class="np-subpage-bar-nav">
+			@backLink(backHref, backLabel)
+			if trail != "" {
+				<span class="np-subpage-trail" aria-hidden="true">/</span>
+				<span class="np-subpage-trail">{ trail }</span>
+			}
+		</div>
+		{ children... }
+	</div>
+}
+
+templ tagDisclosure(summary string, tags []string) {
+	<details class="np-tag-disclosure">
+		<summary class="np-tag-disclosure-trigger">
+			<span>{ summary }</span>
+			@icon("chevron-down")
+		</summary>
+		<div class="np-tag-list">
+			if len(tags) == 0 {
+				<span class="np-muted">None</span>
+			} else {
+				for _, tag := range tags {
+					<span class="np-tag">{ tag }</span>
+				}
+			}
+		</div>
+	</details>
+}

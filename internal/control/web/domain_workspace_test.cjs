@@ -414,9 +414,9 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
       getItem: (k) => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v))
     },
-    matchMedia: () => ({
+    matchMedia: (q) => ({
       matches: false,
-      addEventListener(type, fn) { if (type === 'change') mediaChangeFn = fn; }
+      addEventListener(type, fn) { if (type === 'change' && (!q || q.includes('prefers-color-scheme'))) mediaChangeFn = fn; }
     }),
     addEventListener(type, fn) { (winListeners[type] ||= []).push(fn); },
     NakpanelToasts: { show: (msg, tone) => toastMessages.push({ msg, tone }) },
@@ -483,6 +483,7 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
   assert.equal(sidebarBtn.getAttribute('aria-pressed'), 'true');
   assert.equal(sidebarBtn.getAttribute('aria-label'), 'Expand sidebar');
   assert.equal(sidebarBtn.getAttribute('title'), 'Expand sidebar');
+  assert.equal(sidebarBtn.getAttribute('data-np-tooltip'), 'Expand sidebar ([)');
 
   docListeners.click.forEach((fn) => fn({ target: themeBtn, preventDefault() {} }));
   assert.equal(document.documentElement.dataset.npTheme, 'dark');
@@ -505,6 +506,16 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
   (winListeners.storage || []).forEach((fn) => fn({ key: 'np-sidebar-collapsed', newValue: 'false' }));
   assert.equal(document.documentElement.dataset.npSidebarCollapsed, 'false');
   assert.equal(sidebarBtn.getAttribute('aria-label'), 'Collapse sidebar');
+  assert.equal(sidebarBtn.getAttribute('data-np-tooltip'), 'Collapse sidebar ([)');
+
+  // Keyboard '[' toggles sidebar collapse, but ignores input elements
+  docListeners.keydown.forEach((fn) => fn({ key: '[', target: { tagName: 'INPUT' }, preventDefault() {} }));
+  assert.equal(document.documentElement.dataset.npSidebarCollapsed, 'false');
+  docListeners.keydown.forEach((fn) => fn({ key: '[', target: { tagName: 'BODY' }, preventDefault() {} }));
+  assert.equal(document.documentElement.dataset.npSidebarCollapsed, 'true');
+  assert.equal(sidebarBtn.getAttribute('data-np-tooltip'), 'Expand sidebar ([)');
+  docListeners.keydown.forEach((fn) => fn({ key: '[', target: { tagName: 'BODY' }, preventDefault() {} }));
+  assert.equal(document.documentElement.dataset.npSidebarCollapsed, 'false');
 
   // 4. Cockpit live pulse
   await new Promise((r) => setImmediate(r));
@@ -527,6 +538,119 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
   assert.equal(pulseServices.children[2].className, 'np-pill np-pill-fail');
   assert.equal(pulseServices.children[3].textContent, 'PHP 8.4: Running');
   assert.equal(pulseServices.children[3].className, 'np-pill np-pill-ok');
+});
+
+test('mobile drawer manages scrim, inert main area, Escape close, and focus restoration', () => {
+  const vm = require('node:vm');
+  const docListeners = {};
+  const bodyClasses = new Set();
+  let focusedEl = null;
+
+  const menuBtn = {
+    attrs: new Map([['aria-expanded', 'false']]),
+    matches: () => false,
+    setAttribute(k, v) { this.attrs.set(k, String(v)); },
+    getAttribute(k) { return this.attrs.get(k) ?? null; },
+    closest: (s) => (s === '[data-np-menu]' ? menuBtn : null),
+    focus() { focusedEl = menuBtn; }
+  };
+  const closeBtn = {
+    matches: (s) => s === '[data-np-menu-close]',
+    closest: (s) => (s === '[data-np-menu-close]' ? closeBtn : null),
+    focus() { focusedEl = closeBtn; }
+  };
+  const sideToggle = { dataset: {}, setAttribute() {} };
+  const scrim = { hidden: true };
+  const routedMain = { inert: false };
+  let openDialog = null;
+  let mobileViewport = true;
+  let desktopCrossFn = null;
+  const body = {
+    classList: {
+      add: (c) => bodyClasses.add(c),
+      remove: (c) => bodyClasses.delete(c),
+      contains: (c) => bodyClasses.has(c),
+      toggle: (c, force) => (force === undefined ? (bodyClasses.has(c) ? bodyClasses.delete(c) : bodyClasses.add(c)) : (force ? bodyClasses.add(c) : bodyClasses.delete(c)))
+    }
+  };
+  const document = {
+    documentElement: { dataset: { npTheme: 'light', npSidebarCollapsed: 'false' }, classList: { add() {} } },
+    body,
+    querySelector(s) {
+      return {
+        '[data-np-menu]': menuBtn,
+        '.np-mobile-scrim': scrim,
+        '.np-mobile-close': closeBtn,
+        '.np-routed-main': routedMain,
+        'dialog[open]': openDialog
+      }[s] || null;
+    },
+    querySelectorAll: (s) => (s === '[data-np-sidebar-toggle]' ? [sideToggle] : []),
+    contains: () => true,
+    addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); }
+  };
+  const window = {
+    document,
+    location: { href: 'https://panel.test/dashboard', search: '' },
+    matchMedia: (q) => ({
+      matches: q.includes('max-width: 760px') ? mobileViewport : !mobileViewport,
+      addEventListener(_t, fn) { if (q.includes('min-width: 761px')) desktopCrossFn = fn; }
+    }),
+    addEventListener() {},
+    NakpanelUI: {
+      lifecycle: { onMount() {}, signal: () => new AbortController().signal },
+      createDialogController: () => ({ prepare() {}, unmount() {}, open() {}, close() {}, prefill() {}, top: () => null }),
+      fetch: async () => ({ ok: true, json: async () => ({}) }),
+      setBusy() {}
+    }
+  };
+
+  vm.runInNewContext(fs.readFileSync(require.resolve('./static/app.js'), 'utf8'), {
+    window,
+    document,
+    URL,
+    URLSearchParams,
+    FormData: class {},
+    AbortController,
+    WeakMap,
+    Set,
+    Event: class { constructor(type) { this.type = type; } }
+  });
+
+  assert.equal(typeof window.NakpanelUI.toggleSidebar, 'function');
+  assert.equal(typeof window.NakpanelUI.toggleTheme, 'function');
+
+  // Mobile viewport ignores '[' sidebar collapse shortcut
+  docListeners.keydown.forEach((fn) => fn({ key: '[', target: { tagName: 'BODY' }, preventDefault() {} }));
+  assert.equal(document.documentElement.dataset.npSidebarCollapsed, 'false');
+
+  docListeners.click.forEach((fn) => fn({ target: menuBtn, preventDefault() {} }));
+  assert.equal(bodyClasses.has('np-sidebar-open'), true);
+  assert.equal(menuBtn.getAttribute('aria-expanded'), 'true');
+  assert.equal(scrim.hidden, false);
+  assert.equal(routedMain.inert, true);
+  assert.equal(focusedEl, closeBtn);
+
+  // Open dialog owns Escape while active
+  openDialog = { open: true };
+  docListeners.keydown.forEach((fn) => fn({ key: 'Escape', preventDefault() {} }));
+  assert.equal(bodyClasses.has('np-sidebar-open'), true);
+  openDialog = null;
+
+  docListeners.keydown.forEach((fn) => fn({ key: 'Escape', preventDefault() {} }));
+  assert.equal(bodyClasses.has('np-sidebar-open'), false);
+  assert.equal(menuBtn.getAttribute('aria-expanded'), 'false');
+  assert.equal(scrim.hidden, true);
+  assert.equal(routedMain.inert, false);
+  assert.equal(focusedEl, menuBtn);
+
+  // Crossing desktop breakpoint clears open mobile drawer and main inert lock
+  docListeners.click.forEach((fn) => fn({ target: menuBtn, preventDefault() {} }));
+  assert.equal(routedMain.inert, true);
+  mobileViewport = false;
+  if (desktopCrossFn) desktopCrossFn({ matches: true });
+  assert.equal(bodyClasses.has('np-sidebar-open'), false);
+  assert.equal(routedMain.inert, false);
 });
 
 test('domains.js stops propagation on .np-domain-card-head a[href] clicks including Cmd/Ctrl+click', () => {

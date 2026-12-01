@@ -431,6 +431,9 @@
       setActiveState(link, hasClass(nextLink, 'is-active'));
       if (getAttr(nextLink, 'aria-current') === 'page') link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
+      var nextTip = getAttr(nextLink, 'data-np-tooltip');
+      if (nextTip !== null) link.setAttribute('data-np-tooltip', nextTip);
+      else link.removeAttribute('data-np-tooltip');
       var liveBadge = link.querySelector ? link.querySelector('.np-nav-badge') : null;
       var nextBadge = nextLink.querySelector ? nextLink.querySelector('.np-nav-badge') : null;
       if (nextBadge) {
@@ -456,6 +459,27 @@
       setActiveState(liveSecurity, hasClass(nextSecurity, 'is-active'));
       if (getAttr(nextSecurity, 'aria-current') === 'page') liveSecurity.setAttribute('aria-current', 'page');
       else liveSecurity.removeAttribute('aria-current');
+    }
+    var liveHealth = existingSide.querySelector ? existingSide.querySelector('.np-side-health') : null;
+    var nextHealth = nextSide.querySelector ? nextSide.querySelector('.np-side-health') : null;
+    if (liveHealth && nextHealth) {
+      var nextHealthCls = getAttr(nextHealth, 'class');
+      if (nextHealthCls !== null) liveHealth.setAttribute('class', nextHealthCls);
+      var nextHealthTitle = getAttr(nextHealth, 'title');
+      if (nextHealthTitle !== null) liveHealth.setAttribute('title', nextHealthTitle);
+      var nextHealthAria = getAttr(nextHealth, 'aria-label');
+      if (nextHealthAria !== null) liveHealth.setAttribute('aria-label', nextHealthAria);
+      var liveHealthText = liveHealth.querySelector ? liveHealth.querySelector('.np-side-health-text') : null;
+      var nextHealthText = nextHealth.querySelector ? nextHealth.querySelector('.np-side-health-text') : null;
+      if (liveHealthText && nextHealthText) liveHealthText.textContent = nextHealthText.textContent;
+    }
+    var liveBrandDot = existingSide.querySelector ? existingSide.querySelector('.np-brand-health-dot') : null;
+    var nextBrandDot = nextSide.querySelector ? nextSide.querySelector('.np-brand-health-dot') : null;
+    if (liveBrandDot && nextBrandDot) {
+      var nextDotCls = getAttr(nextBrandDot, 'class');
+      if (nextDotCls !== null) liveBrandDot.setAttribute('class', nextDotCls);
+      var nextDotTitle = getAttr(nextBrandDot, 'title');
+      if (nextDotTitle !== null) liveBrandDot.setAttribute('title', nextDotTitle);
     }
   }
   function syncTopbar(existingTop, nextTop) {
@@ -714,7 +738,10 @@
         document.body.dataset.npRoute = meta.route;
       }
       document.title = meta.title;
-      var scrim = document.querySelector('[data-np-menu-close]'); if (scrim) scrim.hidden = true;
+      var scrim = document.querySelector('.np-mobile-scrim') || document.querySelector('[data-np-menu-close]'); if (scrim) scrim.hidden = true;
+      if (document.body && document.body.classList && typeof document.body.classList.remove === 'function') document.body.classList.remove('np-sidebar-open');
+      var routedMain = document.querySelector('.np-routed-main'); if (routedMain) routedMain.inert = false;
+      var menuBtn = document.querySelector('[data-np-menu]'); if (menuBtn && menuBtn.setAttribute) menuBtn.setAttribute('aria-expanded', 'false');
       var scrollY = options.pop ? options.scrollY || 0 : options.refresh || (options.post && meta.keepShell) ? window.scrollY : 0;
       if ((!meta.keepShell || !options.post || options.redirected) && (!options.post || options.redirected)) {
         currentURL = finalURL;

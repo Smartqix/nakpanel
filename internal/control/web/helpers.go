@@ -409,6 +409,39 @@ func phpExtensionList(items []string) string {
 	return strings.Join(items, ", ")
 }
 
+func phpExtensionCountLabel(items []string) string {
+	if len(items) == 1 {
+		return "1 loaded extension"
+	}
+	return fmt.Sprintf("%d loaded extensions", len(items))
+}
+
+func settingsHeadingID(view WorkspaceView) string {
+	if view.SettingsFocus != "" {
+		return "settings-focus-title"
+	}
+	return "settings-title"
+}
+
+func settingsFocusTrail(focus string) string {
+	switch focus {
+	case "php", "dns", "web-statistics":
+		return "Web & PHP"
+	case "server", "services", "updates", "operations":
+		return "Server Management"
+	case "security", "backups":
+		return "Security"
+	case "logs":
+		return "Monitoring & Logs"
+	case "mail":
+		return "Mail"
+	case "databases", "applications":
+		return "Applications & Databases"
+	default:
+		return "Tools & Settings"
+	}
+}
+
 func phpMissingExtensionList(items []string) string {
 	if len(items) == 0 {
 		return "None"
@@ -421,6 +454,20 @@ func phpMissingExtensionClass(items []string) string {
 		return "is-missing"
 	}
 	return ""
+}
+
+func phpCheckClass(ok bool) string {
+	if ok {
+		return "np-php-check-ok"
+	}
+	return "np-php-check-fail"
+}
+
+func phpCheckIcon(ok bool) string {
+	if ok {
+		return "shield-check"
+	}
+	return "triangle-alert"
 }
 
 func phpRepositoryLabel(items []types.GitRepository, repositoryID int64) string {
@@ -1447,6 +1494,13 @@ func ariaCurrent(active string) string {
 		return "page"
 	}
 	return "false"
+}
+
+func navTooltipLabel(label, badge string) string {
+	if badge != "" {
+		return label + " (" + badge + ")"
+	}
+	return label
 }
 
 func customerByID(customers []types.Customer, id int64) (types.Customer, bool) {

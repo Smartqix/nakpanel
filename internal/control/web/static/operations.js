@@ -453,6 +453,13 @@
       const key = n.dataset.npOpCount, count = counts[key] || 0;
       n.textContent = key === 'unread' ? badge.text : String(count);
       n.hidden = count === 0;
+      if (key === 'open_issues' && n.closest) {
+        const navLink = n.closest('.np-routed-nav-item');
+        if (navLink) {
+          const baseLabel = navLink.getAttribute('aria-label') || 'Activity';
+          navLink.setAttribute('data-np-tooltip', count > 0 ? baseLabel + ' (' + count + ')' : baseLabel);
+        }
+      }
     });
     const bell = $('[data-np-op-toggle="inbox"]');
     if (bell) bell.setAttribute('aria-label', badge.label);

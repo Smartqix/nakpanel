@@ -463,3 +463,53 @@ test('shell-init.js applies nakpanel-js class, theme, system matchMedia, sidebar
   assert.deepEqual(restricted.dataset, { npTheme: 'light' });
   assert.equal(restricted.classes.has('nakpanel-js'), true);
 });
+
+test('command palette trigger inside sidebar returns focus to visible [data-np-menu] button', () => {
+  const docListeners = {};
+  const openTriggers = [];
+  const menuBtn = { id: 'mobile-menu-btn' };
+  const sideSearchBtn = {
+    closest(sel) {
+      if (sel === '[data-np-palette-open]') return sideSearchBtn;
+      if (sel === '.np-routed-side') return {};
+      return null;
+    }
+  };
+  const resultsBox = { replaceChildren() {}, appendChild() {}, contains: () => false, querySelectorAll: () => [] };
+  const input = { value: '', focus() {}, select() {}, setAttribute() {}, removeAttribute() {} };
+  const dialog = {
+    id: 'np-command-palette',
+    open: false,
+    querySelector(sel) {
+      if (sel.includes('data-np-palette-input')) return input;
+      if (sel.includes('data-np-palette-results')) return resultsBox;
+      return null;
+    }
+  };
+  const document = {
+    activeElement: sideSearchBtn,
+    body: { dataset: { npRole: 'admin' } },
+    getElementById: (id) => (id === 'np-command-palette' ? dialog : null),
+    querySelector: (s) => (s === '[data-np-menu]' ? menuBtn : null),
+    createElement: () => ({ className: '', textContent: '', classList: { toggle() {} }, setAttribute() {}, append() {} }),
+    addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); }
+  };
+  const window = {
+    document,
+    location: { pathname: '/dashboard', href: 'https://panel.test/dashboard' },
+    setTimeout,
+    clearTimeout,
+    NakpanelUI: {
+      dialogs: {
+        open(dlg, trigger) { dlg.open = true; openTriggers.push(trigger); },
+        close(dlg) { dlg.open = false; }
+      }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./command-palette.js'), 'utf8'), {
+    window, document, URL, AbortController, Set, Map, JSON
+  });
+  docListeners.click.forEach((fn) => fn({ target: sideSearchBtn, preventDefault() {} }));
+  assert.equal(dialog.open, true);
+  assert.equal(openTriggers[0], menuBtn);
+});

@@ -623,7 +623,7 @@ function domHarness(initialBodyHTML, startPath = '/dashboard') {
 }
 
 test('persistent shell syncs sidebar and topbar in-place on same scope and swaps on scope change while replacing site-dialog', async () => {
- const sideHTML = (active) => `<aside class="np-routed-side"><a class="np-routed-nav-item ${active === 'dashboard' ? 'is-active' : ''}" href="/dashboard" ${active === 'dashboard' ? 'aria-current="page"' : ''}>Home</a><a class="np-routed-nav-item ${active === 'sites' ? 'is-active' : ''}" href="/sites" ${active === 'sites' ? 'aria-current="page"' : ''}>Websites</a><a class="np-routed-nav-item" href="/activity">Activity<span class="np-nav-badge">1</span></a><a class="np-side-security ${active === 'account-2fa' ? 'is-active' : ''}" href="/account/2fa" ${active === 'account-2fa' ? 'aria-current="page"' : ''}>2FA</a></aside>`;
+ const sideHTML = (active) => `<aside class="np-routed-side"><span class="np-brand-mark">n<span class="np-brand-health-dot np-side-health-ok"></span></span><a href="/activity" class="np-side-health np-side-health-ok" title="All services healthy" aria-label="All services healthy"><span class="np-side-health-text">Healthy</span></a><a class="np-routed-nav-item ${active === 'dashboard' ? 'is-active' : ''}" href="/dashboard" data-np-tooltip="Home" ${active === 'dashboard' ? 'aria-current="page"' : ''}>Home</a><a class="np-routed-nav-item ${active === 'sites' ? 'is-active' : ''}" href="/sites" data-np-tooltip="Websites" ${active === 'sites' ? 'aria-current="page"' : ''}>Websites</a><a class="np-routed-nav-item" href="/activity" data-np-tooltip="Activity (1)">Activity<span class="np-nav-badge">1</span></a><a class="np-side-security ${active === 'account-2fa' ? 'is-active' : ''}" href="/account/2fa" ${active === 'account-2fa' ? 'aria-current="page"' : ''}>2FA</a></aside>`;
  const topHTML = (crumb, cursor, tasks) => `<header class="np-routed-top"><span class="np-breadcrumb">${crumb}</span><div data-np-operations-shell data-np-operations-scope="global" data-np-operations-cursor="${cursor}"><span data-np-op-count="active_tasks">${tasks}</span></div></header>`;
  const h = domHarness(sideHTML('dashboard') + topHTML('Home', '10', '0') + '<dialog id="site-dialog"><form></form></dialog><main id="main-content"><h1>Home</h1></main>', '/dashboard');
 
@@ -641,7 +641,7 @@ test('persistent shell syncs sidebar and topbar in-place on same scope and swaps
   ok: true, status: 200, url: 'https://panel.test/sites', redirected: false,
   headers: {get: n => n === 'Content-Type' ? 'text/html' : null},
   text: async () => `<template data-np-shell="meta" data-title="Websites" data-body-class="np-app" data-route="sites"></template>` +
-   `<template data-np-shell="sidebar"><aside class="np-routed-side"><a class="np-routed-nav-item" href="/dashboard">Home</a><a class="np-routed-nav-item is-active" href="/sites" aria-current="page">Websites</a><a class="np-routed-nav-item" href="/activity">Activity<span class="np-nav-badge">3</span></a><a class="np-side-security is-active" href="/account/2fa" aria-current="page">2FA</a></aside></template>` +
+   `<template data-np-shell="sidebar"><aside class="np-routed-side"><span class="np-brand-mark">n<span class="np-brand-health-dot np-side-health-pend"></span></span><a href="/activity" class="np-side-health np-side-health-pend" title="3 warning" aria-label="3 warning"><span class="np-side-health-text">3 warnings</span></a><a class="np-routed-nav-item" href="/dashboard" data-np-tooltip="Home">Home</a><a class="np-routed-nav-item is-active" href="/sites" data-np-tooltip="Websites" aria-current="page">Websites</a><a class="np-routed-nav-item" href="/activity" data-np-tooltip="Activity (3)">Activity<span class="np-nav-badge">3</span></a><a class="np-side-security is-active" href="/account/2fa" aria-current="page">2FA</a></aside></template>` +
    `<template data-np-shell="topbar">${topHTML('Websites', '15', '2')}</template>` +
    `<template data-np-shell="support"></template>` +
    `<template data-np-shell="site-dialog"><dialog id="site-dialog"><form id="fresh"></form></dialog></template>` +
@@ -659,6 +659,10 @@ test('persistent shell syncs sidebar and topbar in-place on same scope and swaps
  assert.equal(navLinks[1].classList.contains('is-active'), true);
  assert.equal(navLinks[1].getAttribute('aria-current'), 'page');
  assert.equal(navLinks[2].querySelector('.np-nav-badge').textContent, '3');
+ assert.equal(navLinks[2].getAttribute('data-np-tooltip'), 'Activity (3)');
+ assert.equal(initialSide.querySelector('.np-side-health').classList.contains('np-side-health-pend'), true);
+ assert.equal(initialSide.querySelector('.np-side-health-text').textContent, '3 warnings');
+ assert.equal(initialSide.querySelector('.np-brand-health-dot').classList.contains('np-side-health-pend'), true);
  assert.equal(initialSide.querySelector('.np-side-security').classList.contains('is-active'), true);
  assert.equal(initialSide.querySelector('.np-side-security').getAttribute('aria-current'), 'page');
  assert.equal(initialTop.querySelector('.np-breadcrumb').textContent, 'Websites');

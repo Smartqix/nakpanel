@@ -18,7 +18,7 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
    - Feature stylesheets MUST **NEVER** target global shell selectors (`.np-routed-side`, `.np-routed-top`, `.np-routed-layout`, `.np-routed-content`, `.np-sidebar-toggle`, `.np-theme-toggle`, `.np-top-primary`, `.np-top-secondary`, `.np-icon`, `.np-icon-button`, or bare `body`).
    - Do **NOT** use route-level body classes to alter sidebar width, topbar height, global font size, or button dimensions.
 4. **Zero Hardcoded Colors Outside `:root`**: All component and feature CSS MUST reference `--np-*` tokens. Never introduce raw hex colors (and never reintroduce retired cobalt/amber colors `#2563eb`, `#1d4ed8`, `#3b82f6`, `#4f8cff`, `#172033`, `#e09a27`, `#d99322`).
-5. **Unified Icon Sprite**: All UI icons come from `internal/control/web/static/icons.svg` (`53` Lucide symbols, including `lock`) via `@icon("...")` using `stroke="currentColor"`, `viewBox="0 0 24 24"`, `stroke-width="1.5"`. Do not embed standalone fixed-color `<img src="...svg">` icons.
+5. **Unified Icon Sprite**: All UI icons come from `internal/control/web/static/icons.svg` (`57` Lucide symbols, including `lock`, `panel-left-close`, `panel-left-open`, `briefcase`, `log-out`) via `@icon("...")` using `stroke="currentColor"`, `viewBox="0 0 24 24"`, `stroke-width="1.5"`. Do not embed standalone fixed-color `<img src="...svg">` icons.
 
 ---
 
@@ -99,33 +99,42 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
 - **Content Area (`.np-routed-content`)**: `max-width: 1420px; padding: 24px 32px 48px;` on desktop, `padding: 16px 16px 32px;` on mobile (`<= 760px`).
 - **Topbar (`.np-routed-top`)**: Consistent `min-height: 56px` across **every route**, sticky at top. On mobile (`<= 760px`), menu toggle, search, Tasks, Notifications, and Theme toggle remain accessible on every route (never hidden by feature CSS).
 
-### 3.2 Sidebar Scope & Role Navigation Matrix
-- **Brand Header**: Nakroteck gradient `n` mark (`30×30px`, `border-radius: 7px`) + `nakpanel` + hostname + live attention health dot + collapse toggle (`30×30px` icon button).
-- **Explicit Scope Indicator**:
-  - Normal sessions show a compact scope pill (`Provider`, `Reseller`, or `Customer`) directly below the brand header so the user always knows which navigation tree is active.
-  - When an Admin enters **Support View** (`SupportCustomerID > 0`), the sidebar displays a prominent plum-accented **Support View** card (`Viewing as <CustomerName>` + inline Exit button) in addition to the topbar Support banner, explaining why Customer navigation items are shown.
-- **Role Menus**:
-  - **Admin** (`RoleAdmin`, `SupportCustomerID == 0`): `Home` | *Hosting services*: `Customers`, `Resellers`, `Websites`, `Subscriptions`, `Service Plans` | *Server management*: `Activity`, `Tools & Settings`
-  - **Reseller** (`RoleReseller`, `SupportCustomerID == 0`): `Home` | *Hosting services*: `Customers`, `Websites`, `Subscriptions`, `Service Plans` | *Account*: `Activity`, `Tools & Utilities`, `My Resources`
-  - **Client or Support View** (`RoleClient` or `SupportCustomerID > 0`): `Home` | *Hosting services*: `Websites & Domains`, `Mail`, `Backups`, `Activity` | *Account*: `Account & Usage`
+### 3.2 Sidebar Scope, Rail & Drawer Contract
+- **4-Zone Pinned Flex Layout**: `.np-routed-side` uses a `flex-direction: column` layout with pinned header (`.np-side-brand`), scope/support strip, independently scrollable navigation (`<nav class="np-routed-nav">`), and pinned footer (`.np-side-footer`).
+- **Brand Header**: Nakroteck gradient `n` mark (`32×32px`, `border-radius: 7px`) + `nakpanel` + hostname + desktop collapse toggle (`panel-left-close` / `panel-left-open`, keyboard shortcut `[`) + `44×44px` mobile close (`×`) button on `<= 760px`.
+- **Explicit Scope & Live Health Indicator**:
+  - Normal sessions render `.np-side-scope` with a role scope pill (`Provider`, `Reseller`, or `Customer`) paired with a clickable live server health pill (`.np-side-health` linking to `/activity`).
+  - When an Admin enters **Support View** (`SupportCustomerID > 0`), `.np-side-support` displays an inline impersonation banner + Exit button in expanded/mobile views, and a compact `.np-side-support-rail-btn` pill with tooltip in collapsed `64px` rail mode so impersonation status is never hidden.
+- **Collapsed Rail (`64px`, `> 760px`)**: Displays live health overlay dot on `.np-brand-mark`, `1px` section dividers between `.np-nav-group` blocks, screen-reader-accessible `.np-nav-label` text, and instant `[data-np-tooltip]` labels on `:hover` and `:focus-visible`.
+- **Mobile Drawer (`<= 760px`)**: Includes quick command-palette trigger (`.np-side-search-btn`), `44×44px` close/nav/footer touch targets, `Escape` & scrim dismissal, background `inert` locking on `.np-routed-main`, and focus transfer/restoration to `[data-np-menu]`.
+- **Role Menus & Active Indicator**:
+  - Active links use `--np-side-active` tint, `--np-side-accent` icon tint, and a rounded `::before` `3px` left bar.
+  - **Admin** (`RoleAdmin`, `SupportCustomerID == 0`): `Home` | *Hosting services*: `Customers` (`users`), `Resellers` (`briefcase`), `Websites` (`globe`), `Subscriptions` (`card`), `Service Plans` (`layers`) | *Server management*: `Activity` (`activity`), `Tools & Settings` (`settings`)
+  - **Reseller** (`RoleReseller`, `SupportCustomerID == 0`): `Home` | *Hosting services*: `Customers` (`users`), `Websites` (`globe`), `Subscriptions` (`card`), `Service Plans` (`layers`) | *Account*: `Activity` (`activity`), `Tools & Utilities` (`settings`), `My Resources` (`chart`)
+  - **Client or Support View** (`RoleClient` or `SupportCustomerID > 0`): `Home` | *Hosting services*: `Websites & Domains` (`globe`), `Mail` (`mail`), `Backups` (`archive`), `Activity` (`activity`) | *Account*: `Account & Usage` (`card`)
+  - Footer uses `@icon("lock")` for `/account/2fa` and `@icon("log-out")` for Sign out.
 
 ---
 
 ## 4. Typography, Controls & Component Grammar
 
-- **Type Scale**:
+- **Type Scale (`--np-text-*`)**:
   - Font family: `Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` (monospace for paths, logs, tokens, DNS/code).
   - Numeric alignment: `font-variant-numeric: tabular-nums` on timestamps, counts, quotas, and meters.
-  - Base body & controls: `14px` / `1.5` (`--np-ink`).
-  - `<h1>` page title: `24px`, `font-weight: 600`, `line-height: 1.25`, `letter-spacing: -0.025em`.
-  - `<h2>` section/panel title: `16px`, `font-weight: 600`.
-  - `<h3>` sub-heading: `14px`, `font-weight: 600`.
-  - Dense table cells & secondary copy: `13px` (`--np-ink-soft` / `--np-muted`).
-  - Kickers, table column headers (`<th>`), captions: `12px` (`--np-faint` / `--np-muted`).
+  - Base body & controls (`--np-text-body`): `14px` / `1.5` (`--np-ink`).
+  - `<h1>` page title (`--np-text-page`): `22px`, `font-weight: 600`, `line-height: 1.25`, `letter-spacing: -0.02em`.
+  - `<h2>` section/panel title (`--np-text-section`): `16px`, `font-weight: 600`.
+  - `<h3>` sub-heading / card title (`--np-text-card`): `14px`, `font-weight: 600`.
+  - Dense table cells, back links & helper copy (`--np-text-secondary`): `13px` (`--np-ink-soft` / `--np-muted`).
+  - Kickers, table headers (`<th>`), tags & badges (`--np-text-label`): `12px` (`--np-faint` / `--np-muted`).
 - **Control Sizing & Radii**:
-  - Desktop controls (inputs, selects, primary/secondary buttons): `min-height: 36px`.
-  - Mobile (`<= 760px`) interactive targets: `min-height: 44px; min-width: 44px;` for buttons, nav items, icon buttons, and close triggers.
-  - Radii: `--np-radius-sm: 6px` (inputs, small buttons, nav items), `--np-radius-md: 8px` (cards, panels, tables), `--np-radius-lg: 12px` (dialogs, auth panels), `9999px` (pills).
+  - Desktop controls (inputs, selects, `.np-btn` / buttons): `min-height: 36px` (`--np-btn-sm` / `.np-back-link`: `32px`).
+  - Mobile (`<= 760px`) interactive targets: `min-height: 44px; min-width: 44px;` for buttons, `.np-back-link`, nav items, icon buttons, and close triggers.
+  - Radii: `--np-radius-sm: 6px` (inputs, buttons, back links, tags, nav items), `--np-radius-md: 8px` (cards, panels, tables), `--np-radius-lg: 12px` (dialogs, auth panels), `9999px` (pills).
+- **Shared Templ UI Primitives (`internal/control/web/ui_primitives.templ`)**:
+  - `@backLink(href, label)` & `@subpageBar(href, label, trail)`: Canonical inline-flex back navigation pill (`@icon("arrow-left")`) paired with a single subpage `<h1>` (never stack `Tools & Settings` `<h1>` above a focus subpage `<h1>`).
+  - `@tagDisclosure(summary, tags)`: Collapsible disclosure (`<details class="np-tag-disclosure">`) for dense capability/extension lists rendered as `.np-tag` monospace chips.
+  - Unified `.np-btn` (`-primary`, `-secondary`, `-ghost`, `-danger`, `-sm`, `-lg`, `-icon`) and `.np-card-head` / `.np-card-body` / `.np-card-foot` classes live at the end of `@layer components`. All static `class="np-*"` tokens in `*.templ` must have a matching CSS definition (`TestAllTemplateNPClassesHaveCSSDefinitions`).
 - **Canonical Page Header (`pageHead`)**:
   - Left column: optional breadcrumb trail (`Domains > example.com`) or `.np-kicker`, `<h1>` (with optional inline switcher such as Domain Switcher), and concise 1-line `<p>` description.
   - Right column: primary/secondary action controls.

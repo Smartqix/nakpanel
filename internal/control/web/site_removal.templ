@@ -44,7 +44,7 @@ templ SiteRemovalPreviewContent(view WorkspaceView,model SiteRemovalView) {
 				for _,reason:=range p.BlockedReasons {
 					<li>{ reason }</li>
 				}
-			</ul><a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(p.SubscriptionID))) }>Back to subscription</a></div>
+			</ul>@backLink(workspacePath(view,"/subscriptions/"+formatJobID(p.SubscriptionID)), "Back to subscription")</div>
 		} else {
 			<form class="np-form np-dialog-form np-removal-form" method="post" action={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(p.SiteID)+"/remove")) } data-np-removal-form data-np-confirm-domain={ p.Domain } data-np-removal-lookup={ workspacePath(view,"/site-removals/lookup")+"?request_id="+model.RequestID }>
 				@csrfInput(view)<input type="hidden" name="approval" value={ model.Approval }/><input type="hidden" name="request_id" value={ model.RequestID }/>

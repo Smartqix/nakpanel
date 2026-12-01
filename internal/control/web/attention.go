@@ -312,6 +312,19 @@ func attentionHealthLabel(a Attention) string {
 	}
 }
 
+func attentionHealthShortLabel(a Attention) string {
+	switch {
+	case a.Critical > 0:
+		return fmt.Sprintf("%d critical", a.Critical)
+	case a.Warning == 1:
+		return "1 warning"
+	case a.Warning > 1:
+		return fmt.Sprintf("%d warnings", a.Warning)
+	default:
+		return "Healthy"
+	}
+}
+
 // --- capacity ---------------------------------------------------------------
 
 // CapacityItem is one subscription at or approaching a plan limit.
