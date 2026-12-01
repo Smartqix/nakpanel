@@ -76,10 +76,12 @@ test('buildQuickActions returns role-aware actions and current-domain shortcuts'
   assert.ok(adminActions.some((a) => a.id === 'add-website'));
   assert.ok(adminActions.some((a) => a.id === 'add-customer'));
   assert.ok(adminActions.some((a) => a.id === 'tools-settings'));
+  assert.ok(adminActions.some((a) => a.id === 'account-2fa'));
   assert.ok(!adminActions.some((a) => a.id === 'site-php'));
 
   const clientActions = buildQuickActions('client', '/sites/15?tab=dns', '');
   assert.ok(clientActions.some((a) => a.id === 'add-website'));
+  assert.ok(clientActions.some((a) => a.id === 'account-2fa'));
   assert.ok(!clientActions.some((a) => a.id === 'add-customer'));
   assert.ok(!clientActions.some((a) => a.id === 'tools-settings'));
   const phpShortcut = clientActions.find((a) => a.id === 'site-php');
@@ -87,12 +89,14 @@ test('buildQuickActions returns role-aware actions and current-domain shortcuts'
 
   const resellerActions = buildQuickActions('reseller', '/support/customers/3/sites/11/files', '/support/customers/3');
   assert.ok(!resellerActions.some((a) => a.id === 'add-customer'));
+  assert.ok(!resellerActions.some((a) => a.id === 'account-2fa'));
   assert.ok(resellerActions.some((a) => a.id === 'tools-utilities'));
   assert.equal(resellerActions.find((a) => a.id === 'site-files').url, '/support/customers/3/sites/11/files');
 
   const adminSupportActions = buildQuickActions('admin', '/support/customers/42/sites/7', '/support/customers/42');
   assert.ok(!adminSupportActions.some((a) => a.id === 'add-customer'));
   assert.ok(!adminSupportActions.some((a) => a.id === 'tools-settings'));
+  assert.ok(!adminSupportActions.some((a) => a.id === 'account-2fa'));
   assert.equal(adminSupportActions.find((a) => a.id === 'add-website').url, '/support/customers/42/sites/new');
   assert.equal(adminSupportActions.find((a) => a.id === 'activity').url, '/support/customers/42/activity');
 });
@@ -420,11 +424,13 @@ test('shell-init.js applies nakpanel-js class, theme, system matchMedia, sidebar
 
   function runInit({ theme = null, collapsed = null, darkSystem = false, throwStorage = false, withClassList = false } = {}) {
     const classes = new Set();
+    const metaScheme = { content: 'light dark' };
     const doc = {
       documentElement: {
         dataset: {},
         ...(withClassList ? { classList: { add: (c) => classes.add(c) } } : {})
-      }
+      },
+      querySelector: (s) => (s === 'meta[name="color-scheme"]' ? metaScheme : null)
     };
     const win = {
       matchMedia: () => ({ matches: darkSystem })
@@ -439,15 +445,21 @@ test('shell-init.js applies nakpanel-js class, theme, system matchMedia, sidebar
       };
     }
     vm.runInNewContext(source, { document: doc, window: win });
-    return { dataset: doc.documentElement.dataset, classes };
+    return { dataset: doc.documentElement.dataset, classes, colorScheme: metaScheme.content };
   }
 
   assert.deepEqual(runInit().dataset, { npTheme: 'light' });
+  assert.equal(runInit().colorScheme, 'light dark');
   assert.equal(runInit({ withClassList: true }).classes.has('nakpanel-js'), true);
-  assert.deepEqual(runInit({ theme: 'dark', collapsed: 'true' }).dataset, { npTheme: 'dark', npSidebarCollapsed: 'true' });
+  const explicitDark = runInit({ theme: 'dark', collapsed: 'true' });
+  assert.deepEqual(explicitDark.dataset, { npTheme: 'dark', npSidebarCollapsed: 'true' });
+  assert.equal(explicitDark.colorScheme, 'dark');
+  const explicitLight = runInit({ theme: 'light' });
+  assert.equal(explicitLight.colorScheme, 'light');
   assert.deepEqual(runInit({ theme: 'system', darkSystem: true }).dataset, { npTheme: 'dark' });
+  assert.equal(runInit({ theme: 'system', darkSystem: true }).colorScheme, 'light dark');
   assert.deepEqual(runInit({ theme: 'system', darkSystem: false }).dataset, { npTheme: 'light' });
   const restricted = runInit({ throwStorage: true, withClassList: true });
-  assert.deepEqual(restricted.dataset, {});
+  assert.deepEqual(restricted.dataset, { npTheme: 'light' });
   assert.equal(restricted.classes.has('nakpanel-js'), true);
 });

@@ -41,14 +41,14 @@ templ gitConnected(item dashboard.Site, subscription types.SubscriptionSummary, 
   <div class="np-git-actions">@gitAction(item,subscription,repository,view,"fetch","Pull updates",false) @gitAction(item,subscription,repository,view,"deploy","Deploy",gitActionDisabled(repository,"deploy"))<a href="#git-settings" class="np-secondary-button">Repository settings</a></div>
   <p data-git-conflicts></p>
  </section>
- <section id="git-deployments" data-git-panel><h3>Deployments</h3><div class="np-table-wrap"><table class="np-table"><thead><tr><th>Operation</th><th>Action</th><th>Commit</th><th>Status</th><th>Finished</th><th>Log</th></tr></thead><tbody data-git-deployments>
+ <section id="git-deployments" data-git-panel><h3>Deployments</h3><div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Operation</th><th scope="col">Action</th><th scope="col">Commit</th><th scope="col">Status</th><th scope="col">Finished</th><th scope="col">Log</th></tr></thead><tbody data-git-deployments>
   for _, deployment := range gitDeploymentsForRepository(data.SubscriptionServices.GitDeployments,repository.ID) {
    if deployment.Action=="deploy" || deployment.Action=="rollback" {
    <tr><td data-label="Operation">#{ formatJobID(deployment.ID) }</td><td data-label="Action">{ gitDisplay(deployment.Action,"deploy") }</td><td data-label="Commit"><code>{ deployment.Revision }</code></td><td data-label="Status">@statusPill(deployment.Status)</td><td data-label="Finished">{ formatTime(deployment.FinishedAt) }</td><td data-label="Log"><details><summary>View log</summary><pre>{ gitLogOutput(deployment.Output,deployment.Status) }</pre></details></td></tr>
    }
   }
  </tbody></table></div><p data-git-deployments-empty>No additional deployment history.</p>@gitAction(item,subscription,repository,view,"rollback","Roll back",gitActionDisabled(repository,"rollback"))</section>
- <section id="git-history" data-git-panel><h3>Commit History</h3><div class="np-table-wrap"><table class="np-table"><thead><tr><th>Commit</th><th>Message</th><th>Author</th><th>Date</th></tr></thead><tbody data-git-commits>
+ <section id="git-history" data-git-panel><h3>Commit History</h3><div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Commit</th><th scope="col">Message</th><th scope="col">Author</th><th scope="col">Date</th></tr></thead><tbody data-git-commits>
  for _, commit := range repository.Commits {
   <tr><td data-label="Commit"><code>{ commit.Revision }</code></td><td data-label="Message">{ commit.Subject }</td><td data-label="Author">{ commit.Author }</td><td data-label="Date">{ commit.AuthoredAt }</td></tr>
  }

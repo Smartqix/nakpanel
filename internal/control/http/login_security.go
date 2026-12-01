@@ -714,7 +714,7 @@ func (s *Server) requireRecentAuth(w http.ResponseWriter, r *http.Request) (auth
 		return auth.SessionUser{}, false
 	}
 	if !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required; confirm your password under Tools & Settings first.", http.StatusPreconditionRequired)
+		http.Error(w, "Recent authentication is required; confirm your account password on this page first.", http.StatusPreconditionRequired)
 		return auth.SessionUser{}, false
 	}
 	return user, true
@@ -729,10 +729,10 @@ func (s *Server) renderTwoFactorPage(w http.ResponseWriter, r *http.Request, use
 		}
 	}
 	view := web.WorkspaceView{
-		Route:              "account-2fa",
-		Title:              dashboardTitle(user.Role),
-		CSRFToken:          tf.CSRFToken,
-		TwoFactor:          &tf,
+		Route:     "account-2fa",
+		Title:     dashboardTitle(user.Role),
+		CSRFToken: tf.CSRFToken,
+		TwoFactor: &tf,
 	}
 	s.renderRoutedPage(w, r, "Two-factor authentication", user, data, s.dashboardActions(user), view)
 }
@@ -780,20 +780,23 @@ func (s *Server) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uri := auth.OTPAuthURI(totpIssuer, user.Email, secret)
-	png, err := qrcode.Encode(uri, qrcode.Medium, 220)
-	qrDataURI := ""
-	if err == nil {
-		qrDataURI = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
-	}
 	view := web.TwoFactorView{
 		CSRFToken:  csrfToken(r),
 		Pending:    true,
 		Secret:     auth.FormatTOTPSecret(secret),
 		OTPAuthURI: uri,
-		QRDataURI:  qrDataURI,
+		QRDataURI:  totpQRDataURI(uri),
 		RecentAuth: true,
 	}
 	s.renderTwoFactorPage(w, r, user, view)
+}
+
+func totpQRDataURI(uri string) string {
+	png, err := qrcode.Encode(uri, qrcode.Medium, 220)
+	if err != nil {
+		return ""
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
 }
 
 func (s *Server) handleTwoFactorActivate(w http.ResponseWriter, r *http.Request) {
@@ -817,9 +820,10 @@ func (s *Server) handleTwoFactorActivate(w http.ResponseWriter, r *http.Request)
 	}
 	acceptedStep, valid := auth.VerifyTOTP(secret, r.Form.Get("code"), time.Now(), record.LastUsedStep)
 	if !valid {
+		uri := auth.OTPAuthURI(totpIssuer, user.Email, secret)
 		view := web.TwoFactorView{
 			CSRFToken: csrfToken(r), Pending: true,
-			Secret: auth.FormatTOTPSecret(secret), OTPAuthURI: auth.OTPAuthURI(totpIssuer, user.Email, secret),
+			Secret: auth.FormatTOTPSecret(secret), OTPAuthURI: uri, QRDataURI: totpQRDataURI(uri),
 			Error: "That code did not match. Scan the QR code again and enter the current code.", RecentAuth: true,
 		}
 		s.renderTwoFactorPage(w, r, user, view)

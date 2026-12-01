@@ -1,7 +1,5 @@
 package web
 
-import "github.com/nakroteck/nakpanel/internal/types"
-
 templ LoginPage() {
 	<!DOCTYPE html>
 	<html lang="en">
@@ -55,7 +53,7 @@ templ TOTPChallengePage(csrfToken, errorMessage string) {
 					<h1 id="totp-title">Two-factor verification</h1>
 					<p>Enter the 6-digit code from your authenticator app.</p>
 					if errorMessage != "" {
-						<p class="np-notice">{ errorMessage }</p>
+						<p class="np-notice" role="alert">{ errorMessage }</p>
 					}
 					<form class="np-form np-login-form" method="post" action="/login/2fa">
 						<input type="hidden" name="csrf_token" value={ csrfToken }/>
@@ -73,6 +71,8 @@ templ TOTPChallengePage(csrfToken, errorMessage string) {
 					<p><a href="/login">Back to login</a></p>
 				</section>
 			</main>
+			<script defer src="/assets/interaction.js"></script>
+			<script defer src="/assets/app.js"></script>
 		</body>
 	</html>
 }
@@ -80,48 +80,18 @@ templ TOTPChallengePage(csrfToken, errorMessage string) {
 templ confirmationDialog() {
 		<dialog class="np-dialog np-confirmation-dialog" id="np-confirmation-dialog" data-np-dialog aria-labelledby="np-confirmation-title" aria-describedby="np-confirmation-copy">
 		<div class="np-dialog-head">
-			<span class="np-kicker">Confirm action</span>
+			<div>
+				<span class="np-kicker">Confirm action</span>
 				<h2 id="np-confirmation-title">Review this operation</h2>
 				<p id="np-confirmation-copy" data-np-confirmation-copy>This action may interrupt an active service.</p>
+			</div>
+			<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button>
 		</div>
 		<div class="np-dialog-actions np-confirmation-actions">
 			<button type="button" class="np-secondary-button" data-np-confirmation-cancel autofocus>Cancel</button>
 			<button type="button" class="np-danger-button" data-np-confirmation-accept>Continue</button>
 		</div>
 	</dialog>
-}
-
-templ AdminerPage(token types.AdminerSSO) {
-	<!DOCTYPE html>
-	<html lang="en">
-		<head>
-			<meta charset="utf-8"/>
-			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<meta name="color-scheme" content="light dark"/>
-			<script src="/assets/shell-init.js"></script>
-			<title>Adminer SSO</title>
-			<link rel="stylesheet" href="/assets/app.css"/>
-		</head>
-		<body class="np-app antialiased">
-			<main class="np-shell">
-				<section class="np-section" aria-labelledby="adminer-title">
-					<div class="np-section-heading">
-						<h1 id="adminer-title">Adminer SSO</h1>
-					</div>
-					<dl class="np-summary-list">
-						<div>
-							<dt>Token</dt>
-							<dd>{ token.Token }</dd>
-						</div>
-						<div>
-							<dt>Expires</dt>
-							<dd>{ formatUnix(token.ExpiresAtUnix) }</dd>
-						</div>
-					</dl>
-				</section>
-			</main>
-		</body>
-</html>
 }
 
 templ statCard(label string, value int, detail string) {

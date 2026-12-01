@@ -49,7 +49,7 @@ Every semantic color pair in Nakpanel is verified against WCAG 2.2 AA requiremen
 | Primary ink on canvas | `#261b31` | `#f8f6fa` | `15.23:1` | AAA |
 | Muted ink on surface | `#665d6d` | `#ffffff` | `6.27:1` | AA |
 | Muted ink on canvas | `#665d6d` | `#f8f6fa` | `5.83:1` | AA |
-| Faint ink on canvas | `#746a7d` | `#f8f6fa` | `4.77:1` | AA |
+| Faint ink on canvas | `#6e6477` | `#f8f6fa` | `5.21:1` | AA |
 | Primary brand on surface | `#a6389e` | `#ffffff` | `5.71:1` | AA |
 | Primary link ink on surface | `#8f2d88` | `#ffffff` | `7.24:1` | AAA |
 | Primary dark on soft tint | `#6503a6` | `#f8f3fb` | `9.07:1` | AAA |
@@ -72,14 +72,15 @@ Every semantic color pair in Nakpanel is verified against WCAG 2.2 AA requiremen
 | Primary ink on canvas | `#f2edf7` | `#110c1a` | `16.71:1` | AAA |
 | Primary ink on surface | `#f2edf7` | `#1a1326` | `15.65:1` | AAA |
 | Muted ink on surface | `#b8aec6` | `#1a1326` | `8.50:1` | AAA |
-| Faint ink on surface | `#988ca8` | `#1a1326` | `5.71:1` | AA |
+| Faint ink on surface | `#9f93af` | `#1a1326` | `6.24:1` | AA |
 | Primary link ink on surface | `#d47dd0` | `#1a1326` | `6.56:1` | AA |
 | White text on primary button | `#ffffff` | `#a6389e` | `5.71:1` | AA |
+| White text on hover button | `#ffffff` | `#8f2d88` | `7.24:1` | AAA |
 | Sidebar text on dark rail | `#ede7f4` | `#140e20` | `15.57:1` | AAA |
 | Sidebar muted on dark rail | `#a99db9` | `#140e20` | `7.37:1` | AAA |
 | Sidebar active text on fill | `#ffffff` | `#35143d` | `15.92:1` | AAA |
 | Sidebar active bar on dark rail | `#c060b8` | `#140e20` | `5.04:1` | AA |
-| Input / control border on surface | `#6f6286` | `#1a1326` | `3.23:1` | UI 1.4.11 |
+| Input / control border on surface | `#7f7299` | `#1a1326` | `4.09:1` | UI 1.4.11 |
 | Success ink on surface | `#5ee58e` | `#1a1326` | `11.22:1` | AAA |
 | Warning ink on surface | `#fcd34d` | `#1a1326` | `12.50:1` | AAA |
 | Danger ink on surface | `#fca5a5` | `#1a1326` | `9.50:1` | AAA |

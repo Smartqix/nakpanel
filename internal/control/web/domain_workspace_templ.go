@@ -106,7 +106,7 @@ func domainWorkspaceHeader(item dashboard.Site, subscription types.SubscriptionS
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</span></div><header class=\"np-domain-object-header\" data-np-domain-context><div class=\"np-domain-identity\"><div class=\"np-domain-title-row\"><h1 id=\"np-domain-title\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</span></div><header class=\"np-domain-object-header np-routed-page-head\" data-np-domain-context><div class=\"np-domain-identity\"><div class=\"np-domain-title-row\"><h1 id=\"np-domain-title\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

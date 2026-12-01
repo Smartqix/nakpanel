@@ -4,16 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 )
 
 // The handler fixtures represent an available security store with no enrolled
@@ -188,5 +191,124 @@ func TestSanitizeLogFieldKeepsOrdinaryEmailsIntact(t *testing.T) {
 		if got := sanitizeLogField(email); got != email {
 			t.Fatalf("sanitizeLogField(%q) = %q, want it unchanged", email, got)
 		}
+	}
+}
+
+func TestTwoFactorFragmentRequestsRenderInsideMainShell(t *testing.T) {
+	store := &fakeSessionStore{
+		user: auth.SessionUser{
+			ID:    1,
+			Email: "client@nakpanel.test",
+			Role:  auth.RoleClient,
+		},
+	}
+	sessions := auth.NewSessionManager(store, auth.SessionOptions{})
+	token, _, err := sessions.Create(context.Background(), 1, auth.SessionMeta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.user.AuthenticatedAt = time.Now()
+	key, err := hex.DecodeString("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyring, err := serveradmin.NewKeyring(1, map[int][]byte{1: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	securityDB := loginSecurityDB(t, loginSecurityConnector{})
+
+	handler := NewServer(nil, sessions, ServerOptions{
+		SecurityDB:      securityDB,
+		SecurityKeyring: keyring,
+	}).Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/account/2fa", nil)
+	req.Header.Set("X-Nakpanel-Fragment", "main")
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: token})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /account/2fa fragment status = %d, want 200", rec.Code)
+	}
+	getBody := rec.Body.String()
+	if strings.Contains(strings.ToLower(getBody), "<!doctype html") || !strings.Contains(getBody, `data-np-fragment="main"`) {
+		t.Fatalf("GET /account/2fa did not return main fragment:\n%s", getBody)
+	}
+	csrfMatch := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(getBody)
+	if len(csrfMatch) < 2 {
+		t.Fatalf("GET /account/2fa fragment missing csrf_token input:\n%s", getBody)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "https://panel.test/account/2fa/setup", nil)
+	req.Header.Set("X-Nakpanel-Fragment", "main")
+	req.Header.Set("X-Nakpanel-CSRF", csrfMatch[1])
+	req.Header.Set("Origin", "https://panel.test")
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: token})
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /account/2fa/setup fragment status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	postBody := rec.Body.String()
+	if strings.Contains(strings.ToLower(postBody), "<!doctype html") || !strings.Contains(postBody, `data-np-fragment="main"`) || !strings.Contains(postBody, `data:image/png;base64,`) {
+		t.Fatalf("POST /account/2fa/setup did not return fragment with QR code:\n%s", postBody)
+	}
+}
+
+func TestClientReauthenticateFlowsForAccount2FA(t *testing.T) {
+	handler, _ := newTestHandler(t, auth.RoleClient)
+	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
+
+	getReq := httptest.NewRequest(http.MethodGet, "https://panel.test/account/2fa", nil)
+	getReq.AddCookie(cookie)
+	getRec := httptest.NewRecorder()
+	handler.ServeHTTP(getRec, getReq)
+	csrfMatch := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(getRec.Body.String())
+	if len(csrfMatch) < 2 {
+		t.Fatalf("GET /account/2fa missing csrf_token")
+	}
+	csrf := csrfMatch[1]
+
+	// 1. JSON SPA submit with wrong password returns 401 JSON error
+	badForm := url.Values{"password": {"wrong-password"}}
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/tools-settings/reauthenticate", strings.NewReader(badForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-Nakpanel-CSRF", csrf)
+	req.Header.Set("Origin", "https://panel.test")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "Password verification failed") {
+		t.Fatalf("wrong password status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 2. JSON SPA submit with valid URL-encoded password returns 200 JSON ok:true
+	okForm := url.Values{"password": {"NakpanelClient!2026"}}
+	req = httptest.NewRequest(http.MethodPost, "https://panel.test/tools-settings/reauthenticate", strings.NewReader(okForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-Nakpanel-CSRF", csrf)
+	req.Header.Set("Origin", "https://panel.test")
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("valid JSON reauth status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 3. No-JS HTML form POST with Referer: /account/2fa redirects 303 -> /account/2fa
+	noJSForm := url.Values{"password": {"NakpanelClient!2026"}, "csrf_token": {csrf}}
+	req = httptest.NewRequest(http.MethodPost, "https://panel.test/tools-settings/reauthenticate", strings.NewReader(noJSForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "text/html")
+	req.Header.Set("Referer", "https://panel.test/account/2fa")
+	req.Header.Set("Origin", "https://panel.test")
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/account/2fa" {
+		t.Fatalf("no-JS reauth redirect status=%d location=%q", rec.Code, rec.Header().Get("Location"))
 	}
 }

@@ -99,7 +99,7 @@ templ operationsRows(page operations.Page, tab string) {
  default:
   for _, i:=range page.Issues {
 <article class="np-op-row" data-np-op-row-id={ formatJobID(i.ID) }><span class={ "np-op-severity np-op-severity-"+i.Severity } aria-hidden="true"></span><div><button type="button" class="np-op-title" data-np-op-detail="issues" data-np-op-id={ formatJobID(i.ID) }>{ i.Title }</button><p>{ i.Target }</p><small>{ i.Summary }</small></div>
-@tonePill(operationsStateLabel(i.State),operationsIssueTone(i.Severity))<time>{ formatRelativeLabel(i.ObservedAt) }</time></article>
+<span class="np-sr-only">{ i.Severity } severity: </span>@tonePill(operationsStateLabel(i.State),operationsIssueTone(i.Severity))<time>{ formatRelativeLabel(i.ObservedAt) }</time></article>
 }
   if len(page.Issues)==0 {
 <p class="np-empty">No issues match this view.</p>

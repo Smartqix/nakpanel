@@ -17,7 +17,7 @@ templ domainGoAccess(siteID int64, stats webstatistics.Workspace, view Workspace
 			<button type="submit">@icon("save") Apply</button>
 		</form>
 	}
-	<div class="np-statistics-toolbar"><span class="np-status-pill np-status-pill-muted">{ stats.Engine }</span>@statusPill(stats.Status)
+	<div class="np-statistics-toolbar">@tonePill(stats.Engine, "susp")@statusPill(stats.Status)
 		if stats.Enabled && stats.Active {
 			<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(siteID)+"/statistics/refresh") }>@csrfInput(view)<button type="submit" disabled?={ stats.Status=="pending" }>@icon("refresh-cw") Refresh report</button></form>
 		}
@@ -39,7 +39,7 @@ templ domainGoAccess(siteID int64, stats webstatistics.Workspace, view Workspace
 				<div><span>HTTP errors</span><strong>{ strconv.FormatInt(stats.Summary.Errors,10) }</strong></div>
 			</div>
 			<dl class="np-detail-list"><dt>Generated</dt><dd>{ stats.Summary.GeneratedAt.UTC().Format("2006-01-02 15:04 UTC") }</dd><dt>Report window</dt><dd>{ stats.Summary.PeriodStart.UTC().Format("2006-01-02") } to { stats.Summary.PeriodEnd.UTC().Format("2006-01-02") }</dd></dl>
-			<details class="np-statistics-detail"><summary>Open detailed GoAccess report</summary><iframe title="Detailed GoAccess report" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy" src={ statisticsReportURL(siteID,view) } style="display:block;width:100%;height:760px;border:1px solid var(--np-border);border-radius:var(--np-radius-sm);"></iframe></details>
+			<details class="np-statistics-detail"><summary>Open detailed GoAccess report</summary><iframe class="np-statistics-frame" title="Detailed GoAccess report" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy" src={ statisticsReportURL(siteID,view) }></iframe></details>
 		} else {
 			<p class="np-muted">No report is available for the current settings.</p>
 		}

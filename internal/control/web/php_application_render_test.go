@@ -101,7 +101,6 @@ func TestPHPApplicationMobileControlsMeetMinimumTouchTarget(t *testing.T) {
 			t.Fatalf("compiled CSS rule %q missing %q", selector, declaration)
 		}
 	}
-	assertDeclaration(".np-avatar", "height:44px")
 	assertDeclaration(".np-domain-tools-trigger", "min-height:44px")
 	assertDeclaration(".np-php-app-head-actions button", "min-height:44px")
 }
@@ -119,29 +118,8 @@ func TestErrorPageStylesKeepCopyReadableOnAuthenticationBackground(t *testing.T)
 			t.Fatalf("compiled CSS rule %q missing %q", selector, declaration)
 		}
 	}
-	assertDeclaration(".np-error-stage", "align-items:center")
 	assertDeclaration(".np-error-card", "background:var(--np-surface)")
 	assertDeclaration(".np-error-card h1", "color:var(--np-ink)")
-}
-
-func TestSiteBoundedSettingConstraintsMatchPolicySemantics(t *testing.T) {
-	tests := []struct {
-		ceiling int
-		min     string
-		max     string
-	}{
-		{ceiling: 0, min: "-1", max: ""},
-		{ceiling: 30, min: "1", max: "30"},
-		{ceiling: -1, min: "-1", max: "-1"},
-	}
-	for _, test := range tests {
-		if min := siteBoundedSettingMinimum(test.ceiling); min != test.min {
-			t.Errorf("minimum for ceiling %d = %q, want %q", test.ceiling, min, test.min)
-		}
-		if max := siteBoundedSettingMaximum(test.ceiling); max != test.max {
-			t.Errorf("maximum for ceiling %d = %q, want %q", test.ceiling, max, test.max)
-		}
-	}
 }
 
 func TestPHPSettingsExposeSubscriptionLimitsAndInlineErrorHooks(t *testing.T) {

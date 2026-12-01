@@ -573,7 +573,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /support/customers/{customerID}/sites/{id}/git/status", s.handleGitStatus)
 	mux.HandleFunc("GET /support/customers/{customerID}/subscriptions/{id}", s.handleSupportObject("subscriptions", ""))
 	mux.HandleFunc("GET /support/customers/{customerID}/{page}", s.handleSupportWorkspace)
-	mux.HandleFunc("GET /", s.handleRoot)
+	mux.HandleFunc("GET /{$}", s.handleRoot)
 	return securityHeaders(prefetchRequests(userFacingErrors(sameOriginPostGuard(limitPostBody(csrfGuard(s.fragmentRequests(mux)), s.files)))))
 }
 
@@ -1366,7 +1366,7 @@ func sectionsForRoute(route, tab string, supportID int64, includeShell bool) das
 		}
 	case "site-files", "site-file-edit":
 		sections = dashboard.LoadSites
-	case "activity":
+	case "activity", "account-2fa":
 		sections = 0
 	case "subscriptions":
 		sections = dashboard.LoadSubscriptions | dashboard.LoadPlansAndSettings | dashboard.LoadCustomers | dashboard.LoadCapabilities
@@ -2060,7 +2060,7 @@ func (s *Server) handleCreateDatabase(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(req.SiteID, 10)+"?tab=databases&notice=database-queued"), http.StatusSeeOther)
 		return
 	}
-	redirectAfterPost(w, r, "/", "/databases?notice=database-queued")
+	redirectAfterPost(w, r, "/databases?notice=database-queued")
 }
 
 func (s *Server) handleIssueCertificate(w http.ResponseWriter, r *http.Request) {
@@ -2108,7 +2108,7 @@ func (s *Server) handleIssueCertificate(w http.ResponseWriter, r *http.Request) 
 		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"?tab=ssl&notice=certificate-queued"), http.StatusSeeOther)
 		return
 	}
-	redirectAfterPost(w, r, "/", "/certificates?notice=certificate-queued")
+	redirectAfterPost(w, r, "/certificates?notice=certificate-queued")
 }
 
 func (s *Server) handleInstallCustomCertificate(w http.ResponseWriter, r *http.Request) {
@@ -2250,7 +2250,7 @@ func (s *Server) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"?tab=backups&notice=backup-queued"), http.StatusSeeOther)
 		return
 	}
-	redirectAfterPost(w, r, "/?notice=backup-queued", "/backups?notice=backup-queued")
+	redirectAfterPost(w, r, "/backups?notice=backup-queued")
 }
 
 func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
@@ -2335,7 +2335,7 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"?tab=backups&notice=restore-queued"), http.StatusSeeOther)
 		return
 	}
-	redirectAfterPost(w, r, "/?notice=restore-queued", "/backups?notice=restore-queued")
+	redirectAfterPost(w, r, "/backups?notice=restore-queued")
 }
 
 func (s *Server) handleConfigureWebmail(w http.ResponseWriter, r *http.Request) {
@@ -2415,7 +2415,7 @@ func (s *Server) handleConfigureDNS(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"?tab=dns&notice=dns-queued"), http.StatusSeeOther)
 		return
 	}
-	redirectAfterPost(w, r, "/?notice=dns-queued", "/dns?notice=dns-queued")
+	redirectAfterPost(w, r, "/dns?notice=dns-queued")
 }
 
 func (s *Server) handleReconcileSystem(w http.ResponseWriter, r *http.Request) {
@@ -2431,7 +2431,7 @@ func (s *Server) handleReconcileSystem(w http.ResponseWriter, r *http.Request) {
 		formFailure(w, r, "Could not reconcile system: "+err.Error())
 		return
 	}
-	http.Redirect(w, r, "/?notice=reconcile-queued", http.StatusSeeOther)
+	http.Redirect(w, r, "/tools-settings?notice=reconcile-queued", http.StatusSeeOther)
 }
 
 func (s *Server) handleAdminer(w http.ResponseWriter, r *http.Request) {
@@ -2465,7 +2465,7 @@ func (s *Server) handleUpsertQuota(w http.ResponseWriter, r *http.Request) {
 		formFailure(w, r, "Could not save quota: "+err.Error())
 		return
 	}
-	http.Redirect(w, r, "/?notice=quota-saved", http.StatusSeeOther)
+	http.Redirect(w, r, "/customers?notice=quota-saved", http.StatusSeeOther)
 }
 
 func (s *Server) handleUpsertPlan(w http.ResponseWriter, r *http.Request) {
@@ -2492,7 +2492,7 @@ func (s *Server) handleUpsertPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, 0, "plan.saved", "plan", saved.ID, nil)
-	redirectAfterPost(w, r, "/?notice=plan-saved", "/service-plans/"+strconv.FormatInt(saved.ID, 10)+"?notice=plan-saved")
+	redirectAfterPost(w, r, "/service-plans/"+strconv.FormatInt(saved.ID, 10)+"?notice=plan-saved")
 }
 
 type planPreviewer interface {
@@ -2583,7 +2583,7 @@ func (s *Server) handleSetPlanStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, 0, "plan.status_changed", "plan", planID, map[string]any{"lifecycle_status": lifecycle})
-	redirectAfterPost(w, r, "/?notice=plan-status-saved", "/service-plans/"+strconv.FormatInt(planID, 10)+"?notice=plan-status-saved")
+	redirectAfterPost(w, r, "/service-plans/"+strconv.FormatInt(planID, 10)+"?notice=plan-status-saved")
 }
 
 func (s *Server) handleBulkPlanStatus(w http.ResponseWriter, r *http.Request) {
@@ -2703,10 +2703,10 @@ func (s *Server) handleAssignSubscription(w http.ResponseWriter, r *http.Request
 		}
 		s.recordAudit(r.Context(), user, subscription.CustomerID, subscription.ID, "subscription.saved", "subscription", subscription.ID, nil)
 		if subscription.Warning != "" {
-			redirectAfterPost(w, r, "/?notice=subscription-warning", "/subscriptions/"+strconv.FormatInt(subscription.ID, 10)+"?notice=subscription-warning")
+			redirectAfterPost(w, r, "/subscriptions/"+strconv.FormatInt(subscription.ID, 10)+"?notice=subscription-warning")
 			return
 		}
-		redirectAfterPost(w, r, "/?notice=subscription-saved", "/subscriptions/"+strconv.FormatInt(subscription.ID, 10)+"?notice=subscription-saved")
+		redirectAfterPost(w, r, "/subscriptions/"+strconv.FormatInt(subscription.ID, 10)+"?notice=subscription-saved")
 		return
 	}
 	customerUserID, err := parseFormInt64(r, "customer_user_id")
@@ -2725,10 +2725,10 @@ func (s *Server) handleAssignSubscription(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if assignment.Warning != "" {
-		http.Redirect(w, r, "/?notice=subscription-warning", http.StatusSeeOther)
+		http.Redirect(w, r, "/subscriptions?notice=subscription-warning", http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/?notice=subscription-saved", http.StatusSeeOther)
+	http.Redirect(w, r, "/subscriptions?notice=subscription-saved", http.StatusSeeOther)
 }
 
 func (s *Server) handleCreateCustomer(w http.ResponseWriter, r *http.Request) {
@@ -2751,7 +2751,7 @@ func (s *Server) handleCreateCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r.Context(), user, customer.ID, 0, "customer.created", "customer", customer.ID, nil)
-	redirectAfterPost(w, r, "/?notice=customer-saved", "/customers/"+strconv.FormatInt(customer.ID, 10)+"?notice=customer-saved")
+	redirectAfterPost(w, r, "/customers/"+strconv.FormatInt(customer.ID, 10)+"?notice=customer-saved")
 }
 
 func (s *Server) handleEnableCustomerLogin(w http.ResponseWriter, r *http.Request) {
@@ -2777,7 +2777,7 @@ func (s *Server) handleEnableCustomerLogin(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.recordAudit(r.Context(), user, customerID, 0, "customer.login_enabled", "customer", customerID, nil)
-	redirectAfterPost(w, r, "/?notice=customer-login-saved", "/customers/"+strconv.FormatInt(customerID, 10)+"?notice=customer-login-saved")
+	redirectAfterPost(w, r, "/customers/"+strconv.FormatInt(customerID, 10)+"?notice=customer-login-saved")
 }
 
 func (s *Server) handleSetCustomerStatus(w http.ResponseWriter, r *http.Request) {
@@ -2804,7 +2804,7 @@ func (s *Server) handleSetCustomerStatus(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.recordAudit(r.Context(), user, customerID, 0, "customer.status_changed", "customer", customerID, map[string]any{"status": status})
-	redirectAfterPost(w, r, "/?notice=customer-status-saved", "/customers/"+strconv.FormatInt(customerID, 10)+"?notice=customer-status-saved")
+	redirectAfterPost(w, r, "/customers/"+strconv.FormatInt(customerID, 10)+"?notice=customer-status-saved")
 }
 
 func parseFormIDs(r *http.Request, name string) ([]int64, error) {
@@ -3193,7 +3193,7 @@ func (s *Server) handleUpdateOversellSettings(w http.ResponseWriter, r *http.Req
 		"capacity_mb":        settings.ServerDiskCapacityMB,
 		"valkey_capacity_mb": settings.ValkeyCapacityMB,
 	})
-	redirectAfterPost(w, r, "/?notice=settings-saved", "/tools-settings?notice=settings-saved")
+	redirectAfterPost(w, r, "/tools-settings?notice=settings-saved")
 }
 
 func (s *Server) handleCreateReseller(w http.ResponseWriter, r *http.Request) {
@@ -3222,7 +3222,7 @@ func (s *Server) handleCreateReseller(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, 0, "reseller.created", "reseller", reseller.ID, nil)
-	redirectAfterPost(w, r, "/?notice=reseller-saved", "/resellers/"+strconv.FormatInt(reseller.ID, 10)+"?notice=reseller-saved")
+	redirectAfterPost(w, r, "/resellers/"+strconv.FormatInt(reseller.ID, 10)+"?notice=reseller-saved")
 }
 
 func (s *Server) handleSetResellerStatus(w http.ResponseWriter, r *http.Request) {
@@ -3878,13 +3878,7 @@ func takeFormError(w http.ResponseWriter, r *http.Request) string {
 	return sanitizeNoticeText(decoded)
 }
 
-func redirectAfterPost(w http.ResponseWriter, r *http.Request, legacyTarget, routedTarget string) {
-	target := legacyTarget
-	if referer := strings.TrimSpace(r.Header.Get("Referer")); referer != "" {
-		if parsed, err := url.Parse(referer); err == nil && parsed.Path != "/" {
-			target = routedTarget
-		}
-	}
+func redirectAfterPost(w http.ResponseWriter, r *http.Request, target string) {
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 

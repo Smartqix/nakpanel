@@ -8,7 +8,7 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
 
 ## 1. Non-Negotiable Architecture Rules
 
-1. **One Authenticated Shell**: Every authenticated page—including `/account/2fa`—renders inside `RoutedDashboardPage` (`internal/control/web/workspace.templ`). Never create alternative shells or reintroduce `/?legacy=1`.
+1. **One Authenticated Shell**: Every authenticated page—including `/account/2fa` (with inline reauthentication)—renders inside `RoutedDashboardPage` (`internal/control/web/workspace.templ`). Never create alternative shells or reintroduce `/?legacy=1`; the legacy `DashboardPage` and standalone `AdminerPage` have been retired.
 2. **One Auth/System Shell**: Pre-auth pages (`/login`, `/login/2fa`) and HTTP error pages (`internal/control/http/error_ui.go`) share the Nakroteck dark-plum backdrop (`.np-auth`) and elevated card surface, and MUST include `<meta name="color-scheme" content="light dark">` and `/assets/shell-init.js`.
 3. **Strict CSS Cascade Layers**: `internal/control/web/assets/input.css` declares:
    ```css
@@ -18,7 +18,7 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
    - Feature stylesheets MUST **NEVER** target global shell selectors (`.np-routed-side`, `.np-routed-top`, `.np-routed-layout`, `.np-routed-content`, `.np-sidebar-toggle`, `.np-theme-toggle`, `.np-top-primary`, `.np-top-secondary`, `.np-icon`, `.np-icon-button`, or bare `body`).
    - Do **NOT** use route-level body classes to alter sidebar width, topbar height, global font size, or button dimensions.
 4. **Zero Hardcoded Colors Outside `:root`**: All component and feature CSS MUST reference `--np-*` tokens. Never introduce raw hex colors (and never reintroduce retired cobalt/amber colors `#2563eb`, `#1d4ed8`, `#3b82f6`, `#4f8cff`, `#172033`, `#e09a27`, `#d99322`).
-5. **Unified Icon Sprite**: All UI icons come from `internal/control/web/static/icons.svg` via `@icon("...")` using `stroke="currentColor"`, `viewBox="0 0 24 24"`, `stroke-width="1.5"`. Do not embed standalone fixed-color `<img src="...svg">` icons.
+5. **Unified Icon Sprite**: All UI icons come from `internal/control/web/static/icons.svg` (`53` Lucide symbols, including `lock`) via `@icon("...")` using `stroke="currentColor"`, `viewBox="0 0 24 24"`, `stroke-width="1.5"`. Do not embed standalone fixed-color `<img src="...svg">` icons.
 
 ---
 
@@ -36,7 +36,7 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
 | `--np-ink` | `#261b31` | Headings and primary text |
 | `--np-ink-soft` | `#3d3149` | Table cells and secondary body text |
 | `--np-muted` | `#665d6d` | Descriptions, metadata, captions |
-| `--np-faint` | `#746a7d` | Quiet kickers, table column headers, timestamps |
+| `--np-faint` | `#6e6477` | Quiet kickers, table column headers, timestamps |
 | `--np-border` | `#e4dfe8` | Card and section borders |
 | `--np-border-soft` | `#efeaf3` | Subtle row dividers |
 | `--np-border-control` | `#92879d` | Inputs, selects, checkboxes (WCAG 1.4.11 >= 3:1) |
@@ -69,17 +69,17 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
 | `--np-ink` | `#f2edf7` | Headings and primary text |
 | `--np-ink-soft` | `#dad1e6` | Table cells and secondary body text |
 | `--np-muted` | `#b8aec6` | Descriptions, metadata, captions |
-| `--np-faint` | `#988ca8` | Quiet kickers, table headers, timestamps |
+| `--np-faint` | `#9f93af` | Quiet kickers, table headers, timestamps |
 | `--np-border` | `#35294a` | Card and section borders |
 | `--np-border-soft` | `#291f3b` | Subtle row dividers |
-| `--np-border-control` | `#6f6286` | Inputs, selects, checkboxes (WCAG 1.4.11 >= 3:1) |
+| `--np-border-control` | `#7f7299` | Inputs, selects, checkboxes (WCAG 1.4.11 >= 3:1) |
 | `--np-side` | `#140e20` | Deep plum sidebar |
 | `--np-side-2` | `#35143d` | Sidebar hover & active item fill |
 | `--np-side-accent` | `#c060b8` | 3px active navigation bar |
 | `--np-side-text` | `#ede7f4` | Active/primary sidebar text |
 | `--np-side-muted` | `#a99db9` | Inactive sidebar links & section labels |
 | `--np-primary` | `#a6389e` | Primary CTA fill (with `#ffffff` text) |
-| `--np-primary-dark` | `#c060b8` | Primary button hover in dark mode |
+| `--np-primary-dark` | `#8f2d88` | Primary button hover in dark mode (`7.24:1` AAA with `#ffffff`) |
 | `--np-primary-ink` | `#d47dd0` | Inline links, active tabs, text accents on dark surfaces |
 | `--np-primary-soft` | `rgba(166, 56, 158, 0.20)` | Active pills, selected states, callouts |
 | `--np-ok` / `-bg` / `-border` / `-ink` | `#22c15e` / `rgba(34, 193, 94, 0.14)` / `rgba(94, 229, 142, 0.30)` / `#5ee58e` | Healthy / active |

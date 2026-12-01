@@ -7,7 +7,7 @@ import (
 
 templ domainInventory(sites []dashboard.Site, subscriptions []types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
 	<div class="np-domain-breadcrumbs" aria-label="Websites &amp; Domains"><span>Hosting services</span>@icon("chevron-right")<span>Domains</span></div>
-	<header class="np-domain-object-header"><div class="np-domain-identity"><h1>Domains</h1><p>{ domainInventorySummary(sites) } across your subscriptions</p></div>
+	<header class="np-domain-object-header np-routed-page-head"><div class="np-domain-identity"><h1>Domains</h1><p>{ domainInventorySummary(sites) } across your subscriptions</p></div>
 		if actions.CanCreateSite {
 			<a class="np-primary-link" href={ templ.SafeURL(siteCreateBasePath(view)) } data-np-dialog-open="site-dialog" data-np-domain-create-trigger>@icon("plus")<span>Add domain</span></a>
 		}
@@ -83,7 +83,7 @@ templ domainInventory(sites []dashboard.Site, subscriptions []types.Subscription
 				</details>
 			}
 		</div>
-		<div class="np-table-scroll" data-np-domain-table-panel><table class="np-table np-list-table np-domain-inventory-table"><thead><tr><th><button type="button" data-np-list-sort="0">Domain</button></th><th>Service status</th><th><button type="button" data-np-list-sort="2">Subscription</button></th><th><button type="button" data-np-list-sort="3">PHP</button></th><th><span class="np-sr-only">Actions</span></th></tr></thead>
+		<div class="np-table-scroll np-table-wrap" data-np-domain-table-panel><table class="np-table np-list-table np-domain-inventory-table"><thead><tr><th scope="col"><button type="button" data-np-list-sort="0">Domain</button></th><th scope="col">Service status</th><th scope="col"><button type="button" data-np-list-sort="2">Subscription</button></th><th scope="col"><button type="button" data-np-list-sort="3">PHP</button></th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead>
 			<tbody data-np-list-body>
 				for _, item := range sitesInDomainOrder(sites) {
 					{{ health := siteHealthOf(item) }}

@@ -472,7 +472,7 @@ func backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.D
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<div class=\"np-table-wrap\"><table class=\"np-table np-backup-table\"><thead><tr><th><label class=\"np-backup-check-target\"><input type=\"checkbox\" aria-label=\"Select visible backups\" data-np-backup-select-all></label></th><th>Recovery point</th><th>Size</th><th>Status</th><th><span class=\"np-sr-only\">Actions</span></th></tr></thead><tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<div class=\"np-table-wrap\"><table class=\"np-table np-backup-table\"><thead><tr><th scope=\"col\"><label class=\"np-backup-check-target\"><input type=\"checkbox\" aria-label=\"Select visible backups\" data-np-backup-select-all></label></th><th scope=\"col\">Recovery point</th><th scope=\"col\">Size</th><th scope=\"col\">Status</th><th scope=\"col\"><span class=\"np-sr-only\">Actions</span></th></tr></thead><tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

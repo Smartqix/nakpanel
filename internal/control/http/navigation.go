@@ -13,7 +13,7 @@ import (
 )
 
 func wantsWorkspaceFragment(r *http.Request) bool {
-	return r.Method == http.MethodGet && r.Header.Get("X-Nakpanel-Fragment") == "main"
+	return (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.Header.Get("X-Nakpanel-Fragment") == "main"
 }
 
 func workspaceFragmentTarget(r *http.Request) (string, bool) {

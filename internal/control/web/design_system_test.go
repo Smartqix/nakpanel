@@ -4,16 +4,25 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
-	"github.com/nakroteck/nakpanel/internal/types"
 )
 
 func TestDesignSystemAppCSSUsesTailwindV4AndNakroteckTokens(t *testing.T) {
+	inputBytes, err := os.ReadFile("assets/input.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputCSS := string(inputBytes)
+	if !strings.Contains(inputCSS, "@layer theme, base, components, features, utilities;") {
+		t.Error("assets/input.css must declare canonical @layer theme, base, components, features, utilities; order")
+	}
+
 	cssBytes, err := os.ReadFile("static/app.css")
 	if err != nil {
 		t.Fatal(err)
@@ -38,10 +47,19 @@ func TestDesignSystemAppCSSUsesTailwindV4AndNakroteckTokens(t *testing.T) {
 		}
 	}
 
+	retiredPatterns := []string{
+		"#2563eb", "#1d4ed8", "#3b82f6", "#4f8cff", "#172033",
+		"#d97706", "#b45309", "#e09a27", "#d99322", "#1f2733",
+		"rgba(15,23,42", "rgba(15,24,40", "rgba(20,32,52", "rgba(15,112,184",
+	}
 	lowerCSS := strings.ToLower(css)
-	for _, retired := range []string{"#2563eb", "#1d4ed8", "#d97706", "#b45309"} {
+	lowerInput := strings.ToLower(inputCSS)
+	for _, retired := range retiredPatterns {
 		if strings.Contains(lowerCSS, retired) {
-			t.Errorf("static/app.css still contains retired color %s", retired)
+			t.Errorf("static/app.css still contains retired color/pattern %s", retired)
+		}
+		if strings.Contains(lowerInput, retired) {
+			t.Errorf("assets/input.css still contains retired color/pattern %s", retired)
 		}
 	}
 }
@@ -49,7 +67,8 @@ func TestDesignSystemAppCSSUsesTailwindV4AndNakroteckTokens(t *testing.T) {
 func TestFeatureCSSIsolatedInFeaturesLayer(t *testing.T) {
 	bareBodyRe := regexp.MustCompile(`(?m)(?:^|[},])body\s*\{`)
 	bareIconButtonRe := regexp.MustCompile(`(?m)(?:^|[},])\.np-icon-button\s*\{`)
-	retiredHexRe := regexp.MustCompile(`(?i)#(?:2563eb|1d4ed8|d97706|b45309)\b`)
+	bareIconRe := regexp.MustCompile(`(?m)(?:^|[},])\.np-icon\s*\{`)
+	rawHexRe := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
 
 	for _, path := range []string{
 		"static/domains.css",
@@ -66,8 +85,8 @@ func TestFeatureCSSIsolatedInFeaturesLayer(t *testing.T) {
 		if !strings.HasPrefix(strings.TrimSpace(css), "@layer features") {
 			t.Errorf("%s must wrap its rules in @layer features", path)
 		}
-		if retiredHexRe.MatchString(css) {
-			t.Errorf("%s contains retired cobalt/amber hex color", path)
+		if rawHexRe.MatchString(css) {
+			t.Errorf("%s must use --np-* CSS custom properties with zero raw hex colors", path)
 		}
 		for _, forbidden := range []string{
 			".np-routed-top",
@@ -75,6 +94,8 @@ func TestFeatureCSSIsolatedInFeaturesLayer(t *testing.T) {
 			".np-routed-layout",
 			".np-routed-main",
 			".np-routed-content",
+			".np-top-primary",
+			".np-top-secondary",
 			".np-side-",
 			".np-sidebar-toggle",
 			".np-theme-toggle",
@@ -89,6 +110,9 @@ func TestFeatureCSSIsolatedInFeaturesLayer(t *testing.T) {
 		}
 		if bareIconButtonRe.MatchString(css) {
 			t.Errorf("%s must not override top-level .np-icon-button selector", path)
+		}
+		if bareIconRe.MatchString(css) {
+			t.Errorf("%s must not override top-level .np-icon selector", path)
 		}
 	}
 }
@@ -124,17 +148,7 @@ func TestShellPagesShareColorSchemeAndEarlyInit(t *testing.T) {
 			name: "TOTPChallengePage",
 			component: func() string {
 				var buf bytes.Buffer
-				if err := TOTPChallengePage("csrf", "").Render(context.Background(), &buf); err != nil {
-					t.Fatal(err)
-				}
-				return buf.String()
-			},
-		},
-		{
-			name: "AdminerPage",
-			component: func() string {
-				var buf bytes.Buffer
-				if err := AdminerPage(types.AdminerSSO{Token: "tok", ExpiresAtUnix: 1700000000}).Render(context.Background(), &buf); err != nil {
+				if err := TOTPChallengePage("csrf", "Invalid code").Render(context.Background(), &buf); err != nil {
 					t.Fatal(err)
 				}
 				return buf.String()
@@ -152,12 +166,7 @@ func TestShellPagesShareColorSchemeAndEarlyInit(t *testing.T) {
 				t.Errorf("%s missing shell-init.js", tc.name)
 			}
 			if tc.routed {
-				for _, want := range []string{`class="np-skip-link"`, `id="main-content"`, `class="np-side-scope"`, `np-status-dot`} {
-					if !strings.Contains(html, want) && tc.name != "RoutedDashboardPage" {
-						t.Errorf("%s missing %s", tc.name, want)
-					}
-				}
-				for _, want := range []string{`class="np-skip-link"`, `id="main-content"`, `class="np-side-scope"`} {
+				for _, want := range []string{`class="np-skip-link"`, `id="main-content"`, `class="np-side-scope"`, `/account/2fa`} {
 					if !strings.Contains(html, want) {
 						t.Errorf("%s missing %s", tc.name, want)
 					}
@@ -165,8 +174,133 @@ func TestShellPagesShareColorSchemeAndEarlyInit(t *testing.T) {
 				if strings.Contains(html, "np-domains") {
 					t.Errorf("%s must not emit np-domains body class", tc.name)
 				}
+			} else {
+				for _, want := range []string{`np-auth`, `np-brand-mark`, `/assets/interaction.js`, `/assets/app.js`} {
+					if !strings.Contains(html, want) {
+						t.Errorf("%s missing %s", tc.name, want)
+					}
+				}
 			}
 		})
+	}
+}
+
+func TestTwoFactorAndSupportViewRenderInSingleShell(t *testing.T) {
+	var buf bytes.Buffer
+	if err := RoutedDashboardPage("Two-factor authentication", auth.SessionUser{Role: auth.RoleClient, Email: "client@nakpanel.test"}, dashboard.Data{}, DashboardActions{}, WorkspaceView{
+		Route:     "account-2fa",
+		CSRFToken: "csrf-2fa-token",
+		TwoFactor: &TwoFactorView{CSRFToken: "csrf-2fa-token", Enrolled: true, RecentAuth: false, RecoveryUnused: 6},
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	twoFAHTML := buf.String()
+	for _, want := range []string{
+		`class="np-routed-layout"`,
+		`id="twofactor-title"`,
+		`Two-factor authentication`,
+		`class="np-status-dot"`,
+		`action="/tools-settings/reauthenticate"`,
+		`csrf-2fa-token`,
+	} {
+		if !strings.Contains(twoFAHTML, want) {
+			t.Errorf("account-2fa routed shell missing %q", want)
+		}
+	}
+	if !strings.Contains(twoFAHTML, `data-np-route="account-2fa"`) {
+		t.Error("RoutedDashboardPage missing data-np-route attribute")
+	}
+
+	buf.Reset()
+	if err := RoutedDashboardPage("Support", auth.SessionUser{Role: auth.RoleAdmin, Email: "admin@nakpanel.test"}, dashboard.Data{}, DashboardActions{}, WorkspaceView{
+		Route:               "dashboard",
+		SupportCustomerID:   42,
+		SupportCustomerName: "Acme Corp",
+		CSRFToken:           "csrf-sup",
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	supportHTML := buf.String()
+	for _, want := range []string{
+		`class="np-side-support"`,
+		`Viewing as Acme Corp`,
+		`Exit support view`,
+		`class="np-support-banner"`,
+	} {
+		if !strings.Contains(supportHTML, want) {
+			t.Errorf("support view routed shell missing %q", want)
+		}
+	}
+	if strings.Contains(supportHTML, `class="np-side-scope"`) {
+		t.Error("support view sidebar must show .np-side-support instead of .np-side-scope")
+	}
+	if strings.Contains(supportHTML, `np-side-security`) {
+		t.Error("support view sidebar must not show operator /account/2fa link beside customer identity")
+	}
+}
+
+func TestDialogCloseAndLayoutRegressionsFixed(t *testing.T) {
+	var buf bytes.Buffer
+	if err := confirmationDialog().Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	confirmHTML := buf.String()
+	if strings.Count(confirmHTML, "data-np-confirmation-cancel") != 1 {
+		t.Errorf("confirmationDialog must have exactly one data-np-confirmation-cancel (footer Cancel), got:\n%s", confirmHTML)
+	}
+	if !strings.Contains(confirmHTML, `aria-label="Close"`) || !strings.Contains(confirmHTML, `data-np-dialog-close`) {
+		t.Errorf("confirmationDialog header close button must use data-np-dialog-close:\n%s", confirmHTML)
+	}
+
+	toolsTempl, err := os.ReadFile("tools_settings.templ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	powerIdx := strings.Index(string(toolsTempl), `id="host-power-dialog"`)
+	if powerIdx < 0 {
+		t.Fatal("tools_settings.templ missing host-power-dialog")
+	}
+	powerEnd := strings.Index(string(toolsTempl)[powerIdx:], "</dialog>")
+	if powerEnd < 0 {
+		t.Fatal("tools_settings.templ missing closing </dialog> for host-power-dialog")
+	}
+	powerSnippet := string(toolsTempl)[powerIdx : powerIdx+powerEnd]
+	headIdx := strings.Index(powerSnippet, `class="np-dialog-head"`)
+	formIdx := strings.Index(powerSnippet, `class="np-dialog-form"`)
+	if headIdx < 0 || formIdx < 0 || headIdx > formIdx {
+		t.Errorf("#host-power-dialog .np-dialog-head must be a direct child before form.np-dialog-form:\n%s", powerSnippet)
+	}
+
+	mailCSS, err := os.ReadFile("static/mail.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(mailCSS), ".np-mail-address-list>.np-table-wrap{overflow:visible") &&
+		!strings.Contains(string(mailCSS), ".np-mail-address-list > .np-table-wrap { overflow: visible") &&
+		!strings.Contains(string(mailCSS), ".np-mail-address-list>.np-table-wrap {overflow:visible;}") {
+		t.Errorf("static/mail.css must set overflow:visible on desktop .np-mail-address-list > .np-table-wrap")
+	}
+}
+
+func TestTemplatesHaveNoHardcodedHexOrSvgImgTags(t *testing.T) {
+	rawHexRe := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
+	svgImgRe := regexp.MustCompile(`(?i)<img[^>]*\.svg`)
+	files, err := filepath.Glob("*.templ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cleaned := regexp.MustCompile(`icons\.svg#[a-z0-9-]+|&#[0-9]+;`).ReplaceAllString(string(src), "")
+		for _, match := range rawHexRe.FindAllString(cleaned, -1) {
+			t.Errorf("%s contains raw hex literal %s", file, match)
+		}
+		if svgImgRe.Match(src) {
+			t.Errorf("%s contains fixed-color <img ...svg> instead of @icon(...)", file)
+		}
 	}
 }
 
@@ -176,12 +310,15 @@ func TestIconsSpriteConsolidated(t *testing.T) {
 		t.Fatal(err)
 	}
 	svg := string(svgBytes)
-	for _, id := range []string{`id="bell"`, `id="server"`, `id="terminal"`, `id="chart"`, `id="help-circle"`} {
+	for _, id := range []string{`id="bell"`, `id="server"`, `id="terminal"`, `id="chart"`, `id="help-circle"`, `id="lock"`} {
 		if !strings.Contains(svg, id) {
 			t.Errorf("static/icons.svg missing consolidated icon %s", id)
 		}
 	}
 	if _, err := os.Stat("static/domain-icons"); !os.IsNotExist(err) {
 		t.Errorf("static/domain-icons directory should be removed after sprite consolidation")
+	}
+	if _, err := os.Stat("static/mail-help.svg"); !os.IsNotExist(err) {
+		t.Errorf("static/mail-help.svg should be removed after sprite consolidation")
 	}
 }

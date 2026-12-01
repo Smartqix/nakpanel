@@ -42,14 +42,14 @@ func domainInventory(sites []dashboard.Site, subscriptions []types.SubscriptionS
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<span>Domains</span></div><header class=\"np-domain-object-header\"><div class=\"np-domain-identity\"><h1>Domains</h1><p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<span>Domains</span></div><header class=\"np-domain-object-header np-routed-page-head\"><div class=\"np-domain-identity\"><h1>Domains</h1><p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(domainInventorySummary(sites))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/domain_inventory.templ`, Line: 10, Col: 123}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/domain_inventory.templ`, Line: 10, Col: 143}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
 		if templ_7745c5c3_Err != nil {
@@ -536,7 +536,7 @@ func domainInventory(sites []dashboard.Site, subscriptions []types.SubscriptionS
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</div><div class=\"np-table-scroll\" data-np-domain-table-panel><table class=\"np-table np-list-table np-domain-inventory-table\"><thead><tr><th><button type=\"button\" data-np-list-sort=\"0\">Domain</button></th><th>Service status</th><th><button type=\"button\" data-np-list-sort=\"2\">Subscription</button></th><th><button type=\"button\" data-np-list-sort=\"3\">PHP</button></th><th><span class=\"np-sr-only\">Actions</span></th></tr></thead> <tbody data-np-list-body>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</div><div class=\"np-table-scroll np-table-wrap\" data-np-domain-table-panel><table class=\"np-table np-list-table np-domain-inventory-table\"><thead><tr><th scope=\"col\"><button type=\"button\" data-np-list-sort=\"0\">Domain</button></th><th scope=\"col\">Service status</th><th scope=\"col\"><button type=\"button\" data-np-list-sort=\"2\">Subscription</button></th><th scope=\"col\"><button type=\"button\" data-np-list-sort=\"3\">PHP</button></th><th scope=\"col\"><span class=\"np-sr-only\">Actions</span></th></tr></thead> <tbody data-np-list-body>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

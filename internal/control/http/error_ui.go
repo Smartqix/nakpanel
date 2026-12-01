@@ -36,6 +36,7 @@ var userFacingErrorTemplate = template.Must(template.New("error-page").Parse(`<!
       </div>
     </section>
   </main>
+  <script defer src="/assets/interaction.js"></script>
   <script defer src="/assets/app.js"></script>
 </body>
 </html>`))

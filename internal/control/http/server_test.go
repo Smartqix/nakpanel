@@ -553,7 +553,7 @@ func TestEmbeddedStylesheetIsServedByPanel(t *testing.T) {
 	if body := rec.Body.String(); !strings.Contains(body, ".np-routed-layout") || !strings.Contains(body, ".np-mobile-scrim") || !strings.Contains(body, ".np-object-list") {
 		t.Fatalf("embedded stylesheet missing routed responsive workspace rules:\n%s", body)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, ".np-capacity-card") || !strings.Contains(body, ".np-subscription-table") || !strings.Contains(body, ".np-search") {
+	if body := rec.Body.String(); !strings.Contains(body, ".np-capacity-card") || !strings.Contains(body, ".np-subscription-table") || !strings.Contains(body, ".np-global-search") {
 		t.Fatalf("embedded stylesheet missing reference subscription shell rules:\n%s", body)
 	}
 	if body := rec.Body.String(); !strings.Contains(body, "overflow-y:auto") || !strings.Contains(body, "overscroll-behavior:contain") {
@@ -803,9 +803,10 @@ func TestAdminCanUsePhase6Actions(t *testing.T) {
 		check          func(t *testing.T)
 	}{
 		{
-			name:   "backup",
-			target: "https://panel.test/backups",
-			form:   url.Values{"domain": {"example.test"}, "owner_user_id": {"2"}},
+			name:           "backup",
+			target:         "https://panel.test/backups",
+			form:           url.Values{"domain": {"example.test"}, "owner_user_id": {"2"}},
+			locationPrefix: "/backups?notice=",
 			check: func(t *testing.T) {
 				if manager.backupOwner.Role != auth.RoleAdmin || manager.backupResourceOwnerID != 2 || manager.backupReq.Domain != "example.test" {
 					t.Fatalf("backup request = owner:%#v resourceOwner:%d req:%#v", manager.backupOwner, manager.backupResourceOwnerID, manager.backupReq)
@@ -824,9 +825,10 @@ func TestAdminCanUsePhase6Actions(t *testing.T) {
 			},
 		},
 		{
-			name:   "dns",
-			target: "https://panel.test/dns",
-			form:   url.Values{"domain": {"example.test"}, "address": {"192.0.2.10"}},
+			name:           "dns",
+			target:         "https://panel.test/dns",
+			form:           url.Values{"domain": {"example.test"}, "address": {"192.0.2.10"}},
+			locationPrefix: "/dns?notice=",
 			check: func(t *testing.T) {
 				if manager.dnsOwner.Role != auth.RoleAdmin || manager.dnsDomain != "example.test" || manager.dnsAddress != "192.0.2.10" {
 					t.Fatalf("dns request = owner:%#v domain:%q address:%q", manager.dnsOwner, manager.dnsDomain, manager.dnsAddress)
@@ -834,9 +836,10 @@ func TestAdminCanUsePhase6Actions(t *testing.T) {
 			},
 		},
 		{
-			name:   "reconcile",
-			target: "https://panel.test/reconcile",
-			form:   url.Values{},
+			name:           "reconcile",
+			target:         "https://panel.test/reconcile",
+			form:           url.Values{},
+			locationPrefix: "/tools-settings?notice=",
 			check: func(t *testing.T) {
 				if manager.reconcileOwner.Role != auth.RoleAdmin {
 					t.Fatalf("reconcile owner = %#v, want admin", manager.reconcileOwner)
@@ -844,9 +847,10 @@ func TestAdminCanUsePhase6Actions(t *testing.T) {
 			},
 		},
 		{
-			name:   "restore",
-			target: "https://panel.test/restores",
-			form:   url.Values{"backup_id": {"7"}},
+			name:           "restore",
+			target:         "https://panel.test/restores",
+			form:           url.Values{"backup_id": {"7"}},
+			locationPrefix: "/backups?notice=",
 			check: func(t *testing.T) {
 				if manager.restoreOwner.Role != auth.RoleAdmin || manager.restoreBackup != 7 {
 					t.Fatalf("restore owner=%#v backup=%d, want admin and backup 7", manager.restoreOwner, manager.restoreBackup)
@@ -2213,8 +2217,8 @@ func TestAdminCanCreateDatabase(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("POST /databases status = %d, want 303", rec.Code)
 	}
-	if location := rec.Header().Get("Location"); location != "/" {
-		t.Fatalf("Location = %q, want /", location)
+	if location := rec.Header().Get("Location"); location != "/databases?notice=database-queued" {
+		t.Fatalf("Location = %q, want /databases?notice=database-queued", location)
 	}
 	if creator.owner.Role != auth.RoleAdmin || creator.owner.Email != "admin@nakpanel.test" {
 		t.Fatalf("owner = %#v, want admin session user", creator.owner)
@@ -2324,8 +2328,8 @@ func TestAdminCanIssueCertificate(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("POST /certificates status = %d, want 303", rec.Code)
 	}
-	if location := rec.Header().Get("Location"); location != "/" {
-		t.Fatalf("Location = %q, want /", location)
+	if location := rec.Header().Get("Location"); location != "/certificates?notice=certificate-queued" {
+		t.Fatalf("Location = %q, want /certificates?notice=certificate-queued", location)
 	}
 	if issuer.owner.Role != auth.RoleAdmin || issuer.owner.Email != "admin@nakpanel.test" {
 		t.Fatalf("owner = %#v, want admin session user", issuer.owner)

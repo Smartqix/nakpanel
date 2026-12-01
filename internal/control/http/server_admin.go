@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -245,7 +246,41 @@ func (s *Server) handleServerReauthenticate(w http.ResponseWriter, r *http.Reque
 	}
 	s.reauthLimiter.reset(sessionKey)
 	s.recordAudit(r.Context(), user, 0, 0, "server.reauthenticated", "session", 0, nil)
+	if wantsReauthRedirect(r) {
+		http.Redirect(w, r, reauthRedirectTarget(r), http.StatusSeeOther)
+		return
+	}
 	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func wantsReauthRedirect(r *http.Request) bool {
+	if wantsJSONError(r) {
+		return false
+	}
+	accept := strings.ToLower(r.Header.Get("Accept"))
+	if strings.Contains(accept, "text/html") || strings.Contains(accept, "application/xhtml+xml") {
+		return true
+	}
+	return strings.TrimSpace(r.Header.Get("Referer")) != ""
+}
+
+func reauthRedirectTarget(r *http.Request) string {
+	const fallback = "/account/2fa"
+	referer := strings.TrimSpace(r.Header.Get("Referer"))
+	if referer == "" {
+		return fallback
+	}
+	parsed, err := url.Parse(referer)
+	if err != nil || parsed.Path == "" || !strings.HasPrefix(parsed.Path, "/") || strings.HasPrefix(parsed.Path, "//") {
+		return fallback
+	}
+	if (parsed.Host != "" || parsed.Scheme != "") && !sameOriginHeader(referer, r) {
+		return fallback
+	}
+	if parsed.Path == "/tools-settings/reauthenticate" {
+		return fallback
+	}
+	return parsed.EscapedPath() + querySuffix(parsed.RawQuery)
 }
 
 func decodeManagedServiceAction(r *http.Request) (managedServiceActionInput, error) {

@@ -42,52 +42,6 @@ func TestAddonAsPlanPreservesTypedHostingPolicyForEditing(t *testing.T) {
 	}
 }
 
-func TestFormatQuotaPHPHandlesUnlimitedFields(t *testing.T) {
-	tests := []struct {
-		name    string
-		summary controlquota.Summary
-		want    string
-	}{
-		{
-			name:    "no active subscription",
-			summary: controlquota.Summary{},
-			want:    "no active subscription",
-		},
-		{
-			name: "both defaults",
-			summary: controlquota.Summary{
-				HasQuota: true,
-				Limits:   controlquota.Limits{PHPFPMMaxChildren: -1, PHPMemoryMB: -1},
-			},
-			want: "agent defaults",
-		},
-		{
-			name: "default children with finite memory",
-			summary: controlquota.Summary{
-				HasQuota: true,
-				Limits:   controlquota.Limits{PHPFPMMaxChildren: -1, PHPMemoryMB: 128},
-			},
-			want: "agent default / 128 MB",
-		},
-		{
-			name: "finite children with default memory",
-			summary: controlquota.Summary{
-				HasQuota: true,
-				Limits:   controlquota.Limits{PHPFPMMaxChildren: 3, PHPMemoryMB: -1},
-			},
-			want: "3 children / agent default",
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := formatQuotaPHP(test.summary); got != test.want {
-				t.Fatalf("formatQuotaPHP() = %q, want %q", got, test.want)
-			}
-		})
-	}
-}
-
 func TestFormatPlanLimitMB(t *testing.T) {
 	if got := formatPlanLimitMB(-1); got != "unlimited" {
 		t.Fatalf("formatPlanLimitMB(-1) = %q, want unlimited", got)
@@ -188,34 +142,6 @@ func TestUsageMeterHandlesUnlimitedZeroAndFullLimits(t *testing.T) {
 	}
 }
 
-func TestCustomerGateDataReflectsQuotaSummary(t *testing.T) {
-	summary := controlquota.Summary{
-		UserID:         7,
-		Email:          "client@nakpanel.test",
-		HasQuota:       true,
-		PlanName:       "Starter",
-		SubscriptionID: 11,
-		Limits:         controlquota.Limits{MaxSites: 2, StorageMB: 5120},
-		Usage:          controlquota.Usage{Sites: 1, Domains: 1},
-	}
-
-	data := customerGateData(summary)
-	for key, want := range map[string]string{
-		"user-id":         "7",
-		"subscription-id": "11",
-		"email":           "client@nakpanel.test",
-		"plan-name":       "Starter",
-		"has-quota":       "true",
-		"max-sites":       "2",
-		"sites-used":      "1",
-		"storage-mb":      "5120",
-	} {
-		if got := data[key]; got != want {
-			t.Fatalf("customerGateData[%q] = %q, want %q", key, got, want)
-		}
-	}
-}
-
 func TestReferenceSubscriptionFormatting(t *testing.T) {
 	summary := controlquota.Summary{
 		Email:    "ama-catering@example.gh",
@@ -232,17 +158,8 @@ func TestReferenceSubscriptionFormatting(t *testing.T) {
 		},
 	}
 
-	if got := displayCustomerName(summary); got != "Ama Catering" {
-		t.Fatalf("displayCustomerName() = %q, want Ama Catering", got)
-	}
-	if got := siteLimitLabel(summary); got != "full" {
-		t.Fatalf("siteLimitLabel() = %q, want full", got)
-	}
 	if got := formatQuotaCompactCount(summary.Usage.Sites, summary.Limits.MaxSites, summary.HasQuota); got != "1/1" {
 		t.Fatalf("formatQuotaCompactCount() = %q, want 1/1", got)
-	}
-	if got := formatQuotaCompactStorage(summary); got != "0.8 GB/5 GB" {
-		t.Fatalf("formatQuotaCompactStorage() = %q, want 0.8 GB/5 GB", got)
 	}
 	if got := formatCapacityCommitment(245760, 245760); got != "240 GB / 240 GB (100%)" {
 		t.Fatalf("formatCapacityCommitment() = %q, want 240 GB / 240 GB (100%%)", got)
@@ -336,24 +253,6 @@ func TestSiteRuntimeChoicesPutPreferredPHP84First(t *testing.T) {
 	got := subscriptionPHPVersions(subscriptions, capabilities)
 	if len(got) != 3 || got[0] != "8.4" || got[1] != "8.5" || got[2] != "8.3" {
 		t.Fatalf("site runtime choices = %#v, want preferred PHP 8.4 first", got)
-	}
-}
-
-func TestApplicationDeploymentRequiresPresetOrCustomOCI(t *testing.T) {
-	policy := types.HostingPolicy{
-		Permissions:  types.HostingPermissionPolicy{Applications: true},
-		Applications: types.HostingApplicationPolicy{AllowedCatalogSlugs: []string{"wordpress"}, AllowedRuntimes: []string{"php"}},
-	}
-	if applicationDeploymentAvailable(nil, policy) {
-		t.Fatal("application form is available without an allowed preset or custom OCI")
-	}
-	presets := []types.ApplicationPreset{{Slug: "wordpress", Runtime: "php", Active: true}}
-	if !applicationDeploymentAvailable(presets, policy) {
-		t.Fatal("allowed active preset did not enable application deployment")
-	}
-	policy.Permissions.CustomOCIImages = true
-	if !applicationDeploymentAvailable(nil, policy) {
-		t.Fatal("custom OCI permission did not enable application deployment")
 	}
 }
 

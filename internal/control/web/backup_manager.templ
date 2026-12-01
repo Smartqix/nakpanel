@@ -63,7 +63,7 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 		if len(backups)==0 {
 			<div class="np-empty-block"><span class="np-empty-icon">@icon("archive")</span><strong>No backups yet</strong><p>Create a recovery point before making changes to a website.</p></div>
 		} else {
-			<div class="np-table-wrap"><table class="np-table np-backup-table"><thead><tr><th><label class="np-backup-check-target"><input type="checkbox" aria-label="Select visible backups" data-np-backup-select-all/></label></th><th>Recovery point</th><th>Size</th><th>Status</th><th><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
+			<div class="np-table-wrap"><table class="np-table np-backup-table"><thead><tr><th scope="col"><label class="np-backup-check-target"><input type="checkbox" aria-label="Select visible backups" data-np-backup-select-all/></label></th><th scope="col">Recovery point</th><th scope="col">Size</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
 				for _,item:=range backups {
 					<tr data-np-backup-row data-backup-domain={ item.TargetName } data-backup-status={ item.Status } data-backup-id={ formatJobID(item.ID) }>
 						<td data-label="Select"><label class="np-backup-check-target"><input type="checkbox" name="backup_id" value={ formatJobID(item.ID) } form="np-backup-selection" aria-label={ "Select backup for "+item.TargetName+" from "+formatStampLabel(item.CreatedAt) } data-np-backup-check disabled?={ !backupRemovable(item.Status) }/></label></td>

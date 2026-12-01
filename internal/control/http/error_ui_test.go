@@ -237,3 +237,29 @@ func TestUserFacingErrorCopyExplainsUnavailablePHPRuntime(t *testing.T) {
 		t.Fatalf("runtime error copy = (%q, %q)", title, message)
 	}
 }
+
+func TestUnknownGETRouteRendersBranded404NotFound(t *testing.T) {
+	handler := NewServer(nil, nil).Handler()
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/does-not-exist", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /does-not-exist status = %d, want 404", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<meta name="color-scheme" content="light dark"`,
+		`/assets/shell-init.js`,
+		`/assets/interaction.js`,
+		`/assets/app.js`,
+		`np-auth`,
+		`np-brand-mark`,
+		`data-np-error-page`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("404 error page missing %q:\n%s", want, body)
+		}
+	}
+}

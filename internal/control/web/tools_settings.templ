@@ -21,7 +21,7 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 		}
 		<section class="np-settings-health" aria-labelledby="settings-health-title" data-np-settings-health>
 			<div class="np-settings-health-head">
-				<div><span class="np-kicker">Current state</span><h3 id="settings-health-title">Server administration health</h3></div>
+				<div><span class="np-kicker">Current state</span><h2 id="settings-health-title">Server administration health</h2></div>
 				<span class="np-settings-source">Only collected data is reported as live</span>
 			</div>
 			<div class="np-settings-health-grid">
@@ -65,11 +65,11 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 				<span class="np-sr-only">Search tools and settings</span>
 				<input type="search" placeholder="Search tools and settings" autocomplete="off" data-np-settings-search/>
 			</label>
-				<span class="np-settings-result-count" aria-live="polite" data-np-settings-result-count>27 tools</span>
+				<span class="np-settings-result-count" aria-live="polite" data-np-settings-result-count>30 tools</span>
 		</div>
 		<div class="np-settings-categories">
 			<section class="np-settings-category" aria-labelledby="settings-general-title" data-np-settings-category>
-				<header><span class="np-settings-category-icon">@icon("settings")</span><div><h3 id="settings-general-title">General Settings</h3><p>Host identity, time, and shared capacity.</p></div></header>
+				<header><span class="np-settings-category-icon">@icon("settings")</span><div><h2 id="settings-general-title">General Settings</h2><p>Host identity, time, and shared capacity.</p></div></header>
 				<div class="np-settings-tool-list">
 					<a class="np-settings-tool is-actionable" href="/tools-settings/server" data-np-settings-tool data-np-settings-inventory data-np-settings-keywords="hostname public url agent inventory">
 						<span class="np-settings-tool-icon">@icon("globe")</span>
@@ -89,7 +89,7 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 				</div>
 			</section>
 			<section class="np-settings-category" aria-labelledby="settings-web-title" data-np-settings-category>
-				<header><span class="np-settings-category-icon">@icon("globe")</span><div><h3 id="settings-web-title">Web &amp; PHP</h3><p>PHP-FPM policy and web service configuration.</p></div></header>
+				<header><span class="np-settings-category-icon">@icon("globe")</span><div><h2 id="settings-web-title">Web &amp; PHP</h2><p>PHP-FPM policy and web service configuration.</p></div></header>
 				<div class="np-settings-tool-list">
 					<a class="np-settings-tool is-actionable" href="/tools-settings/web-statistics" data-np-settings-tool data-np-settings-keywords="goaccess web statistics analytics privacy"><span class="np-settings-tool-icon">@icon("activity")</span><span class="np-settings-tool-copy"><strong>Web Statistics</strong><span>GoAccess engine, report window, daily schedule and privacy.</span></span><span class="np-settings-tool-meta">@icon("chevron-right")</span></a>
 					<a class="np-settings-tool is-actionable" href="/tools-settings/php" data-np-settings-tool data-np-settings-keywords="php fpm versions ini extensions limits Default PHP version">
@@ -110,7 +110,7 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 				</div>
 			</section>
 			<section class="np-settings-category" aria-labelledby="settings-security-title" data-np-settings-category>
-				<header><span class="np-settings-category-icon">@icon("shield")</span><div><h3 id="settings-security-title">Security</h3><p>Network, access, and certificate policy.</p></div></header>
+				<header><span class="np-settings-category-icon">@icon("shield")</span><div><h2 id="settings-security-title">Security</h2><p>Network, access, and certificate policy.</p></div></header>
 				<div class="np-settings-tool-list">
 					<a class="np-settings-tool is-actionable" href="/tools-settings/security" data-np-settings-tool data-np-settings-keywords="firewall nftables ports rules network">
 						<span class="np-settings-tool-icon">@icon("shield")</span>
@@ -132,10 +132,15 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 						<span class="np-settings-tool-copy"><strong>Server Backups</strong><span>Encrypted whole-server archives with local, SFTP, and S3 destinations.</span></span>
 						<span class="np-settings-tool-meta"><span class="np-pill np-pill-run">scheduled</span>@icon("chevron-right")</span>
 					</a>
+					<a class="np-settings-tool is-actionable" href="/account/2fa" data-np-settings-tool data-np-settings-keywords="two factor 2fa totp authenticator recovery codes security account">
+						<span class="np-settings-tool-icon">@icon("lock")</span>
+						<span class="np-settings-tool-copy"><strong>Two-factor authentication</strong><span>Manage authenticator enrollment and recovery codes.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">account</span>@icon("chevron-right")</span>
+					</a>
 				</div>
 			</section>
 			<section class="np-settings-category" aria-labelledby="settings-tools-title" data-np-settings-category>
-				<header><span class="np-settings-category-icon">@icon("archive")</span><div><h3 id="settings-tools-title">Tools &amp; Resources</h3><p>Backups, scheduled work, and reconciliation.</p></div></header>
+				<header><span class="np-settings-category-icon">@icon("archive")</span><div><h2 id="settings-tools-title">Tools &amp; Resources</h2><p>Backups, scheduled work, and reconciliation.</p></div></header>
 				<div class="np-settings-tool-list">
 					<a class="np-settings-tool is-actionable" href="/backups" data-np-settings-tool data-np-settings-keywords="backup retention restore archives storage">
 						<span class="np-settings-tool-icon">@icon("archive")</span>
@@ -155,7 +160,7 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 				</div>
 			</section>
 			<section class="np-settings-category" aria-labelledby="settings-server-title" data-np-settings-category>
-				<header><span class="np-settings-category-icon">@icon("activity")</span><div><h3 id="settings-server-title">Server Management</h3><p>Services, updates, diagnostics, and host operations.</p></div></header>
+				<header><span class="np-settings-category-icon">@icon("activity")</span><div><h2 id="settings-server-title">Server Management</h2><p>Services, updates, diagnostics, and host operations.</p></div></header>
 				<div class="np-settings-tool-list">
 					<a class="np-settings-tool is-actionable" href="/tools-settings/services" data-np-settings-tool data-np-settings-keywords="services systemd start stop restart reload">
 						<span class="np-settings-tool-icon">@icon("settings")</span>
@@ -180,7 +185,7 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 				</div>
 			</section>
 			<section class="np-settings-category" aria-labelledby="settings-mail-title" data-np-settings-category>
-				<header><span class="np-settings-category-icon">@icon("mail")</span><div><h3 id="settings-mail-title">Mail</h3><p>Stalwart delivery, relay, queue, and tenant mail.</p></div></header>
+				<header><span class="np-settings-category-icon">@icon("mail")</span><div><h2 id="settings-mail-title">Mail</h2><p>Stalwart delivery, relay, queue, and tenant mail.</p></div></header>
 				<div class="np-settings-tool-list">
 					<div class="np-settings-tool np-mail-settings-tool" data-np-settings-tool data-np-settings-keywords="mail stalwart smtp relay queue imap">
 						<span class="np-settings-tool-icon">@icon("mail")</span>
@@ -214,7 +219,7 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 				</div>
 			</section>
 			<section class="np-settings-category" aria-labelledby="settings-apps-title" data-np-settings-category>
-				<header><span class="np-settings-category-icon">@icon("database")</span><div><h3 id="settings-apps-title">Applications &amp; Databases</h3><p>Database inventory, applications, and container services.</p></div></header>
+				<header><span class="np-settings-category-icon">@icon("database")</span><div><h2 id="settings-apps-title">Applications &amp; Databases</h2><p>Database inventory, applications, and container services.</p></div></header>
 				<div class="np-settings-tool-list">
 					if actions.CanUsePhase6 {
 						<a class="np-settings-tool is-actionable" href="/tools-settings/databases" data-np-settings-tool data-np-settings-keywords="database mariadb adminer mysql users health integrity roles passwords">
@@ -242,7 +247,7 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 				</div>
 			</section>
 			<section class="np-settings-category" aria-labelledby="settings-monitoring-title" data-np-settings-category>
-				<header><span class="np-settings-category-icon">@icon("activity")</span><div><h3 id="settings-monitoring-title">Monitoring &amp; Logs</h3><p>Resource health, background work, and audit records.</p></div></header>
+				<header><span class="np-settings-category-icon">@icon("activity")</span><div><h2 id="settings-monitoring-title">Monitoring &amp; Logs</h2><p>Resource health, background work, and audit records.</p></div></header>
 				<div class="np-settings-tool-list">
 					<a class="np-settings-tool is-actionable" href="/tools-settings/server" data-np-settings-tool data-np-settings-keywords="monitoring cpu memory disk inode load resources">
 						<span class="np-settings-tool-icon">@icon("activity")</span>
@@ -262,7 +267,7 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 				</div>
 			</section>
 			<section class="np-settings-category" aria-labelledby="settings-panel-title" data-np-settings-category>
-				<header><span class="np-settings-category-icon">@icon("settings")</span><div><h3 id="settings-panel-title">Panel Administration</h3><p>Plans, provider policy, and Nakpanel configuration.</p></div></header>
+				<header><span class="np-settings-category-icon">@icon("settings")</span><div><h2 id="settings-panel-title">Panel Administration</h2><p>Plans, provider policy, and Nakpanel configuration.</p></div></header>
 				<div class="np-settings-tool-list">
 					<a class="np-settings-tool is-actionable" href="/service-plans" data-np-settings-tool data-np-settings-keywords="service plans packages php limits policy">
 						<span class="np-settings-tool-icon">@icon("layers")</span>
@@ -316,7 +321,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					@statisticsSettings(*view.StatisticsSettings,view)
 				}
 			case "server":
-					<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h3 id="settings-focus-title">Server Information</h3><p>Latest host, time, resource, and component inventory collected by the agent.</p></div><span class="np-pill np-pill-susp" data-np-server-inventory-state>unknown</span></div>
+					<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h2 id="settings-focus-title">Server Information</h2><p>Latest host, time, resource, and component inventory collected by the agent.</p></div><span class="np-pill np-pill-susp" data-np-server-inventory-state>unknown</span></div>
 				<dl class="np-settings-facts">
 					<div><dt>Hostname</dt><dd data-np-focus-hostname>Unknown</dd></div>
 					<div><dt>Operating system</dt><dd data-np-focus-os>Unknown</dd></div>
@@ -329,7 +334,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				@phpRuntimeInventory(view)
 			case "services":
 				<div class="np-settings-focus-head">
-					<div><span class="np-kicker">Server Management</span><h3 id="settings-focus-title">Managed Services</h3><p>Monitor the allowlisted services that power the panel and hosting stack. Changes are validated and serialized through the system operation queue.</p></div>
+					<div><span class="np-kicker">Server Management</span><h2 id="settings-focus-title">Managed Services</h2><p>Monitor the allowlisted services that power the panel and hosting stack. Changes are validated and serialized through the system operation queue.</p></div>
 					<div class="np-service-head-actions">
 						<span class="np-pill np-pill-susp" data-np-server-inventory-state>checking</span>
 						<button type="button" class="np-secondary-button np-service-refresh" data-np-service-refresh>
@@ -362,7 +367,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				<div class="np-settings-service-groups" data-np-focus-services aria-live="polite"><p class="np-empty">Loading managed services...</p></div>
 			case "updates":
 				<div class="np-settings-focus-head">
-					<div><span class="np-kicker">Server Management</span><h3 id="settings-focus-title">System Updates</h3><p>Review signed repository inventory, simulate package changes, and schedule guarded installations.</p></div>
+					<div><span class="np-kicker">Server Management</span><h2 id="settings-focus-title">System Updates</h2><p>Review signed repository inventory, simulate package changes, and schedule guarded installations.</p></div>
 					<div class="np-update-head-actions">
 						<span class="np-pill np-pill-susp" data-np-update-state>checking</span>
 						<button type="button" class="np-secondary-button np-update-refresh" data-np-update-refresh>
@@ -394,7 +399,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				<p class="np-notice" data-np-update-operation role="status" aria-live="polite" hidden></p>
 				<section class="np-update-inventory" aria-labelledby="update-inventory-title">
 					<header class="np-update-inventory-head">
-						<div><h4 id="update-inventory-title">Available packages</h4><p data-np-update-summary>Loading update inventory...</p></div>
+						<div><h3 id="update-inventory-title">Available packages</h3><p data-np-update-summary>Loading update inventory...</p></div>
 						<button type="button" class="np-secondary-button" data-np-update-dry-run>@icon("activity") Simulate changes</button>
 					</header>
 					<div class="np-update-toolbar">
@@ -417,7 +422,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					</div>
 					<div class="np-table-wrap np-settings-update-table">
 						<table class="np-table np-update-table">
-							<thead><tr><th><span class="np-sr-only">Select</span></th><th>Package</th><th>Current</th><th>Candidate</th><th>Class</th></tr></thead>
+							<thead><tr><th scope="col"><span class="np-sr-only">Select</span></th><th scope="col">Package</th><th scope="col">Current</th><th scope="col">Candidate</th><th scope="col">Class</th></tr></thead>
 							<tbody data-np-update-packages><tr><td colspan="5">Loading update inventory...</td></tr></tbody>
 						</table>
 					</div>
@@ -433,7 +438,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					<button type="submit" class="np-danger-button" data-np-update-install disabled data-np-confirm="Install the selected updates? Package services may restart.">Install updates</button>
 				</form>
 			case "security":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h3 id="settings-focus-title">Security Policy</h3><p>Managed nftables firewall (staged with timed auto-rollback), operational Fail2ban with panel-login protection, and login alerting.</p></div><span class="np-pill np-pill-susp" data-np-security-state>checking</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h2 id="settings-focus-title">Security Policy</h2><p>Managed nftables firewall (staged with timed auto-rollback), operational Fail2ban with panel-login protection, and login alerting.</p></div><span class="np-pill np-pill-susp" data-np-security-state>checking</span></div>
 				<p class="np-notice" data-np-security-smtp-warning hidden>SMTP delivery is not configured (NAKPANEL_SMTP_HOST / NAKPANEL_SMTP_FROM), so login and backup alerts stay in the panel only.</p>
 				<dl class="np-settings-facts">
 					<div><dt>Managed firewall</dt><dd data-np-security-firewall>Unknown</dd></div>
@@ -443,17 +448,17 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					<div><dt>TLS profile</dt><dd data-np-security-tls>Unknown</dd></div>
 				</dl>
 				<div class="np-settings-guardrail"><strong>Staged firewall changes</strong><p>Firewall mutations validate only <code>table inet nakpanel</code>, preserve unrelated tables (ufw included), and auto-revert unless confirmed before the rollback deadline. Fail2ban applies directly with in-place rollback on reload failure.</p></div>
-				<h4>Active bans</h4>
+				<h3>Active bans</h3>
 				<div class="np-table-wrap">
 					<table class="np-table">
-						<thead><tr><th>Jail</th><th>Banned addresses</th><th>Actions</th></tr></thead>
+						<thead><tr><th scope="col">Jail</th><th scope="col">Banned addresses</th><th scope="col">Actions</th></tr></thead>
 						<tbody data-np-security-bans><tr><td colspan="3">Loading jail status...</td></tr></tbody>
 					</table>
 				</div>
 				<div class="np-settings-actions">
 					<button type="button" class="np-secondary-button" data-np-security-fail2ban-defaults data-np-confirm="Apply the default Fail2ban policy (sshd + panel-login jails, 5 retries, 1h ban)?">Apply default Fail2ban policy</button>
 				</div>
-				<h4>Staged firewall operation</h4>
+				<h3>Staged firewall operation</h3>
 				<p class="np-empty" data-np-security-op-copy>No staged firewall change is pending.</p>
 				<form class="np-form" data-np-security-op-form hidden>
 					<label>Operation ID <input type="text" name="operation_id" readonly/></label>
@@ -464,7 +469,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				</form>
 				<p class="np-notice" data-np-security-action-state hidden></p>
 			case "backups":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h3 id="settings-focus-title">Server Backups &amp; Disaster Recovery</h3><p>Whole-server archives (panel database, configuration, tenant data, mail, DNS, certificates) encrypted with AES-256-GCM and shipped to local, SFTP, or S3-compatible destinations on a schedule.</p></div><span class="np-pill np-pill-susp" data-np-backup-state>checking</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h2 id="settings-focus-title">Server Backups &amp; Disaster Recovery</h2><p>Whole-server archives (panel database, configuration, tenant data, mail, DNS, certificates) encrypted with AES-256-GCM and shipped to local, SFTP, or S3-compatible destinations on a schedule.</p></div><span class="np-pill np-pill-susp" data-np-backup-state>checking</span></div>
 				<p class="np-notice" data-np-backup-smtp-warning hidden>SMTP delivery is not configured (NAKPANEL_SMTP_HOST / NAKPANEL_SMTP_FROM), so backup failure alerts will stay in the panel only.</p>
 				<dl class="np-settings-facts">
 					<div><dt>Archive key</dt><dd data-np-backup-key>Unknown</dd></div>
@@ -476,24 +481,24 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					<button type="button" class="np-secondary-button" data-np-backup-key-init data-np-confirm="Generate the backup archive key now? It is displayed exactly once.">Generate archive key</button>
 				</div>
 				<pre class="np-notice" data-np-backup-key-output hidden></pre>
-				<h4>Destinations</h4>
+				<h3>Destinations</h3>
 				<div class="np-table-wrap">
 					<table class="np-table">
-						<thead><tr><th>Name</th><th>Kind</th><th>Schedule</th><th>Retention</th><th>Last success</th><th>Actions</th></tr></thead>
+						<thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Schedule</th><th scope="col">Retention</th><th scope="col">Last success</th><th scope="col">Actions</th></tr></thead>
 						<tbody data-np-backup-destinations><tr><td colspan="6">Loading destinations...</td></tr></tbody>
 					</table>
 				</div>
 				<p class="np-empty">Add or edit destinations with <code>panelctl backup-server destination add</code>; credentials are sealed in the encrypted service-secret store.</p>
-				<h4>Recent archives</h4>
+				<h3>Recent archives</h3>
 				<div class="np-table-wrap">
 					<table class="np-table">
-						<thead><tr><th>ID</th><th>Destination</th><th>Status</th><th>Archive</th><th>Size</th><th>Verified</th></tr></thead>
+						<thead><tr><th scope="col">ID</th><th scope="col">Destination</th><th scope="col">Status</th><th scope="col">Archive</th><th scope="col">Size</th><th scope="col">Verified</th></tr></thead>
 						<tbody data-np-backup-rows><tr><td colspan="6">Loading server backups...</td></tr></tbody>
 					</table>
 				</div>
 				<p class="np-notice" data-np-backup-error hidden></p>
 			case "logs":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Monitoring &amp; Logs</span><h3 id="settings-focus-title">Diagnostics &amp; Activity</h3><p>Journal reads are source-allowlisted, capped at 1,000 entries, and limited to a 30-day window.</p></div><span class="np-pill np-pill-ok">bounded</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Monitoring &amp; Logs</span><h2 id="settings-focus-title">Diagnostics &amp; Activity</h2><p>Journal reads are source-allowlisted, capped at 1,000 entries, and limited to a 30-day window.</p></div><span class="np-pill np-pill-ok">bounded</span></div>
 				<form class="np-settings-log-toolbar" data-np-journal-filter>
 					<label>Source<select name="source">
 						<option value="panel">Panel</option>
@@ -511,7 +516,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				<p class="np-notice" data-np-journal-state hidden></p>
 				<div class="np-table-wrap np-settings-log-table">
 					<table class="np-table">
-						<thead><tr><th>Time</th><th>Source</th><th>Priority</th><th>Message</th></tr></thead>
+						<thead><tr><th scope="col">Time</th><th scope="col">Source</th><th scope="col">Priority</th><th scope="col">Message</th></tr></thead>
 						<tbody data-np-journal-entries><tr><td colspan="4">Loading bounded journal entries...</td></tr></tbody>
 					</table>
 				</div>
@@ -519,7 +524,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 			case "dns":
 				@dnsSettingsFocus(view)
 			case "mail":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Mail</span><h3 id="settings-focus-title">Mail Queue &amp; Logs</h3><p>Metadata-only Stalwart queue inspection and bounded mail journal reads. Message bodies and arbitrary queries are never exposed.</p></div><span class="np-pill np-pill-ok">read only</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Mail</span><h2 id="settings-focus-title">Mail Queue &amp; Logs</h2><p>Metadata-only Stalwart queue inspection and bounded mail journal reads. Message bodies and arbitrary queries are never exposed.</p></div><span class="np-pill np-pill-ok">read only</span></div>
 				<form class="np-settings-log-toolbar" data-np-mail-queue-filter>
 					<label>State<select name="state"><option value="">All</option><option value="queued">Queued</option><option value="deferred">Deferred</option></select></label>
 					<label>Older than<select name="older_than_minutes"><option value="">Any age</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="1440">1 day</option></select></label>
@@ -529,7 +534,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				<p class="np-notice" data-np-mail-queue-state hidden></p>
 				<div class="np-table-wrap">
 					<table class="np-table">
-						<thead><tr><th>ID</th><th>Sender</th><th>State</th><th>Recipients</th><th>Created</th><th>Size</th></tr></thead>
+						<thead><tr><th scope="col">ID</th><th scope="col">Sender</th><th scope="col">State</th><th scope="col">Recipients</th><th scope="col">Created</th><th scope="col">Size</th></tr></thead>
 						<tbody data-np-mail-queue-rows><tr><td colspan="6">Loading queue metadata...</td></tr></tbody>
 					</table>
 				</div>
@@ -541,12 +546,12 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				</form>
 				<div class="np-table-wrap">
 					<table class="np-table">
-						<thead><tr><th>Time</th><th>Priority</th><th>Message</th></tr></thead>
+						<thead><tr><th scope="col">Time</th><th scope="col">Priority</th><th scope="col">Message</th></tr></thead>
 						<tbody data-np-mail-log-rows><tr><td colspan="3">Loading bounded mail logs...</td></tr></tbody>
 					</table>
 				</div>
 			case "databases":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Databases</span><h3 id="settings-focus-title">MariaDB Administration</h3><p>Live health and tracked database checks. Names and principals come only from Nakpanel records.</p></div><span class="np-pill np-pill-susp" data-np-database-state>checking</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Databases</span><h2 id="settings-focus-title">MariaDB Administration</h2><p>Live health and tracked database checks. Names and principals come only from Nakpanel records.</p></div><span class="np-pill np-pill-susp" data-np-database-state>checking</span></div>
 					<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
 						<label><span>Confirm administrator password before rotating credentials or changing roles</span><input type="password" name="password" autocomplete="current-password" required/></label>
 						<button type="submit" class="np-secondary-button">Reauthenticate</button>
@@ -556,13 +561,13 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				<div class="np-settings-update-summary" data-np-database-summary>Loading MariaDB health...</div>
 				<div class="np-table-wrap">
 					<table class="np-table">
-						<thead><tr><th>Database</th><th>Principal</th><th>Tracked state</th><th>Live state</th><th>Actions</th></tr></thead>
+						<thead><tr><th scope="col">Database</th><th scope="col">Principal</th><th scope="col">Tracked state</th><th scope="col">Live state</th><th scope="col">Actions</th></tr></thead>
 						<tbody data-np-database-rows><tr><td colspan="5">Loading tracked databases...</td></tr></tbody>
 					</table>
 				</div>
 			case "applications":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Containers</span><h3 id="settings-focus-title">Provider Application Catalog</h3><p>Provider-curated, digest-pinned OCI recipes. Managed PHP releases and WordPress Toolkit live in their domain workspaces; Node.js and Python adapters remain unavailable.</p></div><span class="np-pill np-pill-ok">OCI catalog</span></div>
-				<div class="np-table-wrap"><table class="np-table"><thead><tr><th>Recipe</th><th>Runtime</th><th>Image</th><th>Status</th></tr></thead><tbody>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Containers</span><h2 id="settings-focus-title">Provider Application Catalog</h2><p>Provider-curated, digest-pinned OCI recipes. Managed PHP releases and WordPress Toolkit live in their domain workspaces; Node.js and Python adapters remain unavailable.</p></div><span class="np-pill np-pill-ok">OCI catalog</span></div>
+				<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Recipe</th><th scope="col">Runtime</th><th scope="col">Image</th><th scope="col">Status</th></tr></thead><tbody>
 					for _, preset := range data.SubscriptionServices.ApplicationPresets {
 						<tr><td data-label="Recipe"><strong>{ preset.Name }</strong><small>{ preset.Slug }</small></td><td data-label="Runtime">{ preset.Runtime }</td><td data-label="Image"><code>{ shortImageReference(preset.ImageRef) }</code></td><td data-label="Status">
 							if preset.Active {
@@ -580,12 +585,12 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				<div class="np-settings-focus-head"><div><h3>Observed catalog usage</h3><p>Aggregated instance state. Image digests, environment values, and mounted secrets are omitted.</p></div><span class="np-pill np-pill-susp" data-np-application-state>checking</span></div>
 				<div class="np-table-wrap">
 					<table class="np-table">
-						<thead><tr><th>Catalog</th><th>Runtime</th><th>Instances</th><th>Running</th><th>Stopped</th><th>Failed / Pending</th><th>Last change</th></tr></thead>
+						<thead><tr><th scope="col">Catalog</th><th scope="col">Runtime</th><th scope="col">Instances</th><th scope="col">Running</th><th scope="col">Stopped</th><th scope="col">Failed / Pending</th><th scope="col">Last change</th></tr></thead>
 						<tbody data-np-application-rows><tr><td colspan="7">Loading application catalog inventory...</td></tr></tbody>
 					</table>
 				</div>
 			case "operations":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h3 id="settings-focus-title">Host Operations</h3><p>Disruptive operations run on the single-worker system queue and require recent authentication plus typed confirmation.</p></div><span class="np-pill np-pill-pend">guarded</span></div>
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h2 id="settings-focus-title">Host Operations</h2><p>Disruptive operations run on the single-worker system queue and require recent authentication plus typed confirmation.</p></div><span class="np-pill np-pill-pend">guarded</span></div>
 					<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
 						<label><span>Confirm administrator password for host operations</span><input type="password" name="password" autocomplete="current-password" required/></label>
 						<button type="submit" class="np-secondary-button">Reauthenticate</button>
@@ -598,12 +603,12 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 					<button type="button" class="np-danger-button" data-np-power-action="shutdown">Shut down host</button>
 				</div>
 					<dialog class="np-dialog" id="host-power-dialog" data-np-dialog aria-labelledby="host-power-title" aria-describedby="host-power-copy">
+					<div class="np-dialog-head"><div><span class="np-kicker">Guarded host operation</span><h2 id="host-power-title" data-np-power-title>Confirm host operation</h2><p id="host-power-copy" data-np-power-copy>Reauthenticate first, then type the required confirmation.</p></div><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button></div>
 					<form method="post" action="/tools-settings/operations/power" class="np-dialog-form" data-np-power-form data-np-full-nav>
-							<div class="np-dialog-head"><span class="np-kicker">Guarded host operation</span><h2 id="host-power-title" data-np-power-title>Confirm host operation</h2><p id="host-power-copy" data-np-power-copy>Reauthenticate first, then type the required confirmation.</p></div>
 						<input type="hidden" name="action"/>
 						<label>Typed confirmation<input name="confirmation" autocomplete="off" required data-np-power-confirmation/></label>
 						<label class="np-check" data-np-power-oob><input type="checkbox" name="out_of_band_acknowledged" value="true"/> I have an out-of-band path to power this host on again.</label>
-						<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit" class="np-danger-button">Queue operation</button></div>
+						<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-danger-button">Queue operation</button></div>
 					</form>
 				</dialog>
 		}
@@ -611,7 +616,7 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 }
 
 templ phpRuntimeInventory(view WorkspaceView) {
-	<div class="np-settings-focus-head"><div><span class="np-kicker">Web &amp; PHP</span><h3 id="settings-focus-title">PHP Runtime Inventory</h3><p>Only complete, validated PHP-FPM runtimes are offered to hosting plans and websites. System package controls remain outside the browser.</p></div>
+	<div class="np-settings-focus-head"><div><span class="np-kicker">Web &amp; PHP</span><h2 id="settings-focus-title">PHP Runtime Inventory</h2><p>Only complete, validated PHP-FPM runtimes are offered to hosting plans and websites. System package controls remain outside the browser.</p></div>
 		if view.PHPRuntimeInventory != nil && len(view.PHPRuntimeInventory.PHPVersions) > 0 {
 			<span class="np-pill np-pill-ok">{ formatPlanLimit(len(view.PHPRuntimeInventory.PHPVersions)) } ready</span>
 		} else {
@@ -631,7 +636,7 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 		<dl class="np-php-tool-summary"><div><dt>Composer</dt><dd>{ phpToolStatus(inventory.ComposerAvailable,"Composer "+inventory.ComposerVersion) }</dd><small>self-update disabled</small></div><div><dt>WP-CLI</dt><dd>{ phpToolStatus(inventory.WPCLIAvailable,"WP-CLI "+inventory.WPCLIVersion) }</dd><small>compatibility tooling</small></div><div><dt>Production default</dt><dd>PHP 8.4</dd><small>recommended for new sites</small></div></dl>
 		<div class="np-php-runtime-list">
 			for _, runtime := range inventory.PHPRuntimes {
-				<article class={ "np-php-runtime " + phpRuntimeState(runtime) }><header><div><span class="np-object-icon">PHP</span><div><h4>PHP { runtime.Version }</h4><p>{ phpRuntimeRecommendation(runtime) } · { phpSupportLabel(runtime.SupportStatus) }</p></div></div>@statusPill(phpRuntimeState(runtime))</header>
+				<article class={ "np-php-runtime " + phpRuntimeState(runtime) }><header><div><span class="np-object-icon">PHP</span><div><h3>PHP { runtime.Version }</h3><p>{ phpRuntimeRecommendation(runtime) } · { phpSupportLabel(runtime.SupportStatus) }</p></div></div>@statusPill(phpRuntimeState(runtime))</header>
 					<dl><div><dt>CLI</dt><dd>{ yesNo(runtime.CLIAvailable) }</dd><code>{ runtime.CLIPath }</code></div><div><dt>PHP-FPM</dt><dd>{ yesNo(runtime.FPMAvailable) }</dd><code>{ runtime.FPMPath }</code></div><div><dt>FPM validation</dt><dd>{ yesNo(runtime.FPMConfigValid) }</dd></div><div><dt>OPcache</dt><dd>{ yesNo(runtime.OPcacheAvailable) }</dd></div></dl>
 					@phpExtensionSummary(runtime)
 					if len(runtime.ValidationErrors) > 0 {
@@ -696,7 +701,7 @@ templ capacityCard(settings controlquota.Settings, committedDiskMB int, quotas [
 		</div>
 		<div class="np-capacity-foot">
 			<span><i aria-hidden="true"></i> In use now: { formatUsedDiskGB(quotas) }</span>
-			<span>red line = real capacity</span>
+			<span>marker line = real capacity</span>
 		</div>
 		<div class="np-oversell-head">
 			<strong>Overselling policy</strong>
@@ -731,7 +736,7 @@ templ plansTable(plans []controlquota.Plan) {
 	} else {
 		<div class="np-table-wrap">
 			<table class="np-table">
-				<thead><tr><th>Plan</th><th>Status</th><th>Disk</th><th>Sites</th><th>Databases</th><th>Backups</th><th>PHP</th><th>SSH</th><th>DNS</th><th>Action</th></tr></thead>
+				<thead><tr><th scope="col">Plan</th><th scope="col">Status</th><th scope="col">Disk</th><th scope="col">Sites</th><th scope="col">Databases</th><th scope="col">Backups</th><th scope="col">PHP</th><th scope="col">SSH</th><th scope="col">DNS</th><th scope="col">Action</th></tr></thead>
 				<tbody>
 					for _, plan := range plans {
 						<tr>

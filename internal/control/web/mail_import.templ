@@ -9,9 +9,9 @@ templ domainMailImports(data types.MailImportWorkspace,view WorkspaceView) {
 		<p class="np-callout">Create an active mailbox on this domain before importing mail.</p>
 	} else {
 		<div class="np-button-row"><button type="button" data-np-dialog-open="mail-import-source">@icon("upload") Import mail</button></div>
-		<dialog class="np-dialog np-mail-import-dialog" id="mail-import-source" data-np-dialog>
+		<dialog class="np-dialog np-mail-import-dialog" id="mail-import-source" data-np-dialog aria-labelledby="mail-import-source-title">
 			<form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form>
-			<div class="np-dialog-head"><h2>Import mail</h2><p>Copy existing messages into a mailbox. Source mail and DNS stay unchanged.</p></div>
+			<div class="np-dialog-head"><h2 id="mail-import-source-title">Import mail</h2><p>Copy existing messages into a mailbox. Source mail and DNS stay unchanged.</p></div>
 			@mailImportSourceForm(base,data,view)
 		</dialog>
 		<noscript><details><summary>Import mail</summary>@mailImportSourceForm(base,data,view)</details></noscript>
@@ -27,7 +27,7 @@ templ domainMailImports(data types.MailImportWorkspace,view WorkspaceView) {
 				<div class="np-mail-import-review"><h3>Review folder mapping</h3><p>All listed messages will be copied, including Trash, Junk and messages flagged for deletion. Existing destination mail is kept.</p>
 					<form method="post" action={ templ.SafeURL(base+"/"+item.ID+"/start") } data-mail-import-action>
 					@csrfInput(view)
-					<div class="np-table-wrap"><table class="np-table np-mail-import-map"><thead><tr><th>Source</th><th>Destination</th><th>Messages</th><th>Size</th></tr></thead><tbody>
+					<div class="np-table-wrap"><table class="np-table np-mail-import-map"><thead><tr><th scope="col">Source</th><th scope="col">Destination</th><th scope="col">Messages</th><th scope="col">Size</th></tr></thead><tbody>
 					for _,folder:=range data.Folders {
 						<tr><td data-label="Source"><input type="hidden" name="folder_id" value={ formatJobID(folder.ID) }/><label class="np-check"><input type="checkbox" name={ "include_"+formatJobID(folder.ID) } value="true" checked?={ folder.Approved }/>{ folder.Source }</label></td><td data-label="Destination"><input name={ "target_"+formatJobID(folder.ID) } value={ folder.Target } aria-label={ "Destination for "+folder.Source } maxlength="255" required/></td><td data-label="Messages">{ formatJobID(folder.Messages) }</td><td data-label="Size">{ formatBytes(folder.Bytes) }</td></tr>
 					}

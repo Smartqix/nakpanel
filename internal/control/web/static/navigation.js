@@ -450,6 +450,13 @@
         liveBadge.hidden = true;
       }
     });
+    var liveSecurity = existingSide.querySelector ? existingSide.querySelector('.np-side-security') : null;
+    var nextSecurity = nextSide.querySelector ? nextSide.querySelector('.np-side-security') : null;
+    if (liveSecurity && nextSecurity) {
+      setActiveState(liveSecurity, hasClass(nextSecurity, 'is-active'));
+      if (getAttr(nextSecurity, 'aria-current') === 'page') liveSecurity.setAttribute('aria-current', 'page');
+      else liveSecurity.removeAttribute('aria-current');
+    }
   }
   function syncTopbar(existingTop, nextTop) {
     var liveCrumb = existingTop.querySelector ? existingTop.querySelector('.np-breadcrumb') : null;
@@ -885,7 +892,7 @@
       }
       var html = await response.text(); if (!current()) return;
       var meta;
-      try { meta = parseFragment(html); } catch (_) { /* An HTML action may still use a standalone legacy response. */ }
+      try { meta = parseFragment(html); } catch (_) { /* An HTML action may return a standalone document response. */ }
       resetSubmittedDialog(form);
       // The action has completed; a destination that needs its own document is
       // loaded with a plain GET rather than shown as an empty panel.

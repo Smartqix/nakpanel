@@ -21,7 +21,7 @@ templ databaseRowActions(database dashboard.Database, actions DashboardActions, 
    <button type="button" class="np-secondary-button" data-np-db-connection={formatJobID(database.ID)}>Connection details</button>
    if actions.CanCreateDatabase {
     <button type="button" class="np-secondary-button" data-np-dialog-open={"database-password-"+formatJobID(database.ID)}>Reset password</button>
-    <dialog class="np-dialog" id={"database-password-"+formatJobID(database.ID)} data-np-dialog aria-labelledby={"database-password-title-"+formatJobID(database.ID)}><div class="np-dialog-head"><h2 id={"database-password-title-"+formatJobID(database.ID)}>Reset database password</h2><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={templ.SafeURL("/databases/"+formatJobID(database.ID)+"/password")} data-np-domain-db-form data-np-full-nav>@csrfInput(view)<p class="np-gate">Applications using this database will stop connecting until their configuration is updated with the new password.</p>@databasePasswordInput()<label class="np-check"><input type="checkbox" name="confirm" value="yes" required/>I will update the application password.</label><p class="np-error" data-np-db-form-error role="alert" hidden></p><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Reset password</button></div></form></dialog>
+    <dialog class="np-dialog" id={"database-password-"+formatJobID(database.ID)} data-np-dialog aria-labelledby={"database-password-title-"+formatJobID(database.ID)}><div class="np-dialog-head"><h2 id={"database-password-title-"+formatJobID(database.ID)}>Reset database password</h2><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={templ.SafeURL("/databases/"+formatJobID(database.ID)+"/password")} data-np-domain-db-form data-np-full-nav>@csrfInput(view)<p class="np-gate">Applications using this database will stop connecting until their configuration is updated with the new password.</p>@databasePasswordInput()<label class="np-check"><input type="checkbox" name="confirm" value="yes" required/>I will update the application password.</label><p class="np-error" data-np-db-form-error role="alert" hidden></p><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close autofocus>Cancel</button><button type="submit">Reset password</button></div></form></dialog>
    }
   } else if database.Status == "failed" && actions.CanCreateDatabase {
    <form method="post" action={templ.SafeURL("/databases/"+formatJobID(database.ID)+"/retry")} data-np-domain-db-form>@csrfInput(view)<p class="np-error" data-np-db-form-error role="alert" hidden></p><button type="submit" class="np-secondary-button">Retry</button></form>
@@ -41,11 +41,11 @@ templ databasesSection(databases []dashboard.Database, quotas []controlquota.Sum
 				<table class="np-table">
 					<thead>
 						<tr>
-							<th>Name</th>
-							<th>User</th>
-							<th>Engine</th>
-							<th>Status</th>
-							<th>Last error</th>
+							<th scope="col">Name</th>
+							<th scope="col">User</th>
+							<th scope="col">Engine</th>
+							<th scope="col">Status</th>
+							<th scope="col">Last error</th>
 						</tr>
 					</thead>
 					<tbody>

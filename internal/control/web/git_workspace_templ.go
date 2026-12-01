@@ -249,7 +249,7 @@ func gitConnected(item dashboard.Site, subscription types.SubscriptionSummary, r
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<a href=\"#git-settings\" class=\"np-secondary-button\">Repository settings</a></div><p data-git-conflicts></p></section><section id=\"git-deployments\" data-git-panel><h3>Deployments</h3><div class=\"np-table-wrap\"><table class=\"np-table\"><thead><tr><th>Operation</th><th>Action</th><th>Commit</th><th>Status</th><th>Finished</th><th>Log</th></tr></thead><tbody data-git-deployments>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<a href=\"#git-settings\" class=\"np-secondary-button\">Repository settings</a></div><p data-git-conflicts></p></section><section id=\"git-deployments\" data-git-panel><h3>Deployments</h3><div class=\"np-table-wrap\"><table class=\"np-table\"><thead><tr><th scope=\"col\">Operation</th><th scope=\"col\">Action</th><th scope=\"col\">Commit</th><th scope=\"col\">Status</th><th scope=\"col\">Finished</th><th scope=\"col\">Log</th></tr></thead><tbody data-git-deployments>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -342,7 +342,7 @@ func gitConnected(item dashboard.Site, subscription types.SubscriptionSummary, r
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "</section><section id=\"git-history\" data-git-panel><h3>Commit History</h3><div class=\"np-table-wrap\"><table class=\"np-table\"><thead><tr><th>Commit</th><th>Message</th><th>Author</th><th>Date</th></tr></thead><tbody data-git-commits>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "</section><section id=\"git-history\" data-git-panel><h3>Commit History</h3><div class=\"np-table-wrap\"><table class=\"np-table\"><thead><tr><th scope=\"col\">Commit</th><th scope=\"col\">Message</th><th scope=\"col\">Author</th><th scope=\"col\">Date</th></tr></thead><tbody data-git-commits>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

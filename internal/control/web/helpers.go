@@ -632,16 +632,6 @@ func subdomainParentDNSAddress(zones []dashboard.DNSZone, site dashboard.Site) s
 	return ""
 }
 
-func dnsRecordsForZone(items []types.DNSRecord, zoneID int64) []types.DNSRecord {
-	result := make([]types.DNSRecord, 0)
-	for _, item := range items {
-		if item.ZoneID == zoneID {
-			result = append(result, item)
-		}
-	}
-	return result
-}
-
 func dnsRecordsForSiteZone(items []types.DNSRecord, zone dashboard.DNSZone, siteID int64) []types.DNSRecord {
 	result := make([]types.DNSRecord, 0)
 	for _, item := range items {
@@ -963,6 +953,10 @@ func routeTitle(route string) string {
 		return "Reseller Plans"
 	case "my-resources":
 		return "My Resources"
+	case "account-2fa":
+		return "Two-factor authentication"
+	case "site-setup":
+		return "Website setup"
 	default:
 		return "Nakpanel"
 	}
@@ -1541,11 +1535,6 @@ func childSites(sites []dashboard.Site, parentID int64) []dashboard.Site {
 	return children
 }
 
-func activeSubscriptionForSite(subscriptions []types.SubscriptionSummary, site dashboard.Site) bool {
-	subscription, ok := subscriptionForSite(subscriptions, site)
-	return ok && subscription.Status == "active"
-}
-
 func siteByID(sites []dashboard.Site, id int64) (dashboard.Site, bool) {
 	for _, item := range sites {
 		if item.ID == id {
@@ -1619,14 +1608,6 @@ func providerName(customer types.Customer, resellers []types.Reseller) string {
 		return r.Email
 	}
 	return "Reseller"
-}
-func resellerPlanByName(items []types.ResellerPlan, name string) (types.ResellerPlan, bool) {
-	for _, item := range items {
-		if item.Name == name {
-			return item, true
-		}
-	}
-	return types.ResellerPlan{}, false
 }
 
 func resellerPlanByID(items []types.ResellerPlan, id int64) (types.ResellerPlan, bool) {
@@ -1902,13 +1883,6 @@ func usageForSite(items []dashboard.SiteUsage, siteID int64) (dashboard.SiteUsag
 	return dashboard.SiteUsage{}, false
 }
 
-func domainDNSState(data dashboard.Phase6Data, siteID int64) string {
-	if zone, ok := dnsZoneForSite(data.DNSZones, siteID); ok {
-		return displayFallback(zone.Status, "configured")
-	}
-	return "Not configured"
-}
-
 func domainDNSStateForSite(data dashboard.Phase6Data, site dashboard.Site) string {
 	if zone, ok := dnsZoneForSiteWorkspace(data.DNSZones, data.DNSRecords, site); ok {
 		return displayFallback(zone.Status, "configured")
@@ -1954,40 +1928,6 @@ func applicationPresetsForPolicy(items []types.ApplicationPreset, policy types.H
 	return result
 }
 
-func applicationDeploymentAvailable(items []types.ApplicationPreset, policy types.HostingPolicy) bool {
-	return policy.Permissions.CustomOCIImages || len(applicationPresetsForPolicy(items, policy)) > 0
-}
-
-func mailForSubscription(items []dashboard.MailDomain, subscriptionID int64) []dashboard.MailDomain {
-	var out []dashboard.MailDomain
-	for _, item := range items {
-		if item.SubscriptionID == subscriptionID {
-			out = append(out, item)
-		}
-	}
-	return out
-}
-
-func mailboxesForSubscription(items []dashboard.Mailbox, subscriptionID int64) []dashboard.Mailbox {
-	var out []dashboard.Mailbox
-	for _, item := range items {
-		if item.SubscriptionID == subscriptionID {
-			out = append(out, item)
-		}
-	}
-	return out
-}
-
-func mailAliasesForSubscription(items []dashboard.MailAlias, subscriptionID int64) []dashboard.MailAlias {
-	var out []dashboard.MailAlias
-	for _, item := range items {
-		if item.SubscriptionID == subscriptionID {
-			out = append(out, item)
-		}
-	}
-	return out
-}
-
 func formatMailboxQuota(quotaMB int) string {
 	if quotaMB <= 0 {
 		return "Unlimited"
@@ -2011,13 +1951,6 @@ func subscriptionTabPath(view WorkspaceView, subscriptionID int64, tab string) t
 
 func subscriptionDrawerPath(view WorkspaceView, subscriptionID int64, drawer string) templ.SafeURL {
 	return templ.SafeURL(string(subscriptionTabPath(view, subscriptionID, view.Tab)) + "&drawer=" + url.QueryEscape(drawer))
-}
-
-func subscriptionTabClass(active, tab string) string {
-	if active == tab {
-		return "is-active"
-	}
-	return ""
 }
 
 // tonePillClass returns the whole class name rather than a fragment, because
@@ -2064,8 +1997,6 @@ func databasesForSubscription(items []dashboard.Database, subscriptionID int64) 
 	}
 	return result
 }
-
-func csrfField(token string) string { return token }
 
 func workspacePath(view WorkspaceView, path string) string {
 	if view.SupportCustomerID > 0 {
@@ -2335,10 +2266,6 @@ func withSubscription(path string, subscriptionID int64) string {
 	return path + separator + "subscription_id=" + strconv.FormatInt(subscriptionID, 10)
 }
 
-func backupPhase6(data dashboard.Phase6Data) dashboard.Phase6Data {
-	return dashboard.Phase6Data{Backups: data.Backups, Restores: data.Restores}
-}
-
 type usageMeterData struct {
 	Percent string
 	Class   string
@@ -2585,11 +2512,6 @@ func usageMeter(used int, allowed int, hasLimits bool) usageMeterData {
 	return usageMeterData{Percent: strconv.Itoa(percent), Class: class}
 }
 
-func diskUsageMeter(summary controlquota.Summary) usageMeterData {
-	usedMB := bytesToRoundedMB(summary.Usage.BackupStorageBytes)
-	return usageMeter(usedMB, summary.Limits.StorageMB, summary.HasQuota)
-}
-
 func activeClass(active bool) string {
 	if active {
 		return "is-active"
@@ -2605,13 +2527,6 @@ func formatBadgeCount(value int) string {
 		return "99+"
 	}
 	return strconv.Itoa(value)
-}
-
-func initialWorkspaceTitle(title string, role auth.Role) string {
-	if role == auth.RoleAdmin {
-		return "Subscriptions"
-	}
-	return title
 }
 
 func roleScopeLabel(role auth.Role) string {
@@ -2703,48 +2618,6 @@ func committedExceedsCapacity(committedMB int, capacityMB int) bool {
 	return capacityMB > 0 && committedMB > capacityMB
 }
 
-func displayCustomerName(summary controlquota.Summary) string {
-	local := strings.TrimSpace(strings.Split(summary.Email, "@")[0])
-	if local == "" {
-		return "Customer"
-	}
-	parts := strings.FieldsFunc(local, func(r rune) bool {
-		return r == '.' || r == '_' || r == '-' || r == '+'
-	})
-	for i, part := range parts {
-		if part == "" {
-			continue
-		}
-		runes := []rune(strings.ToLower(part))
-		runes[0] = []rune(strings.ToUpper(string(runes[0])))[0]
-		parts[i] = string(runes)
-	}
-	if len(parts) == 0 {
-		return "Customer"
-	}
-	return strings.Join(parts, " ")
-}
-
-func planPillClass(planName string) string {
-	switch strings.ToLower(strings.TrimSpace(planName)) {
-	case "business":
-		return "np-plan-pill-business"
-	case "pro":
-		return "np-plan-pill-pro"
-	case "starter":
-		return "np-plan-pill-starter"
-	default:
-		return "np-plan-pill-muted"
-	}
-}
-
-func siteLimitLabel(summary controlquota.Summary) string {
-	if summary.HasQuota && summary.Limits.MaxSites >= 0 && summary.Usage.Domains >= summary.Limits.MaxSites {
-		return "full"
-	}
-	return "sites"
-}
-
 func formatQuotaCompactCount(used int, allowed int, hasQuota bool) string {
 	if !hasQuota {
 		return "no plan"
@@ -2770,31 +2643,6 @@ func databaseEngineLabel(engine string) string {
 	}
 }
 
-func formatQuotaCompactStorage(summary controlquota.Summary) string {
-	used := formatGBFromMB(bytesToRoundedMB(summary.Usage.BackupStorageBytes))
-	if !summary.HasQuota {
-		return used + "/no plan"
-	}
-	if summary.Limits.StorageMB < 0 {
-		return used + "/unlimited"
-	}
-	return fmt.Sprintf("%s/%s", used, formatGBFromMB(summary.Limits.StorageMB))
-}
-
-func subscriptionStatusLabel(summary controlquota.Summary) string {
-	if summary.HasQuota {
-		return "Active"
-	}
-	return "No plan"
-}
-
-func subscriptionStatusClass(summary controlquota.Summary) string {
-	if summary.HasQuota {
-		return "np-status-pill-active"
-	}
-	return "np-status-pill-muted"
-}
-
 func bytesToRoundedMB(value int64) int {
 	usedMB := int(value / (1024 * 1024))
 	if value > 0 && value%(1024*1024) != 0 {
@@ -2817,65 +2665,6 @@ func formatGBFromMB(valueMB int) string {
 	return fmt.Sprintf("%.1f GB", gb)
 }
 
-func customerGateData(summary controlquota.Summary) map[string]string {
-	return map[string]string{
-		"user-id":         formatQuotaUserID(summary.UserID),
-		"subscription-id": formatQuotaUserID(summary.SubscriptionID),
-		"email":           summary.Email,
-		"plan-name":       formatSummaryPlanName(summary),
-		"has-quota":       formatBool(summary.HasQuota),
-		"max-sites":       strconv.Itoa(summary.Limits.MaxSites),
-		"sites-used":      strconv.Itoa(summary.Usage.Domains),
-		"storage-mb":      strconv.Itoa(summary.Limits.StorageMB),
-	}
-}
-
-func formatQuotaCount(used int, allowed int, hasQuota bool) string {
-	if !hasQuota {
-		return fmt.Sprintf("%d / no active subscription", used)
-	}
-	if allowed < 0 {
-		return fmt.Sprintf("%d / unlimited", used)
-	}
-	return fmt.Sprintf("%d / %d", used, allowed)
-}
-
-func formatQuotaStorage(usedBytes int64, allowedMB int, hasQuota bool) string {
-	usedMB := usedBytes / (1024 * 1024)
-	if usedBytes > 0 && usedBytes%(1024*1024) != 0 {
-		usedMB++
-	}
-	if !hasQuota {
-		return fmt.Sprintf("%d MB / no active subscription", usedMB)
-	}
-	if allowedMB < 0 {
-		return fmt.Sprintf("%d MB / unlimited", usedMB)
-	}
-	return fmt.Sprintf("%d MB / %d MB", usedMB, allowedMB)
-}
-
-func formatQuotaLimitMB(allowedMB int, hasQuota bool) string {
-	if !hasQuota {
-		return "no active subscription"
-	}
-	if allowedMB < 0 {
-		return "unlimited"
-	}
-	return fmt.Sprintf("%d MB", allowedMB)
-}
-
-func formatQuotaPHP(summary controlquota.Summary) string {
-	if !summary.HasQuota {
-		return "no active subscription"
-	}
-	children := formatPHPChildrenLimit(summary.Limits.PHPFPMMaxChildren)
-	memory := formatPHPMemoryLimit(summary.Limits.PHPMemoryMB)
-	if children == "agent default" && memory == "agent default" {
-		return "agent defaults"
-	}
-	return fmt.Sprintf("%s / %s", children, memory)
-}
-
 func formatPHPChildrenLimit(value int) string {
 	if value < 0 {
 		return "agent default"
@@ -2892,30 +2681,6 @@ func formatPHPMemoryLimit(value int) string {
 
 func formatQuotaUserID(id int64) string {
 	return fmt.Sprintf("%d", id)
-}
-
-func subscriptionCustomerID(summary controlquota.Summary, subscriptions []types.SubscriptionSummary) int64 {
-	if summary.SubscriptionID > 0 {
-		for _, subscription := range subscriptions {
-			if subscription.ID == summary.SubscriptionID && subscription.CustomerID > 0 {
-				return subscription.CustomerID
-			}
-		}
-	}
-	if summary.UserID > 0 {
-		for _, subscription := range subscriptions {
-			if subscription.CustomerUserID == summary.UserID && subscription.CustomerID > 0 {
-				return subscription.CustomerID
-			}
-		}
-	}
-	if summary.Limits.CustomerID > 0 {
-		return summary.Limits.CustomerID
-	}
-	if summary.Usage.CustomerID > 0 {
-		return summary.Usage.CustomerID
-	}
-	return summary.UserID
 }
 
 func formatBool(value bool) string {
@@ -2955,34 +2720,6 @@ func formatPlanLimitFormValue(value int) string {
 	return fmt.Sprintf("%d", value)
 }
 
-func siteResourceLimitMinimum(ceiling int) string {
-	if ceiling < 0 {
-		return "-1"
-	}
-	return "0"
-}
-
-func siteResourceLimitMaximum(ceiling int) string {
-	if ceiling < 0 {
-		return ""
-	}
-	return strconv.Itoa(ceiling)
-}
-
-func siteBoundedSettingMinimum(ceiling int) string {
-	if ceiling <= 0 {
-		return "-1"
-	}
-	return "1"
-}
-
-func siteBoundedSettingMaximum(ceiling int) string {
-	if ceiling == 0 {
-		return ""
-	}
-	return strconv.Itoa(ceiling)
-}
-
 func defaultValkeyInstance(policy types.HostingPolicy) types.ValkeyInstance {
 	bounded := func(value int, limits ...int) int {
 		for _, limit := range limits {
@@ -3014,20 +2751,6 @@ func formatPlanStatus(plan controlquota.Plan) string {
 		return "active"
 	}
 	return "inactive"
-}
-
-func oppositePlanStatus(plan controlquota.Plan) string {
-	if plan.IsActive {
-		return "false"
-	}
-	return "true"
-}
-
-func planStatusAction(plan controlquota.Plan) string {
-	if plan.IsActive {
-		return "Deactivate plan"
-	}
-	return "Activate plan"
 }
 
 func oppositeCustomerStatus(customer types.Customer) string {
@@ -3130,13 +2853,6 @@ func settingsCapacitySummary(value int) string {
 	return formatCapacityGB(value) + " configured"
 }
 
-func formatCommittedDisk(value int) string {
-	if value < 0 {
-		return "unlimited"
-	}
-	return fmt.Sprintf("%d MB", value)
-}
-
 func formatSettingsCapacity(value int) string {
 	return fmt.Sprintf("%d", value)
 }
@@ -3176,16 +2892,6 @@ func customerLoginMode(customer types.Customer) string {
 	return "contact only"
 }
 
-func countCustomerSubscriptions(customerID int64, subscriptions []types.SubscriptionSummary) int {
-	count := 0
-	for _, subscription := range subscriptions {
-		if subscription.CustomerID == customerID {
-			count++
-		}
-	}
-	return count
-}
-
 func subscriptionSelectLabel(subscription types.SubscriptionSummary) string {
 	name := strings.TrimSpace(subscription.SubscriptionName)
 	if name == "" {
@@ -3198,40 +2904,12 @@ func subscriptionSelectLabel(subscription types.SubscriptionSummary) string {
 	return fmt.Sprintf("%s - %s (%s)", owner, name, subscription.PlanName)
 }
 
-func formatReconcileSites(run dashboard.ReconciliationRun) string {
-	return fmt.Sprintf("%d / %d", run.SitesOK, run.SitesTotal)
-}
-
 func formatJobID(id int64) string {
 	return fmt.Sprintf("%d", id)
 }
 
 func canRestoreBackup(backup dashboard.Backup) bool {
 	return backup.ID > 0 && backup.Status == "active" && backup.ArchivePath != ""
-}
-
-func roleLabel(role auth.Role) string {
-	switch role {
-	case auth.RoleAdmin:
-		return "Admin"
-	case auth.RoleReseller:
-		return "Reseller"
-	case auth.RoleClient:
-		return "Client"
-	default:
-		return "User"
-	}
-}
-
-func roleScope(role auth.Role) string {
-	switch role {
-	case auth.RoleReseller:
-		return "Customer portfolio"
-	case auth.RoleClient:
-		return "Hosting account"
-	default:
-		return "Account"
-	}
 }
 
 func errorMessages(messages ...string) []string {
@@ -3325,13 +3003,6 @@ func restoreUnavailableLabel(backup dashboard.Backup) string {
 		return "No archive"
 	}
 	return "Not restorable"
-}
-
-func restoreUnavailableReason(backup dashboard.Backup) string {
-	if strings.TrimSpace(backup.ArchivePath) == "" {
-		return "This backup has no stored archive to restore from."
-	}
-	return "Only a completed backup can be restored; this one is " + backup.Status + "."
 }
 
 // These pages need document-owned scripts, unique shell forms, or refresh metadata.

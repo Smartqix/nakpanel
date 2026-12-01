@@ -76,7 +76,7 @@ func domainMailImports(data types.MailImportWorkspace, view WorkspaceView) templ
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "Import mail</button></div><dialog class=\"np-dialog np-mail-import-dialog\" id=\"mail-import-source\" data-np-dialog><form method=\"dialog\" class=\"np-dialog-close\"><button aria-label=\"Close dialog\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "Import mail</button></div><dialog class=\"np-dialog np-mail-import-dialog\" id=\"mail-import-source\" data-np-dialog aria-labelledby=\"mail-import-source-title\"><form method=\"dialog\" class=\"np-dialog-close\"><button aria-label=\"Close dialog\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -84,7 +84,7 @@ func domainMailImports(data types.MailImportWorkspace, view WorkspaceView) templ
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</button></form><div class=\"np-dialog-head\"><h2>Import mail</h2><p>Copy existing messages into a mailbox. Source mail and DNS stay unchanged.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</button></form><div class=\"np-dialog-head\"><h2 id=\"mail-import-source-title\">Import mail</h2><p>Copy existing messages into a mailbox. Source mail and DNS stay unchanged.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -268,7 +268,7 @@ func domainMailImports(data types.MailImportWorkspace, view WorkspaceView) templ
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<div class=\"np-table-wrap\"><table class=\"np-table np-mail-import-map\"><thead><tr><th>Source</th><th>Destination</th><th>Messages</th><th>Size</th></tr></thead><tbody>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<div class=\"np-table-wrap\"><table class=\"np-table np-mail-import-map\"><thead><tr><th scope=\"col\">Source</th><th scope=\"col\">Destination</th><th scope=\"col\">Messages</th><th scope=\"col\">Size</th></tr></thead><tbody>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

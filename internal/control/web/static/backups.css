@@ -26,6 +26,7 @@
 .np-backup-table .np-backup-check-target{width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin:0 auto}
 .np-backup-table input[type=checkbox]{width:18px;min-width:18px;height:18px;min-height:18px;padding:0;margin:0;accent-color:var(--np-primary);cursor:pointer}
 .np-backup-table td{vertical-align:middle}
+.np-backup-table td[data-label="Size"]{font-variant-numeric:tabular-nums}
 .np-backup-table td[data-label="Recovery point"]{min-width:200px;overflow-wrap:anywhere}
 .np-backup-table td strong,.np-backup-table td small{display:block}
 .np-backup-table td small{color:var(--np-muted);margin-top:4px;font-size:13px}
@@ -45,7 +46,7 @@
 .np-backup-ack input{margin-top:3px;width:18px;min-width:18px;height:18px;min-height:18px;padding:0;flex-shrink:0;accent-color:var(--np-primary)}
 [data-np-backup-progress]{margin:12px 20px}
 .np-backup-manager [hidden]{display:none!important}
-@media(max-width:700px){
+@media(max-width:760px){
  .np-backup-toolbar{padding:12px;gap:10px}
  .np-backup-toolbar .np-backup-search{flex-basis:100%}
  .np-backup-toolbar label:not(.np-backup-search){flex:1}

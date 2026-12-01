@@ -127,15 +127,25 @@
         keywords: 'tools utilities settings provider'
       });
     }
-    actions.push(
-      {
-        id: 'activity',
-        label: 'Activity',
-        detail: 'Issues, tasks, and notifications',
+    actions.push({
+      id: 'activity',
+      label: 'Activity',
+      detail: 'Issues, tasks, and notifications',
+      kind: 'action',
+      url: prefix + '/activity',
+      keywords: 'activity issues tasks logs notifications'
+    });
+    if (!prefix) {
+      actions.push({
+        id: 'account-2fa',
+        label: 'Two-factor authentication',
+        detail: 'Manage TOTP and recovery codes',
         kind: 'action',
-        url: prefix + '/activity',
-        keywords: 'activity issues tasks logs notifications'
-      },
+        url: '/account/2fa',
+        keywords: '2fa totp security authenticator password'
+      });
+    }
+    actions.push(
       {
         id: 'toggle-theme',
         label: 'Toggle theme',
@@ -390,6 +400,10 @@
     var root = document.documentElement;
     var next = root.dataset.npTheme === 'dark' ? 'light' : 'dark';
     root.dataset.npTheme = next;
+    var schemeMeta = document.querySelector && document.querySelector('meta[name="color-scheme"]');
+    if (schemeMeta) {
+      schemeMeta.content = next;
+    }
     try {
       if (window.localStorage) window.localStorage.setItem('np-theme', next);
     } catch (_) {}

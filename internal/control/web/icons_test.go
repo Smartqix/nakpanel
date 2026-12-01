@@ -44,12 +44,30 @@ func TestTemplateIconsExistInBundledSprite(t *testing.T) {
 			t.Fatal(err)
 		}
 		if element, ok := token.(xml.StartElement); ok && element.Name.Local == "symbol" {
+			var id, viewBox string
 			for _, attr := range element.Attr {
 				if attr.Name.Local == "id" {
-					ids[attr.Value] = true
+					id = attr.Value
+					ids[id] = true
+				}
+				if attr.Name.Local == "viewBox" {
+					viewBox = attr.Value
 				}
 			}
+			if viewBox != "0 0 24 24" {
+				t.Errorf("symbol %q viewBox = %q, want 0 0 24 24", id, viewBox)
+			}
 		}
+	}
+	if !ids["lock"] {
+		t.Errorf("icons.svg missing required #lock symbol")
+	}
+	rawSprite, err := os.ReadFile("static/icons.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`).Match(rawSprite) {
+		t.Errorf("static/icons.svg must use stroke=\"currentColor\" with zero hardcoded hex colors")
 	}
 	references := regexp.MustCompile(`@icon\("([a-z0-9-]+)"\)`)
 	files, err := filepath.Glob("*.templ")
@@ -69,7 +87,24 @@ func TestTemplateIconsExistInBundledSprite(t *testing.T) {
 			}
 		}
 	}
+	jsFiles, err := filepath.Glob("static/*.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsRefs := regexp.MustCompile(`icons\.svg#([a-z0-9-]+)`)
+	for _, file := range jsFiles {
+		source, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range jsRefs.FindAllSubmatch(source, -1) {
+			name := string(match[1])
+			if !ids[name] {
+				missing[name] = true
+			}
+		}
+	}
 	for name := range missing {
-		t.Errorf("template icon %s is missing from the embedded SVG sprite", strings.TrimSpace(name))
+		t.Errorf("icon %s is missing from the embedded SVG sprite", strings.TrimSpace(name))
 	}
 }

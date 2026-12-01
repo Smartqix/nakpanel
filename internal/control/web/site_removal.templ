@@ -30,12 +30,13 @@ templ siteLifecyclePill(site dashboard.Site) {
 }
 
 templ SiteRemovalPreviewPage(view WorkspaceView,model SiteRemovalView) {
+	@pageHead("Permanent hosting removal", "Website removal", "Review affected resources and confirm permanent removal.") {}
 	<div class="np-removal-page">@SiteRemovalPreviewContent(view,model)</div>
 }
 
 templ SiteRemovalPreviewContent(view WorkspaceView,model SiteRemovalView) {
 	if p:=model.Preview;p!=nil {
-		<div class="np-dialog-head"><div><span class="np-kicker">Permanent hosting removal</span><h2 id={ removalHeadingID(view) }>{ removalLabel(p.Kind) }: { p.Domain }</h2><p>Domain registration is unchanged. Sibling websites and shared subscription services are not removed.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close">@icon("x")</button></div>
+		<div class="np-dialog-head"><div><span class="np-kicker">Permanent hosting removal</span><h2 id={ removalHeadingID(view) }>{ removalLabel(p.Kind) }: { p.Domain }</h2><p>Domain registration is unchanged. Sibling websites and shared subscription services are not removed.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div>
 		if p.Operation!=nil {
 			<div class="np-removal-body"><p>Removal has already started for this website.</p><a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(p.Operation.ID))) }>View removal progress</a></div>
 		} else if !p.Allowed {
@@ -86,19 +87,20 @@ templ SiteRemovalPreviewContent(view WorkspaceView,model SiteRemovalView) {
 					<noscript><a href={ templ.SafeURL(workspacePath(view,"/site-removals/lookup")+"?request_id="+model.RequestID) }>Check this request after a connection problem</a></noscript>
 					<div data-np-removal-recovery hidden><a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/site-removals/lookup")+"?request_id="+model.RequestID) } data-np-removal-check>Check removal status</a><a href="/login">Sign in again</a></div>
 				</div>
-				<div class="np-dialog-actions"><a class="np-secondary-button np-removal-page-cancel" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(p.SiteID))) }>Cancel</a><button type="button" class="np-secondary-button np-removal-dialog-cancel" data-np-dialog-close data-np-autofocus>Cancel</button><button class="np-danger-button" type="submit">@icon("trash")<span>{ removalLabel(p.Kind) }</span></button></div>
+				<div class="np-dialog-actions"><a class="np-secondary-button np-removal-page-cancel" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(p.SiteID))) }>Cancel</a><button type="button" class="np-secondary-button np-removal-dialog-cancel" data-np-dialog-close data-np-autofocus autofocus>Cancel</button><button class="np-danger-button" type="submit">@icon("trash")<span>{ removalLabel(p.Kind) }</span></button></div>
 			</form>
 		}
 	}
 }
 
 templ SiteRemovalProgressPage(view WorkspaceView,model SiteRemovalView) {
+	@pageHead("Hosting removal", "Website removal progress", "Live progress for this hosting removal operation.") {}
 	<div class="np-removal-page" data-np-removal-progress data-np-removal-status={ workspacePath(view,"/site-removals/"+formatJobID(model.Operation.ID)+"/status") }>@SiteRemovalProgressContent(view,model)</div>
 }
 
 templ SiteRemovalProgressContent(view WorkspaceView,model SiteRemovalView) {
 	if op:=model.Operation;op!=nil {
-		<div class="np-dialog-head"><div><span class="np-kicker">Hosting removal</span><h2 id={ removalHeadingID(view) }>Removing { op.Domain }</h2><p>Databases and backups selected for retention remain under this subscription.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Continue in background">@icon("x")</button></div>
+		<div class="np-dialog-head"><div><span class="np-kicker">Hosting removal</span><h2 id={ removalHeadingID(view) }>Removing { op.Domain }</h2><p>Databases and backups selected for retention remain under this subscription.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Continue in background" aria-label="Continue in background">@icon("x")</button></div>
 		<div class="np-removal-body" aria-live="polite">
 			@statusPill(op.State)
 			<ol class="np-removal-stages">

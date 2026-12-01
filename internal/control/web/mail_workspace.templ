@@ -183,7 +183,7 @@ templ mailDomainCard(subscription types.SubscriptionSummary, domain dashboard.Ma
 				}
 				if siteFound && subscriptionWebmailEnabled(subscription, data.SubscriptionServices) {
 					<div class="np-webmail-action"><button type="button" class="np-secondary-button" data-np-dialog-open={ mailDialogID("webmail", subscription.ID, domain.ID) }>@icon("globe")<span>{ mailWebmailAction(webmailFound) }</span></button></div>
-					<dialog class="np-dialog" id={ mailDialogID("webmail", subscription.ID, domain.ID) } data-np-dialog><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><span class="np-kicker">Webmail</span><h2>{ mailWebmailAction(webmailFound) }</h2><p>Nakpanel will configure Roundcube for { site.Domain } and connect it to this subscription's Stalwart mail service.</p></div><form class="np-form np-dialog-form" method="post" action="/webmail">@csrfInput(view)@mailReturnFields(view, returnTo, site.ID)<input type="hidden" name="domain" value={ site.Domain }/><input type="hidden" name="subscription_id" value={ formatJobID(subscription.ID) }/><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">{ mailWebmailAction(webmailFound) }</button></div></form></dialog>
+					<dialog class="np-dialog" id={ mailDialogID("webmail", subscription.ID, domain.ID) } data-np-dialog aria-labelledby={ mailDialogID("webmail", subscription.ID, domain.ID)+"-title" }><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><span class="np-kicker">Webmail</span><h2 id={ mailDialogID("webmail", subscription.ID, domain.ID)+"-title" }>{ mailWebmailAction(webmailFound) }</h2><p>Nakpanel will configure Roundcube for { site.Domain } and connect it to this subscription's Stalwart mail service.</p></div><form class="np-form np-dialog-form" method="post" action="/webmail">@csrfInput(view)@mailReturnFields(view, returnTo, site.ID)<input type="hidden" name="domain" value={ site.Domain }/><input type="hidden" name="subscription_id" value={ formatJobID(subscription.ID) }/><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">{ mailWebmailAction(webmailFound) }</button></div></form></dialog>
 				}
 			</article>
 		}
@@ -195,9 +195,9 @@ templ mailboxTable(subscription types.SubscriptionSummary, domain dashboard.Mail
 		if len(mailboxes) == 0 {
 			<p class="np-muted">No mailboxes for this domain.</p>
 		} else {
-			<div class="np-table-wrap"><table class="np-table np-mail-table"><thead><tr><th>Address</th><th>Quota</th><th>Status</th><th></th></tr></thead><tbody>
+			<div class="np-table-wrap"><table class="np-table np-mail-table"><thead><tr><th scope="col">Address</th><th scope="col">Quota</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
 				for _, mailbox := range mailboxes {
-					<tr><td data-label="Address"><strong>{ mailbox.Address }</strong></td><td data-label="Quota">{ formatMailboxQuota(mailbox.QuotaMB) }</td><td data-label="Status">@statusPill(mailEnabledStatus(mailbox.Enabled))</td><td data-label="Actions"><div class="np-row-actions"><button type="button" class="np-icon-button" title="Edit mailbox" data-np-dialog-open={ mailDialogID("mailbox-edit", subscription.ID, mailbox.ID) }>@icon("pencil")</button>@mailServiceDelete(subscription.ID,"mailbox",mailbox.ID,view,returnTo,returnSiteID)</div></td></tr>
+					<tr><td data-label="Address"><strong>{ mailbox.Address }</strong></td><td data-label="Quota">{ formatMailboxQuota(mailbox.QuotaMB) }</td><td data-label="Status">@statusPill(mailEnabledStatus(mailbox.Enabled))</td><td data-label="Actions"><div class="np-row-actions"><button type="button" class="np-icon-button" title="Edit mailbox" aria-label="Edit mailbox" data-np-dialog-open={ mailDialogID("mailbox-edit", subscription.ID, mailbox.ID) }>@icon("pencil")</button>@mailServiceDelete(subscription.ID,"mailbox",mailbox.ID,view,returnTo,returnSiteID)</div></td></tr>
 				}
 			</tbody></table></div>
 		}
@@ -209,9 +209,9 @@ templ mailAliasTable(subscription types.SubscriptionSummary, domain dashboard.Ma
 		if len(aliases) == 0 {
 			<p class="np-muted">No aliases for this domain.</p>
 		} else {
-			<div class="np-table-wrap"><table class="np-table np-mail-table"><thead><tr><th>Address</th><th>Destinations</th><th></th></tr></thead><tbody>
+			<div class="np-table-wrap"><table class="np-table np-mail-table"><thead><tr><th scope="col">Address</th><th scope="col">Destinations</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
 				for _, alias := range aliases {
-					<tr><td data-label="Address"><strong>{ alias.Address }</strong></td><td data-label="Destinations">{ alias.Destinations }</td><td data-label="Actions"><div class="np-row-actions"><a class="np-icon-button" href={ templ.SafeURL(mailWorkspaceURL(view,mailReturnSiteID(returnSiteID,domain.SiteID),"edit-alias")+"&resource_id="+formatJobID(alias.ID)) } title="Edit alias" data-np-dialog-open={ mailDialogID("alias-edit", subscription.ID, alias.ID) }>@icon("pencil")</a>@mailServiceDelete(subscription.ID,"mail_alias",alias.ID,view,returnTo,returnSiteID)</div></td></tr>
+					<tr><td data-label="Address"><strong>{ alias.Address }</strong></td><td data-label="Destinations">{ alias.Destinations }</td><td data-label="Actions"><div class="np-row-actions"><a class="np-icon-button" href={ templ.SafeURL(mailWorkspaceURL(view,mailReturnSiteID(returnSiteID,domain.SiteID),"edit-alias")+"&resource_id="+formatJobID(alias.ID)) } title="Edit alias" aria-label="Edit alias" data-np-dialog-open={ mailDialogID("alias-edit", subscription.ID, alias.ID) }>@icon("pencil")</a>@mailServiceDelete(subscription.ID,"mail_alias",alias.ID,view,returnTo,returnSiteID)</div></td></tr>
 				}
 			</tbody></table></div>
 		}
@@ -219,7 +219,7 @@ templ mailAliasTable(subscription types.SubscriptionSummary, domain dashboard.Ma
 }
 
 templ mailDomainDialog(subscription types.SubscriptionSummary, domain dashboard.MailDomain, data dashboard.Data, view WorkspaceView, returnTo string, returnSiteID int64) {
-	<dialog class="np-dialog np-mail-dialog" id={ mailDialogID("domain", subscription.ID, domain.ID) } data-np-dialog><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><h2>{ mailDomainDialogTitle(domain.ID) }</h2><p>{ domain.Domain }</p></div>
+	<dialog class="np-dialog np-mail-dialog" id={ mailDialogID("domain", subscription.ID, domain.ID) } data-np-dialog aria-labelledby={ mailDialogID("domain", subscription.ID, domain.ID)+"-title" }><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><h2 id={ mailDialogID("domain", subscription.ID, domain.ID)+"-title" }>{ mailDomainDialogTitle(domain.ID) }</h2><p>{ domain.Domain }</p></div>
 		@mailDomainForm(subscription,domain,data,view,returnTo,returnSiteID)
 		if returnSiteID>0 && domain.ID>0 {
 			if site,found:=siteForMailDomain(data.Sites,domain);found {
@@ -245,7 +245,7 @@ templ mailDomainForm(subscription types.SubscriptionSummary, domain dashboard.Ma
 }
 
 templ mailboxDialog(subscription types.SubscriptionSummary, domain dashboard.MailDomain, mailbox dashboard.Mailbox, view WorkspaceView, returnTo string, returnSiteID int64) {
-	<dialog class="np-dialog np-mail-dialog" id={ mailDialogID(mailboxDialogKind(mailbox.ID), subscription.ID, mailboxDialogResourceID(mailbox.ID, domain.ID)) } data-np-dialog><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><h2>{ mailboxDialogTitle(mailbox.ID) }</h2><p>{ domain.Domain }</p></div>
+	<dialog class="np-dialog np-mail-dialog" id={ mailDialogID(mailboxDialogKind(mailbox.ID), subscription.ID, mailboxDialogResourceID(mailbox.ID, domain.ID)) } data-np-dialog aria-labelledby={ mailDialogID(mailboxDialogKind(mailbox.ID), subscription.ID, mailboxDialogResourceID(mailbox.ID, domain.ID))+"-title" }><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><h2 id={ mailDialogID(mailboxDialogKind(mailbox.ID), subscription.ID, mailboxDialogResourceID(mailbox.ID, domain.ID))+"-title" }>{ mailboxDialogTitle(mailbox.ID) }</h2><p>{ domain.Domain }</p></div>
 		@mailboxForm(subscription,domain,mailbox,view,returnTo,returnSiteID)
 	</dialog>
 }
@@ -254,13 +254,13 @@ templ mailboxForm(subscription types.SubscriptionSummary, domain dashboard.MailD
 		<form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/mailboxes") }>@csrfInput(view)@mailReturnFields(view,returnTo,returnSiteID)<input type="hidden" name="resource_id" value={ formatJobID(mailbox.ID) }/><input type="hidden" name="mail_domain_id" value={ formatJobID(domain.ID) }/>
 			<input type="hidden" name="mail_form" value="true"/>
 			<label>Email address<span class="np-mail-address-input"><input name="local_part" value={ mailLocalPart(mailbox.Address) } autocomplete="off" autocapitalize="none" spellcheck="false" required aria-label="Email address local part"/><span>{ "@" + domain.Domain }</span></span></label>
-			<label>Password <small>{ mailboxPasswordHint(mailbox.ID) }</small><span class="np-password-field"><input type="password" name="password" autocomplete="new-password" minlength="12" required?={ mailbox.ID == 0 } data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" data-np-generate-password>@icon("refresh-cw")</button><button type="button" class="np-icon-button" title="Copy password" data-np-copy-password>@icon("copy")</button></span><small>Store this password safely. It is never shown again after saving.</small></label>
+			<label>Password <small>{ mailboxPasswordHint(mailbox.ID) }</small><span class="np-password-field"><input type="password" name="password" autocomplete="new-password" minlength="12" required?={ mailbox.ID == 0 } data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("refresh-cw")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span><small>Store this password safely. It is never shown again after saving.</small></label>
 			<label>Mailbox quota (MB)<input type="number" min="1" name="quota_mb" value={ formatMailboxQuotaInput(mailbox.QuotaMB) } placeholder="Subscription default"/><small>Leave blank to use the subscription allowance.</small></label>
 			<label class="np-check"><input type="checkbox" name="enabled" value="true" checked?={ mailbox.ID == 0 || mailbox.Enabled }/>Mailbox enabled</label><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">{ mailboxSubmitLabel(mailbox.ID) }</button></div></form>
 }
 
 templ mailAliasDialog(subscription types.SubscriptionSummary, domain dashboard.MailDomain, alias dashboard.MailAlias, view WorkspaceView, returnTo string, returnSiteID int64) {
-	<dialog class="np-dialog np-mail-dialog" id={ mailDialogID(aliasDialogKind(alias.ID), subscription.ID, aliasDialogResourceID(alias.ID, domain.ID)) } data-np-dialog><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><span class="np-kicker">{ domain.Domain }</span><h2>{ aliasDialogTitle(alias.ID) }</h2><p>Destinations must be existing mailboxes in this subscription.</p></div>
+	<dialog class="np-dialog np-mail-dialog" id={ mailDialogID(aliasDialogKind(alias.ID), subscription.ID, aliasDialogResourceID(alias.ID, domain.ID)) } data-np-dialog aria-labelledby={ mailDialogID(aliasDialogKind(alias.ID), subscription.ID, aliasDialogResourceID(alias.ID, domain.ID))+"-title" }><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><span class="np-kicker">{ domain.Domain }</span><h2 id={ mailDialogID(aliasDialogKind(alias.ID), subscription.ID, aliasDialogResourceID(alias.ID, domain.ID))+"-title" }>{ aliasDialogTitle(alias.ID) }</h2><p>Destinations must be existing mailboxes in this subscription.</p></div>
 		@mailAliasForm(subscription,domain,alias,view,returnTo,returnSiteID)
 	</dialog>
 }
@@ -270,7 +270,7 @@ templ mailAliasForm(subscription types.SubscriptionSummary, domain dashboard.Mai
 }
 
 templ mailServiceDelete(subscriptionID int64, kind string, id int64, view WorkspaceView, returnTo string, returnSiteID int64) {
-	<form class="np-inline-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscriptionID)+"/services/"+kind+"/"+formatJobID(id)+"/delete") }>@csrfInput(view)@mailReturnFields(view,returnTo,returnSiteID)<button type="submit" class="np-icon-button np-danger-button" title="Delete" data-np-confirm={ mailDeleteMessage(kind) }>@icon("trash")<span class="np-mail-delete-label">Delete</span></button></form>
+	<form class="np-inline-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscriptionID)+"/services/"+kind+"/"+formatJobID(id)+"/delete") }>@csrfInput(view)@mailReturnFields(view,returnTo,returnSiteID)<button type="submit" class="np-icon-button np-danger-button" title="Delete" aria-label="Delete" data-np-confirm={ mailDeleteMessage(kind) }>@icon("trash")<span class="np-mail-delete-label">Delete</span></button></form>
 }
 
 templ mailReturnFields(view WorkspaceView, returnTo string, siteID int64) {

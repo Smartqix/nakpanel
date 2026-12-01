@@ -346,13 +346,16 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
     }
   };
 
+  const metaScheme = { content: 'light dark' };
+  const winListeners = {};
+  let mediaChangeFn = null;
   const document = {
     hidden: false,
     documentElement: { dataset: { npTheme: 'light', npSidebarCollapsed: 'false' }, classList: makeClassList() },
     body: { classList: makeClassList() },
     createElement: (tag) => ({ tagName: tag, className: '', textContent: '', setAttribute() {} }),
     getElementById: () => null,
-    querySelector: () => null,
+    querySelector: (s) => (s === 'meta[name="color-scheme"]' ? metaScheme : null),
     querySelectorAll(s) {
       if (s === '[data-np-dirty-guard]') return [dirtyForm];
       if (s === '[data-np-sidebar-toggle]') return [sidebarBtn];
@@ -411,7 +414,11 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
       getItem: (k) => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v))
     },
-    addEventListener() {},
+    matchMedia: () => ({
+      matches: false,
+      addEventListener(type, fn) { if (type === 'change') mediaChangeFn = fn; }
+    }),
+    addEventListener(type, fn) { (winListeners[type] ||= []).push(fn); },
     NakpanelToasts: { show: (msg, tone) => toastMessages.push({ msg, tone }) },
     NakpanelUI: {
       lifecycle: createLifecycle(),
@@ -474,12 +481,30 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
   assert.equal(storage.get('np-sidebar-collapsed'), 'true');
   assert.equal(sidebarBtn.getAttribute('aria-expanded'), 'false');
   assert.equal(sidebarBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(sidebarBtn.getAttribute('aria-label'), 'Expand sidebar');
+  assert.equal(sidebarBtn.getAttribute('title'), 'Expand sidebar');
 
   docListeners.click.forEach((fn) => fn({ target: themeBtn, preventDefault() {} }));
   assert.equal(document.documentElement.dataset.npTheme, 'dark');
   assert.equal(storage.get('np-theme'), 'dark');
   assert.equal(themeBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(themeBtn.getAttribute('aria-label'), 'Switch to light theme');
+  assert.equal(themeBtn.getAttribute('title'), 'Switch to light theme');
+  assert.equal(metaScheme.content, 'dark');
   assert.equal(themeLabel.textContent, 'Light mode');
+
+  // OS matchMedia listener syncs when theme is system/unset
+  storage.set('np-theme', 'system');
+  if (mediaChangeFn) mediaChangeFn({ matches: false });
+  assert.equal(document.documentElement.dataset.npTheme, 'light');
+  assert.equal(metaScheme.content, 'light dark');
+
+  // Cross-tab storage sync for theme and collapsed sidebar
+  (winListeners.storage || []).forEach((fn) => fn({ key: 'np-theme', newValue: 'dark' }));
+  assert.equal(document.documentElement.dataset.npTheme, 'dark');
+  (winListeners.storage || []).forEach((fn) => fn({ key: 'np-sidebar-collapsed', newValue: 'false' }));
+  assert.equal(document.documentElement.dataset.npSidebarCollapsed, 'false');
+  assert.equal(sidebarBtn.getAttribute('aria-label'), 'Collapse sidebar');
 
   // 4. Cockpit live pulse
   await new Promise((r) => setImmediate(r));

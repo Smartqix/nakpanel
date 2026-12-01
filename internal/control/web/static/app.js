@@ -13,7 +13,7 @@
   var serverInventoryHostname = "";
   var editorLoadSeq = 0;
   var editorLoadController = null;
-  var dialogs = window.NakpanelUI.createDialogController({document: document, onClose: function (dialog) {
+  var dialogs = window.NakpanelUI && window.NakpanelUI.createDialogController ? window.NakpanelUI.createDialogController({document: document, onClose: function (dialog) {
     if (dialog.id === "np-confirmation-dialog" && confirmationResolver) {
       var resolve = confirmationResolver;
       confirmationResolver = null;
@@ -30,15 +30,15 @@
         window.NakpanelUI.lifecycle.unmount(drawerBody);
       }
     }
-  }});
-	window.NakpanelUI.dialogs = dialogs;
+  }}) : { open: function () { return false; }, close: function () {}, mount: function () {}, unmount: function () {} };
+  if (window.NakpanelUI) window.NakpanelUI.dialogs = dialogs;
 
   function each(selector, scope, callback) {
     Array.prototype.forEach.call((scope || document).querySelectorAll(selector), callback);
   }
 
-  // Legacy dashboard documents have no navigation controller.
-  var lifecycle = window.NakpanelUI.lifecycle || {onMount:function () {}, signal:function () { return new AbortController().signal; }};
+  // Standalone auth and error documents may load without a navigation controller.
+  var lifecycle = (window.NakpanelUI && window.NakpanelUI.lifecycle) || {onMount:function () {}, signal:function () { return new AbortController().signal; }};
   var initialized = new WeakMap();
   function claim(element, key) {
     if (!element) return false;
@@ -1467,10 +1467,20 @@
       });
   }
 
-  function formStatus(form, fallbackSelector) {
-    var scope = form.closest(".np-settings-focus, dialog");
-    return (scope && scope.querySelector("[data-np-reauth-status]")) ||
-      (fallbackSelector && document.querySelector(fallbackSelector));
+  function formStatus(form, isReauthentication) {
+    if (isReauthentication) {
+      if (form.querySelector) {
+        var inlineStatus = form.querySelector("[data-np-reauth-status]");
+        if (inlineStatus) return inlineStatus;
+      }
+      var scope = form.closest && form.closest(".np-settings-focus, dialog");
+      if (scope && scope.querySelector) {
+        var scopedStatus = scope.querySelector("[data-np-reauth-status]");
+        if (scopedStatus) return scopedStatus;
+      }
+      return null;
+    }
+    return document.querySelector("[data-np-service-operation]");
   }
 
   function setFormBusy(form, busy) {
@@ -1545,7 +1555,7 @@
   function submitServerAdminForm(form, submitter) {
     if (form.getAttribute('aria-busy') === 'true') return;
     var isReauthentication = form.matches("[data-np-reauth-form]");
-    var status = formStatus(form, "[data-np-service-operation]");
+    var status = formStatus(form, isReauthentication);
     var data = new FormData(form);
     if (submitter && submitter.name) data.set(submitter.name, submitter.value);
     setFormBusy(form, true);
@@ -1554,20 +1564,35 @@
       status.setAttribute("role", "status");
       status.textContent = "Submitting operation...";
     }
-    fetch(form.action, {
+    var transport = isReauthentication
+      ? (typeof window !== "undefined" && typeof window.fetch === "function" ? window.fetch.bind(window) : fetch)
+      : fetch;
+    var body = typeof URLSearchParams === "function" ? new URLSearchParams(data) : data;
+    transport(form.action, {
       method: "POST",
-      body: data,
+      body: body,
       credentials: "same-origin",
-      headers: {"Accept": "application/json", "X-Nakpanel-CSRF": csrfToken()}
-    }).then(function (response) {
-      return response.json().then(function (payload) {
-        if (!response.ok || !payload.ok) throw new Error(payload.error || "Operation failed");
-        return payload;
-      });
+      headers: {
+        "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "X-Nakpanel-CSRF": csrfToken()
+      }
+    }).then(async function (response) {
+      var payload = null;
+      try {
+        payload = await response.json();
+      } catch (_) {}
+      if (!response.ok || !payload || !payload.ok) {
+        throw new Error((payload && payload.error) || (isReauthentication ? "Password verification failed" : "Operation failed"));
+      }
+      return payload;
     }).then(function (payload) {
       var operationID = payload.operation_id || (payload.result && payload.result.operation_id);
       if (status) status.textContent = operationID ? ("Queued as " + operationID + ".") : "Authentication refreshed for 10 minutes.";
-      if (form.matches("[data-np-service-form]")) {
+      if (isReauthentication && typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.npRoute === "account-2fa") {
+        if (typeof refreshPage === "function") refreshPage();
+        else if (typeof window !== "undefined" && window.location && typeof window.location.reload === "function") window.location.reload();
+      } else if (form.matches("[data-np-service-form]")) {
         pollServerOperation(operationID, status, loadServerInventory);
       }
     }).catch(function (error) {
@@ -4603,9 +4628,12 @@
     var theme = (ds && ds.npTheme === "dark") ? "dark" : "light";
     if (scope.querySelectorAll) {
       each("[data-np-sidebar-toggle]", scope, function (btn) {
+        var sideLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
         btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
         btn.setAttribute("aria-pressed", collapsed ? "true" : "false");
         btn.dataset.npSidebarCollapsed = collapsed ? "true" : "false";
+        btn.setAttribute("aria-label", sideLabel);
+        btn.setAttribute("title", sideLabel);
       });
       each("[data-np-theme-toggle]", scope, function (btn) {
         btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
