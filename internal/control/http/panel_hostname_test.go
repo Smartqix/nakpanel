@@ -12,7 +12,7 @@ import (
 func TestDashboardSidebarUsesEscapedRequestHostnameWithoutPort(t *testing.T) {
 	handler, _ := newTestHandler(t, auth.RoleAdmin)
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
-	for _, path := range []string{"/dashboard", "/?legacy=1"} {
+	for _, path := range []string{"/dashboard"} {
 		for _, host := range []struct{ raw, escaped string }{
 			{"Panel.Example:7443", "panel.example"},
 			{`<panel.example>:7443`, "&lt;panel.example&gt;"},

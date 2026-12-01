@@ -3,39 +3,59 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function run({failure, busy = false} = {}) {
-  const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
-  const start = source.indexOf('  function submitSitePolicyForm(');
-  const end = source.indexOf('\n  async function ', start + 1);
+const location = '/sites/1?tab=php&notice=site-settings-saved';
+const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
+const start = source.indexOf('  function submitSitePolicyForm(');
+const end = source.indexOf('\n  async function ', start + 1);
+
+function run({failure, busy = false, memory = '128', router = true} = {}) {
   const requests = [], errors = [], navigation = [];
-  const attributes = new Map(busy ? [['aria-busy', 'true']] : []);
-  const form = {action: 'https://panel.test/sites/1/policy', dataset: {npDirty: 'true'},
-    getAttribute: name => attributes.get(name), setAttribute: (name, value) => attributes.set(name, value),
-    removeAttribute: name => attributes.delete(name), querySelector: () => null};
-  class Fields extends FormData {constructor() {super(); this.append('reset_scope', 'php');}}
-  const context = vm.createContext({URLSearchParams, clearSitePolicyError: () => {}, csrfToken: () => 'csrf',
-    showSitePolicyError: (form, error) => errors.push(error),
-    window: {FormData: Fields, location: {assign: url => navigation.push([url, form.dataset.npDirty]), reload: () => navigation.push(['reload', form.dataset.npDirty])}},
-    fetch: async (url, options) => {requests.push(options); if (failure) throw failure; return {ok: true, redirected: true, url: 'https://panel.test/sites/1?tab=php&notice=policy-saved'};}});
+  const field = {name:'site_php_memory', value:memory, defaultValue:'128'};
+  const form = {
+    action:'/sites/1/php-settings', dataset:{npDirty:'true'},
+    getAttribute: () => busy ? 'true' : 'false',
+    querySelector: selector => selector === '.np-php-advanced' ? {querySelectorAll: () => [field]} : null
+  };
+  class Fields extends FormData {
+    constructor() { super(); this.append('desired_php_version','8.5'); this.append(field.name, memory); }
+  }
+  const context = vm.createContext({
+    URLSearchParams, clearSitePolicyError: () => {}, showSitePolicyError: (_, error) => errors.push(error),
+    window: {FormData:Fields, location:{assign:url => navigation.push(['document',url])}, NakpanelUI:{
+      setBusy: (_, value) => { busy = value; },
+      navigate: router && ((url, options) => navigation.push(['fragment',url,options.refresh,form.dataset.npDirty]))
+    }},
+    fetch: async (url, options) => {
+      requests.push(options);
+      if (failure) throw failure;
+      return {json: async () => ({ok:true,location})};
+    }
+  });
   vm.runInContext(source.slice(start, end), context);
-  return {requests, errors, navigation, result: context.submitSitePolicyForm(form, null)};
+  return {requests, errors, navigation, result:context.submitSitePolicyForm(form, null)};
 }
 
-test('PHP/policy reset accepts its safe native redirect and clears the dirty guard before navigation', async () => {
+test('version-only save retains inherited tuning and refreshes the domain fragment', async () => {
   const f = run(); await f.result;
-  assert.equal(f.requests[0].allowPageResponse, true);
-  assert.equal(f.requests[0].body.get('reset_scope'), 'php');
-  assert.deepEqual(f.navigation, [['https://panel.test/sites/1?tab=php&notice=policy-saved', 'false']]);
+  assert.equal(f.requests[0].body.get('desired_php_version'), '8.5');
+  assert.equal(f.requests[0].body.has('site_php_memory'), false);
+  assert.deepEqual(f.navigation, [['fragment',location,true,'false']]);
+});
+
+test('tuning edits are submitted and the legacy shell can follow the result', async () => {
+  const f = run({memory:'64',router:false}); await f.result;
+  assert.equal(f.requests[0].body.get('site_php_memory'), '64');
+  assert.deepEqual(f.navigation, [['document',location]]);
 });
 
 test('policy forms reject a second pending mutation', async () => {
-  const f = run({busy: true}); await f.result;
+  const f = run({busy:true}); await f.result;
   assert.equal(f.requests.length, 0);
 });
 
 test('policy errors retain field information and never navigate or replay', async () => {
-  const payload = {error: 'Provider memory ceiling', field: 'site_php_memory'};
-  const f = run({failure: Object.assign(new Error(payload.error), {payload})}); await f.result;
+  const payload = {error:'Provider memory ceiling', field:'site_php_memory'};
+  const f = run({failure:Object.assign(new Error(payload.error), {payload})}); await f.result;
   assert.deepEqual(f.errors, [payload]);
   assert.deepEqual(f.navigation, []);
   assert.equal(f.requests.length, 1);

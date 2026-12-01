@@ -26,7 +26,7 @@ func TestPanelHostnameContext(t *testing.T) {
 
 func TestDashboardComponentHostnameFallback(t *testing.T) {
 	var body bytes.Buffer
-	err := DashboardPage("Dashboard", auth.SessionUser{Role: auth.RoleAdmin}, dashboard.Data{}, DashboardActions{}).Render(context.Background(), &body)
+	err := RoutedDashboardPage("Dashboard", auth.SessionUser{Role: auth.RoleAdmin}, dashboard.Data{}, DashboardActions{}, WorkspaceView{Route: "dashboard"}).Render(context.Background(), &body)
 	if err != nil {
 		t.Fatal(err)
 	}

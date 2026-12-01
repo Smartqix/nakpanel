@@ -23,9 +23,245 @@
     var up=height>below && above>below;
     return {up:up,maxHeight:Math.floor(up?above:below)};
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = {removalReady:removalReady, normalizeSubdomainLabel:normalizeSubdomainLabel, menuLayout:menuLayout, subdomainError:subdomainError};
+  function resolveDomainView(stored, rowCount) {
+    if (stored === 'cards' || stored === 'table') return stored;
+    return Number(rowCount || 0) > 50 ? 'table' : 'cards';
+  }
+  function domainEntryKey(element) {
+    if (!element) return '';
+    var ds = element.dataset || {};
+    if (ds.siteId) return 'id:' + ds.siteId;
+    if (ds.npDomainCard && ds.npDomainCard !== 'true') return 'card:' + ds.npDomainCard;
+    if (ds.siteUrl) return 'url:' + ds.siteUrl;
+    if (ds.domain) return 'domain:' + ds.domain;
+    var link = element.querySelector ? element.querySelector('a[href*="/sites/"]') : null;
+    if (link) {
+      var href = link.getAttribute ? link.getAttribute('href') : link.href;
+      if (href) return 'url:' + href.split(/[?#]/)[0];
+    }
+    return '';
+  }
+  function syncDomainCards(inventory) {
+    if (!inventory || !inventory.querySelectorAll) return;
+    var cardsPanel = inventory.querySelector('[data-np-domain-cards-panel]');
+    if (!cardsPanel) return;
+    var rows = Array.prototype.slice.call(inventory.querySelectorAll('[data-np-list-row]'));
+    var cards = Array.prototype.slice.call(cardsPanel.querySelectorAll('[data-np-domain-card]'));
+    if (!cards.length) return;
+
+    var byKey = new Map();
+    var unmatched = [];
+    cards.forEach(function (card, index) {
+      var key = domainEntryKey(card) || ('idx:' + index);
+      if (!byKey.has(key)) byKey.set(key, card);
+      else unmatched.push(card);
+    });
+
+    var ordered = [];
+    rows.forEach(function (row, index) {
+      var key = domainEntryKey(row) || ('idx:' + index);
+      var card = byKey.get(key);
+      if (!card) return;
+      byKey.delete(key);
+      card.hidden = Boolean(row.hidden);
+      ordered.push(card);
+    });
+    byKey.forEach(function (card) {
+      card.hidden = true;
+      unmatched.push(card);
+    });
+    ordered.concat(unmatched).forEach(function (card) {
+      if (typeof cardsPanel.appendChild === 'function') cardsPanel.appendChild(card);
+    });
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      removalReady: removalReady,
+      normalizeSubdomainLabel: normalizeSubdomainLabel,
+      menuLayout: menuLayout,
+      subdomainError: subdomainError,
+      resolveDomainView: resolveDomainView,
+      domainEntryKey: domainEntryKey,
+      syncDomainCards: syncDomainCards
+    };
+  }
   if (typeof window === 'undefined') return;
   var document = window.document;
+  var VIEW_STORAGE_KEY = 'nakpanel:sites-view';
+
+  function readStoredView() {
+    try {
+      return window.localStorage ? window.localStorage.getItem(VIEW_STORAGE_KEY) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  function writeStoredView(view) {
+    try {
+      if (window.localStorage) window.localStorage.setItem(VIEW_STORAGE_KEY, view);
+    } catch (_) {}
+  }
+
+  function findInventories(root) {
+    var scope = root || document;
+    var seen = new Set();
+    var results = [];
+    function add(node) {
+      if (!node || seen.has(node)) return;
+      seen.add(node);
+      results.push(node);
+    }
+    if (scope.matches && scope.matches('[data-np-domain-view-root], .np-domain-inventory')) add(scope);
+    if (scope.querySelectorAll) {
+      scope.querySelectorAll('[data-np-domain-view-root], .np-domain-inventory').forEach(add);
+    }
+    return results;
+  }
+
+  function resolveInventoryPair(node) {
+    var inventory = (node.matches && node.matches('.np-domain-inventory'))
+      ? node
+      : ((node.querySelector && node.querySelector('.np-domain-inventory')) || node);
+    var viewRoot = (node.matches && node.matches('[data-np-domain-view-root]'))
+      ? node
+      : ((inventory.closest && inventory.closest('[data-np-domain-view-root]')) || inventory);
+    return { viewRoot: viewRoot, inventory: inventory };
+  }
+
+  function applyDomainView(viewRoot, inventory, view) {
+    if (!inventory) return;
+    var activeView = view === 'table' ? 'table' : 'cards';
+    var cardsPanel = viewRoot.querySelector('[data-np-domain-cards-panel]') || inventory.querySelector('[data-np-domain-cards-panel]');
+    var tablePanel = viewRoot.querySelector('.np-table-scroll') || inventory.querySelector('.np-table-scroll');
+    if (!cardsPanel) activeView = 'table';
+    if (inventory.dataset) inventory.dataset.npActiveView = activeView;
+    if (viewRoot && viewRoot !== inventory && viewRoot.dataset) viewRoot.dataset.npActiveView = activeView;
+    if (cardsPanel) cardsPanel.hidden = activeView !== 'cards';
+    if (tablePanel && cardsPanel) tablePanel.hidden = activeView !== 'table';
+    var buttons = viewRoot.querySelectorAll ? viewRoot.querySelectorAll('[data-np-domain-view]') : [];
+    buttons.forEach(function (button) {
+      var pressed = button.getAttribute('data-np-domain-view') === activeView;
+      button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      if (button.classList) button.classList.toggle('is-active', pressed);
+    });
+  }
+
+  var boundCardHeadLinks = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+  function handleCardHeadLinkClick(link, event) {
+    if (typeof event.stopPropagation === 'function') event.stopPropagation();
+    if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0)) {
+      if (window.NakpanelUI && window.NakpanelUI.navigate) {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        window.NakpanelUI.navigate(link.href, { anchor: link });
+      }
+    }
+  }
+
+  function bindCardHeadLinks(root) {
+    var scope = root || document;
+    if (!scope || !scope.querySelectorAll) return;
+    scope.querySelectorAll('.np-domain-card-head a[href]').forEach(function (link) {
+      if (!link || typeof link.addEventListener !== 'function') return;
+      if (boundCardHeadLinks) {
+        if (boundCardHeadLinks.has(link)) return;
+        boundCardHeadLinks.add(link);
+      } else if (link.dataset && link.dataset.npCardLinkBound === 'true') {
+        return;
+      } else if (link.dataset) {
+        link.dataset.npCardLinkBound = 'true';
+      }
+      link.addEventListener('click', function (event) {
+        handleCardHeadLinkClick(link, event);
+      });
+    });
+  }
+
+  function mountDomainInventories(root) {
+    var stored = readStoredView();
+    var visited = new Set();
+    findInventories(root).forEach(function (node) {
+      var pair = resolveInventoryPair(node);
+      if (!pair.inventory || visited.has(pair.inventory)) return;
+      visited.add(pair.inventory);
+      var rows = pair.inventory.querySelectorAll ? pair.inventory.querySelectorAll('[data-np-list-row]') : [];
+      var activeView = resolveDomainView(stored, rows.length);
+      applyDomainView(pair.viewRoot, pair.inventory, activeView);
+      syncDomainCards(pair.inventory);
+    });
+    bindCardHeadLinks(root);
+  }
+
+  function cardSiteURL(card) {
+    if (!card) return '';
+    if (card.dataset && card.dataset.siteUrl) return card.dataset.siteUrl;
+    var link = card.querySelector ? card.querySelector('a[href*="/sites/"]') : null;
+    return link ? link.getAttribute('href') : '';
+  }
+
+  function loadDomainCard(card) {
+    if (!card || card.dataset.npCardLoaded === 'true' || card.dataset.npCardLoading === 'true') return;
+    var url = cardSiteURL(card);
+    var body = card.querySelector ? card.querySelector('[data-np-domain-card-body]') : null;
+    if (!url || !body) return;
+
+    card.dataset.npCardLoading = 'true';
+    var loading = document.createElement('p');
+    loading.className = 'np-domain-card-loading';
+    loading.textContent = 'Loading domain tools…';
+    body.replaceChildren(loading);
+
+    var ui = window.NakpanelUI;
+    var fetchFn = (ui && ui.fetch) ? ui.fetch : (window.fetch ? window.fetch.bind(window) : null);
+    if (!fetchFn) {
+      delete card.dataset.npCardLoading;
+      return;
+    }
+    var signal = ui && ui.lifecycle && typeof ui.lifecycle.signal === 'function' ? ui.lifecycle.signal(card) : undefined;
+    fetchFn(url, {
+      headers: {
+        Accept: 'text/html',
+        'X-Nakpanel-Fragment': 'main',
+        'X-Nakpanel-Target': 'domain-card-tools',
+        'X-Nakpanel-Keep-Shell': 'true'
+      },
+      allowPageResponse: true,
+      signal: signal
+    })
+      .then(function (response) { return response.text(); })
+      .then(function (html) {
+        if (!card.isConnected || (signal && signal.aborted)) return;
+        var parsed = new DOMParser().parseFromString(html, 'text/html');
+        var tools = parsed.querySelector('[data-np-fragment="domain-card-tools"]') || parsed.querySelector('.np-domain-overview-tools');
+        if (!tools) throw new Error('Domain tools unavailable.');
+        body.replaceChildren(document.importNode(tools, true));
+        card.dataset.npCardLoaded = 'true';
+        delete card.dataset.npCardLoading;
+        if (ui && ui.lifecycle && typeof ui.lifecycle.mount === 'function') {
+          ui.lifecycle.mount(body);
+        }
+      })
+      .catch(function (error) {
+        if (error && error.name === 'AbortError') {
+          delete card.dataset.npCardLoading;
+          return;
+        }
+        if (!card.isConnected) return;
+        delete card.dataset.npCardLoading;
+        var errBox = document.createElement('div');
+        errBox.className = 'np-domain-card-error';
+        var msg = document.createElement('p');
+        msg.textContent = (error && error.message) || 'Could not load domain tools.';
+        var retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'np-secondary-button';
+        retry.setAttribute('data-np-domain-card-retry', '');
+        retry.textContent = 'Retry';
+        errBox.append(msg, retry);
+        body.replaceChildren(errBox);
+      });
+  }
+
   function updateRemovalGate(root) {
     root.querySelectorAll('[data-np-removal-form]').forEach(function (form) {
       var button = form.querySelector('button[type="submit"]');
@@ -44,7 +280,12 @@
     var suffix = form.querySelector('[data-np-subdomain-suffix]');
     if (suffix) suffix.hidden = field.value.trim().toLowerCase().replace(/\.$/, '').endsWith('.' + form.dataset.npParentDomain.toLowerCase());
   }
-  window.NakpanelDomains = {updateRemovalGate:updateRemovalGate, subdomainError:subdomainError};
+  window.NakpanelDomains = {
+    updateRemovalGate: updateRemovalGate,
+    subdomainError: subdomainError,
+    syncDomainCards: syncDomainCards,
+    resolveDomainView: resolveDomainView
+  };
   function closeMenu(menu, restoreFocus) {
     menu.open = false;
     menu.classList.remove('np-domain-menu-up');
@@ -58,8 +299,13 @@
     content.style.maxHeight=layout.maxHeight+'px';
   }
   document.addEventListener('toggle', function (event) {
-    var menu = event.target;
-    if (!menu.matches || !menu.matches('details[data-np-domain-menu]') || !menu.open) return;
+    var target = event.target;
+    if (target && target.matches && target.matches('details[data-np-domain-card]')) {
+      if (target.open) loadDomainCard(target);
+      return;
+    }
+    var menu = target;
+    if (!menu || !menu.matches || !menu.matches('details[data-np-domain-menu]') || !menu.open) return;
     document.querySelectorAll('details[data-np-domain-menu][open]').forEach(function (other) { if (other !== menu) closeMenu(other, false); });
     fitMenu(menu);
   }, true);
@@ -67,6 +313,45 @@
   document.addEventListener('scroll',function(event){if(event.target===document)document.querySelectorAll('details[data-np-domain-menu][open]').forEach(fitMenu);},true);
   document.addEventListener('click', function (event) {
     document.querySelectorAll('details[data-np-domain-menu][open]').forEach(function (menu) { if (!menu.contains(event.target)) closeMenu(menu, false); });
+    var cardHeadLink = event.target.closest && event.target.closest('.np-domain-card-head a[href]');
+    if (cardHeadLink) {
+      handleCardHeadLinkClick(cardHeadLink, event);
+      return;
+    }
+    var viewBtn = event.target.closest && event.target.closest('[data-np-domain-view]');
+    if (viewBtn) {
+      var nextView = viewBtn.getAttribute('data-np-domain-view');
+      var container = viewBtn.closest('[data-np-domain-view-root], .np-domain-inventory');
+      if (container && (nextView === 'cards' || nextView === 'table')) {
+        var pair = resolveInventoryPair(container);
+        writeStoredView(nextView);
+        applyDomainView(pair.viewRoot, pair.inventory, nextView);
+        syncDomainCards(pair.inventory);
+      }
+      return;
+    }
+    var retryBtn = event.target.closest && event.target.closest('[data-np-domain-card-retry]');
+    if (retryBtn) {
+      var card = retryBtn.closest('details[data-np-domain-card]');
+      if (card) {
+        delete card.dataset.npCardLoaded;
+        delete card.dataset.npCardLoading;
+        loadDomainCard(card);
+      }
+      return;
+    }
+    var switcherLink = event.target.closest && event.target.closest('details.np-domain-switcher a[href], [data-np-domain-switcher] a[href]');
+    if (switcherLink) {
+      var switcherMenu = switcherLink.closest('details');
+      if (switcherMenu) switcherMenu.open = false;
+      if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0)) {
+        if (window.NakpanelUI && window.NakpanelUI.navigate) {
+          event.preventDefault();
+          window.NakpanelUI.navigate(switcherLink.href, { anchor: switcherLink });
+        }
+      }
+      return;
+    }
     var refresh = event.target.closest('[data-np-domain-refresh]');
     if (refresh) {
       if (window.NakpanelUI && window.NakpanelUI.refresh) window.NakpanelUI.refresh();
@@ -79,18 +364,38 @@
     if (menu) { event.preventDefault(); closeMenu(menu, true); }
   });
   function changed(event) {
-    var form = event.target.closest('form');
+    if (event.target && event.target.matches && event.target.matches('select[data-np-domain-switcher]')) {
+      if (event.target.value) {
+        if (window.NakpanelUI && window.NakpanelUI.navigate) window.NakpanelUI.navigate(event.target.value);
+        else window.location.assign(event.target.value);
+      }
+      return;
+    }
+    var form = event.target && event.target.closest ? event.target.closest('form') : null;
     if (!form) return;
     if (form.matches('[data-np-removal-form]')) updateRemovalGate(form.parentElement);
     if (form.matches('[data-np-create-subdomain-form]')) updateSubdomainField(form);
   }
   document.addEventListener('input', changed);
   document.addEventListener('change', changed);
+  document.addEventListener('nakpanel:list-updated', function (event) {
+    var list = event.target;
+    if (list && (list.matches('.np-domain-inventory') || list.querySelector('[data-np-domain-cards-panel]'))) {
+      syncDomainCards(list);
+    }
+  });
   document.addEventListener('focusout', function (event) {
     var input = event.target, form = input.closest('[data-np-create-subdomain-form]');
     if (!form || input.name !== 'label' || form.dataset.npSubmitting === 'true') return;
     var normalized = normalizeSubdomainLabel(input.value, form.dataset.npParentDomain);
     if (normalized !== input.value) { input.value = normalized; input.dispatchEvent(new Event('input', {bubbles:true})); }
   });
+  if (window.NakpanelUI && window.NakpanelUI.lifecycle && typeof window.NakpanelUI.lifecycle.onMount === 'function') {
+    window.NakpanelUI.lifecycle.onMount(function (root) {
+      updateRemovalGate(root);
+      mountDomainInventories(root);
+    });
+  }
   updateRemovalGate(document);
+  mountDomainInventories(document);
 })();

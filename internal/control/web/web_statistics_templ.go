@@ -330,7 +330,7 @@ func domainGoAccess(siteID int64, stats webstatistics.Workspace, view WorkspaceV
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "\" style=\"display:block;width:100%;height:760px;border:1px solid #d5d9dd;\"></iframe></details>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "\" style=\"display:block;width:100%;height:760px;border:1px solid var(--np-border);border-radius:var(--np-radius-sm);\"></iframe></details>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

@@ -111,6 +111,11 @@ func NewSweepPHPRuntimesWorker(store *SQLStore, capabilities CapabilityReader) *
 	return &SweepPHPRuntimesWorker{store: store, capabilities: capabilities}
 }
 
+const runtimeSweepTargetsSQL = `SELECT DISTINCT application.subscription_id,subscription.customer_id,` + applicationPHPVersionSQL + ` AS runtime_version
+FROM php_applications application JOIN sites site ON site.id=application.site_id
+JOIN subscriptions subscription ON subscription.id=application.subscription_id
+ORDER BY application.subscription_id,runtime_version`
+
 func (w *SweepPHPRuntimesWorker) Work(ctx context.Context, _ *river.Job[SweepPHPRuntimesArgs]) error {
 	if w == nil || w.store == nil || w.store.db == nil || w.capabilities == nil {
 		return errors.New("PHP runtime sweep is unavailable")
@@ -123,9 +128,7 @@ func (w *SweepPHPRuntimesWorker) Work(ctx context.Context, _ *river.Job[SweepPHP
 	for _, runtime := range inventory.PHPRuntimes {
 		byVersion[runtime.Version] = runtime
 	}
-	rows, err := w.store.db.QueryContext(ctx, `SELECT DISTINCT application.subscription_id,subscription.customer_id,application.php_version
-FROM php_applications application JOIN subscriptions subscription ON subscription.id=application.subscription_id
-ORDER BY application.subscription_id,application.php_version`)
+	rows, err := w.store.db.QueryContext(ctx, runtimeSweepTargetsSQL)
 	if err != nil {
 		return err
 	}

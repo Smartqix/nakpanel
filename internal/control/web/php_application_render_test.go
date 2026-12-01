@@ -53,6 +53,23 @@ func TestPHPApplicationNavigationHelperAllowsOnlyKnownTabs(t *testing.T) {
 	}
 }
 
+func TestManagedRuntimeOptionsMatchPlanAndReadiness(t *testing.T) {
+	workspace := controlphpapp.Workspace{
+		Application: types.PHPApplicationSpec{PHPVersion: "8.4"},
+		Policy:      types.HostingPolicy{PHP: types.HostingPHPPolicy{AllowedVersions: []string{"8.4", "8.5"}}},
+		Capabilities: types.RuntimeCapabilities{PHPRuntimes: []types.PHPRuntimeCapability{
+			{Version: "8.3", Ready: true}, {Version: "8.4", Ready: true}, {Version: "8.5", Ready: false},
+		}},
+	}
+	var html bytes.Buffer
+	if err := phpRuntimeOptions(workspace).Render(context.Background(), &html); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(html.String(), "<option") != 1 || !strings.Contains(html.String(), `value="8.4" selected`) {
+		t.Fatalf("unexpected runtime options: %s", &html)
+	}
+}
+
 func TestPHPApplicationAssetsCarryResponsiveAndProgressiveHooks(t *testing.T) {
 	css := string(appCSS)
 	javascript := string(appJS)
@@ -91,15 +108,20 @@ func TestPHPApplicationMobileControlsMeetMinimumTouchTarget(t *testing.T) {
 
 func TestErrorPageStylesKeepCopyReadableOnAuthenticationBackground(t *testing.T) {
 	css := string(appCSS)
-	for _, want := range []string{
-		`.np-error-stage{align-items:center`,
-		`.np-error-card{background:var(--np-surface)`,
-		`.np-error-card h1{color:var(--np-ink)`,
-	} {
-		if !strings.Contains(css, want) {
-			t.Fatalf("embedded error-page CSS missing %q", want)
+	assertDeclaration := func(selector string, declaration string) {
+		t.Helper()
+		start := strings.Index(css, selector+"{")
+		if start < 0 {
+			t.Fatalf("compiled CSS missing %q", selector)
+		}
+		end := strings.Index(css[start:], "}")
+		if end < 0 || !strings.Contains(css[start:start+end], declaration) {
+			t.Fatalf("compiled CSS rule %q missing %q", selector, declaration)
 		}
 	}
+	assertDeclaration(".np-error-stage", "align-items:center")
+	assertDeclaration(".np-error-card", "background:var(--np-surface)")
+	assertDeclaration(".np-error-card h1", "color:var(--np-ink)")
 }
 
 func TestSiteBoundedSettingConstraintsMatchPolicySemantics(t *testing.T) {
@@ -177,6 +199,18 @@ func TestPHPSettingsExposeSubscriptionLimitsAndInlineErrorHooks(t *testing.T) {
 	for _, want := range []string{"submitSitePolicyForm", "data-np-form-error", "data-np-field-error", "aria-invalid", "X-Nakpanel-SPA", `submitter.hasAttribute("formaction")`, `var body = new URLSearchParams(new window.FormData(form));`} {
 		if !strings.Contains(string(appJS), want) {
 			t.Fatalf("settings JavaScript missing inline error hook %q", want)
+		}
+	}
+	data.SubscriptionServices.SitePolicies[0].ManagedPHPVersion = "8.4"
+	body = renderPhase30Page(t, data, WorkspaceView{Route: "site-detail", DetailID: 7, Tab: "php", CSRFToken: "csrf"})
+	for _, want := range []string{"Manage version in PHP Application settings", "Managed PHP limits", `name="site_fpm_children"`, `name="site_fpm_requests"`, `name="site_php_memory"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("managed PHP settings missing %q", want)
+		}
+	}
+	for _, hidden := range []string{`select name="desired_php_version"`, `name="site_php_display_errors"`, `name="site_fpm_mode"`, `name="site_php_upload"`} {
+		if strings.Contains(body, hidden) {
+			t.Fatalf("managed PHP settings exposes unsupported control %q", hidden)
 		}
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/a-h/templ"
 	"github.com/nakroteck/nakpanel/internal/certificates"
@@ -31,6 +32,7 @@ import (
 	"github.com/nakroteck/nakpanel/internal/control/web"
 	"github.com/nakroteck/nakpanel/internal/control/webstatistics"
 	controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
+	"github.com/nakroteck/nakpanel/internal/site"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"github.com/nakroteck/nakpanel/internal/version"
 )
@@ -66,6 +68,10 @@ type CustomCertificateInstaller interface {
 
 type DashboardReader interface {
 	GetDashboard(ctx context.Context, owner auth.SessionUser) (dashboard.Data, error)
+}
+
+type RouteDashboardReader interface {
+	GetDashboardSections(ctx context.Context, owner auth.SessionUser, sections dashboard.LoadSection) (dashboard.Data, error)
 }
 
 type ApplicationLogReader interface {
@@ -220,7 +226,7 @@ type ServerAdmin interface {
 }
 
 type WorkspaceService interface {
-	Search(ctx context.Context, actor auth.SessionUser, query string, limit int) ([]types.SearchResult, error)
+	Search(ctx context.Context, actor auth.SessionUser, query string, limit int, customerID int64) ([]types.SearchResult, error)
 	RecordAudit(ctx context.Context, event types.AuditEvent) error
 	CustomerIDForSubscription(ctx context.Context, subscriptionID int64) (int64, error)
 	CustomerIDForDomain(ctx context.Context, domain string) (int64, error)
@@ -423,7 +429,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /subscriptions/bulk-plan", s.handleBulkSubscriptionPlan)
 	mux.HandleFunc("POST /subscriptions/bulk-subscriber", s.handleBulkSubscriptionSubscriber)
 	mux.HandleFunc("POST /sites/{id}/hosting", s.handleSiteHosting)
-	mux.HandleFunc("POST /sites/{id}/php", s.handleSitePHP)
+	mux.HandleFunc("POST /sites/{id}/php", s.handleSitePHPSettings)
 	mux.HandleFunc("POST /sites/{id}/php-settings", s.handleSitePHPSettings)
 	mux.HandleFunc("POST /sites/{id}/tls-auto-renew", s.handleTLSAutoRenew)
 	mux.HandleFunc("POST /sites/{id}/dns-records", s.handleUpsertDNSRecord)
@@ -491,6 +497,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/workspace/operations/issues/{id}/{action}", s.handleIssueRecovery)
 	mux.HandleFunc("POST /api/workspace/operations/issues/{id}/{action}", s.handleIssueRecovery)
 	mux.HandleFunc("GET /api/workspace/operations", s.handleOperations)
+	mux.HandleFunc("GET /api/workspace/stream", s.handleOperationsStream)
 	mux.HandleFunc("GET /api/workspace/operations/events", s.handleOperationEvents)
 	mux.HandleFunc("GET /api/workspace/operations/{type}/{id}", s.handleOperationDetail)
 	mux.HandleFunc("GET /api/workspace/operations/notifications/{id}", s.handleOperationNotification)
@@ -571,11 +578,6 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
-	// Keep the pre-Phase 11 dashboard reachable for deployment-chain compatibility.
-	if r.URL.Query().Get("legacy") == "1" {
-		s.handleDashboard(w, r)
-		return
-	}
 	http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
 }
 
@@ -592,41 +594,6 @@ func (s *Server) handleLoginForm(w http.ResponseWriter, r *http.Request) {
 
 // handleLogin lives in login_security.go together with the throttle, TOTP
 // challenge, and enrollment flow.
-
-func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
-	user, ok := s.currentUser(w, r)
-	if !ok {
-		return
-	}
-
-	title := dashboardTitle(user.Role)
-	if title == "" {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
-
-	data := dashboard.Data{}
-	if s.dashboard != nil {
-		var err error
-		data, err = s.dashboard.GetDashboard(r.Context(), user)
-		if err != nil {
-			http.Error(w, "Could not load dashboard", http.StatusInternalServerError)
-			return
-		}
-	}
-	if user.Role == auth.RoleAdmin {
-		data.Notice, data.NoticeKind = workspaceNotice(w, r)
-		s.applyRemovalNotice(r, user, &data, 0)
-	}
-
-	renderPage(w, r, web.DashboardPage(title, user, data, web.DashboardActions{
-		CanCreateSite:       s.sites != nil,
-		CanCreateDatabase:   s.databases != nil,
-		CanIssueCertificate: s.certificates != nil,
-		CanUsePhase6:        s.phase6 != nil,
-		CanManageQuotas:     s.quotas != nil,
-	}))
-}
 
 func (s *Server) dashboardActions(user auth.SessionUser) web.DashboardActions {
 	selfService := user.Role == auth.RoleAdmin || user.Role == auth.RoleClient || user.Role == auth.RoleReseller
@@ -652,7 +619,15 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
-		data, err := s.loadDashboard(workspaceServiceContext(r.Context(), route, r.PathValue("id")), user)
+		tab := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tab")))
+		if tab == "" {
+			tab = "overview"
+		}
+		if !validWorkspaceTab(route, tab) {
+			tab = "overview"
+		}
+		_, keepShell := workspaceFragmentTarget(r)
+		data, err := s.loadDashboardSections(workspaceServiceContext(r.Context(), route, r.PathValue("id")), user, sectionsForRoute(route, tab, 0, !keepShell))
 		if err != nil {
 			http.Error(w, "Could not load workspace", http.StatusInternalServerError)
 			return
@@ -791,6 +766,13 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 			if !visible {
 				http.NotFound(w, r)
 				return
+			}
+		}
+		if user.Role == auth.RoleAdmin && view.Route == "dashboard" && s.serverAdmin != nil {
+			if pulseReader, ok := s.serverAdmin.(interface {
+				CachedServerInventory(context.Context) (*types.ServerInventory, bool)
+			}); ok {
+				view.ServerPulse, view.ServerPulseFresh = pulseReader.CachedServerInventory(r.Context())
 			}
 		}
 		s.renderRoutedPage(w, r, routeTitle(route), user, data, s.dashboardActions(user), view)
@@ -947,7 +929,12 @@ func (s *Server) handleSupportWorkspace(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	data, err := s.loadDashboard(workspaceServiceContext(r.Context(), page, strconv.FormatInt(detailID, 10)), user)
+	tab := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tab")))
+	if !validWorkspaceTab(page, tab) {
+		tab = "overview"
+	}
+	_, keepShell := workspaceFragmentTarget(r)
+	data, err := s.loadDashboardSections(workspaceServiceContext(r.Context(), page, strconv.FormatInt(detailID, 10)), user, sectionsForRoute(page, tab, customerID, !keepShell))
 	if err != nil {
 		http.Error(w, "Could not load support workspace", http.StatusInternalServerError)
 		return
@@ -974,10 +961,6 @@ func (s *Server) handleSupportWorkspace(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	applyCertificateQueuedNotice(r, page, detailID, &data)
-	tab := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tab")))
-	if !validWorkspaceTab(page, tab) {
-		tab = "overview"
-	}
 	view := web.WorkspaceView{Route: page, Title: "Support view", DetailID: detailID, Tab: tab, Drawer: workspaceDrawerID(r.URL.Query().Get("drawer")), ApplicationTab: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("app_tab"))), WordPressTab: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("wp_tab"))), LogSource: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source"))), CSRFToken: csrfToken(r), SupportCustomerID: customerID, SupportCustomerName: name}
 	if !s.loadBackupManager(w, r, user, &data, &view) {
 		return
@@ -987,6 +970,10 @@ func (s *Server) handleSupportWorkspace(w http.ResponseWriter, r *http.Request) 
 	}
 	if page == "site-new" {
 		view.SelectedSubscription = parseQueryInt64(r, "subscription_id")
+		if view.SelectedSubscription > 0 && !workspaceDetailVisible("subscription-detail", view.SelectedSubscription, data) {
+			http.NotFound(w, r)
+			return
+		}
 		view.SiteCreateKind = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("type")))
 		if view.SiteCreateKind == "wordpress" && s.wordpress == nil {
 			view.SiteCreateKind = "php"
@@ -1104,12 +1091,10 @@ func workspaceDetailVisible(route string, id int64, data dashboard.Data) bool {
 func filterDashboardForCustomer(data dashboard.Data, customerID int64) dashboard.Data {
 	sites := make([]dashboard.Site, 0)
 	siteIDs := make(map[int64]bool)
-	domains := make(map[string]bool)
 	for _, item := range data.Sites {
 		if item.CustomerID == customerID {
 			sites = append(sites, item)
 			siteIDs[item.ID] = true
-			domains[item.Domain] = true
 		}
 	}
 	databases := make([]dashboard.Database, 0)
@@ -1129,7 +1114,7 @@ func filterDashboardForCustomer(data dashboard.Data, customerID int64) dashboard
 	backups := make([]dashboard.Backup, 0)
 	backupIDs := make(map[int64]bool)
 	for _, item := range data.Phase6.Backups {
-		if domains[item.TargetName] {
+		if subscriptionIDs[item.SubscriptionID] || (item.SubscriptionID == 0 && siteIDs[item.SiteID]) {
 			backups = append(backups, item)
 			backupIDs[item.ID] = true
 		}
@@ -1141,9 +1126,17 @@ func filterDashboardForCustomer(data dashboard.Data, customerID int64) dashboard
 		}
 	}
 	zones := make([]dashboard.DNSZone, 0)
+	zoneIDs := make(map[int64]bool)
 	for _, item := range data.Phase6.DNSZones {
-		if domains[item.Domain] {
+		if siteIDs[item.SiteID] {
 			zones = append(zones, item)
+			zoneIDs[item.ID] = true
+		}
+	}
+	dnsRecords := make([]types.DNSRecord, 0)
+	for _, item := range data.Phase6.DNSRecords {
+		if zoneIDs[item.ZoneID] {
+			dnsRecords = append(dnsRecords, item)
 		}
 	}
 	webmailHosts := make([]dashboard.WebmailHost, 0)
@@ -1268,11 +1261,50 @@ func filterDashboardForCustomer(data dashboard.Data, customerID int64) dashboard
 			audit = append(audit, item)
 		}
 	}
+	var customers []types.Customer
+	var resellerID int64
+	for _, customer := range data.Customers {
+		if customer.ID == customerID {
+			customers = append(customers, customer)
+			resellerID = customer.ResellerID
+			break
+		}
+	}
+	var resellers []types.Reseller
+	for _, reseller := range data.Resellers {
+		if reseller.ID == resellerID {
+			resellers = append(resellers, reseller)
+			break
+		}
+	}
+	var usage []types.SubscriptionUsage
+	for _, row := range data.SubscriptionUsage {
+		if subscriptionIDs[row.SubscriptionID] {
+			usage = append(usage, row)
+		}
+	}
+	var alerts []types.UsageAlert
+	for _, alert := range data.UsageAlerts {
+		if subscriptionIDs[alert.SubscriptionID] {
+			alerts = append(alerts, alert)
+		}
+	}
+	var quotas []controlquota.Summary
+	for _, quota := range data.Quotas {
+		if subscriptionIDs[quota.SubscriptionID] {
+			quotas = append(quotas, quota)
+		}
+	}
+	data.Customers = customers
+	data.Resellers = resellers
+	data.SubscriptionUsage = usage
+	data.UsageAlerts = alerts
+	data.Quotas = quotas
 	data.Sites = sites
 	data.Databases = databases
 	data.Subscriptions = subscriptions
 	data.AuditEvents = audit
-	data.Phase6 = dashboard.Phase6Data{Backups: backups, Restores: restores, DNSZones: zones}
+	data.Phase6 = dashboard.Phase6Data{Backups: backups, Restores: restores, DNSZones: zones, DNSRecords: dnsRecords}
 	data.SubscriptionServices = dashboard.SubscriptionServicesData{
 		Accounts: accounts, SFTP: sftp, Tasks: tasks, MailDomains: mailDomains,
 		Mailboxes: mailboxes, MailAliases: mailAliases, WebmailHosts: webmailHosts,
@@ -1286,17 +1318,110 @@ func filterDashboardForCustomer(data dashboard.Data, customerID int64) dashboard
 }
 
 func (s *Server) loadDashboard(ctx context.Context, user auth.SessionUser) (dashboard.Data, error) {
+	return s.loadDashboardSections(ctx, user, dashboard.LoadAll)
+}
+
+func (s *Server) loadDashboardSections(ctx context.Context, user auth.SessionUser, sections dashboard.LoadSection) (dashboard.Data, error) {
 	started := time.Now()
 	defer func() { servertiming.Record(ctx, "load", time.Since(started)) }()
 	servertiming.Record(ctx, "caps", 0)
 	if s.dashboard == nil {
 		return dashboard.Data{}, nil
 	}
+	if reader, ok := s.dashboard.(RouteDashboardReader); ok {
+		return reader.GetDashboardSections(ctx, user, sections)
+	}
 	return s.dashboard.GetDashboard(ctx, user)
 }
 
+func sectionsForRoute(route, tab string, supportID int64, includeShell bool) dashboard.LoadSection {
+	var sections dashboard.LoadSection
+	switch route {
+	case "dashboard":
+		sections = dashboard.LoadSites | dashboard.LoadDatabases | dashboard.LoadSubscriptions |
+			dashboard.LoadPhase6 | dashboard.LoadServices | dashboard.LoadUsage |
+			dashboard.LoadCapabilities | dashboard.LoadPlansAndSettings | dashboard.LoadQuotas |
+			dashboard.LoadCustomers
+	case "sites":
+		sections = dashboard.LoadSites | dashboard.LoadSubscriptions
+	case "site-new":
+		sections = dashboard.LoadSubscriptions | dashboard.LoadCapabilities | dashboard.LoadSites | dashboard.LoadCustomers
+	case "site-detail":
+		sections = dashboard.LoadSites | dashboard.LoadSubscriptions | dashboard.LoadCapabilities | dashboard.LoadPhase6
+		if tab == "" {
+			tab = "overview"
+		}
+		switch tab {
+		case "overview":
+			sections |= dashboard.LoadDatabases | dashboard.LoadUsage | dashboard.LoadServices
+		case "php", "access", "web-server", "logs", "scheduled-tasks", "statistics", "git", "applications", "containers", "staging", "redis":
+			sections |= dashboard.LoadServices
+		case "mail":
+			sections |= dashboard.LoadServices | dashboard.LoadUsage | dashboard.LoadCustomers | dashboard.LoadResellers
+		case "databases":
+			sections |= dashboard.LoadDatabases
+		case "dns", "ssl", "backups":
+		default:
+			sections |= dashboard.LoadServices
+		}
+	case "site-files", "site-file-edit":
+		sections = dashboard.LoadSites
+	case "activity":
+		sections = 0
+	case "subscriptions":
+		sections = dashboard.LoadSubscriptions | dashboard.LoadPlansAndSettings | dashboard.LoadCustomers | dashboard.LoadCapabilities
+	case "subscription-new":
+		sections = dashboard.LoadCustomers | dashboard.LoadPlansAndSettings | dashboard.LoadCapabilities | dashboard.LoadSubscriptions
+	case "subscription-detail":
+		sections = dashboard.LoadSubscriptions | dashboard.LoadSites | dashboard.LoadServices | dashboard.LoadUsage | dashboard.LoadCapabilities
+		if tab == "" {
+			tab = "overview"
+		}
+		switch tab {
+		case "overview":
+			sections |= dashboard.LoadDatabases | dashboard.LoadPhase6
+		case "resources":
+			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadAddonPlans
+		case "backups":
+			sections |= dashboard.LoadPhase6
+		case "activity":
+			sections |= dashboard.LoadAudit
+		}
+	case "customers":
+		sections = dashboard.LoadCustomers | dashboard.LoadResellers | dashboard.LoadSubscriptions | dashboard.LoadSites | dashboard.LoadDatabases
+	case "customer-detail":
+		sections = dashboard.LoadCustomers | dashboard.LoadResellers | dashboard.LoadSubscriptions | dashboard.LoadSites | dashboard.LoadDatabases |
+			dashboard.LoadPlansAndSettings | dashboard.LoadCapabilities
+	case "resellers":
+		sections = dashboard.LoadResellers | dashboard.LoadResellerPlans | dashboard.LoadCustomers | dashboard.LoadSubscriptions
+	case "service-plans", "plan-detail":
+		sections = dashboard.LoadPlansAndSettings | dashboard.LoadAddonPlans | dashboard.LoadResellerPlans |
+			dashboard.LoadResellers | dashboard.LoadSubscriptions | dashboard.LoadCapabilities | dashboard.LoadPlanRevisions
+	case "tools-settings", "tools-utilities", "reseller-plans", "reseller-plan-detail", "reseller-plan-new", "plan-new", "addon-detail", "addon-new", "my-resources":
+		sections = dashboard.LoadAll
+	case "mail":
+		sections = dashboard.LoadSubscriptions | dashboard.LoadSites | dashboard.LoadUsage |
+			dashboard.LoadServices | dashboard.LoadPhase6 | dashboard.LoadCustomers | dashboard.LoadResellers
+	case "backups":
+		sections = dashboard.LoadPhase6 | dashboard.LoadSites | dashboard.LoadSubscriptions
+	case "dns":
+		sections = dashboard.LoadPhase6 | dashboard.LoadSites
+	case "certificates":
+		sections = dashboard.LoadSites
+	default:
+		sections = dashboard.LoadAll
+	}
+	if supportID > 0 {
+		sections |= dashboard.LoadCustomers
+	}
+	if includeShell {
+		sections |= dashboard.LoadSubscriptions | dashboard.LoadCapabilities
+	}
+	return sections
+}
+
 func workspaceRouteAllowed(role auth.Role, route string) bool {
-	clientRoutes := map[string]bool{"dashboard": true, "sites": true, "site-new": true, "site-detail": true, "site-files": true, "site-file-edit": true, "subscriptions": true, "databases": true, "backups": true, "dns": true, "certificates": true, "mail": true, "activity": true, "subscription-detail": true}
+	clientRoutes := map[string]bool{"dashboard": true, "sites": true, "site-new": true, "site-detail": true, "site-files": true, "site-file-edit": true, "subscriptions": true, "databases": true, "backups": true, "dns": true, "certificates": true, "mail": true, "activity": true, "subscription-detail": true, "account-2fa": true}
 	if role == auth.RoleAdmin {
 		return true
 	}
@@ -1304,13 +1429,13 @@ func workspaceRouteAllowed(role auth.Role, route string) bool {
 		return clientRoutes[route]
 	}
 	if role == auth.RoleReseller {
-		return map[string]bool{"dashboard": true, "sites": true, "site-new": true, "site-detail": true, "site-files": true, "site-file-edit": true, "databases": true, "backups": true, "dns": true, "certificates": true, "mail": true, "activity": true, "customers": true, "customer-detail": true, "subscriptions": true, "subscription-detail": true, "subscription-new": true, "service-plans": true, "plan-detail": true, "plan-new": true, "addon-detail": true, "addon-new": true, "my-resources": true, "tools-utilities": true}[route]
+		return map[string]bool{"dashboard": true, "sites": true, "site-new": true, "site-detail": true, "site-files": true, "site-file-edit": true, "databases": true, "backups": true, "dns": true, "certificates": true, "mail": true, "activity": true, "customers": true, "customer-detail": true, "subscriptions": true, "subscription-detail": true, "subscription-new": true, "service-plans": true, "plan-detail": true, "plan-new": true, "addon-detail": true, "addon-new": true, "my-resources": true, "tools-utilities": true, "account-2fa": true}[route]
 	}
 	return false
 }
 
 func routeTitle(route string) string {
-	return map[string]string{"dashboard": "Home", "sites": "Domains", "site-new": "Add Website", "site-detail": "Domain", "site-files": "File Manager", "site-file-edit": "Edit File", "databases": "Databases", "backups": "Backups", "dns": "DNS", "certificates": "SSL/TLS Certificates", "mail": "Mail", "activity": "Activity", "customers": "Customers", "customer-detail": "Customer", "subscriptions": "Subscriptions", "subscription-detail": "Subscription", "subscription-new": "Add Subscription", "service-plans": "Service Plans", "plan-detail": "Service Plan", "plan-new": "Add a Plan", "addon-detail": "Add-on Plan", "addon-new": "Add an Add-on", "reseller-plan-new": "Add Reseller Plan", "reseller-plan-detail": "Reseller Plan", "tools-settings": "Tools & Settings", "tools-utilities": "Tools & Utilities", "resellers": "Resellers", "reseller-detail": "Reseller", "reseller-plans": "Reseller Plans", "my-resources": "My Resources"}[route]
+	return map[string]string{"dashboard": "Home", "sites": "Domains", "site-new": "Add Website", "site-detail": "Domain", "site-files": "File Manager", "site-file-edit": "Edit File", "databases": "Databases", "backups": "Backups", "dns": "DNS", "certificates": "SSL/TLS Certificates", "mail": "Mail", "activity": "Activity", "customers": "Customers", "customer-detail": "Customer", "subscriptions": "Subscriptions", "subscription-detail": "Subscription", "subscription-new": "Add Subscription", "service-plans": "Service Plans", "plan-detail": "Service Plan", "plan-new": "Add a Plan", "addon-detail": "Add-on Plan", "addon-new": "Add an Add-on", "reseller-plan-new": "Add Reseller Plan", "reseller-plan-detail": "Reseller Plan", "tools-settings": "Tools & Settings", "tools-utilities": "Tools & Utilities", "resellers": "Resellers", "reseller-detail": "Reseller", "reseller-plans": "Reseller Plans", "my-resources": "My Resources", "account-2fa": "Two-factor authentication"}[route]
 }
 
 func parseQueryInt64(r *http.Request, name string) int64 {
@@ -1332,12 +1457,69 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "results": []types.SearchResult{}})
 		return
 	}
-	results, err := s.workspace.Search(r.Context(), user, r.URL.Query().Get("q"), 8)
+	supportID := int64(0)
+	if user.Role == auth.RoleAdmin && r.URL.Query().Has("support_customer_id") {
+		supportID = parseQueryInt64(r, "support_customer_id")
+		if supportID <= 0 {
+			writeSPAError(w, http.StatusBadRequest, "Invalid support customer.")
+			return
+		}
+	}
+	results, err := s.workspace.Search(r.Context(), user, r.URL.Query().Get("q"), 8, supportID)
 	if err != nil {
 		writeSPAError(w, http.StatusInternalServerError, "Search unavailable")
 		return
 	}
+	if supportID > 0 {
+		prefix := "/support/customers/" + strconv.FormatInt(supportID, 10)
+		for i := range results {
+			results[i].URL = prefix + results[i].URL
+		}
+	}
 	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "results": results})
+}
+
+func normalizeOnboardingDomain(raw string) string {
+	domain := strings.ToLower(strings.TrimSpace(raw))
+	domain = strings.TrimPrefix(domain, "https://")
+	domain = strings.TrimPrefix(domain, "http://")
+	if idx := strings.IndexAny(domain, "/?#"); idx >= 0 {
+		domain = domain[:idx]
+	}
+	domain = strings.TrimRight(domain, ".")
+	return strings.TrimSpace(domain)
+}
+
+func validateOnboardingRequest(req types.OnboardSubscriptionReq) string {
+	switch req.CustomerMode {
+	case "", "existing", "new":
+	default:
+		return "Invalid customer selection"
+	}
+	switch {
+	case (req.CustomerMode != "new" && req.CustomerID <= 0) || req.PlanID <= 0:
+		return "Customer and plan are required"
+	case req.CustomerMode == "new" && strings.TrimSpace(req.Customer.Email) == "":
+		return "Customer email is required"
+	case req.CustomerMode == "new" && (!strings.Contains(req.Customer.Email, "@") || strings.ContainsAny(req.Customer.Email, "\x00\r\n")):
+		return "Customer email is invalid"
+	case req.CustomerMode == "new" && (strings.ContainsAny(req.Customer.DisplayName, "\x00\r\n") || strings.ContainsAny(req.Customer.Company, "\x00\r\n")):
+		return "Customer details contain invalid characters"
+	case req.CustomerMode == "new" && req.Customer.EnableLogin && strings.TrimSpace(req.Customer.Password) == "":
+		return "Password is required when panel login is enabled"
+	case req.CreateSite && req.Site.Domain == "":
+		return "Domain name is required when creating a website"
+	case req.CreateSite && site.ValidateDomain(req.Site.Domain) != nil:
+		return "Website domain is invalid"
+	case req.SubscriptionName == "":
+		return "Subscription name is required"
+	case strings.ContainsAny(req.SubscriptionName, "\x00\r\n"):
+		return "Subscription name contains invalid characters"
+	case utf8.RuneCountInString(req.SubscriptionName) > 120:
+		return "Subscription name must be 120 characters or fewer"
+	default:
+		return ""
+	}
 }
 
 func (s *Server) handleOnboardSubscription(w http.ResponseWriter, r *http.Request) {
@@ -1346,23 +1528,51 @@ func (s *Server) handleOnboardSubscription(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if s.quotas == nil {
+		if wantsSPAJSON(r) {
+			writeSPAError(w, http.StatusServiceUnavailable, "Subscription management is not configured")
+			return
+		}
 		http.Error(w, "Subscription management is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
-		formFailure(w, r, "Invalid onboarding form")
+	if !parseFormOrError(w, r, "Invalid onboarding form") {
 		return
 	}
-	req := types.OnboardSubscriptionReq{CustomerMode: strings.TrimSpace(r.Form.Get("customer_mode")), Customer: parseCustomerRequest(r), PlanID: parseFormInt64Default(r, "plan_id", 0), SubscriptionName: strings.TrimSpace(r.Form.Get("subscription_name")), CreateSite: parseFormBool(r, "create_site"), Site: types.CreateSiteReq{Username: strings.ToLower(strings.TrimSpace(firstNonEmpty(r.Form.Get("system_username"), r.Form.Get("username")))), Domain: strings.ToLower(strings.TrimSpace(r.Form.Get("domain"))), PHPVersion: strings.TrimSpace(r.Form.Get("php_version"))}}
-	subscriptionReq := types.CreateSubscriptionReq{PlanID: req.PlanID, SubscriptionName: req.SubscriptionName, SystemUsername: req.Site.Username, Status: "active"}
+	secureWithSSL := parseFormBool(r, "secure_with_ssl")
+	req := types.OnboardSubscriptionReq{
+		CustomerMode:     strings.TrimSpace(r.Form.Get("customer_mode")),
+		Customer:         parseCustomerRequest(r),
+		PlanID:           parseFormInt64Default(r, "plan_id", 0),
+		SubscriptionName: strings.TrimSpace(r.Form.Get("subscription_name")),
+		CreateSite:       parseFormBool(r, "create_site"),
+		Site: types.CreateSiteReq{
+			SecureWithSSL: secureWithSSL,
+			Username:      strings.ToLower(strings.TrimSpace(firstNonEmpty(r.Form.Get("system_username"), r.Form.Get("username")))),
+			Domain:        normalizeOnboardingDomain(r.Form.Get("domain")),
+			PHPVersion:    strings.TrimSpace(r.Form.Get("php_version")),
+		},
+	}
+	if req.SubscriptionName == "" && req.CreateSite && req.Site.Domain != "" {
+		req.SubscriptionName = req.Site.Domain
+	}
+	subscriptionReq := types.CreateSubscriptionReq{
+		PlanID:           req.PlanID,
+		SubscriptionName: req.SubscriptionName,
+		SystemUsername:   req.Site.Username,
+		Status:           "active",
+	}
 	if req.CustomerMode == "new" {
 		subscriptionReq.NewCustomer = &req.Customer
 	} else {
 		req.CustomerID = parseFormInt64Default(r, "customer_id", 0)
 		subscriptionReq.CustomerID = req.CustomerID
 	}
-	if (req.CustomerMode != "new" && req.CustomerID <= 0) || req.PlanID <= 0 {
-		http.Error(w, "Customer and plan are required", http.StatusBadRequest)
+	if msg := validateOnboardingRequest(req); msg != "" {
+		if wantsSPAJSON(r) {
+			writeSPAError(w, http.StatusBadRequest, msg)
+			return
+		}
+		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
 	sub, err := s.quotas.CreateSubscription(r.Context(), user, subscriptionReq)
@@ -1373,21 +1583,66 @@ func (s *Server) handleOnboardSubscription(w http.ResponseWriter, r *http.Reques
 	req.CustomerID = sub.CustomerID
 	s.recordAudit(r.Context(), user, req.CustomerID, sub.ID, "subscription.created", "subscription", sub.ID, nil)
 	notice := "subscription-saved"
+	var siteID int64
+	var siteErr error
 	if req.CreateSite {
 		if s.sites == nil {
 			notice = "subscription-site-warning"
+			siteErr = errors.New("website management is not configured")
 		} else {
 			req.Site.SubscriptionID = sub.ID
-			if req.Site.Username == "" {
-				req.Site.Username = "npsystem"
-			}
-			siteID, siteErr := s.sites.CreateSiteFor(r.Context(), user, user.ID, req.Site)
+			siteID, siteErr = s.sites.CreateSiteFor(r.Context(), user, user.ID, req.Site)
 			if siteErr != nil {
 				notice = "subscription-site-warning"
 			} else {
 				s.recordAudit(r.Context(), user, req.CustomerID, sub.ID, "site.queued", "site", siteID, nil)
 			}
 		}
+	}
+	if sub.Warning != "" && notice == "subscription-saved" {
+		notice = "subscription-warning"
+	}
+	if wantsSPAJSON(r) {
+		if req.CreateSite && siteErr != nil {
+			warning := websiteCreateMessage(siteErr)
+			writeSPAJSON(w, http.StatusCreated, map[string]any{
+				"ok":              true,
+				"partial":         true,
+				"subscription_id": sub.ID,
+				"redirect":        "/subscriptions/" + strconv.FormatInt(sub.ID, 10) + "?notice=subscription-site-warning",
+				"warning":         warning,
+				"notice":          "Subscription created, but website could not be queued: " + warning,
+			})
+			return
+		}
+		if req.CreateSite && siteID > 0 {
+			payload := map[string]any{
+				"ok":               true,
+				"subscription_id":  sub.ID,
+				"site_id":          siteID,
+				"redirect":         "/sites/" + strconv.FormatInt(siteID, 10) + "/setup",
+				"subscription_url": "/subscriptions/" + strconv.FormatInt(sub.ID, 10),
+				"notice":           "Subscription created and website setup started.",
+			}
+			if sub.Warning != "" {
+				payload["warning"] = sub.Warning
+				payload["notice"] = "Subscription created and website setup started. " + sub.Warning
+			}
+			writeSPAJSON(w, http.StatusCreated, payload)
+			return
+		}
+		payload := map[string]any{
+			"ok":              true,
+			"subscription_id": sub.ID,
+			"redirect":        "/subscriptions/" + strconv.FormatInt(sub.ID, 10) + "?notice=" + notice,
+			"notice":          "Subscription created.",
+		}
+		if sub.Warning != "" {
+			payload["warning"] = sub.Warning
+			payload["notice"] = "Subscription created. " + sub.Warning
+		}
+		writeSPAJSON(w, http.StatusCreated, payload)
+		return
 	}
 	http.Redirect(w, r, "/subscriptions/"+strconv.FormatInt(sub.ID, 10)+"?notice="+notice, http.StatusSeeOther)
 }
@@ -2692,9 +2947,6 @@ func (s *Server) handleBulkSubscriptionSubscriber(w http.ResponseWriter, r *http
 func (s *Server) handleSiteHosting(w http.ResponseWriter, r *http.Request) {
 	s.handleSiteSettings(w, r, "hosting")
 }
-func (s *Server) handleSitePHP(w http.ResponseWriter, r *http.Request) {
-	s.handleSiteSettings(w, r, "php")
-}
 
 func (s *Server) handleSitePHPSettings(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.currentUser(w, r)
@@ -2714,22 +2966,37 @@ func (s *Server) handleSitePHPSettings(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	patch, err := typedSitePolicyPatch(r)
+	patch, err := typedSitePolicyPatch(r, true)
 	if err != nil {
 		formFailure(w, r, "Invalid PHP settings")
 		return
 	}
 	req := types.UpdateSitePHPSettingsReq{
-		SiteID: siteID, DesiredStatus: strings.TrimSpace(r.Form.Get("desired_status")),
-		DesiredPHPVersion:    strings.TrimSpace(r.Form.Get("desired_php_version")),
-		DesiredHTTPSRedirect: parseFormBool(r, "desired_https_redirect"), PolicyPatch: patch,
+		SiteID: siteID, DesiredPHPVersion: strings.TrimSpace(r.Form.Get("desired_php_version")), PolicyPatch: patch,
 	}
 	if err = s.domains.UpdateSitePHPSettings(r.Context(), user, req); err != nil {
 		writeQuotaError(w, r, "Could not update PHP settings", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, 0, "site.php_settings_changed", "site", siteID, map[string]any{"php_version": req.DesiredPHPVersion})
-	http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"?tab=php&notice=site-settings-saved"), http.StatusSeeOther)
+	sitePolicyResult(w, r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"?tab=php&notice=site-settings-saved")
+}
+
+func parseFormOrError(w http.ResponseWriter, r *http.Request, invalidMessage string) bool {
+	if err := r.ParseForm(); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			if wantsSPAJSON(r) {
+				writeSPAError(w, http.StatusRequestEntityTooLarge, "Request body too large")
+				return false
+			}
+			http.Error(w, "Request body too large", http.StatusRequestEntityTooLarge)
+			return false
+		}
+		formFailure(w, r, invalidMessage)
+		return false
+	}
+	return true
 }
 
 func (s *Server) handleTLSAutoRenew(w http.ResponseWriter, r *http.Request) {
@@ -2738,11 +3005,14 @@ func (s *Server) handleTLSAutoRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.domains == nil {
+		if wantsSPAJSON(r) {
+			writeSPAError(w, http.StatusServiceUnavailable, "Domain settings are not configured")
+			return
+		}
 		http.Error(w, "Domain settings are not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
-		formFailure(w, r, "Invalid TLS settings")
+	if !parseFormOrError(w, r, "Invalid TLS settings") {
 		return
 	}
 	siteID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -2756,6 +3026,14 @@ func (s *Server) handleTLSAutoRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, 0, "certificate.auto_renew_changed", "site", siteID, map[string]any{"enabled": enabled})
+	if wantsSPAJSON(r) {
+		writeSPAJSON(w, http.StatusOK, map[string]any{
+			"ok":             true,
+			"tls_auto_renew": enabled,
+			"notice":         "Certificate auto-renewal updated.",
+		})
+		return
+	}
 	http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"?tab=ssl&notice=site-settings-saved"), http.StatusSeeOther)
 }
 
@@ -2765,11 +3043,14 @@ func (s *Server) handleSiteSettings(w http.ResponseWriter, r *http.Request, tab 
 		return
 	}
 	if s.domains == nil {
+		if wantsSPAJSON(r) {
+			writeSPAError(w, http.StatusServiceUnavailable, "Domain settings are not configured")
+			return
+		}
 		http.Error(w, "Domain settings are not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
-		formFailure(w, r, "Invalid domain settings")
+	if !parseFormOrError(w, r, "Invalid domain settings") {
 		return
 	}
 	siteID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -2777,12 +3058,42 @@ func (s *Server) handleSiteSettings(w http.ResponseWriter, r *http.Request, tab 
 		http.NotFound(w, r)
 		return
 	}
-	req := types.UpdateSiteSettingsReq{SiteID: siteID, Section: tab, DesiredStatus: strings.TrimSpace(r.Form.Get("desired_status")), DesiredPHPVersion: strings.TrimSpace(r.Form.Get("desired_php_version")), DesiredHTTPSRedirect: parseFormBool(r, "desired_https_redirect")}
+	inlineHTTPS := r.Form.Get("inline_toggle") == "https_redirect"
+	req := types.UpdateSiteSettingsReq{
+		SiteID: siteID, Section: tab, DesiredHTTPSRedirect: parseFormBool(r, "desired_https_redirect"),
+		PreserveStatus:        inlineHTTPS,
+		PreserveHTTPSRedirect: !inlineHTTPS && parseFormBool(r, "preserve_https_redirect") && !r.Form.Has("desired_https_redirect"),
+	}
+	if !inlineHTTPS {
+		req.DesiredStatus = strings.TrimSpace(r.Form.Get("desired_status"))
+		req.DesiredPHPVersion = strings.TrimSpace(r.Form.Get("desired_php_version"))
+	}
 	if err = s.domains.UpdateSiteSettings(r.Context(), user, req); err != nil {
 		writeQuotaError(w, r, "Could not update domain settings", err)
 		return
 	}
-	s.recordAudit(r.Context(), user, 0, 0, "site.settings_changed", "site", siteID, map[string]any{"tab": tab, "status": req.DesiredStatus, "php_version": req.DesiredPHPVersion, "https_redirect": req.DesiredHTTPSRedirect})
+	updated := map[string]any{"tab": tab}
+	if !req.PreserveStatus {
+		updated["status"] = req.DesiredStatus
+	}
+	if req.DesiredPHPVersion != "" {
+		updated["php_version"] = req.DesiredPHPVersion
+	}
+	if !req.PreserveHTTPSRedirect {
+		updated["https_redirect"] = req.DesiredHTTPSRedirect
+	}
+	s.recordAudit(r.Context(), user, 0, 0, "site.settings_changed", "site", siteID, updated)
+	if wantsSPAJSON(r) {
+		response := map[string]any{"ok": true, "notice": "Domain settings saved."}
+		if inlineHTTPS {
+			response["notice"] = "HTTPS redirect change queued."
+		}
+		if !req.PreserveHTTPSRedirect {
+			response["https_redirect"] = req.DesiredHTTPSRedirect
+		}
+		writeSPAJSON(w, http.StatusOK, response)
+		return
+	}
 	http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"?tab="+tab+"&notice=site-settings-saved"), http.StatusSeeOther)
 }
 

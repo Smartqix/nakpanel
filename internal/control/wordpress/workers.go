@@ -70,7 +70,7 @@ operation.target_type,operation.target_slug,operation.requested_version,operatio
 operation.backup_requested,operation.database_removal_requested,COALESCE(operation.backup_id,0),
 operation.desired_revision,operation.status,operation.result,operation.output,operation.last_error,
 operation.started_at,operation.finished_at,operation.created_at,
-subscription.customer_id,account.username,site.domain,application.php_version,application.hosting_mode,(site.tls_status='active'),
+subscription.customer_id,account.username,site.domain,site.php_version,application.hosting_mode,(site.tls_status='active'),
 COALESCE(database.db_name,''),COALESCE(database.db_user,''),COALESCE(database.status,''),
 COALESCE(backup.status,''),COALESCE(backup.archive_path,''),COALESCE(backup.checksum_sha256,''),COALESCE(backup.size_bytes,0),
 COALESCE(backup.site_id,0),COALESCE(backup.subscription_id,0),COALESCE(backup.database_names,'{}'::text[]),
@@ -654,7 +654,7 @@ func (w *CleanupRemovalWorker) Work(ctx context.Context, job *river.Job[CleanupR
 	}
 	var req types.WordPressOperationReq
 	err := w.store.db.QueryRowContext(ctx, `SELECT instance.id,instance.subscription_id,instance.site_id,instance.desired_revision,
-operation.id,account.username,site.domain,application.php_version,application.hosting_mode
+operation.id,account.username,site.domain,site.php_version,application.hosting_mode
 FROM wordpress_instances instance JOIN wordpress_operations operation ON operation.instance_id=instance.id
 JOIN sites site ON site.id=instance.site_id
 JOIN subscription_system_accounts account ON account.subscription_id=instance.subscription_id

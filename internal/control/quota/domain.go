@@ -3,8 +3,10 @@ package quota
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -52,14 +54,14 @@ func (s *SQLStore) SetTLSAutoRenew(ctx context.Context, siteID int64, enabled bo
 }
 
 func (s *SQLStore) UpdateSiteSettings(ctx context.Context, req types.UpdateSiteSettingsReq) error {
-	if s == nil || s.db == nil {
-		return errors.New("quota database is not configured")
+	if s == nil || s.db == nil || s.river == nil {
+		return errors.New("hosting settings reconciliation queue is unavailable")
 	}
 	if req.SiteID <= 0 {
 		return errors.New("site id is required")
 	}
 	req.DesiredStatus = strings.ToLower(strings.TrimSpace(req.DesiredStatus))
-	if req.DesiredStatus != "active" && req.DesiredStatus != "suspended" {
+	if !req.PreserveStatus && req.DesiredStatus != "active" && req.DesiredStatus != "suspended" {
 		return errors.New("site status must be active or suspended")
 	}
 	req.DesiredPHPVersion = strings.TrimSpace(req.DesiredPHPVersion)
@@ -68,39 +70,46 @@ func (s *SQLStore) UpdateSiteSettings(ctx context.Context, req types.UpdateSiteS
 		return err
 	}
 	defer tx.Rollback()
-	var username, domain, currentPHP, tlsStatus string
-	err = tx.QueryRowContext(ctx, `SELECT site.username,site.domain,site.php_version,site.tls_status
-FROM sites site WHERE site.id=$1 FOR UPDATE`, req.SiteID).Scan(&username, &domain, &currentPHP, &tlsStatus)
+	var username, domain, currentPHP, desiredPHP, desiredStatus, tlsStatus string
+	var desiredHTTPS bool
+	var mode types.PHPHostingMode
+	var appPHP string
+	err = tx.QueryRowContext(ctx, `SELECT site.username,site.domain,site.php_version,site.desired_php_version,site.tls_status,
+site.desired_status,site.desired_https_redirect,app.hosting_mode,app.php_version
+FROM sites site JOIN php_applications app ON app.site_id=site.id
+WHERE site.id=$1 AND site.removal_state='none' FOR UPDATE OF site,app`, req.SiteID).Scan(&username, &domain, &currentPHP, &desiredPHP, &tlsStatus, &desiredStatus, &desiredHTTPS, &mode, &appPHP)
 	if err != nil {
 		return err
+	}
+	if req.PreserveStatus {
+		req.DesiredStatus = desiredStatus
+	}
+	if req.PreserveHTTPSRedirect {
+		req.DesiredHTTPSRedirect = desiredHTTPS
 	}
 	effective, err := EffectiveSitePolicyTx(ctx, tx, req.SiteID)
 	if err != nil {
 		return err
 	}
 	limits := siteResourceLimitsFromPolicy(effective)
-	allowed := false
-	for _, version := range effective.PHP.AllowedVersions {
-		if version == req.DesiredPHPVersion {
-			allowed = true
-			break
+	if req.DesiredPHPVersion == "" {
+		req.DesiredPHPVersion = desiredPHP
+	} else {
+		if mode == types.PHPHostingModeManaged && req.DesiredPHPVersion != appPHP {
+			return errors.New("change the managed runtime version in PHP Application settings")
+		}
+		if !slices.Contains(effective.PHP.AllowedVersions, req.DesiredPHPVersion) {
+			return fmt.Errorf("PHP %s is not allowed by this subscription", req.DesiredPHPVersion)
 		}
 	}
-	if !allowed {
-		return fmt.Errorf("PHP %s is not allowed by this subscription", req.DesiredPHPVersion)
-	}
-	if req.DesiredHTTPSRedirect && tlsStatus != "active" {
+	if !req.PreserveHTTPSRedirect && req.DesiredHTTPSRedirect && tlsStatus != "active" {
 		return errors.New("https redirect requires an active certificate")
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE sites SET desired_status=$2,desired_php_version=$3,desired_https_redirect=$4,settings_status='pending',settings_error='',updated_at=now() WHERE id=$1`, req.SiteID, req.DesiredStatus, req.DesiredPHPVersion, req.DesiredHTTPSRedirect); err != nil {
 		return err
 	}
 	state := req.DesiredStatus
-	if s.river == nil {
-		_, err = tx.ExecContext(ctx, `UPDATE sites SET status=$2,php_version=$3,https_redirect=$4,settings_status='in_sync',updated_at=now() WHERE id=$1`, req.SiteID, state, req.DesiredPHPVersion, req.DesiredHTTPSRedirect)
-	} else {
-		_, err = s.river.InsertTx(ctx, tx, SetHostingStateArgs{SiteID: req.SiteID, SettingsKey: siteSettingsKey(state, req.DesiredPHPVersion, req.DesiredHTTPSRedirect, limits), Username: username, Domain: domain, PHPVersion: currentPHP, State: state}, nil)
-	}
+	_, err = s.river.InsertTx(ctx, tx, SetHostingStateArgs{SiteID: req.SiteID, SettingsKey: siteSettingsKey(state, req.DesiredPHPVersion, req.DesiredHTTPSRedirect, limits), Username: username, Domain: domain, PHPVersion: currentPHP, State: state}, nil)
 	if err != nil {
 		return err
 	}
@@ -160,15 +169,18 @@ FROM sites WHERE id=$1 AND subscription_id=$2 FOR UPDATE`, siteID, subscriptionI
 }
 
 func (s *SQLStore) UpdateSitePHPSettings(ctx context.Context, req types.UpdateSitePHPSettingsReq) error {
-	if s == nil || s.db == nil {
-		return errors.New("quota database is not configured")
+	if strings.TrimSpace(req.DesiredPHPVersion) == "" {
+		return errors.New("a PHP version is required")
+	}
+	return s.changeSitePHPSettings(ctx, req, false)
+}
+
+func (s *SQLStore) changeSitePHPSettings(ctx context.Context, req types.UpdateSitePHPSettingsReq, resetTuning bool) error {
+	if s == nil || s.db == nil || s.river == nil {
+		return errors.New("PHP settings reconciliation queue is unavailable")
 	}
 	if req.SiteID <= 0 {
 		return errors.New("site id is required")
-	}
-	req.DesiredStatus = strings.ToLower(strings.TrimSpace(req.DesiredStatus))
-	if req.DesiredStatus != "active" && req.DesiredStatus != "suspended" {
-		return errors.New("site status must be active or suspended")
 	}
 	req.DesiredPHPVersion = strings.TrimSpace(req.DesiredPHPVersion)
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -181,19 +193,29 @@ func (s *SQLStore) UpdateSitePHPSettings(ctx context.Context, req types.UpdateSi
 	if err = tx.QueryRowContext(ctx, `SELECT subscription_id FROM sites WHERE id=$1`, req.SiteID).Scan(&subscriptionID); err != nil {
 		return err
 	}
-	if err = LockSubscriptionMutationTx(ctx, tx, subscriptionID); err != nil {
-		return err
-	}
-	var lockedSubscriptionID int64
-	var tlsStatus string
-	if err = tx.QueryRowContext(ctx, `SELECT subscription_id,tls_status FROM sites WHERE id=$1 FOR UPDATE`, req.SiteID).Scan(&lockedSubscriptionID, &tlsStatus); err != nil {
-		return err
-	}
-	if lockedSubscriptionID != subscriptionID {
-		return errors.New("domain ownership changed while acquiring its mutation lock")
-	}
 	if err = lockActiveSubscriptionTx(ctx, tx, subscriptionID); err != nil {
 		return err
+	}
+	var job SetHostingStateArgs
+	var desiredRedirect bool
+	var hostingMode types.PHPHostingMode
+	var applicationPHP, desiredPHP string
+	err = tx.QueryRowContext(ctx, `SELECT site.id,site.username,site.domain,site.php_version,site.desired_status,
+site.desired_https_redirect,site.desired_php_version,app.hosting_mode,app.php_version
+FROM sites site JOIN php_applications app ON app.site_id=site.id AND app.subscription_id=site.subscription_id
+WHERE site.id=$1 AND site.subscription_id=$2 AND site.removal_state='none' FOR UPDATE OF site,app`,
+		req.SiteID, subscriptionID).Scan(&job.SiteID, &job.Username, &job.Domain, &job.PHPVersion, &job.State,
+		&desiredRedirect, &desiredPHP, &hostingMode, &applicationPHP)
+	if err != nil {
+		return err
+	}
+	if req.DesiredPHPVersion == "" {
+		req.DesiredPHPVersion = desiredPHP
+		if hostingMode == types.PHPHostingModeManaged {
+			req.DesiredPHPVersion = applicationPHP
+		}
+	} else if hostingMode == types.PHPHostingModeManaged && req.DesiredPHPVersion != applicationPHP {
+		return errors.New("change the managed runtime version in PHP Application settings")
 	}
 	base, subscriptionPatch, err := effectiveSubscriptionPolicyTx(ctx, tx, subscriptionID)
 	if err != nil {
@@ -207,7 +229,12 @@ func (s *SQLStore) UpdateSitePHPSettings(ctx context.Context, req types.UpdateSi
 	if err != nil {
 		return err
 	}
-	mergedPatch, err := mergeSitePolicyPatch(currentPatch, req.PolicyPatch)
+	var mergedPatch json.RawMessage
+	if resetTuning {
+		mergedPatch, err = removeSitePolicyScope(currentPatch, "php")
+	} else {
+		mergedPatch, err = mergeSitePHPTuning(currentPatch, req.PolicyPatch, hostingMode)
+	}
 	if err != nil {
 		return err
 	}
@@ -228,23 +255,63 @@ func (s *SQLStore) UpdateSitePHPSettings(ctx context.Context, req types.UpdateSi
 	if !allowed {
 		return fmt.Errorf("PHP %s is not allowed by this subscription", req.DesiredPHPVersion)
 	}
-	if req.DesiredHTTPSRedirect && tlsStatus != "active" {
-		return errors.New("https redirect requires an active certificate")
-	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO site_policy_overrides(site_id,policy_patch,updated_by)
 VALUES($1,$2,$3) ON CONFLICT(site_id) DO UPDATE SET policy_patch=EXCLUDED.policy_patch,updated_by=EXCLUDED.updated_by,updated_at=now()`, req.SiteID, []byte(mergedPatch), nullableInt64(req.ActorUserID)); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE sites SET desired_status=$2,desired_php_version=$3,desired_https_redirect=$4,settings_status='pending',settings_error='',updated_at=now() WHERE id=$1`, req.SiteID, req.DesiredStatus, req.DesiredPHPVersion, req.DesiredHTTPSRedirect); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE sites SET desired_php_version=$2,settings_status='pending',settings_error='',updated_at=now() WHERE id=$1`, req.SiteID, req.DesiredPHPVersion); err != nil {
 		return err
 	}
-	if err = s.markSubscriptionPendingTx(ctx, tx, subscriptionID); err != nil {
-		return err
-	}
-	if err = s.enqueueSubscriptionHostingStateTx(ctx, tx, subscriptionID); err != nil {
-		return err
+	job.SettingsKey = siteSettingsKey(job.State, req.DesiredPHPVersion, desiredRedirect, siteResourceLimitsFromPolicy(effective))
+	if _, err = s.river.InsertTx(ctx, tx, job, nil); err != nil {
+		return fmt.Errorf("enqueue PHP settings: %w", err)
 	}
 	return tx.Commit()
+}
+
+// PHP forms may submit just a version or a subset of the existing pool settings.
+func mergeSitePHPTuning(existing, incoming json.RawMessage, mode types.PHPHostingMode) (json.RawMessage, error) {
+	if len(incoming) == 0 {
+		return existing, nil
+	}
+	var changes map[string]json.RawMessage
+	if err := json.Unmarshal(incoming, &changes); err != nil {
+		return nil, err
+	}
+	if len(changes) == 0 {
+		return existing, nil
+	}
+	php, ok := changes["php"]
+	if !ok || len(changes) != 1 || string(php) == "null" {
+		return nil, errors.New("PHP settings can only update PHP tuning")
+	}
+	if mode == types.PHPHostingModeManaged {
+		var settings map[string]json.RawMessage
+		if err := json.Unmarshal(php, &settings); err != nil {
+			return nil, err
+		}
+		for key := range settings {
+			switch key {
+			case "fpm_max_children", "fpm_max_requests", "memory_limit_mb":
+			default:
+				return nil, fmt.Errorf("managed PHP tuning does not support %s", key)
+			}
+		}
+	}
+	var scopes map[string]json.RawMessage
+	if err := json.Unmarshal(existing, &scopes); err != nil {
+		return nil, err
+	}
+	// Site policy overrides are objects. Preserve other scopes and unsubmitted PHP keys.
+	if scopes == nil {
+		scopes = make(map[string]json.RawMessage)
+	}
+	updated, err := mergeSitePolicyPatch(scopes["php"], php)
+	if err != nil {
+		return nil, err
+	}
+	scopes["php"] = updated
+	return json.Marshal(scopes)
 }
 
 func (s *SQLStore) ChangeSubscriptionPlans(ctx context.Context, ids []int64, planID int64) error {

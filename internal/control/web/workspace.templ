@@ -1,6 +1,8 @@
 package web
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
@@ -17,10 +19,12 @@ templ RoutedDashboardPage(title string, user auth.SessionUser, data dashboard.Da
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="color-scheme" content="light dark"/>
 			<meta name="nakpanel-csrf" content={ view.CSRFToken }/>
 			if view.Route=="site-setup" && view.SiteSetup!=nil && view.SiteSetup.State=="pending" && !view.SiteSetupTimedOut {
 				<noscript><meta http-equiv="refresh" content="3"/></noscript>
 			}
+			<script src="/assets/shell-init.js"></script>
 			<title>{ title }</title>
 			<link rel="stylesheet" href="/assets/app.css"/>
 			<link rel="stylesheet" href="/assets/git.css"/>
@@ -36,6 +40,7 @@ templ RoutedDashboardPage(title string, user auth.SessionUser, data dashboard.Da
 				data-np-nav="on"
 			}
 		>
+			<a class="np-skip-link" href="#main-content">Skip to main content</a>
 			<div class="np-routed-layout">
 				@routedSidebar(user, data, view)
 				<div class="np-routed-main">
@@ -56,18 +61,37 @@ templ RoutedDashboardPage(title string, user auth.SessionUser, data dashboard.Da
 			if (user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller) && actions.CanManageQuotas {
 				@customerDialog(view)
 			}
+			if showSubscriptionOnboardingDrawer(user, actions, view) {
+				@subscriptionOnboardingDialog(data, view)
+			}
 			if view.FileEditor != nil {
 				<script defer src="/assets/ace/ace.js"></script>
 			}
 			@confirmationDialog()
  @operationsDetailDialog()
+			<dialog class="np-dialog np-command-palette" id="np-command-palette" data-np-dialog aria-label="Command palette">
+				<div class="np-command-palette-head">
+					@icon("search")
+					<input type="search" placeholder="Type a command or search websites, subscriptions, customers..." aria-label="Search commands and resources" role="combobox" aria-autocomplete="list" aria-controls="np-command-palette-results" aria-expanded="true" autocomplete="off" data-np-palette-input data-np-autofocus/>
+					<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close command palette">@icon("x")</button>
+				</div>
+				<div class="np-command-palette-results" id="np-command-palette-results" data-np-palette-results role="listbox" aria-label="Command palette results"></div>
+				<div class="np-command-palette-foot">
+					<span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+					<span><kbd>↵</kbd> Open</span>
+					<span><kbd>Esc</kbd> Close</span>
+				</div>
+			</dialog>
 			<dialog class="np-dialog np-site-removal-dialog" id="np-site-removal-dialog" data-np-dialog></dialog>
 			<dialog class="np-dialog np-backup-dialog" id="np-backup-removal-dialog" aria-labelledby="np-backup-removal-title" data-np-dialog></dialog>
 			<dialog class="np-dialog np-mail-dialog np-mail-connect-dialog" id="np-mail-connect-dialog" aria-labelledby="np-mail-connect-title" data-np-dialog></dialog>
 			<script defer src="/assets/interaction.js"></script>
+			<script defer src="/assets/morph.js"></script>
 			<script defer src="/assets/navigation.js"></script>
- <script defer src="/assets/notifications.js"></script>
- <script defer src="/assets/operations.js"></script>
+			<script defer src="/assets/toast.js"></script>
+			<script defer src="/assets/notifications.js"></script>
+			<script defer src="/assets/operations.js"></script>
+			<script defer src="/assets/command-palette.js"></script>
 			if view.SettingsFocus != "dns" {
 				<script defer src="/assets/dns-template.js"></script>
 			}
@@ -93,8 +117,33 @@ templ routedMain(user auth.SessionUser, data dashboard.Data, actions DashboardAc
 
 templ RoutedFragment(title string, user auth.SessionUser, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
 	{{ view.Fragment = true }}
-	if workspaceRequiresDocument(view) {
+	if view.Target == "domain-card-tools" && view.DetailID > 0 {
+		<template data-np-shell="meta" data-keep-shell="true" data-title={ title } data-body-class={ domainWorkspaceClass(view) } data-route={ view.Route } data-target={ view.Target }></template>
+		<div data-np-fragment="domain-card-tools">@domainCardToolsByID(data, actions, view)</div>
+	} else if workspaceRequiresDocument(view) {
 		<template data-np-shell="meta" data-full-document="true" data-title={ title } data-body-class={ domainWorkspaceClass(view) } data-route={ view.Route }></template>
+		<template data-np-shell="site-dialog">
+			if actions.CanCreateSite && view.Route != "site-new" {
+				@routedSiteDialog(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID), data.Capabilities, view)
+			}
+		</template>
+		<template data-np-shell="customer-dialog">
+			if (user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller) && actions.CanManageQuotas {
+				@customerDialog(view)
+			}
+		</template>
+		<template data-np-shell="subscription-onboarding-dialog">
+			if showSubscriptionOnboardingDrawer(user, actions, view) {
+				@subscriptionOnboardingDialog(data, view)
+			}
+		</template>
+	} else if view.Target == "domain-body" || view.Target == "subscription-body" || view.KeepShell {
+		<template data-np-shell="meta" data-keep-shell="true" data-title={ title } data-body-class={ domainWorkspaceClass(view) } data-route={ view.Route }
+			if view.Target != "" {
+				data-target={ view.Target }
+			}
+		></template>
+		<div data-np-fragment="main">@routedMain(user, data, actions, view)</div>
 	} else {
 		<template data-np-shell="meta" data-title={ title } data-body-class={ domainWorkspaceClass(view) } data-route={ view.Route }></template>
 		<template data-np-shell="sidebar">@routedSidebar(user, data, view)</template>
@@ -105,17 +154,22 @@ templ RoutedFragment(title string, user auth.SessionUser, data dashboard.Data, a
 			}
 		</template>
 		<div data-np-fragment="main">@routedMain(user, data, actions, view)</div>
+		<template data-np-shell="site-dialog">
+			if actions.CanCreateSite && view.Route != "site-new" {
+				@routedSiteDialog(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID), data.Capabilities, view)
+			}
+		</template>
+		<template data-np-shell="customer-dialog">
+			if (user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller) && actions.CanManageQuotas {
+				@customerDialog(view)
+			}
+		</template>
+		<template data-np-shell="subscription-onboarding-dialog">
+			if showSubscriptionOnboardingDrawer(user, actions, view) {
+				@subscriptionOnboardingDialog(data, view)
+			}
+		</template>
 	}
-	<template data-np-shell="site-dialog">
-		if actions.CanCreateSite && view.Route != "site-new" {
-			@routedSiteDialog(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID), data.Capabilities, view)
-		}
-	</template>
-	<template data-np-shell="customer-dialog">
-		if (user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller) && actions.CanManageQuotas {
-			@customerDialog(view)
-		}
-	</template>
 }
 
 templ routedSidebar(user auth.SessionUser, data dashboard.Data, view WorkspaceView) {
@@ -124,11 +178,27 @@ templ routedSidebar(user auth.SessionUser, data dashboard.Data, view WorkspaceVi
 		<div class="np-side-brand">
 			<span class="np-brand-mark" aria-hidden="true">n</span>
 			<span class="np-side-brand-text"><strong>nakpanel</strong><small>{ panelHostname(ctx) }</small></span>
-			<span class={ "np-side-health" } title={ "Open Activity for current issues" }>
+			{{ sideHealth := sidebarAttention(data, view) }}
+			<span class={ "np-side-health " + attentionHealthClass(sideHealth) } title={ attentionHealthLabel(sideHealth) }>
 				<span class="np-side-health-dot" aria-hidden="true"></span>
-				<span class="np-sr-only">{ "Open Activity for current issues" }</span>
+				<span class="np-sr-only">{ attentionHealthLabel(sideHealth) }</span>
 			</span>
+			<button type="button" class="np-icon-button np-sidebar-toggle" data-np-sidebar-toggle aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">@icon("arrow-left")</button>
 		</div>
+		if view.SupportCustomerID > 0 {
+			<div class="np-side-support" role="status">
+				<span>Support view</span>
+				<strong>{ view.SupportCustomerName }</strong>
+				<form method="post" action={ templ.SafeURL("/support/customers/" + formatJobID(view.SupportCustomerID) + "/exit") }>
+					@csrfInput(view)
+					<button type="submit">Exit support view</button>
+				</form>
+			</div>
+		} else {
+			<div class="np-side-scope">
+				<span class="np-side-scope-pill">{ roleScopeLabel(user.Role) }</span>
+			</div>
+		}
 		<nav class="np-routed-nav" aria-label="Primary navigation">
 			@navRoute(workspacePath(view, "/dashboard"), "Home", "home", routeActive(view.Route, "dashboard"), "")
 			if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
@@ -176,15 +246,13 @@ templ routedSidebar(user auth.SessionUser, data dashboard.Data, view WorkspaceVi
 }
 
 templ navRoute(path string, label string, iconName string, active string, badge string) {
-	<a href={ templ.SafeURL(path) } class={ "np-routed-nav-item " + active } aria-current={ ariaCurrent(active) }>
+	<a href={ templ.SafeURL(path) } class={ "np-routed-nav-item " + active } aria-current={ ariaCurrent(active) } title={ label }>
 		@icon(iconName)
 		<span>{ label }</span>
-		if badge != "" {
-			<span class="np-nav-badge"
- if label=="Activity" {
- data-np-op-count="open_issues"
- }
->{ badge }</span>
+		if label == "Activity" {
+			<span class="np-nav-badge" data-np-op-count="open_issues" hidden?={ badge == "" }>{ badge }</span>
+		} else if badge != "" {
+			<span class="np-nav-badge">{ badge }</span>
 		}
 	</a>
 }
@@ -193,12 +261,12 @@ templ icon(name string) {
 	<svg class="np-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href={ templ.SafeURL("/assets/icons.svg#" + name) }></use></svg>
 }
 
-templ statusPill(state string) { <span class={ "np-status-pill " + statusPillFullClass(state) }>{ state }</span> }
+templ statusPill(state string) { <span class={ "np-status-pill " + statusPillFullClass(state) }><span class="np-status-dot" aria-hidden="true"></span>{ state }</span> }
 
-templ tonePill(label string, tone string) { <span class={ "np-status-pill " + tonePillClass(tone) }>{ label }</span> }
+templ tonePill(label string, tone string) { <span class={ "np-status-pill " + tonePillClass(tone) }><span class="np-status-dot" aria-hidden="true"></span>{ label }</span> }
 
 templ compliancePill(subscription types.SubscriptionSummary) {
-	<span class={ "np-status-pill " + tonePillClass(subscriptionComplianceTone(subscription)) } data-np-compliance={ subscriptionComplianceRaw(subscription) }>{ subscriptionComplianceWord(subscription) }</span>
+	<span class={ "np-status-pill " + tonePillClass(subscriptionComplianceTone(subscription)) } data-np-compliance={ subscriptionComplianceRaw(subscription) }><span class="np-status-dot" aria-hidden="true"></span>{ subscriptionComplianceWord(subscription) }</span>
 }
 
 templ routedTopbar(user auth.SessionUser, data dashboard.Data, view WorkspaceView) {
@@ -209,10 +277,15 @@ templ routedTopbar(user auth.SessionUser, data dashboard.Data, view WorkspaceVie
 			<div class="np-global-search" data-np-global-search>
 				@icon("search")
 				<input type="search" placeholder="Search sites, customers, subscriptions..." aria-label="Search Nakpanel" autocomplete="off" data-np-search-input/>
+				<button type="button" class="np-palette-kbd" data-np-palette-open aria-label="Open command palette (Ctrl+K)"><kbd>⌘K</kbd></button>
 				<div class="np-search-results" data-np-search-results hidden></div>
 			</div>
 		</div>
 		<div class="np-top-secondary">
+			<button type="button" class="np-icon-button np-theme-toggle" data-np-theme-toggle aria-label="Toggle color theme" title="Toggle color theme">
+				<span class="np-theme-icon-moon" aria-hidden="true">@icon("moon")</span>
+				<span class="np-theme-icon-sun" aria-hidden="true">@icon("sun")</span>
+			</button>
 @operationsTop(view)
 			if user.Role == auth.RoleClient || view.SupportCustomerID > 0 {
 				<label class="np-context-select"><span class="np-sr-only">Subscription</span><select data-np-subscription-nav>
@@ -246,7 +319,7 @@ templ csrfInput(view WorkspaceView) {
 templ routedContent(user auth.SessionUser, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
 	switch view.Route {
 		case "dashboard":
-			@routedDashboard(user, data, view)
+			@routedDashboard(user, data, actions, view)
 		case "sites":
 			@routedSites(user, sitesForSubscription(sitesForCustomer(data.Sites, view.SupportCustomerID), view.SelectedSubscription), selectedSubscription(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID), view.SelectedSubscription), actions, view)
 		case "site-new":
@@ -323,6 +396,8 @@ templ routedContent(user auth.SessionUser, data dashboard.Data, actions Dashboar
 			@routedResellerPlans(data, view)
 		case "my-resources":
 			@routedMyResources(data, view)
+		case "account-2fa":
+			@twoFactorSection(user, view)
 		default:
 			<p class="np-empty">This workspace is unavailable.</p>
 	}
@@ -363,13 +438,148 @@ templ pageHead(kicker string, title string, description string) {
 	<div class="np-routed-page-head"><div><span class="np-kicker">{ kicker }</span><h1>{ title }</h1><p>{ description }</p></div>{ children... }</div>
 }
 
-templ routedDashboard(user auth.SessionUser, data dashboard.Data, view WorkspaceView) {
+templ routedDashboard(user auth.SessionUser, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
 
 	{{ pressure := capacityPressure(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID)) }}
+	{{ attentionItems := cockpitNeedsAttention(data, view) }}
 	@pageHead("Control panel", routeTitle(view.Route), "Server health, work that needs attention, and capacity at a glance.") {
 		<a class="np-primary-link" href={ templ.SafeURL(workspacePath(view, "/sites")) }>View websites</a>
 	}
-	@operationsSummary(view)
+	<div class="np-quick-actions" aria-label="Quick actions">
+		if actions.CanCreateSite {
+			<a class="np-primary-link" href={ templ.SafeURL(siteCreateBasePath(view)) } data-np-dialog-open="site-dialog">@icon("plus")<span>Add website</span></a>
+		}
+		if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
+			if actions.CanManageQuotas {
+				<a class="np-secondary-link" href="/subscriptions/new" data-np-dialog-open="subscription-onboarding-dialog">@icon("plus")<span>Add subscription</span></a>
+				<button type="button" class="np-secondary-button" data-np-dialog-open="customer-dialog">@icon("plus")<span>Add customer</span></button>
+			} else {
+				<a class="np-secondary-link" href="/subscriptions/new">@icon("plus")<span>Add subscription</span></a>
+			}
+			<a class="np-secondary-link" href="/backups">@icon("archive")<span>Backups</span></a>
+			<a class="np-secondary-link" href="/activity">@icon("activity")<span>Activity</span></a>
+			<a class="np-secondary-link" href="/tools-settings">@icon("settings")<span>Tools &amp; Settings</span></a>
+		} else if user.Role == auth.RoleReseller && view.SupportCustomerID == 0 {
+			if actions.CanManageQuotas {
+				<a class="np-secondary-link" href="/subscriptions/new" data-np-dialog-open="subscription-onboarding-dialog">@icon("plus")<span>Add subscription</span></a>
+				<button type="button" class="np-secondary-button" data-np-dialog-open="customer-dialog">@icon("plus")<span>Add customer</span></button>
+			} else {
+				<a class="np-secondary-link" href="/subscriptions/new">@icon("plus")<span>Add subscription</span></a>
+			}
+			<a class="np-secondary-link" href="/backups">@icon("archive")<span>Backups</span></a>
+			<a class="np-secondary-link" href="/activity">@icon("activity")<span>Activity</span></a>
+			<a class="np-secondary-link" href="/tools-utilities">@icon("settings")<span>Tools &amp; Utilities</span></a>
+		} else {
+			<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view, "/mail")) }>@icon("mail")<span>Mail</span></a>
+			<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view, "/backups")) }>@icon("archive")<span>Backups</span></a>
+			<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view, "/subscriptions")) }>@icon("card")<span>Account &amp; Usage</span></a>
+		}
+	</div>
+	if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
+		<section class="np-panel np-cockpit-pulse" data-np-cockpit-pulse data-np-pulse-fresh={ formatBool(view.ServerPulseFresh) } aria-label="System pulse and service health">
+			<div class="np-panel-title">
+				<div>
+					<h2>System pulse</h2>
+					<p class="np-muted" data-np-pulse-host>
+						if view.ServerPulse != nil && view.ServerPulse.Hostname != "" {
+							{ view.ServerPulse.Hostname }
+							if view.ServerPulse.OperatingSystem != "" {
+								<span> · { view.ServerPulse.OperatingSystem }</span>
+							}
+						} else {
+							Host telemetry
+						}
+					</p>
+				</div>
+				<div class="np-cockpit-pulse-actions">
+					if view.ServerPulse != nil && view.ServerPulse.Status != "" {
+						<span class={ "np-pill " + pulsePillClass(statusPillClass(view.ServerPulse.Status)) } data-np-pulse-status>{ view.ServerPulse.Status }</span>
+					} else {
+						<span class="np-pill np-pill-pend" data-np-pulse-status>checking</span>
+					}
+					<a href="/tools-settings">Server settings</a>
+				</div>
+			</div>
+			<div class="np-cockpit-metrics">
+				<div class="np-cockpit-metric">
+					<span>CPU load</span>
+					<strong data-np-pulse-cpu>{ pulseLoadLabel(view.ServerPulse) }</strong>
+					<div class="np-row-meter" aria-hidden="true"><span data-np-pulse-cpu-meter style="width:0%"></span></div>
+				</div>
+				<div class="np-cockpit-metric">
+					<span>Memory</span>
+					if view.ServerPulse != nil && view.ServerPulse.Memory.TotalBytes > 0 {
+						<strong data-np-pulse-ram>{ formatJobID(int64(pulseMemoryPercent(view.ServerPulse))) }%</strong>
+						<small data-np-pulse-ram-detail>{ formatBytes(view.ServerPulse.Memory.TotalBytes - view.ServerPulse.Memory.AvailableBytes) } / { formatBytes(view.ServerPulse.Memory.TotalBytes) }</small>
+						<div class={ "np-row-meter np-row-meter-" + usageMeter(pulseMemoryPercent(view.ServerPulse), 100, true).Class } aria-hidden="true"><span data-np-pulse-ram-meter style={ "width:" + formatJobID(int64(pulseMemoryPercent(view.ServerPulse))) + "%" }></span></div>
+					} else {
+						<strong data-np-pulse-ram>Unavailable</strong>
+						<small data-np-pulse-ram-detail>Waiting for host inventory</small>
+						<div class="np-row-meter" aria-hidden="true"><span data-np-pulse-ram-meter style="width:0%"></span></div>
+					}
+				</div>
+				<div class="np-cockpit-metric">
+					<span>Root disk</span>
+					if rootFS, ok := pulseRootFilesystem(view.ServerPulse); ok && rootFS.TotalBytes > 0 {
+						<strong data-np-pulse-disk>{ formatJobID(int64(pulseDiskPercent(view.ServerPulse))) }%</strong>
+						<small data-np-pulse-disk-detail>{ formatBytes(rootFS.TotalBytes - rootFS.AvailableBytes) } / { formatBytes(rootFS.TotalBytes) }</small>
+						<div class={ "np-row-meter np-row-meter-" + usageMeter(pulseDiskPercent(view.ServerPulse), 100, true).Class } aria-hidden="true"><span data-np-pulse-disk-meter style={ "width:" + formatJobID(int64(pulseDiskPercent(view.ServerPulse))) + "%" }></span></div>
+					} else {
+						<strong data-np-pulse-disk>Unavailable</strong>
+						<small data-np-pulse-disk-detail>Waiting for filesystem telemetry</small>
+						<div class="np-row-meter" aria-hidden="true"><span data-np-pulse-disk-meter style="width:0%"></span></div>
+					}
+				</div>
+				<div class="np-cockpit-metric">
+					<span>Uptime</span>
+					if view.ServerPulse != nil {
+						<strong data-np-pulse-uptime>{ formatUptime(view.ServerPulse.UptimeSeconds) }</strong>
+					} else {
+						<strong data-np-pulse-uptime>Unknown</strong>
+					}
+				</div>
+			</div>
+			<div class="np-cockpit-services" data-np-pulse-services aria-label="Core service health">
+				for _, svc := range cockpitCoreServices(view.ServerPulse) {
+					<span class={ "np-pill " + pulsePillClass(svc.Tone) } data-np-pulse-service={ svc.ID }>{ svc.Label }: { svc.State }</span>
+				}
+			</div>
+		</section>
+	}
+	<section class="np-panel np-cockpit-attention">
+		<div class="np-panel-title">
+			<h2>Needs attention <span class="np-nav-badge" data-np-op-count="open_issues">{ formatJobID(int64(view.Operations.Counts.OpenIssues)) }</span></h2>
+			<a href={ templ.SafeURL(operationsPath(view, "issues")) }>View issues</a>
+		</div>
+		if view.OperationsError != "" {
+			<p role="status">Current status is unavailable. Open Activity to check again.</p>
+		} else if len(attentionItems) == 0 {
+			<p>No open issues were found in the current scope. Last checked { formatRelativeLabel(view.Operations.CheckedAt) }.</p>
+		} else {
+			<div class="np-cockpit-attention-list">
+				for _, item := range attentionItems {
+					<article class="np-cockpit-attention-row">
+						<div>
+							if item.Kind == "issue" {
+								<button type="button" class="np-op-title" data-np-op-detail="issues" data-np-op-id={ item.ID }>{ item.Title }</button>
+							} else {
+								<strong>{ item.Title }</strong>
+							}
+							if item.Detail != "" {
+								<small>{ item.Detail }</small>
+							}
+						</div>
+						<div class="np-cockpit-attention-meta">
+							@tonePill(item.Severity, item.Tone)
+							if item.ActionURL != "" {
+								<a class="np-secondary-link" href={ templ.SafeURL(item.ActionURL) }>{ item.ActionLabel }</a>
+							}
+						</div>
+					</article>
+				}
+			</div>
+		}
+	</section>
 	<div class="np-routed-grid">
 		<section class="np-panel">
 			<div class="np-panel-title"><h2>Capacity pressure</h2><a href={ templ.SafeURL(workspacePath(view, "/subscriptions")) }>All subscriptions</a></div>
@@ -420,16 +630,39 @@ templ siteRows(sites []dashboard.Site, view WorkspaceView) {
 	} else {
 		<div class="np-object-list">
 			for _, item := range sitesInDomainOrder(sites) {
-				<a class="np-object-row" href={ templ.SafeURL(workspacePath(view, "/sites/" + formatJobID(item.ID))) }>
+				{{ health := siteHealthOf(item) }}
+				<div class="np-object-row np-recent-site-row">
 					<span class="np-object-icon">@icon("globe")</span>
-					<span><strong>{ item.Domain }</strong><small>
-						if parent := parentDomain(sites,item); parent != "" {
-							Subdomain of { parent } ·
-						}
-						PHP { item.PHPVersion }
-					</small></span>
-					<span class={ "np-status-pill " + customerStatusClass(item.Status) }>{ item.Status }</span>
-				</a>
+					<div class="np-recent-site-main">
+						<div class="np-recent-site-head">
+							<a href={ templ.SafeURL(workspacePath(view, "/sites/" + formatJobID(item.ID))) }><strong>{ item.Domain }</strong></a>
+							<div class="np-recent-site-pills">
+								if health.NeedsAttention() {
+									@tonePill("Needs attention", "pend")
+								} else {
+									<span class={ "np-status-pill " + customerStatusClass(item.Status) }>{ item.Status }</span>
+								}
+								<span class="np-status-pill np-status-pill-susp">PHP { displayFallback(item.PHPVersion, "—") }</span>
+								@tonePill("SSL " + domainTLSLabel(item), statusPillClass(item.TLSStatus))
+							</div>
+						</div>
+						<small>
+							if parent := parentDomain(sites,item); parent != "" {
+								Subdomain of { parent } ·
+							}
+							PHP { item.PHPVersion }
+						</small>
+						@lastSuccessfulWebsiteCheck(item.LastSuccessfulWebsiteCheck)
+						<div class="np-recent-site-tools" aria-label={ "Quick tools for " + item.Domain }>
+							<a href={ templ.SafeURL(siteQuickToolURL(item.ID, "files", view)) }>Files</a>
+							<a href={ templ.SafeURL(siteQuickToolURL(item.ID, "php", view)) }>PHP</a>
+							<a href={ templ.SafeURL(siteQuickToolURL(item.ID, "ssl", view)) }>SSL</a>
+							<a href={ templ.SafeURL(siteQuickToolURL(item.ID, "databases", view)) }>Databases</a>
+							<a href={ templ.SafeURL(siteQuickToolURL(item.ID, "mail", view)) }>Mail</a>
+							<a href={ templ.SafeURL(siteQuickToolURL(item.ID, "open", view)) }>Open</a>
+						</div>
+					</div>
+				</div>
 			}
 		</div>
 	}
@@ -438,7 +671,13 @@ templ siteRows(sites []dashboard.Site, view WorkspaceView) {
 templ subscriptionUsageRows(items []types.SubscriptionSummary, details bool, view WorkspaceView) {
 	if len(items) == 0 {
 		@emptyState("card", "No active subscriptions", "A subscription assigns a service plan to a customer and holds their websites, databases and mailboxes.") {
-			<a class="np-primary-link" href={ templ.SafeURL(workspacePath(view, "/subscriptions/new")) }>Add subscription</a>
+			if view.SupportCustomerID == 0 {
+				if view.Route == "customer-detail" && view.DetailID > 0 {
+					<a class="np-primary-link" href={ templ.SafeURL("/subscriptions/new?customer_id=" + formatJobID(view.DetailID)) } data-np-dialog-open="subscription-onboarding-dialog" data-np-dialog-prefill={ "{\"customer_id\":" + formatJobID(view.DetailID) + "}" }>Add subscription</a>
+				} else {
+					<a class="np-primary-link" href="/subscriptions/new" data-np-dialog-open="subscription-onboarding-dialog">Add subscription</a>
+				}
+			}
 		}
 	} else {
 		<div class="np-usage-list">
@@ -475,6 +714,7 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 				@routedSubdomainDialog(item,subscription,data.Capabilities,view)
 			}
 			@domainNavigation(item.ID,view.Tab,view,actions.CanUseFileManager,item.Domain)
+			<div data-np-nav-scope-body data-np-site-scope={ formatJobID(item.ID) }>
 			if removalBusy(item) {
 				<section class="np-panel"><h2>Website removal is { item.RemovalState }</h2><p>Hosting tools are unavailable while this approved removal is incomplete. Databases and backups remain under the subscription.</p><a class="np-secondary-button" href={ templ.SafeURL(removalActionPath(item,view)) }>View removal progress</a></section>
 			} else if data.ServiceLoadError != "" && siteServiceTab(view.Tab) {
@@ -486,9 +726,16 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 					if item.SettingsError != "" {
 						<p class="np-error">{ item.SettingsError }</p>
 					}
-					<form class="np-form np-domain-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/hosting") }>@csrfInput(view)<input type="hidden" name="desired_php_version" value={ item.DesiredPHPVersion }/>
+					<form class="np-form np-domain-form np-inline-toggle-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/hosting") } data-np-inline-toggle>
+						@csrfInput(view)
+						<input type="hidden" name="inline_toggle" value="https_redirect"/>
+						<label class="np-switch"><input type="checkbox" name="desired_https_redirect" value="true" checked?={ item.DesiredHTTPSRedirect } disabled?={ item.TLSStatus!="active" || (user.Role!=auth.RoleAdmin && !subscription.AllowTLS) }/><span>Redirect HTTP to HTTPS</span></label>
+						<span class="np-inline-status" data-np-inline-status aria-live="polite"></span>
+						<button type="submit" class="np-secondary-button np-inline-fallback-submit" disabled?={ item.TLSStatus!="active" || (user.Role!=auth.RoleAdmin && !subscription.AllowTLS) }>Save HTTPS redirect</button>
+					</form>
+					<form class="np-form np-domain-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/hosting") }>@csrfInput(view)
+						<input type="hidden" name="preserve_https_redirect" value="true"/>
 						<label>Website status<select name="desired_status"><option value="active" selected?={ item.DesiredStatus=="active" }>Active</option><option value="suspended" selected?={ item.DesiredStatus=="suspended" }>Suspended</option></select></label>
-						<label class="np-check"><input type="checkbox" name="desired_https_redirect" value="true" checked?={ item.DesiredHTTPSRedirect } disabled?={ item.TLSStatus!="active" || (user.Role!=auth.RoleAdmin && !subscription.AllowTLS) }/>Redirect HTTP to HTTPS</label>
 						<div class="np-readonly-field"><span>Document root</span><code>{ item.DocumentRoot }</code></div><button type="submit">Apply hosting settings</button>
 					</form>
 				</section>
@@ -534,6 +781,7 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 			} else if view.Tab == "backups" {
 				@domainBackups(user, item, subscription, backupsForSite(data.Phase6.Backups,item.ID), actions, view)
 			}
+			</div>
 			} else {
 				<p class="np-empty">Subscription not found.</p>
 			}
@@ -718,6 +966,7 @@ templ domainWebServer(item dashboard.Site, data dashboard.Data, view WorkspaceVi
 				<div class="np-settings-fields"><label>404 document<input name="site_error_document_404" value={ policyView.EffectivePolicy.Web.ErrorDocument404 } placeholder="/errors/404.html"/></label><label>50x document<input name="site_error_document_50x" value={ policyView.EffectivePolicy.Web.ErrorDocument50X } placeholder="/errors/50x.html"/></label></div>
 			}
 			<div class="np-sticky-actions"><button class="np-secondary-button" type="submit" name="reset_scope" value="web" formnovalidate>Reset hosting</button><button class="np-secondary-button" type="submit" name="reset_scope" value="all" formnovalidate>Reset all</button><button type="submit" data-np-dirty-submit disabled>Save &amp; reconcile</button></div>
+			<div class="np-dirty-bar" data-np-dirty-bar hidden><span>Unsaved changes</span><div class="np-dirty-bar-actions"><button type="button" class="np-secondary-button" data-np-dirty-reset>Discard</button><button type="submit" data-np-dirty-submit>Save &amp; reconcile</button></div></div>
 		</form>
 	} else {
 		<p class="np-gate is-blocked">Web-server policy is unavailable.</p>
@@ -725,53 +974,90 @@ templ domainWebServer(item dashboard.Site, data dashboard.Data, view WorkspaceVi
 }
 
 templ domainPHPSettings(user auth.SessionUser, item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
-	@pageSectionHead("PHP settings", "A dedicated PHP-FPM master, socket, OPcache and cgroup for this domain.")
+	<div class="np-section-heading"><h2>PHP settings</h2></div>
 	if user.Role!=auth.RoleAdmin && !subscription.AllowPHPSettings {
 		<p class="np-gate">PHP settings are disabled by this subscription.</p>
 	} else if policyView, found := sitePolicyView(data.SubscriptionServices.SitePolicies,item.ID); found {
-		if len(phpVersionsFromCapabilities(data.Capabilities,subscription.PHPAllowlist)) == 0 {
+		{{ versions := phpVersionsFromCapabilities(data.Capabilities,subscription.PHPAllowlist) }}
+		if len(versions) == 0 {
 			<p class="np-gate is-blocked">No installed PHP-FPM version is allowed by this subscription. Runtime changes are unavailable.</p>
 		} else {
-			<section class="np-settings-summary">
-				<div><span>Configuration</span><strong>{ policyInheritanceLabel(sitePolicyScopeCustomized(policyView,"php")) }</strong></div>
-				<div><span>PHP service</span><code>nakpanel-php-fpm@{ formatJobID(item.ID) }</code></div>
-				<div><span>Subscription ceiling</span><strong>{ formatPlanLimitMB(policyView.InheritedPolicy.PHP.MemoryLimitMB) } memory</strong></div>
-			</section>
-			<form class="np-settings-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-settings") } data-np-site-policy-builder data-np-dirty-guard data-np-dirty="false">
-				@csrfInput(view)<input type="hidden" name="desired_status" value={ item.DesiredStatus }/><input type="hidden" name="desired_https_redirect" value={ formatBool(item.DesiredHTTPSRedirect) }/><input type="hidden" name="policy_patch" value="{}" data-np-policy-patch/><input type="hidden" name="policy_return_tab" value="php"/>
-				@domainSettingsSection("Runtime","Installed versions allowed by the subscription",sitePolicyScopeCustomized(policyView,"php")) {
-					<div class="np-settings-fields"><label>PHP version<select name="desired_php_version">
-						for _, version := range phpVersionsFromCapabilities(data.Capabilities,subscription.PHPAllowlist) {
-							<option value={ version } selected?={ version==item.DesiredPHPVersion }>{ version }</option>
+			<form class="np-settings-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-settings") } data-np-site-policy-form data-np-dirty-guard data-np-dirty="false">
+				@csrfInput(view)<input type="hidden" name="policy_return_tab" value="php"/>
+				<section class="np-settings-section">
+					<header><div><h2>PHP version</h2><p>Configured version: { displayFallback(item.PHPVersion,"Unknown") }</p></div>@tonePill(subscriptionSyncStatusWord(item.SettingsStatus),statusPillClass(item.SettingsStatus))</header>
+					<div class="np-settings-section-body">
+						if item.SettingsError != "" {
+							<p class="np-gate is-blocked" role="alert">{ item.SettingsError }</p>
 						}
-					</select><small>Changing version restarts only this domain’s PHP service.</small></label></div>
-				}
-				@domainSettingsSection("Process Manager","Worker behavior for this domain’s dedicated FPM pool",sitePolicyScopeCustomized(policyView,"php")) {
-					<div class="np-settings-fields"><label>FPM mode<select name="site_fpm_mode"><option value="ondemand" selected?={ policyView.EffectivePolicy.PHP.FPMMode=="ondemand" }>On demand</option><option value="dynamic" selected?={ policyView.EffectivePolicy.PHP.FPMMode=="dynamic" }>Dynamic</option></select></label>
-					@phpRuntimeLimit("FPM children","site_fpm_children",policyView.EffectivePolicy.PHP.FPMMaxChildren,policyView.InheritedPolicy.PHP.FPMMaxChildren)
-					@phpRuntimeLimit("Maximum requests","site_fpm_requests",policyView.EffectivePolicy.PHP.FPMMaxRequests,policyView.InheritedPolicy.PHP.FPMMaxRequests)
-					@phpRuntimeLimit("Idle timeout, seconds","site_fpm_idle",policyView.EffectivePolicy.PHP.FPMIdleTimeoutSecs,policyView.InheritedPolicy.PHP.FPMIdleTimeoutSecs)
-					@phpRuntimeLimit("Request termination, seconds","site_fpm_terminate",policyView.EffectivePolicy.PHP.RequestTerminateSecs,policyView.InheritedPolicy.PHP.RequestTerminateSecs)
+						if policyView.ManagedPHPVersion != "" {
+							<input type="hidden" name="desired_php_version" value={ policyView.ManagedPHPVersion }/>
+							<a class="np-secondary-link" href={ phpApplicationTabURL(view,item.ID,"overview") }>Manage version in PHP Application settings</a>
+						} else {
+							<div class="np-settings-fields"><label>Version for { item.Domain }<select name="desired_php_version" required>
+								if !slices.Contains(versions,displayFallback(item.DesiredPHPVersion,item.PHPVersion)) {
+									<option value="" selected disabled>Choose an available version</option>
+								}
+								for _, version := range versions {
+									<option value={ version } selected?={ version==displayFallback(item.DesiredPHPVersion,item.PHPVersion) }>{ version }</option>
+								}
+							</select></label></div>
+						}
+						<div class="np-panel-actions">
+							if policyView.EffectivePolicy.Permissions.Logs {
+								<a class="np-secondary-link" href={ templ.SafeURL(domainToolURL(item.ID,"logs",view)+"?source=php_fpm") }>@icon("file-code")<span>PHP-FPM logs</span></a>
+							}
+							if item.SettingsStatus=="pending" || item.SettingsStatus=="running" || item.SettingsStatus=="failed" {
+								<a class="np-secondary-link" href={ templ.SafeURL(domainToolURL(item.ID,"php",view)) }>@icon("refresh-cw")<span>Refresh status</span></a>
+							}
+						</div>
 					</div>
-				}
-				@domainSettingsSection("Resource limits","PHP request limits constrained by the subscription",sitePolicyScopeCustomized(policyView,"php")) {
-					<div class="np-settings-fields">
-					@phpRuntimeLimit("Memory limit, MB","site_php_memory",policyView.EffectivePolicy.PHP.MemoryLimitMB,policyView.InheritedPolicy.PHP.MemoryLimitMB)
-					@phpRuntimeLimit("Execution time, seconds","site_php_execution",policyView.EffectivePolicy.PHP.MaxExecutionSeconds,policyView.InheritedPolicy.PHP.MaxExecutionSeconds)
-					@phpRuntimeLimit("Input time, seconds","site_php_input",policyView.EffectivePolicy.PHP.MaxInputSeconds,policyView.InheritedPolicy.PHP.MaxInputSeconds)
-					@phpRuntimeLimit("POST size, MB","site_php_post",policyView.EffectivePolicy.PHP.PostMaxMB,policyView.InheritedPolicy.PHP.PostMaxMB)
-					@phpRuntimeLimit("Upload size, MB","site_php_upload",policyView.EffectivePolicy.PHP.UploadMaxMB,policyView.InheritedPolicy.PHP.UploadMaxMB)
-					</div>
-				}
-				@domainSettingsSection("Error handling & security","Production-safe logging and high-risk runtime permissions",sitePolicyScopeCustomized(policyView,"php")) {
-					<div class="np-settings-toggles">@planToggle("site_php_log_errors","Log errors",policyView.EffectivePolicy.PHP.LogErrors) @planToggle("site_php_display_errors","Display errors",policyView.EffectivePolicy.PHP.DisplayErrors) @planToggle("site_php_url_fopen","URL fopen",policyView.EffectivePolicy.PHP.AllowURLFOpen) @planToggle("site_php_exec","PHP process execution",policyView.EffectivePolicy.PHP.ExecEnabled)</div>
-					<p class="np-settings-warning">@icon("triangle-alert") Display errors and process execution can expose sensitive data or expand application access. Keep them disabled unless the application requires them.</p>
-				}
-				@domainSettingsSection("OPcache","Compiled script caching for lower PHP latency",sitePolicyScopeCustomized(policyView,"php")) {
-					<div class="np-settings-toggles">@planToggle("site_php_opcache","OPcache",policyView.EffectivePolicy.PHP.OPcacheEnabled)</div>
-					<div class="np-settings-fields">@phpRuntimeLimit("OPcache memory, MB","site_php_opcache_memory",policyView.EffectivePolicy.PHP.OPcacheMemoryMB,policyView.InheritedPolicy.PHP.OPcacheMemoryMB)</div>
-				}
-				<div class="np-sticky-actions"><button class="np-secondary-button" type="submit" name="reset_scope" value="php" formaction={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/policy") } formnovalidate>Reset PHP</button><button class="np-secondary-button" type="submit" name="reset_scope" value="all" formaction={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/policy") } formnovalidate>Reset all</button><button type="submit" data-np-dirty-submit disabled>Save &amp; restart PHP</button></div>
+				</section>
+				<details class="np-php-advanced"><summary>Advanced PHP settings</summary><div class="np-php-tuning">
+					<section class="np-settings-summary">
+						<div><span>Configuration</span><strong>{ policyInheritanceLabel(sitePolicyScopeCustomized(policyView,"php")) }</strong></div>
+						<div><span>PHP service</span><code>nakpanel-php-fpm@{ formatJobID(item.ID) }</code></div>
+						<div><span>Subscription ceiling</span><strong>{ formatPlanLimitMB(policyView.InheritedPolicy.PHP.MemoryLimitMB) } memory</strong></div>
+					</section>
+					if policyView.ManagedPHPVersion != "" {
+						@domainSettingsSection("Managed PHP limits","Limits for this application's PHP-FPM pool",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-fields">
+								@phpRuntimeLimit("FPM children","site_fpm_children",policyView.EffectivePolicy.PHP.FPMMaxChildren,policyView.InheritedPolicy.PHP.FPMMaxChildren)
+								@phpRuntimeLimit("Maximum requests","site_fpm_requests",policyView.EffectivePolicy.PHP.FPMMaxRequests,policyView.InheritedPolicy.PHP.FPMMaxRequests)
+								@phpRuntimeLimit("Memory limit, MB","site_php_memory",policyView.EffectivePolicy.PHP.MemoryLimitMB,policyView.InheritedPolicy.PHP.MemoryLimitMB)
+							</div>
+						}
+					} else {
+						@domainSettingsSection("Process Manager","Worker behavior for this domain’s dedicated FPM pool",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-fields"><label>FPM mode<select name="site_fpm_mode"><option value="ondemand" selected?={ policyView.EffectivePolicy.PHP.FPMMode=="ondemand" }>On demand</option><option value="dynamic" selected?={ policyView.EffectivePolicy.PHP.FPMMode=="dynamic" }>Dynamic</option></select></label>
+							@phpRuntimeLimit("FPM children","site_fpm_children",policyView.EffectivePolicy.PHP.FPMMaxChildren,policyView.InheritedPolicy.PHP.FPMMaxChildren)
+							@phpRuntimeLimit("Maximum requests","site_fpm_requests",policyView.EffectivePolicy.PHP.FPMMaxRequests,policyView.InheritedPolicy.PHP.FPMMaxRequests)
+							@phpRuntimeLimit("Idle timeout, seconds","site_fpm_idle",policyView.EffectivePolicy.PHP.FPMIdleTimeoutSecs,policyView.InheritedPolicy.PHP.FPMIdleTimeoutSecs)
+							@phpRuntimeLimit("Request termination, seconds","site_fpm_terminate",policyView.EffectivePolicy.PHP.RequestTerminateSecs,policyView.InheritedPolicy.PHP.RequestTerminateSecs)
+							</div>
+						}
+						@domainSettingsSection("Resource limits","PHP request limits constrained by the subscription",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-fields">
+							@phpRuntimeLimit("Memory limit, MB","site_php_memory",policyView.EffectivePolicy.PHP.MemoryLimitMB,policyView.InheritedPolicy.PHP.MemoryLimitMB)
+							@phpRuntimeLimit("Execution time, seconds","site_php_execution",policyView.EffectivePolicy.PHP.MaxExecutionSeconds,policyView.InheritedPolicy.PHP.MaxExecutionSeconds)
+							@phpRuntimeLimit("Input time, seconds","site_php_input",policyView.EffectivePolicy.PHP.MaxInputSeconds,policyView.InheritedPolicy.PHP.MaxInputSeconds)
+							@phpRuntimeLimit("POST size, MB","site_php_post",policyView.EffectivePolicy.PHP.PostMaxMB,policyView.InheritedPolicy.PHP.PostMaxMB)
+							@phpRuntimeLimit("Upload size, MB","site_php_upload",policyView.EffectivePolicy.PHP.UploadMaxMB,policyView.InheritedPolicy.PHP.UploadMaxMB)
+							</div>
+						}
+						@domainSettingsSection("Error handling & security","Production-safe logging and high-risk runtime permissions",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-toggles">@planToggle("site_php_log_errors","Log errors",policyView.EffectivePolicy.PHP.LogErrors) @planToggle("site_php_display_errors","Display errors",policyView.EffectivePolicy.PHP.DisplayErrors) @planToggle("site_php_url_fopen","URL fopen",policyView.EffectivePolicy.PHP.AllowURLFOpen) @planToggle("site_php_exec","PHP process execution",policyView.EffectivePolicy.PHP.ExecEnabled)</div>
+							<p class="np-settings-warning">@icon("triangle-alert") Display errors and process execution can expose sensitive data or expand application access. Keep them disabled unless the application requires them.</p>
+						}
+						@domainSettingsSection("OPcache","Compiled script caching for lower PHP latency",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-toggles">@planToggle("site_php_opcache","OPcache",policyView.EffectivePolicy.PHP.OPcacheEnabled)</div>
+							<div class="np-settings-fields">@phpRuntimeLimit("OPcache memory, MB","site_php_opcache_memory",policyView.EffectivePolicy.PHP.OPcacheMemoryMB,policyView.InheritedPolicy.PHP.OPcacheMemoryMB)</div>
+						}
+					}
+					<div><button class="np-secondary-button" type="submit" name="reset_scope" value="php" formaction={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/policy") } formnovalidate>Reset PHP tuning to subscription defaults</button></div>
+				</div></details>
+				<div class="np-sticky-actions np-php-save"><button type="submit" data-np-dirty-submit disabled>Save &amp; restart PHP</button></div>
+				<div class="np-dirty-bar" data-np-dirty-bar hidden><span>Unsaved changes</span><div class="np-dirty-bar-actions"><button type="button" class="np-secondary-button" data-np-dirty-reset>Discard</button><button type="submit" data-np-dirty-submit>Save &amp; restart PHP</button></div></div>
 			</form>
 		}
 	} else {
@@ -892,14 +1178,8 @@ templ phpApplicationTabLink(siteID int64, tab string, label string, view Workspa
 }
 
 templ phpRuntimeOptions(workspace controlphpapp.Workspace) {
-	if len(workspace.Capabilities.PHPRuntimes) == 0 {
-		<option value={ workspace.Application.PHPVersion } selected>{ workspace.Application.PHPVersion }</option>
-	} else {
-		for _, runtime := range workspace.Capabilities.PHPRuntimes {
-			if runtime.Ready {
-				<option value={ runtime.Version } selected?={ runtime.Version==workspace.Application.PHPVersion }>PHP { runtime.Version } · { phpRuntimeRecommendation(runtime) }</option>
-			}
-		}
+	for _, runtime := range phpApplicationReadyRuntimes(workspace) {
+		<option value={ runtime.Version } selected?={ runtime.Version==workspace.Application.PHPVersion }>PHP { runtime.Version } · { phpRuntimeRecommendation(runtime) }</option>
 	}
 }
 
@@ -1617,10 +1897,11 @@ templ routedFileManager(view WorkspaceView) {
 			<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(data.SiteID))) }>Back to website</a>
 		}
 		<div class="np-domain-commandbar">
-			<div><span class="np-status-pill ok">active</span><span>{ data.Domain }</span><span>public_html</span></div>
+			<div><span class="np-status-pill np-status-pill-ok">active</span><span>{ data.Domain }</span><span>public_html</span></div>
 			<a href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(data.SiteID))) }>@icon("arrow-left")<span>Website overview</span></a>
 		</div>
 		@domainNavigation(data.SiteID,"files",view,true,data.Domain)
+		<div data-np-nav-scope-body data-np-site-scope={ formatJobID(data.SiteID) }>
 		<section class="np-file-manager" data-np-file-manager data-np-file-unavailable?={ data.Error != "" }>
 			<div class="np-file-toolbar">
 				<div class="np-file-toolbar-actions">
@@ -1672,7 +1953,7 @@ templ routedFileManager(view WorkspaceView) {
 					} else {
 						<div class="np-file-table-wrap"><table class="np-file-table"><thead><tr><th class="np-file-check"><input type="checkbox" aria-label="Select all files" data-np-file-select-all/></th><th>@fileSortLink(view,data,"name","Name")</th><th>@fileSortLink(view,data,"modified","Modified")</th><th>@fileSortLink(view,data,"size","Size")</th><th>Permissions</th><th>Owner</th><th>Group</th><th><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
 							for _, item := range data.Entries {
-								<tr data-np-file-row><td class="np-file-check"><input type="checkbox" name="paths" value={ item.Path } aria-label={ "Select "+item.Name } data-np-file-select/></td><td data-label="Name"><span class={ "np-file-kind np-file-kind-"+string(item.Kind) }>@icon(fileKindIcon(item))</span>
+								<tr data-np-file-row data-file-name={ item.Name } data-editable={ boolAttr(item.Editable) } data-edit-url={ fileEntryEditURL(view, data.SiteID, item) }><td class="np-file-check"><input type="checkbox" name="paths" value={ item.Path } aria-label={ "Select "+item.Name } data-np-file-select/></td><td data-label="Name"><span class={ "np-file-kind np-file-kind-"+string(item.Kind) }>@icon(fileKindIcon(item))</span>
 									if item.Kind == types.FileKindDirectory {
 										<a href={ templ.SafeURL(fileManagerPath(view,data.SiteID,item.Path)) }><strong>{ item.Name }</strong></a>
 									} else {
@@ -1721,7 +2002,15 @@ templ routedFileManager(view WorkspaceView) {
 			</div>
 			<div class="np-file-foot"><span>Upload limit { uploadLimitLabel(data.UploadMaxBytes) }</span><span>Files are owned by { data.Username }</span></div>
 			@fileManagerDialogs(view,data)
+			<dialog class="np-dialog np-drawer np-editor-drawer" id="np-file-editor-drawer" data-np-dialog aria-label="File editor">
+				<div class="np-dialog-head">
+					<div><h2 data-np-editor-title>Edit file</h2><p data-np-editor-path></p></div>
+					<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close editor">@icon("x")</button>
+				</div>
+				<div class="np-drawer-body np-editor-drawer-body" data-np-editor-drawer-body></div>
+			</dialog>
 		</section>
+		</div>
 	}
 }
 
@@ -1750,14 +2039,18 @@ templ routedFileEditor(view WorkspaceView) {
 			<a class="np-secondary-link" href={ templ.SafeURL(fileManagerPath(view,data.SiteID,fileParent(data.Path))) }>Back to files</a>
 		}
 		<div class="np-domain-commandbar">
-			<div><span class="np-status-pill ok">active</span><span>{ data.Domain }</span><span>Editing public_html/{ data.Path }</span></div>
+			<div><span class="np-status-pill np-status-pill-ok">active</span><span>{ data.Domain }</span><span>public_html/{ data.Path }</span></div>
 			<a href={ templ.SafeURL(fileManagerPath(view,data.SiteID,fileParent(data.Path))) }>@icon("arrow-left")<span>File Manager</span></a>
 		</div>
 		@domainNavigation(data.SiteID,"files",view,true,data.Domain)
-		<form class="np-code-editor" method="post" action={ templ.SafeURL(fileBasePath(view,data.SiteID)+"/save") } data-np-editor-form>
+		<form class="np-code-editor" method="post" action={ templ.SafeURL(fileBasePath(view,data.SiteID)+"/save") } data-np-editor-form data-np-read-only={ formatBool(data.ReadOnly) }>
 			@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><input type="hidden" name="sha256" value={ data.SHA256 }/>
-			<div class="np-editor-toolbar"><div>@icon("file-code")<strong>{ data.Name }</strong><code>{ fileMode(data.Mode) }</code></div><div><a class="np-secondary-link" href={ templ.SafeURL(fileEntryPath(view,data.SiteID,"download",data.Path)) }>@icon("download")<span>Download</span></a><button type="submit">@icon("save")<span>Save</span></button></div></div>
-			<textarea name="content" spellcheck="false" data-np-code-editor>{ data.Content }</textarea>
+			<div class="np-editor-toolbar"><div>@icon("file-code")<strong>{ data.Name }</strong><code>{ fileMode(data.Mode) }</code>
+				if data.ReadOnly {
+					<span class="np-editor-status" data-np-editor-status>Read-only</span>
+				}
+			</div><div><a class="np-secondary-link" href={ templ.SafeURL(fileEntryPath(view,data.SiteID,"download",data.Path)) }>@icon("download")<span>Download</span></a><button type="submit" disabled?={ data.ReadOnly }>@icon("save")<span>Save</span></button></div></div>
+			<textarea name="content" spellcheck="false" readonly?={ data.ReadOnly } data-np-code-editor>{ data.Content }</textarea>
 		</form>
 	}
 }
@@ -1939,7 +2232,7 @@ templ dnsRecordDialog(view WorkspaceView, siteID int64, siteDomain string, zone 
 
 templ domainSSL(user auth.SessionUser, item dashboard.Site, subscription types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
 	@pageSectionHead("SSL/TLS", "Certificate identity, renewal, and HTTPS policy for this domain.")
-	<section class={ "np-panel np-domain-settings np-tls-workspace "+tlsWorkspaceClass(item) } data-np-tls-workspace data-np-tls-state={ formatTLSState(item) } data-np-tls-site-id={ formatJobID(item.ID) }><div class="np-tls-hero"><span class="np-tls-hero-icon">@icon("shield-check")</span><div><span class="np-kicker">Connection security</span><h2>{ tlsWorkspaceTitle(item) }</h2><p>{ tlsWorkspaceCopy(item) }</p></div>@statusPill(formatTLSState(item))</div><dl class="np-facts"><div><dt>Issuer</dt><dd>{ displayFallback(item.TLSIssuer,"Not issued") }</dd></div><div><dt>Expires</dt><dd>{ formatNullableTime(item.TLSExpiresAt) }</dd></div><div><dt>Automatic renewal</dt><dd>{ yesNo(item.TLSAutoRenew) }</dd></div><div><dt>HTTPS redirect</dt><dd>{ yesNo(item.HTTPSRedirect) }</dd></div></dl>
+	<section class={ "np-panel np-domain-settings np-tls-workspace "+tlsWorkspaceClass(item) } data-np-tls-workspace data-np-tls-state={ formatTLSState(item) } data-np-tls-site-id={ formatJobID(item.ID) }><div class="np-tls-hero"><span class="np-tls-hero-icon">@icon("shield-check")</span><div><span class="np-kicker">Connection security</span><h2>{ tlsWorkspaceTitle(item) }</h2><p>{ tlsWorkspaceCopy(item) }</p></div>@statusPill(formatTLSState(item))</div><dl class="np-facts"><div><dt>Issuer</dt><dd>{ displayFallback(item.TLSIssuer,"Not issued") }</dd></div><div><dt>Expires</dt><dd>{ formatNullableTime(item.TLSExpiresAt) }</dd></div><div><dt>Automatic renewal</dt><dd data-np-tls-auto-renew-value>{ yesNo(item.TLSAutoRenew) }</dd></div><div><dt>HTTPS redirect</dt><dd>{ yesNo(item.HTTPSRedirect) }</dd></div></dl>
 		<p class="np-form-help" data-np-tls-feedback role="status" aria-live="polite" hidden></p>
 		if item.TLSLastError != "" {
 			<p class="np-gate is-blocked">{ item.TLSLastError }</p>
@@ -1948,7 +2241,7 @@ templ domainSSL(user auth.SessionUser, item dashboard.Site, subscription types.S
 			<p class="np-gate">SSL/TLS management is disabled by this subscription.</p>
 		} else if actions.CanIssueCertificate {
 			<div class="np-tls-actions"><form method="post" action="/certificates">@csrfInput(view)<input type="hidden" name="domain" value={ item.Domain }/><input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="issuer" value="acme"/><button type="submit">@icon("shield-check")<span>Issue with ACME</span></button></form><button type="button" class="np-secondary-button" data-np-dialog-open={ "custom-certificate-dialog-"+formatJobID(item.ID) }>@icon("upload")<span>Upload certificate</span></button></div>
-			<form class="np-form np-action-form np-tls-renewal" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/tls-auto-renew") } data-np-dirty-guard>@csrfInput(view)<label class="np-check"><input type="checkbox" name="tls_auto_renew" value="true" checked?={ item.TLSAutoRenew }/>Renew ACME certificates automatically</label><button type="submit" class="np-secondary-button">Save renewal</button></form>
+			<form class="np-form np-action-form np-tls-renewal np-inline-toggle-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/tls-auto-renew") } data-np-inline-toggle>@csrfInput(view)<label class="np-switch"><input type="checkbox" name="tls_auto_renew" value="true" checked?={ item.TLSAutoRenew }/><span>Renew ACME certificates automatically</span></label><span class="np-inline-status" data-np-inline-status aria-live="polite"></span><button type="submit" class="np-secondary-button np-inline-fallback-submit">Save renewal</button></form>
 			<dialog class="np-dialog" id={ "custom-certificate-dialog-"+formatJobID(item.ID) } data-np-dialog><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><span class="np-kicker">SSL/TLS</span><h2>Install custom certificate</h2><p>The certificate must cover { item.Domain } and chain to a trusted system authority.</p></div><form class="np-form np-dialog-form" method="post" enctype="multipart/form-data" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/certificates/custom") }>@csrfInput(view)<label>Leaf certificate<input type="file" name="certificate" accept=".pem,.crt,.cer,application/x-pem-file" required/></label><label>Private key<input type="file" name="private_key" accept=".pem,.key,application/x-pem-file" required/></label><label>Intermediate chain <span class="np-muted">optional</span><input type="file" name="chain" accept=".pem,.crt,.cer,application/x-pem-file"/></label><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Install certificate</button></div></form></dialog>
 		}
 	</section>
@@ -2179,7 +2472,11 @@ templ routedCustomerDetail(data dashboard.Data, user auth.SessionUser, view Work
 					</form>
 				}
 			</section>
-			<section class="np-panel"><div class="np-panel-title"><h2>Subscriptions</h2><a href={ templ.SafeURL("/subscriptions/new?customer_id=" + formatJobID(customer.ID)) }>Add subscription</a></div>@subscriptionUsageRows(subscriptionsForCustomer(data.Subscriptions, customer.ID), true, view)</section>
+			<section class="np-panel"><div class="np-panel-title"><h2>Subscriptions</h2>
+				if (user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller) && view.SupportCustomerID == 0 {
+					<a href={ templ.SafeURL("/subscriptions/new?customer_id=" + formatJobID(customer.ID)) } data-np-dialog-open="subscription-onboarding-dialog" data-np-dialog-prefill={ "{\"customer_id\":" + formatJobID(customer.ID) + "}" }>Add subscription</a>
+				}
+			</div>@subscriptionUsageRows(subscriptionsForCustomer(data.Subscriptions, customer.ID), true, view)</section>
 		</div>
 		<section class="np-panel"><div class="np-panel-title"><h2>Websites</h2></div>@siteRows(sitesForCustomer(data.Sites, customer.ID), view)</section>
 		<section class="np-panel"><div class="np-panel-title"><h2>Databases</h2></div>@databasesSection(databasesForCustomer(data.Databases, customer.ID), nil, subscriptionsForCustomer(data.Subscriptions, customer.ID), DashboardActions{}, view.CSRFToken)</section>
@@ -2192,20 +2489,20 @@ templ routedCustomerDetail(data dashboard.Data, user auth.SessionUser, view Work
 }
 
 templ routedSubscriptions(user auth.SessionUser, data dashboard.Data, view WorkspaceView) {
+	{{ provider := user.Role != auth.RoleClient && view.SupportCustomerID == 0 }}
 	@pageHead("Account management", "Subscriptions", "Manage subscribers, service plans and every hosted domain from one workspace.") {}
 	<section class="np-panel np-subscriptions-workspace">
-		<form method="post" action="/subscriptions/bulk-status" data-np-bulk-form data-np-subscription-bulk>
-			@csrfInput(view)
+		@subscriptionBulkForm(provider, view) {
 			<div class="np-subscription-toolbar">
-				if user.Role != auth.RoleClient {
+				if provider {
 					<div class="np-subscription-toolbar-primary">
-						<a class="np-primary-link" href="/subscriptions/new">@icon("card")<span>Add subscription</span></a>
+						<a class="np-primary-link" href="/subscriptions/new" data-np-dialog-open="subscription-onboarding-dialog">@icon("card")<span>Add subscription</span></a>
 						<a class="np-secondary-link" href="/service-plans">Service Plans</a>
 					</div>
 				}
 				<label class="np-subscription-search">@icon("search")<input type="search" placeholder="Search subscriptions" data-np-subscription-filter/></label>
 			</div>
-			if user.Role != auth.RoleClient {
+			if provider {
 				<div class="np-bulk-meta np-subscription-bulk-meta">
 					<label class="np-check"><input type="checkbox" data-np-bulk-all/>Select all</label>
 					<span data-np-bulk-count>0 selected</span>
@@ -2236,7 +2533,7 @@ templ routedSubscriptions(user auth.SessionUser, data dashboard.Data, view Works
 				</div>
 			}
 			<div class="np-table-wrap"><table class="np-table np-subscription-table"><thead><tr>
-				if user.Role != auth.RoleClient {
+				if provider {
 					<th class="np-subscription-select-column"><span class="np-sr-only">Select</span></th>
 				}
 				<th class="np-subscription-identity-column">Subscription &amp; Subscriber</th>
@@ -2247,7 +2544,7 @@ templ routedSubscriptions(user auth.SessionUser, data dashboard.Data, view Works
 			</tr></thead><tbody>
 				for _,subscription:=range data.Subscriptions {
 					<tr data-np-subscription-row data-provider-id={ formatJobID(subscription.ResellerID) } data-customer-user-id={ formatJobID(subscription.CustomerUserID) } data-customer-id={ formatJobID(subscription.CustomerID) } data-plan-name={ subscription.PlanName } data-subscriber-email={ subscription.CustomerEmail }>
-						if user.Role != auth.RoleClient {
+						if provider {
 							<td data-label="Select" class="np-select-cell np-subscription-select-cell"><input class="np-subscription-check" type="checkbox" name="subscription_id" value={ formatJobID(subscription.ID) } aria-label={ "Select "+subscription.SubscriptionName } data-np-bulk-check data-np-subscription-check/></td>
 						}
 						<td data-label="Subscription" class="np-subscription-identity-cell">
@@ -2261,8 +2558,19 @@ templ routedSubscriptions(user auth.SessionUser, data dashboard.Data, view Works
 					</tr>
 				}
 			</tbody></table></div>
-		</form>
+		}
 	</section>
+}
+
+templ subscriptionBulkForm(provider bool, view WorkspaceView) {
+	if provider {
+		<form method="post" action="/subscriptions/bulk-status" data-np-bulk-form data-np-subscription-bulk>
+			@csrfInput(view)
+			{ children... }
+		</form>
+	} else {
+		{ children... }
+	}
 }
 
 templ routedSubscriptionDetail(user auth.SessionUser, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
@@ -3289,6 +3597,7 @@ templ subscriptionDomainBlock(site dashboard.Site, data dashboard.Data, view Wor
 						· { disk } on disk
 					}
 				</span>
+				@lastSuccessfulWebsiteCheck(site.LastSuccessfulWebsiteCheck)
 			</div>
 			@siteLifecyclePill(site)
 		</div>
@@ -3316,30 +3625,247 @@ templ subscriptionDomainBlock(site dashboard.Site, data dashboard.Data, view Wor
 }
 
 templ routedSubscriptionOnboarding(data dashboard.Data, view WorkspaceView) {
-	@pageHead("Account management", "Add Subscription", "Create the customer, entitlement and optional first website in one guided workflow.") {
+	@pageHead("Account management", "Add Subscription", "First website, service plan, and customer in one guided workflow.") {
 		<a class="np-secondary-link" href="/subscriptions">Cancel</a>
 	}
-	<form class="np-onboarding" method="post" action="/subscriptions/onboard" data-np-onboarding>
-		@csrfInput(view)
-		<section class="np-panel"><div class="np-step-head"><span>1</span><div><h2>Customer</h2><p>Choose an existing customer or create a new profile.</p></div></div>
-			<div class="np-segmented"><label><input type="radio" name="customer_mode" value="existing" checked/>Existing customer</label><label><input type="radio" name="customer_mode" value="new"/>New customer</label></div>
-			<div data-np-customer-mode="existing"><label>Customer<select name="customer_id"><option value="">Select customer</option>
-				for _, customer := range data.Customers {
-					<option value={ formatJobID(customer.ID) } selected?={ customer.ID == view.DetailID }>{ displayCustomer(customer) } · { customer.Email }</option>
-				}
-			</select></label></div>
-			<div class="np-form-grid" data-np-customer-mode="new" hidden><label>Email<input type="email" name="customer_email"/></label><label>Name<input name="customer_name"/></label><label>Company<input name="company"/></label><label class="np-check"><input type="checkbox" name="enable_login" value="true"/>Enable panel login</label><label>Password<input type="password" name="password" autocomplete="new-password"/></label></div>
-		</section>
-		<section class="np-panel"><div class="np-step-head"><span>2</span><div><h2>Service plan</h2><p>The plan remains the source of every entitlement.</p></div></div><div class="np-form-grid"><label>Plan<select name="plan_id" data-np-onboarding-plan required>
-			for _, plan := range data.Plans {
-				if plan.IsActive {
-					<option value={ formatPlanID(plan.ID) } data-php-versions={ joinStrings(planPHPVersions(plan,data.Capabilities)) }>{ plan.Name }</option>
-				}
+	<div class="np-onboarding-layout">
+		@subscriptionOnboardingForm(data, view, false)
+		@subscriptionOnboardingSummary(data, view)
+	</div>
+}
+
+templ subscriptionOnboardingDialog(data dashboard.Data, view WorkspaceView) {
+	<dialog class="np-dialog np-drawer np-dialog-wide np-onboarding-drawer" id="subscription-onboarding-dialog" data-np-dialog aria-labelledby="subscription-onboarding-dialog-title" aria-label="Add subscription">
+		<div class="np-dialog-head">
+			<div>
+				<span class="np-kicker">Account management</span>
+				<h2 id="subscription-onboarding-dialog-title">Add subscription</h2>
+				<p>Create the primary website, service plan, and customer in one step.</p>
+			</div>
+			<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog" title="Close">@icon("x")</button>
+		</div>
+		@subscriptionOnboardingForm(data, view, true)
+	</dialog>
+}
+
+templ subscriptionOnboardingForm(data dashboard.Data, view WorkspaceView, inDrawer bool) {
+	{{ _, hasInitialPlan := firstActivePlan(data.Plans) }}
+	if inDrawer {
+		<form class="np-onboarding-form np-dialog-form" method="post" action="/subscriptions/onboard" data-np-onboarding>
+			@csrfInput(view)
+			<div class="np-drawer-body">
+				<div class="np-onboarding-layout np-onboarding-layout--drawer">
+					<div class="np-onboarding-main">
+						@subscriptionOnboardingFormBody(data, view)
+					</div>
+					@subscriptionOnboardingSummary(data, view)
+				</div>
+			</div>
+			<div class="np-dialog-actions">
+				<button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button>
+				<button type="submit" disabled?={ !hasInitialPlan }>Create subscription</button>
+			</div>
+		</form>
+	} else {
+		<form class="np-onboarding-form" method="post" action="/subscriptions/onboard" data-np-onboarding>
+			@csrfInput(view)
+			<div class="np-onboarding-main">
+				@subscriptionOnboardingFormBody(data, view)
+			</div>
+			<div class="np-onboarding-actions">
+				<a class="np-secondary-link" href="/subscriptions">Cancel</a>
+				<button type="submit" disabled?={ !hasInitialPlan }>Create subscription</button>
+			</div>
+		</form>
+	}
+}
+
+templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
+	{{ initialPlan, hasInitialPlan := firstActivePlan(data.Plans) }}
+	{{ hasCustomers := len(data.Customers) > 0 }}
+	<p class="np-notice np-notice-fail" data-np-onboarding-error role="alert" hidden></p>
+	<section class="np-panel np-onboarding-section">
+		<div class="np-onboarding-section-head">
+			<h2>Primary website</h2>
+			<p>Start with the domain name. Nakpanel configures DNS, hosting, and SSL automatically.</p>
+		</div>
+		<label class="np-check"><input type="checkbox" name="create_site" value="true" checked data-np-create-first-site/>Create primary website now</label>
+		<div class="np-onboarding-fields" data-np-first-site>
+			<label>Domain name<input name="domain" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" data-np-onboarding-domain/></label>
+			<label class="np-check"><input type="checkbox" name="secure_with_ssl" value="true" checked?={ hasInitialPlan && initialPlan.AllowTLS } disabled?={ hasInitialPlan && !initialPlan.AllowTLS } data-np-onboarding-ssl/>Secure with Let's Encrypt SSL</label>
+			<small class="np-form-help" data-np-onboarding-ssl-note hidden?={ !hasInitialPlan || initialPlan.AllowTLS }>This service plan does not include SSL/TLS management.</small>
+		</div>
+		<div class="np-onboarding-fields">
+			<label>Subscription name<input name="subscription_name" placeholder="Auto-filled from domain" data-np-onboarding-name/></label>
+		</div>
+	</section>
+	<section class="np-panel np-onboarding-section">
+		<div class="np-onboarding-section-head">
+			<h2>Service plan</h2>
+			<p>Choose the hosting package that defines quotas, PHP runtimes, and permissions.</p>
+		</div>
+		<div class="np-onboarding-fields">
+			if !hasInitialPlan {
+				<p class="np-gate is-blocked" data-np-onboarding-no-plans>No active service plans are available. <a href="/service-plans/new">Create a service plan</a>.</p>
 			}
-			</select></label><label>Subscription name<input name="subscription_name" required/></label><label>System username<input name="system_username" pattern="[a-z][a-z0-9]{2,31}" placeholder="Generated if empty"/></label></div></section>
-			<section class="np-panel"><div class="np-step-head"><span>3</span><div><h2>First website</h2><p>Optional. Nakpanel will queue provisioning after the subscription is saved.</p></div></div><label class="np-check"><input type="checkbox" name="create_site" value="true" data-np-create-first-site/>Create the first website now</label><div class="np-form-grid" data-np-first-site hidden><label>Domain<input name="domain"/></label><label>PHP<select name="php_version" data-np-onboarding-php></select></label><p class="np-gate is-blocked" data-np-onboarding-php-gate hidden>No installed PHP-FPM version is allowed by this plan.</p></div></section>
-		<div class="np-onboarding-actions"><a class="np-secondary-link" href="/subscriptions">Cancel</a><button type="submit">Create subscription</button></div>
-	</form>
+			<label>Service plan
+				<select name="plan_id" data-np-onboarding-plan required>
+					for _, plan := range data.Plans {
+						if plan.IsActive {
+							<option
+								value={ formatPlanID(plan.ID) }
+								data-reseller-id={ formatJobID(plan.ResellerID) }
+								data-plan-name={ plan.Name }
+								data-price={ formatOnboardingPlanPrice(plan.PriceCents) }
+								data-disk={ formatPlanLimitMB(plan.DiskMB) }
+								data-sites={ formatPlanLimit(plan.MaxSites) }
+								data-databases={ formatPlanLimit(plan.MaxDatabases) }
+								data-mailboxes={ formatPlanLimit(plan.MaxMailboxes) }
+								data-backups={ formatPlanLimit(plan.MaxBackups) }
+								data-bandwidth={ formatPlanLimitMB(plan.BandwidthMB) }
+								data-allow-tls={ formatBool(plan.AllowTLS) }
+								data-allow-dns={ formatBool(plan.AllowDNS) }
+								data-allow-ssh={ formatBool(plan.AllowSSH) }
+								data-allow-backups={ formatBool(plan.AllowBackups) }
+								data-default-php={ planDefaultPHPVersion(plan, data.Capabilities) }
+								data-php-versions={ joinStrings(planPHPVersions(plan, data.Capabilities)) }
+							>
+								if plan.ResellerID > 0 {
+									{ plan.Name + " (" + planProvider(plan, data.Resellers) + ")" }
+								} else {
+									{ plan.Name }
+								}
+							</option>
+						}
+					}
+				</select>
+			</label>
+			<p class="np-gate is-blocked" data-np-onboarding-plan-gate hidden>No active service plans belong to this customer's provider.</p>
+			<p class="np-gate is-blocked" data-np-onboarding-php-gate hidden>No installed PHP-FPM version is allowed by this plan.</p>
+			<details class="np-onboarding-advanced">
+				<summary>Hosting options (PHP version)</summary>
+				<label>PHP version
+					<select name="php_version" data-np-onboarding-php>
+						<option value="">Plan default</option>
+						if hasInitialPlan {
+							for _, version := range planPHPVersions(initialPlan, data.Capabilities) {
+								<option value={ version }>{ version }</option>
+							}
+						}
+					</select>
+				</label>
+			</details>
+		</div>
+	</section>
+	<section class="np-panel np-onboarding-section">
+		<div class="np-onboarding-section-head">
+			<h2>Customer</h2>
+			<p>Assign this subscription to an existing customer or create a new account.</p>
+		</div>
+		<div class="np-segmented">
+			<label><input type="radio" name="customer_mode" value="existing" checked?={ hasCustomers }/>Existing customer</label>
+			<label><input type="radio" name="customer_mode" value="new" checked?={ !hasCustomers }/>New customer</label>
+		</div>
+		<div class="np-onboarding-fields" data-np-customer-mode="existing" hidden?={ !hasCustomers }>
+			<input type="search" class="np-customer-filter" placeholder="Filter customers by name, company, or email..." autocomplete="off" aria-label="Filter customers" data-np-customer-filter/>
+			<label>Customer
+				<select name="customer_id" data-np-customer-select>
+					<option value="">Select customer</option>
+					for _, customer := range data.Customers {
+						<option value={ formatJobID(customer.ID) } selected?={ customer.ID == view.DetailID } data-reseller-id={ formatJobID(customer.ResellerID) } data-search={ strings.ToLower(displayCustomer(customer) + " " + customer.Company + " " + customer.Email) }>{ displayCustomer(customer) } · { customer.Email }</option>
+					}
+				</select>
+			</label>
+		</div>
+		<div class="np-onboarding-fields" data-np-customer-mode="new" hidden?={ hasCustomers }>
+			<label>Email<input type="email" name="customer_email"/></label>
+			<label>Name<input name="customer_name"/></label>
+			<label>Company<input name="company"/></label>
+			<label class="np-check"><input type="checkbox" name="enable_login" value="true" data-np-onboarding-login-toggle/>Enable panel login</label>
+			<label data-np-onboarding-password-wrap hidden>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Show password" aria-label="Show password" aria-pressed="false" data-np-toggle-password>@icon("eye")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label>
+		</div>
+	</section>
+}
+
+templ subscriptionOnboardingSummary(data dashboard.Data, view WorkspaceView) {
+	{{ initialPlan, hasInitialPlan := firstActivePlan(data.Plans) }}
+	<aside class="np-panel np-onboarding-summary" aria-label="Subscription summary" data-np-onboarding-summary>
+		<div class="np-onboarding-summary-head">
+			<span class="np-kicker">Summary</span>
+			<h2 data-np-summary-plan>{ displayFallback(initialPlan.Name, "Select a plan") }</h2>
+			<p class="np-onboarding-summary-price" data-np-summary-price>
+				if hasInitialPlan {
+					{ formatOnboardingPlanPrice(initialPlan.PriceCents) }
+				} else {
+					—
+				}
+			</p>
+		</div>
+		<dl class="np-onboarding-summary-facts">
+			<div><dt>Primary website</dt><dd data-np-summary-domain>Enter a domain</dd></div>
+			<div><dt>SSL/TLS</dt><dd data-np-summary-ssl>{ onboardingInitialSSLLabel(initialPlan, hasInitialPlan) }</dd></div>
+			<div><dt>Subscription name</dt><dd data-np-summary-name>Auto-filled from domain</dd></div>
+			<div><dt>Customer</dt><dd data-np-summary-owner>{ onboardingInitialOwnerLabel(data.Customers, view.DetailID) }</dd></div>
+		</dl>
+		<div class="np-onboarding-summary-section">
+			<h3>Entitlements</h3>
+			<dl class="np-onboarding-summary-grid">
+				<div><dt>Disk space</dt><dd data-np-summary-disk>
+					if hasInitialPlan {
+						{ formatPlanLimitMB(initialPlan.DiskMB) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Websites</dt><dd data-np-summary-sites>
+					if hasInitialPlan {
+						{ formatPlanLimit(initialPlan.MaxSites) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Databases</dt><dd data-np-summary-databases>
+					if hasInitialPlan {
+						{ formatPlanLimit(initialPlan.MaxDatabases) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Mailboxes</dt><dd data-np-summary-mailboxes>
+					if hasInitialPlan {
+						{ formatPlanLimit(initialPlan.MaxMailboxes) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Backups</dt><dd data-np-summary-backups>
+					if hasInitialPlan {
+						{ formatPlanLimit(initialPlan.MaxBackups) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Bandwidth</dt><dd data-np-summary-bandwidth>
+					if hasInitialPlan {
+						{ formatPlanLimitMB(initialPlan.BandwidthMB) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>PHP runtime</dt><dd data-np-summary-php>{ onboardingInitialPHPLabel(initialPlan, hasInitialPlan, data.Capabilities) }</dd></div>
+			</dl>
+		</div>
+		<div class="np-onboarding-summary-section">
+			<h3>Included features</h3>
+			<div class="np-onboarding-caps" data-np-summary-caps>
+				<span class={ "np-pill " + pulsePillClass(map[bool]string{true: "ok", false: "susp"}[hasInitialPlan && initialPlan.AllowTLS]) }>SSL/TLS: { yesNoLabel(hasInitialPlan && initialPlan.AllowTLS) }</span>
+				<span class={ "np-pill " + pulsePillClass(map[bool]string{true: "ok", false: "susp"}[hasInitialPlan && initialPlan.AllowDNS]) }>DNS: { yesNoLabel(hasInitialPlan && initialPlan.AllowDNS) }</span>
+				<span class={ "np-pill " + pulsePillClass(map[bool]string{true: "ok", false: "susp"}[hasInitialPlan && initialPlan.AllowSSH]) }>SSH: { yesNoLabel(hasInitialPlan && initialPlan.AllowSSH) }</span>
+				<span class={ "np-pill " + pulsePillClass(map[bool]string{true: "ok", false: "susp"}[hasInitialPlan && initialPlan.AllowBackups]) }>Backups: { yesNoLabel(hasInitialPlan && initialPlan.AllowBackups) }</span>
+			</div>
+		</div>
+		<p class="np-onboarding-summary-note">System account: Auto-assigned isolated Linux user</p>
+	</aside>
 }
 
 templ routedPlans(data dashboard.Data, user auth.SessionUser, view WorkspaceView) {
@@ -3648,6 +4174,7 @@ templ routedPlanEditor(plan controlquota.Plan, data dashboard.Data, view Workspa
 			<section class="np-plan-property-panel" data-np-plan-panel="defaults" hidden?={ planEditorTab(view) != "defaults" }><div class="np-property-head"><div><h2>PHP defaults</h2><p>Set allowed runtimes, dedicated PHP-FPM defaults, and inherited directives.</p></div><span class="np-contract-badge" data-np-enforcement="creation_default">Inherited defaults</span></div><fieldset class="np-field-group"><legend>Allowed PHP versions</legend><div class="np-checkbox-grid">@phpVersionChecks(plan,data.Capabilities)</div></fieldset><div class="np-plan-field-grid">@planLimitField("PHP-FPM max children","php_max_children",plan.PHPFPMMaxChildren,"count") @planLimitField("PHP memory","php_memory_mb",plan.PHPMemoryMB,"MB") @planLimitField("PHP worker processes","max_php_workers",plan.HostingPolicy.Resources.MaxPHPWorkers,"count") @planLimitField("PHP releases","max_php_releases",plan.HostingPolicy.Resources.MaxPHPReleases,"count")<label>FPM mode<select name="php_fpm_mode"><option value="ondemand" selected?={ plan.HostingPolicy.PHP.FPMMode=="ondemand" }>On demand</option><option value="dynamic" selected?={ plan.HostingPolicy.PHP.FPMMode=="dynamic" }>Dynamic</option></select></label><label>Max execution time<input type="number" min="0" name="php_max_execution_seconds" value={ formatPlanID(int64(plan.Presets.PHP.MaxExecutionSeconds)) }/></label><label>Max input time<input type="number" min="0" name="php_max_input_seconds" value={ formatPlanID(int64(plan.Presets.PHP.MaxInputSeconds)) }/></label><label>POST max size, MB<input type="number" min="0" name="php_post_max_mb" value={ formatPlanID(int64(plan.Presets.PHP.PostMaxMB)) }/></label><label>Upload max size, MB<input type="number" min="0" name="php_upload_max_mb" value={ formatPlanID(int64(plan.Presets.PHP.UploadMaxMB)) }/></label><label>FPM max requests<input type="number" min="0" name="php_fpm_max_requests" value={ formatPlanID(int64(plan.Presets.PHP.FPMMaxRequests)) }/></label><label>FPM idle timeout<input type="number" min="0" name="php_fpm_idle_timeout_seconds" value={ formatPlanID(int64(plan.HostingPolicy.PHP.FPMIdleTimeoutSecs)) }/></label><label>Request termination timeout<input type="number" min="0" name="php_request_terminate_seconds" value={ formatPlanID(int64(plan.HostingPolicy.PHP.RequestTerminateSecs)) }/></label><label>OPcache memory, MB<input type="number" min="0" name="php_opcache_memory_mb" value={ formatPlanID(int64(plan.HostingPolicy.PHP.OPcacheMemoryMB)) }/></label></div><div class="np-permission-list">@planToggle("php_log_errors","Log PHP errors",plan.Presets.PHP.LogErrors) @planToggle("php_display_errors","Display PHP errors",plan.Presets.PHP.DisplayErrors) @planToggle("php_allow_url_fopen","Allow URL fopen",plan.Presets.PHP.AllowURLFOpen) @planToggle("php_opcache_enabled","OPcache",plan.HostingPolicy.PHP.OPcacheEnabled) @planToggle("php_exec_enabled","PHP process execution",plan.HostingPolicy.PHP.ExecEnabled)</div></section>
 		@planPresetPanels(plan,view)
 		<div class="np-plan-action-bar"><div><strong>{ planEditorSaveTitle(plan,addon) }</strong><span>{ planEditorSaveHint(plan,addon) }</span></div><div><a class="np-secondary-button" href={ templ.SafeURL(planListBackURL(addon)) }>Cancel</a><button type="submit" data-np-plan-submit>{ planEditorSubmitLabel(plan,addon) }</button></div></div>
+		<div class="np-dirty-bar" data-np-dirty-bar hidden><span>Unsaved changes</span><div class="np-dirty-bar-actions"><button type="button" class="np-secondary-button" data-np-dirty-reset>Discard</button><button type="submit" data-np-plan-submit>{ planEditorSubmitLabel(plan,addon) }</button></div></div>
 	</form>
 	if !addon {
 		@planPreviewDialog(plan,view)
@@ -3837,4 +4364,65 @@ templ emptyState(iconName string, title string, detail string) {
 		}
 		{ children... }
 	</div>
+}
+
+templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
+	<section class="np-section" aria-labelledby="twofactor-title">
+		@pageHead("Account security", "Two-factor authentication", "Protect your account with a time-based one-time password (TOTP) authenticator.")
+		<section class="np-panel">
+			if view.TwoFactor != nil {
+				{{ tf := *view.TwoFactor }}
+				<p class="np-muted">Signed in as <strong>{ user.Email }</strong>.</p>
+				if tf.Error != "" {
+					<p class="np-notice" role="alert">{ tf.Error }</p>
+				}
+				if !tf.RecentAuth {
+					<p class="np-notice">Changing two-factor settings requires recent authentication. Re-enter your password under <a href="/tools-settings">Tools &amp; Settings</a> first.</p>
+				}
+				if len(tf.RecoveryCodes) > 0 {
+					<h2>Recovery codes</h2>
+					<p><strong>Store these now.</strong> Each code works once; they are shown only this time.</p>
+					<pre>
+						for _, code := range tf.RecoveryCodes {
+							{ code }
+							{ "\n" }
+						}
+					</pre>
+				}
+				if tf.Pending && tf.Secret != "" {
+					<h2>Finish enrollment</h2>
+					if tf.QRDataURI != "" {
+						<img src={ tf.QRDataURI } alt="TOTP enrollment QR code" width="220" height="220"/>
+					}
+					<p>Or enter the secret manually:</p>
+					<pre>{ tf.Secret }</pre>
+					<form class="np-form np-login-form" method="post" action="/account/2fa/activate">
+						@csrfInput(view)
+						<label>Code from your app <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus/></label>
+						<button type="submit">Activate two-factor authentication</button>
+					</form>
+				} else if tf.Enrolled {
+					<p>@statusPill("active")</p>
+					<p>{ strconv.Itoa(tf.RecoveryUnused) } unused recovery codes remain.</p>
+					<form class="np-form np-login-form" method="post" action="/account/2fa/recovery-codes">
+						@csrfInput(view)
+						<label>Current code <input type="text" name="code" inputmode="numeric" maxlength="6"/></label>
+						<button type="submit" class="np-secondary-button">Regenerate recovery codes</button>
+					</form>
+					<form class="np-form np-login-form" method="post" action="/account/2fa/disable">
+						@csrfInput(view)
+						<label>Current code <input type="text" name="code" inputmode="numeric" maxlength="6"/></label>
+						<label>Or a recovery code <input type="text" name="recovery_code" placeholder="XXXXX-XXXXX"/></label>
+						<button type="submit" class="np-danger-button">Disable two-factor authentication</button>
+					</form>
+				} else {
+					<p>Protect this account with an authenticator app (TOTP).</p>
+					<form class="np-form np-login-form" method="post" action="/account/2fa/setup">
+						@csrfInput(view)
+						<button type="submit">Start enrollment</button>
+					</form>
+				}
+			}
+		</section>
+	</section>
 }

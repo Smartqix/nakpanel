@@ -17,7 +17,7 @@ import (
 )
 
 type Querier interface {
-	ListSites(ctx context.Context) ([]store.Site, error)
+	ListSites(ctx context.Context) ([]store.ListSitesRow, error)
 	ListDatabases(ctx context.Context) ([]store.Database, error)
 }
 
@@ -73,6 +73,7 @@ type CapabilityReader interface {
 
 type SubscriptionServiceReader interface {
 	ListSubscriptionServices(context.Context, auth.SessionUser) (SubscriptionServicesData, error)
+	ListSubscriptionServicesFor(context.Context, auth.SessionUser, int64) (SubscriptionServicesData, error)
 }
 
 type Store struct {
@@ -147,11 +148,12 @@ type SubscriptionServicesData struct {
 }
 
 type SitePolicy struct {
-	SiteID          int64
-	SubscriptionID  int64
-	InheritedPolicy types.HostingPolicy
-	SiteOverride    json.RawMessage
-	EffectivePolicy types.HostingPolicy
+	ManagedPHPVersion string
+	SiteID            int64
+	SubscriptionID    int64
+	InheritedPolicy   types.HostingPolicy
+	SiteOverride      json.RawMessage
+	EffectivePolicy   types.HostingPolicy
 }
 
 type SFTPIdentity struct {
@@ -246,31 +248,32 @@ type Application struct {
 }
 
 type Site struct {
-	RemovalState         string
-	ID                   int64
-	Username             string
-	DocumentRoot         string
-	Domain               string
-	PHPVersion           string
-	Status               string
-	LastError            string
-	TLSStatus            string
-	TLSIssuer            string
-	TLSExpiresAt         NullableTime
-	TLSLastError         string
-	TLSAutoRenew         bool
-	TLSCertPath          string
-	TLSKeyPath           string
-	SubscriptionID       int64
-	CustomerID           int64
-	DesiredStatus        string
-	DesiredPHPVersion    string
-	HTTPSRedirect        bool
-	DesiredHTTPSRedirect bool
-	SettingsStatus       string
-	SettingsError        string
-	ParentSiteID         int64
-	DNSZoneMode          string
+	LastSuccessfulWebsiteCheck NullableTime
+	RemovalState               string
+	ID                         int64
+	Username                   string
+	DocumentRoot               string
+	Domain                     string
+	PHPVersion                 string
+	Status                     string
+	LastError                  string
+	TLSStatus                  string
+	TLSIssuer                  string
+	TLSExpiresAt               NullableTime
+	TLSLastError               string
+	TLSAutoRenew               bool
+	TLSCertPath                string
+	TLSKeyPath                 string
+	SubscriptionID             int64
+	CustomerID                 int64
+	DesiredStatus              string
+	DesiredPHPVersion          string
+	HTTPSRedirect              bool
+	DesiredHTTPSRedirect       bool
+	SettingsStatus             string
+	SettingsError              string
+	ParentSiteID               int64
+	DNSZoneMode                string
 }
 
 type Database struct {
@@ -407,9 +410,6 @@ func WithServiceScope(ctx context.Context, subscriptionID, siteID int64) context
 
 type serviceScopeKey struct{}
 type serviceScope struct{ subscriptionID, siteID int64 }
-type scopedSubscriptionServiceReader interface {
-	ListSubscriptionServicesFor(context.Context, auth.SessionUser, int64) (SubscriptionServicesData, error)
-}
 
 func timedRead(ctx context.Context, name string, read func()) {
 	started := time.Now()
@@ -421,26 +421,55 @@ func timedRead(ctx context.Context, name string, read func()) {
 	read()
 }
 
+// LoadSection selects which dashboard data sections are queried.
+type LoadSection uint32
+
+const (
+	LoadSites LoadSection = 1 << iota
+	LoadDatabases
+	LoadPhase6
+	LoadQuotas
+	LoadPlansAndSettings
+	LoadCustomers
+	LoadSubscriptions
+	LoadResellers
+	LoadResellerPlans
+	LoadAddonPlans
+	LoadPlanRevisions
+	LoadUsage
+	LoadAudit
+	LoadCapabilities
+	LoadServices
+	LoadAll = ^LoadSection(0)
+)
+
 func (s *Store) GetDashboard(ctx context.Context, user auth.SessionUser) (Data, error) {
-	return s.getDashboard(ctx, user, 4)
+	return s.getDashboardSections(ctx, user, 4, LoadAll)
 }
 
-func (s *Store) getDashboard(ctx context.Context, user auth.SessionUser, concurrency int) (Data, error) {
-	if user.Role == auth.RoleAdmin && s.queries == nil {
+func (s *Store) GetDashboardSections(ctx context.Context, user auth.SessionUser, sections LoadSection) (Data, error) {
+	return s.getDashboardSections(ctx, user, 4, sections)
+}
+
+func (s *Store) getDashboardSections(ctx context.Context, user auth.SessionUser, concurrency int, sections LoadSection) (Data, error) {
+	scope, scoped := ctx.Value(serviceScopeKey{}).(serviceScope)
+	if sections&LoadServices != 0 && scoped && scope.siteID > 0 {
+		sections |= LoadSites
+	}
+	if user.Role == auth.RoleAdmin && (sections&(LoadSites|LoadDatabases) != 0) && s.queries == nil {
 		return Data{}, errors.New("dashboard queries are not configured")
 	}
 	var data Data
 	var group errgroup.Group
 	group.SetLimit(concurrency)
 	run := func(name string, read func()) { group.Go(func() error { timedRead(ctx, name, read); return nil }) }
-	scope, scoped := ctx.Value(serviceScopeKey{}).(serviceScope)
 	loadServices := func() {
 		services, ok := s.scoped.(SubscriptionServiceReader)
 		if !ok {
 			return
 		}
 		var err error
-		if narrowed, ok := services.(scopedSubscriptionServiceReader); ok && scoped {
+		if scoped {
 			id := scope.subscriptionID
 			if scope.siteID > 0 {
 				id = 0
@@ -452,7 +481,7 @@ func (s *Store) getDashboard(ctx context.Context, user auth.SessionUser, concurr
 				}
 			}
 			// Zero also narrows (to no subscription), never falls back to all services.
-			data.SubscriptionServices, err = narrowed.ListSubscriptionServicesFor(ctx, user, id)
+			data.SubscriptionServices, err = services.ListSubscriptionServicesFor(ctx, user, id)
 		} else {
 			data.SubscriptionServices, err = services.ListSubscriptionServices(ctx, user)
 		}
@@ -462,10 +491,10 @@ func (s *Store) getDashboard(ctx context.Context, user auth.SessionUser, concurr
 		}
 	}
 	// Site service reads depend on the mapped sites. Other service reads are independent.
-	if !scoped || scope.siteID == 0 {
+	if sections&LoadServices != 0 && (!scoped || scope.siteID == 0) {
 		run("services", loadServices)
 	}
-	if s.capabilities != nil {
+	if sections&LoadCapabilities != 0 && s.capabilities != nil {
 		run("caps", func() {
 			var err error
 			data.Capabilities, err = s.capabilities.RuntimeCapabilities(ctx)
@@ -475,52 +504,97 @@ func (s *Store) getDashboard(ctx context.Context, user auth.SessionUser, concurr
 		})
 	}
 	if user.Role != auth.RoleAdmin {
+		var siteErr, databaseErr error
 		if s.scoped != nil {
-			run("sites", func() { data.Sites, _ = s.scoped.ListSitesForUser(ctx, user.ID) })
-			run("databases", func() { data.Databases, _ = s.scoped.ListDatabasesForUser(ctx, user.ID) })
-			run("phase6", func() { data.Phase6, _ = s.scoped.GetPhase6ForUser(ctx, user.ID) })
+			if sections&LoadSites != 0 {
+				run("sites", func() { data.Sites, siteErr = s.scoped.ListSitesForUser(ctx, user.ID) })
+			}
+			if sections&LoadDatabases != 0 {
+				run("databases", func() { data.Databases, databaseErr = s.scoped.ListDatabasesForUser(ctx, user.ID) })
+			}
+			if sections&LoadPhase6 != 0 {
+				run("phase6", func() {
+					var err error
+					data.Phase6, err = s.scoped.GetPhase6ForUser(ctx, user.ID)
+					if err != nil {
+						data.Phase6 = Phase6Data{}
+						data.Phase6Error = "phase6 operations unavailable"
+					}
+				})
+			}
 		}
 		if s.quotas != nil {
-			run("quotas", func() {
-				summary, err := s.quotas.GetAccountQuotaSummary(ctx, user.ID)
-				if err != nil {
-					data.QuotaLoadError = "account quotas unavailable"
-				} else {
-					data.Quotas = []controlquota.Summary{summary}
-				}
-			})
-			run("subscriptions", func() {
-				subscriptions, err := s.quotas.ListSubscriptionSummariesForUser(ctx, user.ID)
-				if err == nil {
-					data.Subscriptions = subscriptions
-				}
-			})
+			if sections&LoadQuotas != 0 {
+				run("quotas", func() {
+					summary, err := s.quotas.GetAccountQuotaSummary(ctx, user.ID)
+					if err != nil {
+						data.QuotaLoadError = "account quotas unavailable"
+					} else {
+						data.Quotas = []controlquota.Summary{summary}
+					}
+				})
+			}
+			if sections&LoadSubscriptions != 0 {
+				run("subscriptions", func() {
+					subscriptions, err := s.quotas.ListSubscriptionSummariesForUser(ctx, user.ID)
+					if err == nil {
+						data.Subscriptions = subscriptions
+					}
+				})
+			}
 			if user.Role == auth.RoleReseller {
 				if provider, ok := s.quotas.(ProviderReader); ok {
-					run("customers", func() { data.Customers, _ = provider.ListCustomersForUser(ctx, user.ID) })
-					run("plans", func() { data.Plans, _ = provider.ListPlansForUser(ctx, user.ID) })
-					run("resellerplans", func() { data.ResellerPlans, _ = provider.ListResellerPlansForUser(ctx, user.ID) })
-					run("resellers", func() { data.Resellers, _ = provider.ListResellersForUser(ctx, user.ID) })
-					run("addons", func() { data.AddonPlans, _ = provider.ListAddonPlansForUser(ctx, user.ID) })
+					if sections&LoadCustomers != 0 {
+						run("customers", func() { data.Customers, _ = provider.ListCustomersForUser(ctx, user.ID) })
+					}
+					if sections&LoadPlansAndSettings != 0 {
+						run("plans", func() { data.Plans, _ = provider.ListPlansForUser(ctx, user.ID) })
+					}
+					if sections&LoadResellerPlans != 0 {
+						run("resellerplans", func() { data.ResellerPlans, _ = provider.ListResellerPlansForUser(ctx, user.ID) })
+					}
+					if sections&LoadResellers != 0 {
+						run("resellers", func() { data.Resellers, _ = provider.ListResellersForUser(ctx, user.ID) })
+					}
+					if sections&LoadAddonPlans != 0 {
+						run("addons", func() { data.AddonPlans, _ = provider.ListAddonPlansForUser(ctx, user.ID) })
+					}
+				}
+				if sections&LoadPlanRevisions != 0 {
+					if revisions, ok := s.quotas.(PlanRevisionReader); ok {
+						run("revisions", func() { data.PlanRevisions, _ = revisions.ListPlanRevisionsForUser(ctx, user.ID, 200) })
+					}
 				}
 			}
 		}
-		if usage, ok := s.quotas.(UsageReader); ok {
-			run("usage", func() { data.SubscriptionUsage, _ = usage.ListSubscriptionUsage(ctx, user) })
-			run("alerts", func() { data.UsageAlerts, _ = usage.ListUsageAlerts(ctx, user, 25) })
+		if sections&LoadUsage != 0 {
+			if usage, ok := s.quotas.(UsageReader); ok {
+				run("usage", func() { data.SubscriptionUsage, _ = usage.ListSubscriptionUsage(ctx, user) })
+				run("alerts", func() { data.UsageAlerts, _ = usage.ListUsageAlerts(ctx, user, 25) })
+			}
 		}
 		_ = group.Wait()
-		if scoped && scope.siteID > 0 {
+		if siteErr != nil {
+			return Data{}, siteErr
+		}
+		if databaseErr != nil {
+			return Data{}, databaseErr
+		}
+		if sections&LoadServices != 0 && scoped && scope.siteID > 0 {
 			timedRead(ctx, "services", loadServices)
 		}
 		return data, nil
 	}
-	var sites []store.Site
+	var sites []store.ListSitesRow
 	var databases []store.Database
 	var siteErr, databaseErr error
-	run("sites", func() { sites, siteErr = s.queries.ListSites(ctx) })
-	run("databases", func() { databases, databaseErr = s.queries.ListDatabases(ctx) })
-	if s.phase6 != nil {
+	if sections&LoadSites != 0 {
+		run("sites", func() { sites, siteErr = s.queries.ListSites(ctx) })
+	}
+	if sections&LoadDatabases != 0 {
+		run("databases", func() { databases, databaseErr = s.queries.ListDatabases(ctx) })
+	}
+	if sections&LoadPhase6 != 0 && s.phase6 != nil {
 		run("phase6", func() {
 			var err error
 			data.Phase6, err = s.phase6.GetPhase6(ctx)
@@ -532,60 +606,78 @@ func (s *Store) getDashboard(ctx context.Context, user auth.SessionUser, concurr
 	}
 	var customerErr, subscriptionErr error
 	if s.quotas != nil {
-		run("quotas", func() {
-			var err error
-			data.Quotas, err = s.quotas.ListAccountQuotas(ctx)
-			if err != nil {
-				data.Quotas = nil
-				data.QuotaLoadError = "account quotas unavailable"
-			}
-		})
-		// Preserve short-circuiting and error precedence of this chain.
-		run("", func() {
-			var err error
-			timedRead(ctx, "plans", func() { data.Plans, err = s.quotas.ListPlans(ctx) })
-			if err != nil {
-				data.Plans = nil
-				data.PlanLoadError = "plans unavailable"
-				return
-			}
-			timedRead(ctx, "settings", func() { data.Settings, err = s.quotas.GetSettings(ctx) })
-			if err != nil {
-				data.PlanLoadError = "plan settings unavailable"
-				return
-			}
-			timedRead(ctx, "committed", func() { data.CommittedDiskMB, err = s.quotas.CommittedAllocationMB(ctx) })
-			if err != nil {
-				data.PlanLoadError = "committed allocation unavailable"
-			}
-		})
-		run("customers", func() {
-			data.Customers, customerErr = s.quotas.ListCustomers(ctx)
-			if customerErr != nil {
-				data.Customers = nil
-			}
-		})
-		run("subscriptions", func() {
-			data.Subscriptions, subscriptionErr = s.quotas.ListSubscriptionSummaries(ctx)
-			if subscriptionErr != nil {
-				data.Subscriptions = nil
-			}
-		})
+		if sections&LoadQuotas != 0 {
+			run("quotas", func() {
+				var err error
+				data.Quotas, err = s.quotas.ListAccountQuotas(ctx)
+				if err != nil {
+					data.Quotas = nil
+					data.QuotaLoadError = "account quotas unavailable"
+				}
+			})
+		}
+		if sections&LoadPlansAndSettings != 0 {
+			// Preserve short-circuiting and error precedence of this chain.
+			run("", func() {
+				var err error
+				timedRead(ctx, "plans", func() { data.Plans, err = s.quotas.ListPlans(ctx) })
+				if err != nil {
+					data.Plans = nil
+					data.PlanLoadError = "plans unavailable"
+					return
+				}
+				timedRead(ctx, "settings", func() { data.Settings, err = s.quotas.GetSettings(ctx) })
+				if err != nil {
+					data.PlanLoadError = "plan settings unavailable"
+					return
+				}
+				timedRead(ctx, "committed", func() { data.CommittedDiskMB, err = s.quotas.CommittedAllocationMB(ctx) })
+				if err != nil {
+					data.PlanLoadError = "committed allocation unavailable"
+				}
+			})
+		}
+		if sections&LoadCustomers != 0 {
+			run("customers", func() {
+				data.Customers, customerErr = s.quotas.ListCustomers(ctx)
+				if customerErr != nil {
+					data.Customers = nil
+				}
+			})
+		}
+		if sections&LoadSubscriptions != 0 {
+			run("subscriptions", func() {
+				data.Subscriptions, subscriptionErr = s.quotas.ListSubscriptionSummaries(ctx)
+				if subscriptionErr != nil {
+					data.Subscriptions = nil
+				}
+			})
+		}
 	}
-	if usage, ok := s.quotas.(UsageReader); ok {
-		run("usage", func() { data.SubscriptionUsage, _ = usage.ListSubscriptionUsage(ctx, user) })
-		run("alerts", func() { data.UsageAlerts, _ = usage.ListUsageAlerts(ctx, user, 25) })
+	if sections&LoadUsage != 0 {
+		if usage, ok := s.quotas.(UsageReader); ok {
+			run("usage", func() { data.SubscriptionUsage, _ = usage.ListSubscriptionUsage(ctx, user) })
+			run("alerts", func() { data.UsageAlerts, _ = usage.ListUsageAlerts(ctx, user, 25) })
+		}
 	}
-	if s.audit != nil {
+	if sections&LoadAudit != 0 && s.audit != nil {
 		run("audit", func() { data.AuditEvents, _ = s.audit.ListAudit(ctx, user, 50) })
 	}
 	if provider, ok := s.quotas.(ProviderReader); ok {
-		run("resellers", func() { data.Resellers, _ = provider.ListResellers(ctx) })
-		run("resellerplans", func() { data.ResellerPlans, _ = provider.ListResellerPlans(ctx) })
-		run("addons", func() { data.AddonPlans, _ = provider.ListAddonPlans(ctx) })
+		if sections&LoadResellers != 0 {
+			run("resellers", func() { data.Resellers, _ = provider.ListResellers(ctx) })
+		}
+		if sections&LoadResellerPlans != 0 {
+			run("resellerplans", func() { data.ResellerPlans, _ = provider.ListResellerPlans(ctx) })
+		}
+		if sections&LoadAddonPlans != 0 {
+			run("addons", func() { data.AddonPlans, _ = provider.ListAddonPlans(ctx) })
+		}
 	}
-	if revisions, ok := s.quotas.(PlanRevisionReader); ok {
-		run("revisions", func() { data.PlanRevisions, _ = revisions.ListPlanRevisions(ctx, 200) })
+	if sections&LoadPlanRevisions != 0 {
+		if revisions, ok := s.quotas.(PlanRevisionReader); ok {
+			run("revisions", func() { data.PlanRevisions, _ = revisions.ListPlanRevisions(ctx, 200) })
+		}
 	}
 	_ = group.Wait()
 	// Return the original first fatal error, regardless of completion order.
@@ -607,31 +699,32 @@ func (s *Store) getDashboard(ctx context.Context, user auth.SessionUser, concurr
 
 	for _, site := range sites {
 		data.Sites = append(data.Sites, Site{
-			RemovalState:         site.RemovalState,
-			ID:                   site.ID,
-			Username:             site.Username,
-			DocumentRoot:         site.DocumentRoot,
-			Domain:               site.Domain,
-			PHPVersion:           site.PhpVersion,
-			Status:               site.Status,
-			LastError:            site.LastError,
-			TLSStatus:            site.TlsStatus,
-			TLSIssuer:            site.TlsIssuer,
-			TLSExpiresAt:         NullableTime{Time: site.TlsExpiresAt.Time, Valid: site.TlsExpiresAt.Valid},
-			TLSLastError:         site.TlsLastError,
-			TLSAutoRenew:         site.TlsAutoRenew,
-			TLSCertPath:          site.TlsCertPath,
-			TLSKeyPath:           site.TlsKeyPath,
-			SubscriptionID:       site.SubscriptionID,
-			CustomerID:           site.CustomerID,
-			DesiredStatus:        site.DesiredStatus,
-			DesiredPHPVersion:    site.DesiredPhpVersion,
-			HTTPSRedirect:        site.HttpsRedirect,
-			DesiredHTTPSRedirect: site.DesiredHttpsRedirect,
-			SettingsStatus:       site.SettingsStatus,
-			SettingsError:        site.SettingsError,
-			ParentSiteID:         site.ParentSiteID.Int64,
-			DNSZoneMode:          site.DnsZoneMode,
+			RemovalState:               site.RemovalState,
+			LastSuccessfulWebsiteCheck: NullableTime(site.LastSuccessfulWebsiteCheck),
+			ID:                         site.ID,
+			Username:                   site.Username,
+			DocumentRoot:               site.DocumentRoot,
+			Domain:                     site.Domain,
+			PHPVersion:                 site.PhpVersion,
+			Status:                     site.Status,
+			LastError:                  site.LastError,
+			TLSStatus:                  site.TlsStatus,
+			TLSIssuer:                  site.TlsIssuer,
+			TLSExpiresAt:               NullableTime{Time: site.TlsExpiresAt.Time, Valid: site.TlsExpiresAt.Valid},
+			TLSLastError:               site.TlsLastError,
+			TLSAutoRenew:               site.TlsAutoRenew,
+			TLSCertPath:                site.TlsCertPath,
+			TLSKeyPath:                 site.TlsKeyPath,
+			SubscriptionID:             site.SubscriptionID,
+			CustomerID:                 site.CustomerID,
+			DesiredStatus:              site.DesiredStatus,
+			DesiredPHPVersion:          site.DesiredPhpVersion,
+			HTTPSRedirect:              site.HttpsRedirect,
+			DesiredHTTPSRedirect:       site.DesiredHttpsRedirect,
+			SettingsStatus:             site.SettingsStatus,
+			SettingsError:              site.SettingsError,
+			ParentSiteID:               site.ParentSiteID.Int64,
+			DNSZoneMode:                site.DnsZoneMode,
 		})
 	}
 	for _, database := range databases {
@@ -647,7 +740,7 @@ func (s *Store) getDashboard(ctx context.Context, user auth.SessionUser, concurr
 			SiteID:         database.SiteID.Int64,
 		})
 	}
-	if scoped && scope.siteID > 0 {
+	if sections&LoadServices != 0 && scoped && scope.siteID > 0 {
 		timedRead(ctx, "services", loadServices)
 	}
 	return data, nil

@@ -139,6 +139,14 @@ WHERE subscription_id=$1 AND NOT EXISTS(SELECT 1 FROM sites site WHERE site.id=d
 }
 
 func (s *SQLStore) SetSitePolicy(ctx context.Context, siteID, actorID int64, patch json.RawMessage) error {
+	var scopes map[string]json.RawMessage
+	if err := json.Unmarshal(patch, &scopes); err != nil {
+		return err
+	}
+	_, writesPHP := scopes["php"]
+	if writesPHP && len(scopes) == 1 {
+		return s.changeSitePHPSettings(ctx, types.UpdateSitePHPSettingsReq{SiteID: siteID, ActorUserID: actorID, PolicyPatch: patch}, false)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -160,6 +168,15 @@ func (s *SQLStore) SetSitePolicy(ctx context.Context, siteID, actorID int64, pat
 	}
 	if err = lockActiveSubscriptionTx(ctx, tx, subscriptionID); err != nil {
 		return err
+	}
+	if writesPHP {
+		var mode types.PHPHostingMode
+		if err := tx.QueryRowContext(ctx, `SELECT hosting_mode FROM php_applications WHERE site_id=$1 AND subscription_id=$2`, siteID, subscriptionID).Scan(&mode); err != nil {
+			return err
+		}
+		if mode == types.PHPHostingModeManaged {
+			return errors.New("use PHP settings to change managed application limits separately")
+		}
 	}
 	base, subscriptionPatch, err := effectiveSubscriptionPolicyTx(ctx, tx, subscriptionID)
 	if err != nil {
@@ -205,7 +222,10 @@ VALUES($1,$2,$3) ON CONFLICT(site_id) DO UPDATE SET policy_patch=EXCLUDED.policy
 
 func (s *SQLStore) ResetSitePolicy(ctx context.Context, siteID, actorID int64, scope string) error {
 	scope = strings.ToLower(strings.TrimSpace(scope))
-	if scope != "web" && scope != "php" && scope != "logs" && scope != "all" {
+	if scope == "php" {
+		return s.changeSitePHPSettings(ctx, types.UpdateSitePHPSettingsReq{SiteID: siteID, ActorUserID: actorID}, true)
+	}
+	if scope != "web" && scope != "logs" && scope != "all" {
 		return errors.New("reset scope must be web, php, logs, or all")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)

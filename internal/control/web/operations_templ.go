@@ -266,14 +266,14 @@ func operationsCenter(user auth.SessionUser, view WorkspaceView) templ.Component
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\" aria-labelledby=\"np-operations-title\"><div class=\"np-op-heading\"><div><span class=\"np-kicker\">Operations</span><h1 id=\"np-operations-title\">Activity</h1><p>Issues that need attention, background work and verified outcomes.</p></div><a href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\" aria-labelledby=\"np-operations-title\"><div class=\"np-routed-page-head np-op-heading\"><div><span class=\"np-kicker\">Operations</span><h1 id=\"np-operations-title\">Activity</h1><p>Issues that need attention, background work and verified outcomes.</p></div><a class=\"np-secondary-button\" href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var14 templ.SafeURL
 		templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL(operationsPath(view, "preferences")))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/operations.templ`, Line: 32, Col: 255}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/operations.templ`, Line: 32, Col: 303}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 		if templ_7745c5c3_Err != nil {

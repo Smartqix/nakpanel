@@ -3,6 +3,7 @@ package ops
 import (
 	"archive/zip"
 	"context"
+	"errors"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -114,6 +115,9 @@ func TestFileManagerEditorUsesOptimisticHashAndAtomicWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if read.ReadOnly {
+		t.Fatal("owner-writable file should be editable")
+	}
 	if _, err := manager.WriteFile(context.Background(), types.FileWriteReq{Username: username, Path: "index.php", Content: "new", ExpectedSHA256: "bad"}); err == nil || !strings.Contains(err.Error(), "changed since") {
 		t.Fatalf("stale write error = %v", err)
 	}
@@ -123,6 +127,46 @@ func TestFileManagerEditorUsesOptimisticHashAndAtomicWrite(t *testing.T) {
 	data, _ := os.ReadFile(file)
 	if string(data) != "new" {
 		t.Fatalf("file = %q", data)
+	}
+}
+
+func TestFileManagerEditorReportsFileAndDirectoryWriteRestrictions(t *testing.T) {
+	manager, username, root := testFileManager(t)
+	file := filepath.Join(root, "index.php")
+	if err := os.WriteFile(file, []byte("original"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if canEditOwnedFile(info, siteIdentity{uid: os.Getuid() + 1}) {
+		t.Fatal("readable file owned by a different user should be read-only")
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
+	for _, tc := range []struct {
+		name              string
+		fileMode, dirMode os.FileMode
+	}{
+		{"read-only file", 0o444, 0o755},
+		{"unwritable parent", 0o644, 0o555},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.Chmod(file, tc.fileMode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(root, tc.dirMode); err != nil {
+				t.Fatal(err)
+			}
+			read, err := manager.ReadFile(context.Background(), types.FileReadReq{Username: username, Path: "index.php"})
+			if err != nil || !read.ReadOnly || read.Content != "original" {
+				t.Fatalf("read-only=%t content=%q err=%v", read.ReadOnly, read.Content, err)
+			}
+			_, err = manager.WriteFile(context.Background(), types.FileWriteReq{Username: username, Path: "index.php", Content: "changed", ExpectedSHA256: read.SHA256})
+			if !errors.Is(err, errFileForbidden) {
+				t.Fatalf("write error=%v, want forbidden", err)
+			}
+		})
 	}
 }
 

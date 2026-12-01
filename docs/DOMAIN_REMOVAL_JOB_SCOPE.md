@@ -24,6 +24,7 @@ checks each control-plane `Kind` declaration.
 | Webmail and standalone DNS | Exact owned object ID or legacy canonical domain |
 | Single-site system reconciliation | Exact site ID; multi-site reconciliation is not cancelled wholesale |
 | Global mail, FTPS, DNS templates and account convergence | Not cancelled wholesale; reload current intent and filter tombstones under agent leases |
+| Website HTTPS checks | Shared sweep skips domains undergoing removal and verifies eligibility again before recording success |
 | Plan/add-on synchronization, usage and scheduler sweeps | Shared intent; reload surviving resources |
 | Server operations, notifications, webhooks | Node scope; their existing permissions and fixed-service controls remain required |
 | Removal and account termination | Dedicated durable lifecycle guards; never used interchangeably |

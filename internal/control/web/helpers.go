@@ -81,6 +81,7 @@ type WorkspaceView struct {
 	SelectedSubscription int64
 	SelectedMailDomain   int64
 	CSRFToken            string
+	TwoFactor            *TwoFactorView
 	SupportCustomerID    int64
 	SupportCustomerName  string
 	PlanType             string
@@ -118,6 +119,10 @@ type WorkspaceView struct {
 	DNSPreviewDomains     []types.DNSPreviewDomain
 	DNSDomainPreview      *types.DNSDomainPreview
 	DNSDomainPreviewError string
+	KeepShell             bool
+	Target                string
+	ServerPulse           *types.ServerInventory
+	ServerPulseFresh      bool
 }
 
 func setupStatusURL(status types.SiteSetupStatus, view WorkspaceView) string {
@@ -217,7 +222,7 @@ func phpApplicationMutationGate(workspace controlphpapp.Workspace) phpMutationGa
 		state.Message = "Managed PHP deployments are disabled by this subscription plan."
 		return state
 	}
-	if !phpApplicationHasReadyRuntime(workspace) {
+	if len(phpApplicationReadyRuntimes(workspace)) == 0 {
 		state.Message = "No plan-allowed PHP runtime is ready on this server."
 		return state
 	}
@@ -243,19 +248,18 @@ func phpApplicationMutationGate(workspace controlphpapp.Workspace) phpMutationGa
 	return state
 }
 
-func phpApplicationHasReadyRuntime(workspace controlphpapp.Workspace) bool {
+func phpApplicationReadyRuntimes(workspace controlphpapp.Workspace) []types.PHPRuntimeCapability {
 	allowed := make(map[string]struct{}, len(workspace.Policy.PHP.AllowedVersions))
 	for _, version := range workspace.Policy.PHP.AllowedVersions {
 		allowed[strings.TrimSpace(version)] = struct{}{}
 	}
+	var ready []types.PHPRuntimeCapability
 	for _, runtime := range workspace.Capabilities.PHPRuntimes {
-		if runtime.Ready {
-			if _, ok := allowed[runtime.Version]; ok {
-				return true
-			}
+		if _, ok := allowed[runtime.Version]; ok && runtime.Ready {
+			ready = append(ready, runtime)
 		}
 	}
-	return false
+	return ready
 }
 
 func siteLogSource(value string) types.SiteLogSource {
@@ -525,13 +529,14 @@ type FileManagerView struct {
 }
 
 type FileEditorView struct {
-	SiteID  int64
-	Domain  string
-	Path    string
-	Name    string
-	Content string
-	SHA256  string
-	Mode    uint32
+	SiteID   int64
+	Domain   string
+	Path     string
+	Name     string
+	Content  string
+	SHA256   string
+	Mode     uint32
+	ReadOnly bool
 }
 
 func databasesForSite(items []dashboard.Database, siteID int64) []dashboard.Database {
@@ -2609,6 +2614,17 @@ func initialWorkspaceTitle(title string, role auth.Role) string {
 	return title
 }
 
+func roleScopeLabel(role auth.Role) string {
+	switch role {
+	case auth.RoleAdmin:
+		return "Provider"
+	case auth.RoleReseller:
+		return "Reseller"
+	default:
+		return "Customer"
+	}
+}
+
 func userInitials(user auth.SessionUser) string {
 	if user.Role == auth.RoleAdmin {
 		return "RA"
@@ -3147,9 +3163,9 @@ func customerStatusClass(status string) string {
 	case "active":
 		return "np-status-pill-active"
 	case "suspended":
-		return "np-status-pill-pending"
+		return "np-status-pill-pend"
 	default:
-		return "np-status-pill-failed"
+		return "np-status-pill-fail"
 	}
 }
 
@@ -3320,5 +3336,361 @@ func restoreUnavailableReason(backup dashboard.Backup) string {
 
 // These pages need document-owned scripts, unique shell forms, or refresh metadata.
 func workspaceRequiresDocument(view WorkspaceView) bool {
-	return view.FileEditor != nil || view.Route == "site-new"
+	return false
+}
+
+func boolAttr(value bool) string {
+	return formatBool(value)
+}
+
+func fileEntryEditURL(view WorkspaceView, siteID int64, entry types.FileEntry) string {
+	if !entry.Editable {
+		return ""
+	}
+	return fileEntryPath(view, siteID, "edit", entry.Path)
+}
+
+func formatUptime(seconds int64) string {
+	if seconds <= 0 {
+		return "Unknown"
+	}
+	days := seconds / 86400
+	hours := (seconds % 86400) / 3600
+	minutes := (seconds % 3600) / 60
+	switch {
+	case days > 0:
+		return fmt.Sprintf("%dd %dh", days, hours)
+	case hours > 0:
+		return fmt.Sprintf("%dh %dm", hours, minutes)
+	default:
+		if minutes == 0 {
+			minutes = 1
+		}
+		return fmt.Sprintf("%dm", minutes)
+	}
+}
+
+func pulseMemoryPercent(inv *types.ServerInventory) int {
+	if inv == nil || inv.Memory.TotalBytes <= 0 {
+		return 0
+	}
+	used := inv.Memory.TotalBytes - inv.Memory.AvailableBytes
+	if used < 0 {
+		used = 0
+	}
+	if used > inv.Memory.TotalBytes {
+		used = inv.Memory.TotalBytes
+	}
+	pct := int(math.Round((float64(used) / float64(inv.Memory.TotalBytes)) * 100))
+	if pct < 0 {
+		return 0
+	}
+	if pct > 100 {
+		return 100
+	}
+	return pct
+}
+
+func pulseRootFilesystem(inv *types.ServerInventory) (types.FilesystemState, bool) {
+	if inv == nil || len(inv.Filesystems) == 0 {
+		return types.FilesystemState{}, false
+	}
+	for _, fs := range inv.Filesystems {
+		if fs.Mountpoint == "/" {
+			return fs, true
+		}
+	}
+	return inv.Filesystems[0], true
+}
+
+func pulseDiskPercent(inv *types.ServerInventory) int {
+	fs, ok := pulseRootFilesystem(inv)
+	if !ok || fs.TotalBytes <= 0 {
+		return 0
+	}
+	used := fs.TotalBytes - fs.AvailableBytes
+	if used < 0 {
+		used = 0
+	}
+	if used > fs.TotalBytes {
+		used = fs.TotalBytes
+	}
+	pct := int(math.Round((float64(used) / float64(fs.TotalBytes)) * 100))
+	if pct < 0 {
+		return 0
+	}
+	if pct > 100 {
+		return 100
+	}
+	return pct
+}
+
+func pulseLoadLabel(inv *types.ServerInventory) string {
+	if inv == nil || len(inv.LoadAverage) == 0 {
+		return "Unavailable"
+	}
+	if inv.CPUCount > 0 {
+		return fmt.Sprintf("%.2f (%d CPU)", inv.LoadAverage[0], inv.CPUCount)
+	}
+	return fmt.Sprintf("%.2f", inv.LoadAverage[0])
+}
+
+type cockpitServiceStatus struct {
+	ID    string
+	Label string
+	State string
+	Tone  string
+}
+
+func cockpitServicePill(label, id string, byID map[string]types.ManagedService, phpByID map[string]types.PHPHandlerState) cockpitServiceStatus {
+	if svc, ok := byID[id]; ok {
+		if !svc.Available {
+			return cockpitServiceStatus{ID: id, Label: label, State: "Unavailable", Tone: "susp"}
+		}
+		if (svc.Result != "" && svc.Result != "success") || svc.ActiveState == "failed" {
+			return cockpitServiceStatus{ID: id, Label: label, State: "Failed", Tone: "fail"}
+		}
+		if svc.ActiveState == "active" {
+			return cockpitServiceStatus{ID: id, Label: label, State: "Running", Tone: "ok"}
+		}
+		return cockpitServiceStatus{ID: id, Label: label, State: "Stopped", Tone: "pend"}
+	}
+	if handler, ok := phpByID[id]; ok {
+		state := strings.ToLower(strings.TrimSpace(handler.State))
+		if state == "active" || state == "running" {
+			return cockpitServiceStatus{ID: id, Label: label, State: "Running", Tone: "ok"}
+		}
+		if state == "failed" {
+			return cockpitServiceStatus{ID: id, Label: label, State: "Failed", Tone: "fail"}
+		}
+		if state != "" {
+			return cockpitServiceStatus{ID: id, Label: label, State: handler.State, Tone: "pend"}
+		}
+	}
+	return cockpitServiceStatus{ID: id, Label: label, State: "Unknown", Tone: "susp"}
+}
+
+func cockpitCoreServices(inv *types.ServerInventory) []cockpitServiceStatus {
+	byID := make(map[string]types.ManagedService)
+	phpByID := make(map[string]types.PHPHandlerState)
+	if inv != nil {
+		for _, svc := range inv.Services {
+			byID[strings.ToLower(strings.TrimSpace(svc.ID))] = svc
+		}
+		for _, h := range inv.PHPHandlers {
+			key := strings.ToLower(strings.TrimSpace(h.ServiceID))
+			if key != "" {
+				phpByID[key] = h
+			}
+			if h.Version != "" {
+				phpByID["php-"+strings.TrimSpace(h.Version)] = h
+			}
+		}
+	}
+	dbID := "mariadb"
+	if _, ok := byID["database"]; ok && byID["mariadb"].ID == "" {
+		dbID = "database"
+	}
+	return []cockpitServiceStatus{
+		cockpitServicePill("Web", "web", byID, phpByID),
+		cockpitServicePill("Database", dbID, byID, phpByID),
+		cockpitServicePill("DNS", "dns", byID, phpByID),
+		cockpitServicePill("Mail", "mail", byID, phpByID),
+		cockpitServicePill("PHP 8.3", "php-8.3", byID, phpByID),
+		cockpitServicePill("PHP 8.4", "php-8.4", byID, phpByID),
+		cockpitServicePill("PHP 8.5", "php-8.5", byID, phpByID),
+	}
+}
+
+type cockpitAttentionItem struct {
+	Kind        string
+	ID          string
+	Title       string
+	Detail      string
+	ActionLabel string
+	ActionURL   string
+	Severity    string
+	Tone        string
+}
+
+func cockpitNeedsAttention(data dashboard.Data, view WorkspaceView) []cockpitAttentionItem {
+	const maxItems = 6
+	items := make([]cockpitAttentionItem, 0, maxItems)
+	for _, issue := range view.Operations.Issues {
+		if len(items) >= maxItems {
+			return items
+		}
+		detail := strings.TrimSpace(issue.Target)
+		if summary := strings.TrimSpace(issue.Summary); summary != "" {
+			if detail != "" {
+				detail += " · " + summary
+			} else {
+				detail = summary
+			}
+		}
+		items = append(items, cockpitAttentionItem{
+			Kind:     "issue",
+			ID:       formatJobID(issue.ID),
+			Title:    issue.Title,
+			Detail:   detail,
+			Severity: operationsStateLabel(issue.State),
+			Tone:     operationsIssueTone(issue.Severity),
+		})
+	}
+	for _, site := range sitesInDomainOrder(sitesForCustomer(data.Sites, view.SupportCustomerID)) {
+		if len(items) >= maxItems {
+			return items
+		}
+		health := siteHealthOf(site)
+		if !health.NeedsAttention() {
+			continue
+		}
+		for _, issue := range health.Issues {
+			if len(items) >= maxItems {
+				return items
+			}
+			items = append(items, cockpitAttentionItem{
+				Kind:        "site",
+				Title:       site.Domain + ": " + issue.Title,
+				Detail:      issue.Detail,
+				ActionLabel: displayFallback(issue.Action, "Open"),
+				ActionURL:   workspacePath(view, issue.ActionTo),
+				Severity:    displayFallback(issue.Severity.Label(), "warning"),
+				Tone:        issue.Severity.Class(),
+			})
+		}
+	}
+	pressure := capacityPressure(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID))
+	for _, p := range pressure.Items {
+		if len(items) >= maxItems {
+			return items
+		}
+		items = append(items, cockpitAttentionItem{
+			Kind:        "capacity",
+			Title:       p.Name + " capacity",
+			Detail:      p.Label + " (" + p.PlanName + ")",
+			ActionLabel: "Review",
+			ActionURL:   subscriptionUsagePath(p.SubscriptionID, canOpenSubscriptionDetails(view), view),
+			Severity:    displayFallback(p.Severity.Label(), "warning"),
+			Tone:        p.Severity.Class(),
+		})
+	}
+	return items
+}
+
+func siteQuickToolURL(siteID int64, tool string, view WorkspaceView) string {
+	if tool == "" || tool == "open" {
+		return workspacePath(view, "/sites/"+formatJobID(siteID))
+	}
+	return domainToolURL(siteID, tool, view)
+}
+
+func pulsePillClass(tone string) string {
+	switch tone {
+	case "ok":
+		return "np-pill-ok"
+	case "pend":
+		return "np-pill-pend"
+	case "run":
+		return "np-pill-run"
+	case "fail":
+		return "np-pill-fail"
+	default:
+		return "np-pill-susp"
+	}
+}
+
+func sidebarAttention(data dashboard.Data, view WorkspaceView) Attention {
+	var a Attention
+	for _, issue := range view.Operations.Issues {
+		if strings.EqualFold(issue.State, "resolved") {
+			continue
+		}
+		if strings.EqualFold(issue.Severity, "critical") || strings.EqualFold(issue.Severity, "error") || strings.EqualFold(issue.Severity, "fatal") {
+			a.Critical++
+		} else {
+			a.Warning++
+		}
+	}
+	for _, item := range cockpitNeedsAttention(data, view) {
+		if item.Kind == "issue" {
+			continue
+		}
+		if item.Tone == "fail" {
+			a.Critical++
+		} else if item.Tone == "pend" {
+			a.Warning++
+		}
+	}
+	if a.Critical == 0 && a.Warning == 0 && view.Operations.Counts.OpenIssues > 0 {
+		a.Warning = view.Operations.Counts.OpenIssues
+	}
+	return a
+}
+
+func showSubscriptionOnboardingDrawer(user auth.SessionUser, actions DashboardActions, view WorkspaceView) bool {
+	return (user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller) &&
+		view.SupportCustomerID == 0 &&
+		actions.CanManageQuotas &&
+		(view.Route == "dashboard" || view.Route == "subscriptions" || view.Route == "customer-detail")
+}
+
+func planDefaultPHPVersion(plan controlquota.Plan, capabilities types.RuntimeCapabilities) string {
+	version, _ := controlquota.ResolveReadyPHPVersion(controlquota.Limits{
+		PHPAllowlist:      plan.PHPAllowlist,
+		DefaultPHPVersion: plan.DefaultPHPVersion,
+	}, "", controlquota.ReadyPHPVersions(capabilities))
+	return version
+}
+
+func formatOnboardingPlanPrice(value sql.NullInt64) string {
+	if !value.Valid {
+		return "Reference price not set"
+	}
+	return fmt.Sprintf("$%.2f / mo", float64(value.Int64)/100)
+}
+
+func yesNoLabel(value bool) string {
+	if value {
+		return "Included"
+	}
+	return "Not included"
+}
+
+func firstActivePlan(plans []controlquota.Plan) (controlquota.Plan, bool) {
+	for _, plan := range plans {
+		if plan.IsActive {
+			return plan, true
+		}
+	}
+	return controlquota.Plan{}, false
+}
+
+func onboardingInitialOwnerLabel(customers []types.Customer, selectedID int64) string {
+	if selectedID > 0 {
+		if customer, ok := customerByID(customers, selectedID); ok {
+			return displayCustomer(customer) + " · " + customer.Email
+		}
+	}
+	return "Select a customer"
+}
+
+func onboardingInitialSSLLabel(plan controlquota.Plan, hasPlan bool) string {
+	if !hasPlan {
+		return "—"
+	}
+	if plan.AllowTLS {
+		return "Let's Encrypt SSL"
+	}
+	return "Not included in plan"
+}
+
+func onboardingInitialPHPLabel(plan controlquota.Plan, hasPlan bool, capabilities types.RuntimeCapabilities) string {
+	if !hasPlan {
+		return "Select a plan"
+	}
+	if version := planDefaultPHPVersion(plan, capabilities); version != "" {
+		return version
+	}
+	return "Unavailable"
 }

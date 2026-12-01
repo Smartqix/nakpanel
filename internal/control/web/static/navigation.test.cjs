@@ -226,3 +226,35 @@ test('bulk selection does not disable a row action belonging to another form', (
  assert.equal(ownButton.disabled,false);
  assert.equal(deleteButton.disabled,true,'bulk selection must not enable an independently disabled row action');
 });
+
+test('siteScopeFromURL, shellScopeKey and parseFragmentMeta inspect scopes and targets without altering parseFragment', () => {
+ assert.equal(nav.siteScopeFromURL('https://panel.test/sites/7?tab=dns'), '/sites/7');
+ assert.equal(nav.siteScopeFromURL('https://panel.test/sites/7/php'), '/sites/7');
+ assert.equal(nav.siteScopeFromURL('https://panel.test/support/customers/14/sites/7/git'), '/support/customers/14/sites/7');
+ for (const excluded of ['/sites', '/sites/7/files/edit', '/sites/7/setup', '/sites/7/removal', '/sites/7/site-removals']) {
+  assert.equal(nav.siteScopeFromURL('https://panel.test' + excluded), null, excluded);
+ }
+
+ const mkShell = (scope, paths, subCount) => ({
+  side: {querySelectorAll: sel => sel === '.np-routed-nav-item' ? paths.map(p => ({getAttribute: n => n === 'href' ? p : null})) : []},
+  top: {
+   querySelector: sel => sel === '[data-np-operations-shell]' ? {getAttribute: n => n === 'data-np-operations-scope' ? scope : null} : sel === '[data-np-subscription-nav]' ? {querySelectorAll: () => (Array.isArray(subCount) ? subCount : Array(subCount).fill('')).map(value => ({getAttribute: name => name === 'value' ? value : null, textContent:value}))} : null
+  }
+ });
+ const a = mkShell('global', ['/dashboard', '/sites/'], 0);
+ const b = mkShell('global', ['/dashboard/', '/sites'], 0);
+ const c = mkShell('customer:9', ['/dashboard', '/sites'], 2);
+ assert.equal(nav.shellScopeKey(a.side, a.top, null), nav.shellScopeKey(b.side, b.top, null));
+ assert.notEqual(nav.shellScopeKey(a.side, a.top, null), nav.shellScopeKey(a.side, a.top, {}));
+ assert.notEqual(nav.shellScopeKey(a.side, a.top, null), nav.shellScopeKey(c.side, c.top, null));
+
+ const d = mkShell('global', [], ['/subscriptions/10']);
+ const e = mkShell('global', [], ['/subscriptions/20']);
+ assert.notEqual(nav.shellScopeKey(d.side, d.top, null), nav.shellScopeKey(e.side, e.top, null));
+
+ const targetedHtml = '<template data-np-shell="meta" data-title="PHP" data-body-class="np-domain" data-route="site-detail" data-keep-shell="true" data-target="domain-body" data-scope="/sites/7"></template><div data-np-fragment="main"><h1>PHP</h1></div>';
+ assert.deepEqual(nav.parseFragment(targetedHtml), {title:'PHP', bodyClass:'np-domain', route:'site-detail', fullDocument:false, keepShell:true});
+ const fullMeta = nav.parseFragmentMeta(targetedHtml);
+ assert.equal(fullMeta.target, 'domain-body');
+ assert.equal(fullMeta.scope, '/sites/7');
+});

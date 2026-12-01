@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-//go:embed static/app.css static/app.js static/interaction.js static/navigation.js static/notifications.js static/operations.js static/operations.css static/git.js static/git.css static/domains.css static/domains.js static/mail.css static/mail.js static/fonts/* static/domain-icons/* static/site-removal.js static/plan-sync.js static/mail-import.js static/dns-template.js static/icons.svg static/ace/* static/backups.css static/backups.js
+//go:embed static/app.css static/app.js static/shell-init.js static/morph.js static/toast.js static/command-palette.js static/interaction.js static/navigation.js static/notifications.js static/operations.js static/operations.css static/git.js static/git.css static/domains.css static/domains.js static/mail.css static/mail.js static/fonts/* static/site-removal.js static/plan-sync.js static/mail-import.js static/dns-template.js static/icons.svg static/ace/* static/backups.css static/backups.js
 var staticFiles embed.FS
 
 var appCSS = mustReadStatic("static/app.css")
@@ -36,12 +36,6 @@ func StaticHandler() http.Handler {
 		case "mail.js", "/mail.js":
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			http.ServeContent(w, r, "mail.js", time.Time{}, bytes.NewReader(mustReadStatic("static/mail.js")))
-		case "domain-icons/mail-help.svg", "/domain-icons/mail-help.svg":
-			w.Header().Set("Content-Type", "image/svg+xml")
-			http.ServeContent(w, r, "mail-help.svg", time.Time{}, bytes.NewReader(mustReadStatic("static/domain-icons/mail-help.svg")))
-		case "domain-icons/server.svg", "/domain-icons/server.svg", "domain-icons/terminal.svg", "/domain-icons/terminal.svg", "domain-icons/chart.svg", "/domain-icons/chart.svg":
-			w.Header().Set("Content-Type", "image/svg+xml")
-			http.ServeContent(w, r, path.Base(r.URL.Path), time.Time{}, bytes.NewReader(mustReadStatic("static/"+strings.TrimPrefix(r.URL.Path, "/"))))
 		case "domains.css", "/domains.css":
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")
 			http.ServeContent(w, r, "domains.css", time.Time{}, bytes.NewReader(mustReadStatic("static/domains.css")))
@@ -90,6 +84,18 @@ func StaticHandler() http.Handler {
 		case "app.js", "/app.js":
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			http.ServeContent(w, r, "app.js", time.Time{}, bytes.NewReader(appJS))
+		case "shell-init.js", "/shell-init.js":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			http.ServeContent(w, r, "shell-init.js", time.Time{}, bytes.NewReader(mustReadStatic("static/shell-init.js")))
+		case "morph.js", "/morph.js":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			http.ServeContent(w, r, "morph.js", time.Time{}, bytes.NewReader(mustReadStatic("static/morph.js")))
+		case "toast.js", "/toast.js":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			http.ServeContent(w, r, "toast.js", time.Time{}, bytes.NewReader(mustReadStatic("static/toast.js")))
+		case "command-palette.js", "/command-palette.js":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			http.ServeContent(w, r, "command-palette.js", time.Time{}, bytes.NewReader(mustReadStatic("static/command-palette.js")))
 		case "icons.svg", "/icons.svg":
 			w.Header().Set("Content-Type", "image/svg+xml")
 			http.ServeContent(w, r, "icons.svg", time.Time{}, bytes.NewReader(iconsSVG))

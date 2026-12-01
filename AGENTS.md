@@ -49,3 +49,27 @@ request can require a specific compatibility or migration path.
 - Reset an existing account with the recovery CLI's `user set-password` command,
   which records the change and revokes existing sessions. Verify a new trusted
   HTTPS login afterward; preserve the account's role and two-factor settings.
+
+# UI & UX Design System Policy
+
+Every contributor and AI agent modifying UI templates, stylesheets, client
+scripts, or HTTP error/auth HTML in `internal/control/web/` or
+`internal/control/http/` MUST follow the unified Nakroteck-branded design system:
+
+- **Read before editing**: Review `docs/UI_UX_DESIGN_SYSTEM.md` (and
+  `docs/UI_UX_RESEARCH.md` for contrast/brand rationale) before changing any UI.
+- **Single shell & Nakroteck tokens**: All authenticated routes (including
+  `/account/2fa`) render inside `RoutedDashboardPage`; never reintroduce
+  `/?legacy=1`, `DashboardPage`, alternative shells, or competing page-header or
+  Mail patterns. Use only the Nakroteck `--np-*` tokens (`#a6389e`, `#6503a6`,
+  `#1a1a2e`, `#261b31`, `#110c1a`, `#1a1326`)—no hardcoded hex colors outside
+  `:root` / `:root[data-np-theme="dark"]` and never reintroduce retired
+  cobalt/amber colors.
+- **Tailwind CSS v4.3.5 & cascade isolation**: Wrap feature CSS files in
+  `@layer features { ... }` and never style `.np-routed-*`, `.np-side*`,
+  `.np-sidebar-toggle`, `.np-theme-toggle`, `.np-icon`, `.np-icon-button`, or
+  bare `body` inside feature stylesheets. Use `@icon(...)` from `icons.svg`
+  (`stroke="currentColor"`) for all UI icons.
+- **Verify after UI edits**: Run `make generate` (`templ` + Tailwind v4.3.5
+  CSS build), `go test ./...` (including `design_system_test.go`), and the
+  `.cjs` UI unit tests, and check Light + Dark and Desktop + Mobile viewports.

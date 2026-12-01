@@ -4,7 +4,7 @@ DB_DSN ?= $(if $(NAKPANEL_DATABASE_URL),$(NAKPANEL_DATABASE_URL),postgres://post
 VERSION ?= $(shell cat VERSION 2>/dev/null || echo dev)
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS := -X github.com/nakroteck/nakpanel/internal/version.Version=$(VERSION) -X github.com/nakroteck/nakpanel/internal/version.Commit=$(COMMIT)
-TAILWIND_VERSION ?= v3.4.17
+TAILWIND_VERSION ?= v4.3.5
 TAILWIND_BIN ?= bin/tailwindcss
 
 generate: sqlc-generate templ-generate tailwind-build
@@ -17,7 +17,7 @@ templ-generate:
 
 tailwind-download:
 	@mkdir -p bin
-	@if [ ! -x "$(TAILWIND_BIN)" ] || ! "$(TAILWIND_BIN)" --help >/dev/null 2>&1; then \
+	@if [ ! -x "$(TAILWIND_BIN)" ] || ! "$(TAILWIND_BIN)" --help 2>&1 | grep -q "$(TAILWIND_VERSION)"; then \
 		os="$$(uname -s | tr '[:upper:]' '[:lower:]')"; \
 		arch="$$(uname -m)"; \
 		case "$$os" in darwin) os="macos" ;; linux) os="linux" ;; *) echo "unsupported OS for Tailwind standalone: $$os" >&2; exit 1 ;; esac; \
@@ -33,7 +33,7 @@ tailwind-download:
 
 tailwind-build: tailwind-download
 	@if [ -x "$(TAILWIND_BIN)" ]; then \
-		BROWSERSLIST_IGNORE_OLD_DATA=1 "$(TAILWIND_BIN)" -i internal/control/web/assets/input.css -o internal/control/web/static/app.css --minify --content 'internal/control/web/**/*.{templ,js,go}'; \
+		BROWSERSLIST_IGNORE_OLD_DATA=1 "$(TAILWIND_BIN)" -i internal/control/web/assets/input.css -o internal/control/web/static/app.css --minify; \
 	elif [ ! -s internal/control/web/static/app.css ]; then \
 		echo "Tailwind compiler and committed embedded CSS are both unavailable" >&2; \
 		exit 1; \

@@ -489,6 +489,7 @@ func (s *Server) phpWorkerMutationRequest(w http.ResponseWriter, r *http.Request
 
 func (s *Server) writePHPApplicationSuccess(w http.ResponseWriter, r *http.Request, actor auth.SessionUser, siteID int64, status int, notice string, payload map[string]any) {
 	if wantsSPAJSON(r) {
+		payload["notice"], _ = dashboardNotice(notice)
 		writeSPAJSON(w, status, payload)
 		return
 	}

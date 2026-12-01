@@ -194,10 +194,11 @@ type FileReadReq struct {
 }
 
 type FileReadResult struct {
-	Path    string `json:"path"`
-	Content string `json:"content"`
-	SHA256  string `json:"sha256"`
-	Mode    uint32 `json:"mode"`
+	Path     string `json:"path"`
+	Content  string `json:"content"`
+	SHA256   string `json:"sha256"`
+	Mode     uint32 `json:"mode"`
+	ReadOnly bool   `json:"read_only"`
 }
 
 type FileWriteReq struct {
@@ -863,20 +864,20 @@ type ApplySiteRuntimeReq struct {
 }
 
 type UpdateSiteSettingsReq struct {
-	SiteID               int64  `json:"site_id"`
-	Section              string `json:"-"`
-	DesiredStatus        string `json:"desired_status"`
-	DesiredPHPVersion    string `json:"desired_php_version"`
-	DesiredHTTPSRedirect bool   `json:"desired_https_redirect"`
+	PreserveStatus        bool   `json:"-"`
+	PreserveHTTPSRedirect bool   `json:"-"`
+	SiteID                int64  `json:"site_id"`
+	Section               string `json:"-"`
+	DesiredStatus         string `json:"desired_status"`
+	DesiredPHPVersion     string `json:"desired_php_version"`
+	DesiredHTTPSRedirect  bool   `json:"desired_https_redirect"`
 }
 
 type UpdateSitePHPSettingsReq struct {
-	SiteID               int64           `json:"site_id"`
-	ActorUserID          int64           `json:"-"`
-	DesiredStatus        string          `json:"desired_status"`
-	DesiredPHPVersion    string          `json:"desired_php_version"`
-	DesiredHTTPSRedirect bool            `json:"desired_https_redirect"`
-	PolicyPatch          json.RawMessage `json:"policy_patch"`
+	SiteID            int64           `json:"site_id"`
+	ActorUserID       int64           `json:"-"`
+	DesiredPHPVersion string          `json:"desired_php_version"`
+	PolicyPatch       json.RawMessage `json:"policy_patch"`
 }
 
 type DNSRecord struct {

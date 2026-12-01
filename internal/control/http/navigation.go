@@ -3,6 +3,7 @@ package panelhttp
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,6 +14,15 @@ import (
 
 func wantsWorkspaceFragment(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.Header.Get("X-Nakpanel-Fragment") == "main"
+}
+
+func workspaceFragmentTarget(r *http.Request) (string, bool) {
+	if !wantsWorkspaceFragment(r) {
+		return "", false
+	}
+	target := strings.TrimSpace(r.Header.Get("X-Nakpanel-Target"))
+	keepShell := r.Header.Get("X-Nakpanel-Keep-Shell") == "true" || target != ""
+	return target, keepShell
 }
 
 func isPrefetchRequest(r *http.Request) bool {
@@ -62,13 +72,22 @@ func (w prefetchResponseWriter) Flush() {
 
 func (w prefetchResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+func addFragmentVary(w http.ResponseWriter) {
+	existing := w.Header().Values("Vary")
+	for _, h := range []string{"X-Nakpanel-Fragment", "X-Nakpanel-Target", "X-Nakpanel-Keep-Shell"} {
+		if !slices.Contains(existing, h) {
+			w.Header().Add("Vary", h)
+		}
+	}
+}
+
 // Apply the same fragment authentication contract to specialized workspace handlers
 // (files, setup, removal) as to the central workspace handler.
 func (s *Server) fragmentRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fragment := r.Header.Get("X-Nakpanel-Fragment") == "main"
 		if fragment {
-			w.Header().Add("Vary", "X-Nakpanel-Fragment")
+			addFragmentVary(w)
 			w.Header().Set("Cache-Control", "no-store")
 			if _, ok := s.currentUser(w, r); !ok {
 				return
@@ -95,14 +114,20 @@ func (s *Server) fragmentRequests(next http.Handler) http.Handler {
 }
 
 func (s *Server) renderRoutedPage(w http.ResponseWriter, r *http.Request, title string, user auth.SessionUser, data dashboard.Data, actions web.DashboardActions, view web.WorkspaceView) {
-	s.loadOperationsView(r, user, &view)
+	target, keepShell := workspaceFragmentTarget(r)
+	view.KeepShell = keepShell
+	view.Target = target
+	if !keepShell || view.Route == "activity" || view.Route == "dashboard" {
+		s.loadOperationsView(r, user, &view)
+	}
 	view.InstantNavDisabled = s.disableInstantNav
 	if wantsWorkspaceFragment(r) {
+		addFragmentVary(w)
 		w.Header().Set("Cache-Control", "no-store")
 		renderPage(w, r, web.RoutedFragment(title, user, data, actions, view))
 		return
 	}
-	w.Header().Add("Vary", "X-Nakpanel-Fragment")
+	addFragmentVary(w)
 	renderPage(w, r, web.RoutedDashboardPage(title, user, data, actions, view))
 }
 

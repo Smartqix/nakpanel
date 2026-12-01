@@ -213,3 +213,36 @@ func operationTestRows(_ time.Time) *sqlmock.Rows {
 		"started_at", "completed_at", "created_at", "updated_at",
 	})
 }
+
+func TestCachedServerInventoryUsesPersistedExpiry(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		expiry time.Time
+		fresh  bool
+	}{
+		{"fresh", now.Add(time.Minute), true},
+		{"expires now", now, false},
+		{"expired", now.Add(-time.Minute), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			checked := now.Add(-time.Minute)
+			mock.ExpectQuery("SELECT id,kind,resource_key,health_status,payload,last_error,").WithArgs("server", "host").
+				WillReturnRows(sqlmock.NewRows([]string{"id", "kind", "resource_key", "health_status", "payload", "last_error", "checked_at", "expires_at", "created_at", "updated_at"}).
+					AddRow(1, "server", "host", "healthy", []byte(`{"hostname":"cached.test","status":"healthy"}`), "", checked, tc.expiry, checked, checked))
+			m := &Manager{store: NewStore(db, nil), now: func() time.Time { return now }}
+			inventory, fresh := m.CachedServerInventory(context.Background())
+			if inventory == nil || inventory.Hostname != "cached.test" || !inventory.CheckedAt.Equal(checked) || fresh != tc.fresh {
+				t.Fatalf("cache=%+v fresh=%t, want persisted inventory and fresh=%t", inventory, fresh, tc.fresh)
+			}
+			if err := mock.ExpectationsWereMet(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

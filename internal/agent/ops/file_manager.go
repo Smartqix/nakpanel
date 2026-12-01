@@ -273,7 +273,10 @@ func (m *FileManager) ReadFile(ctx context.Context, req types.FileReadReq) (type
 		return types.FileReadResult{}, errors.New("file is not editable text")
 	}
 	hash := sha256.Sum256(data)
-	return types.FileReadResult{Path: rel, Content: string(data), SHA256: hex.EncodeToString(hash[:]), Mode: uint32(info.Mode().Perm())}, nil
+	return types.FileReadResult{
+		Path: rel, Content: string(data), SHA256: hex.EncodeToString(hash[:]), Mode: uint32(info.Mode().Perm()),
+		ReadOnly: !canEditOwnedFile(info, id) || !canWriteParent(full, id),
+	}, nil
 }
 
 func (m *FileManager) WriteFile(ctx context.Context, req types.FileWriteReq) (types.FileMutationResult, error) {
@@ -293,7 +296,7 @@ func (m *FileManager) WriteFile(ctx context.Context, req types.FileWriteReq) (ty
 	if len(req.Content) > maxEditableBytes || !utf8.ValidString(req.Content) || strings.IndexByte(req.Content, 0) >= 0 {
 		return types.FileMutationResult{}, errors.New("file content is not valid editable text")
 	}
-	if !canAccess(info, id, 0o2) || !ownedBy(info, id.uid) {
+	if !canEditOwnedFile(info, id) {
 		return types.FileMutationResult{}, errFileForbidden
 	}
 	current, err := os.ReadFile(full)
@@ -1201,9 +1204,17 @@ func ownedByIdentity(info os.FileInfo, id siteIdentity) bool {
 	return ok && int(stat.Uid) == id.uid && int(stat.Gid) == id.gid
 }
 
+func canEditOwnedFile(info os.FileInfo, id siteIdentity) bool {
+	return ownedBy(info, id.uid) && canAccess(info, id, 0o2)
+}
+
+func canWriteParent(destination string, id siteIdentity) bool {
+	parent, err := os.Stat(filepath.Dir(destination))
+	return err == nil && canAccess(parent, id, 0o3)
+}
+
 func writeOwnedFileAtomic(ctx context.Context, destination string, reader io.Reader, mode os.FileMode, id siteIdentity) error {
-	parentInfo, err := os.Stat(filepath.Dir(destination))
-	if err != nil || !canAccess(parentInfo, id, 0o3) {
+	if !canWriteParent(destination, id) {
 		return errFileForbidden
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(destination), ".nakpanel-write-*")

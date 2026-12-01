@@ -73,7 +73,7 @@ func (s *SQLStore) SiteIdentity(ctx context.Context, siteID int64) (SiteIdentity
 		return SiteIdentity{}, ErrNotFound
 	}
 	var identity SiteIdentity
-	err := s.db.QueryRowContext(ctx, `SELECT site.id,application.id,site.subscription_id,subscription.customer_id,site.domain,application.php_version
+	err := s.db.QueryRowContext(ctx, `SELECT site.id,application.id,site.subscription_id,subscription.customer_id,site.domain,`+applicationPHPVersionSQL+`
 FROM sites site JOIN subscriptions subscription ON subscription.id=site.subscription_id
 JOIN php_applications application ON application.site_id=site.id WHERE site.id=$1`, siteID).Scan(
 		&identity.ID, &identity.ApplicationID, &identity.SubscriptionID, &identity.CustomerID, &identity.Domain, &identity.PHPVersion,
@@ -134,8 +134,11 @@ func scanApplication(row interface{ Scan(...any) error }) (applicationRecord, er
 	return record, nil
 }
 
+// The site owns the applied classic runtime. Managed applications own their deployment runtime.
+const applicationPHPVersionSQL = `CASE WHEN application.hosting_mode='managed' THEN application.php_version ELSE site.php_version END`
+
 const applicationSelect = `SELECT application.id,application.subscription_id,application.site_id,
-subscription.customer_id,account.username,site.domain,application.hosting_mode,application.php_version,
+subscription.customer_id,account.username,site.domain,application.hosting_mode,` + applicationPHPVersionSQL + `,
 COALESCE(application.repository_id,0),application.repository_ref,application.framework_profile,
 application.public_path,application.health_path,application.shared_paths,application.composer_install,
 application.composer_allow_scripts,application.composer_allow_plugins,application.release_retention,
@@ -315,6 +318,9 @@ func (s *SQLStore) ConfigureApplication(ctx context.Context, actorID, siteID int
 	input, err = validateApplicationConfiguration(input, record.spec.Policy, record.spec.HostingMode)
 	if err != nil {
 		return types.PHPApplicationSpec{}, invalidInput(err)
+	}
+	if input.HostingMode == types.PHPHostingModeClassic && input.PHPVersion != record.spec.PHPVersion {
+		return types.PHPApplicationSpec{}, invalidInput(errors.New("change the classic runtime version in PHP settings"))
 	}
 	if err = recheckRuntime(runtime, input.PHPVersion); err != nil {
 		return types.PHPApplicationSpec{}, err

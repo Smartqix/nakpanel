@@ -29,6 +29,12 @@ Current development capabilities; platform and release limits are in
   flow when the subscription permits it. Setup waits for DNS, certificate
   installation and HTTPS activation; DNS delays continue in the background.
   SSL-only retry preserves the website, and hidden files remain protected.
+- **Last successful website check** beside hosting status shows the most recent
+  successful HTTPS request to the domain's home page through the local nginx
+  listener. Nakpanel verifies the hostname and certificate, follows up to three
+  redirects on the same HTTPS origin, and requires a 2xx response. The worker
+  checks up to 16 eligible domains per minute, with at least five minutes between
+  attempts per domain. Failed checks preserve the previous UTC timestamp.
 - Privileged Unix-socket agent for Linux provisioning work.
 - Subscription system accounts with honest account-level disk quotas and
   per-domain document-root usage.

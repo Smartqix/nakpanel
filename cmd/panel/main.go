@@ -115,7 +115,7 @@ func main() {
 	}
 	phpApplicationManager := controlphpapp.NewManager(phpApplicationStore, workspaceStore, agentCapabilities)
 	dashboardStore := dashboard.NewStore(
-		dashboardQuerier{queries: queries},
+		queries,
 		dashboard.WithPhase6Reader(dashboard.NewSQLPhase6Store(db)),
 		dashboard.WithQuotaReader(quotaStore),
 		dashboard.WithScopedReader(workspaceStore),
@@ -208,37 +208,6 @@ func main() {
 	}
 }
 
-type dashboardQuerier struct{ queries *store.Queries }
-
-func (q dashboardQuerier) ListSites(ctx context.Context) ([]store.Site, error) {
-	rows, err := q.queries.ListSites(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]store.Site, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, store.Site{
-			ID: row.ID, OwnerUserID: row.OwnerUserID, Username: row.Username, Domain: row.Domain,
-			PhpVersion: row.PhpVersion, Status: row.Status, LastError: row.LastError,
-			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, TlsStatus: row.TlsStatus,
-			TlsIssuer: row.TlsIssuer, TlsCertPath: row.TlsCertPath, TlsKeyPath: row.TlsKeyPath,
-			TlsExpiresAt: row.TlsExpiresAt, TlsLastError: row.TlsLastError,
-			SubscriptionID: row.SubscriptionID, CustomerID: row.CustomerID,
-			DesiredStatus: row.DesiredStatus, DesiredPhpVersion: row.DesiredPhpVersion,
-			HttpsRedirect: row.HttpsRedirect, DesiredHttpsRedirect: row.DesiredHttpsRedirect,
-			SettingsStatus: row.SettingsStatus, SettingsError: row.SettingsError, TlsAutoRenew: row.TlsAutoRenew,
-			SystemAccountID: row.SystemAccountID, DocumentRoot: row.DocumentRoot,
-			ParentSiteID: row.ParentSiteID, DnsZoneMode: row.DnsZoneMode,
-			RemovalState: row.RemovalState,
-		})
-	}
-	return items, nil
-}
-
-func (q dashboardQuerier) ListDatabases(ctx context.Context) ([]store.Database, error) {
-	return q.queries.ListDatabases(ctx)
-}
-
 func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelRuntimeConfig) (*river.Client[*sql.Tx], *serveradmin.Manager, *databaseadmin.Manager, *dnstemplate.Manager, *controlphpapp.SQLStore, *controlwordpress.SQLStore, error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &operations.DispatchWorker{Store: operations.NewStore(db)})
@@ -302,6 +271,7 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	river.AddWorker(workers, controlmaintenance.NewPruneSiteWorker(maintenanceService))
 	river.AddWorker(workers, controlmaintenance.NewDeleteBackupWorker(maintenanceService))
 	river.AddWorker(workers, controlmaintenance.NewReconcileWorker(maintenanceService))
+	river.AddWorker(workers, controlmaintenance.NewWebsiteCheckWorker(db))
 	river.AddWorker(workers, controlmaintenance.NewMailQueueSweepWorker(maintenanceService, agent))
 	hostingStateWorker := controlquota.NewSetHostingStateWorker(agent, db)
 	hostingStateWorker.SetApplicationReconciler(phpApplicationStore)
@@ -376,6 +346,7 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	client, err := river.NewClient(riverdatabasesql.New(db), &river.Config{
 		WorkerMiddleware: []rivertype.WorkerMiddleware{&operations.JobContextMiddleware{}, provision.NewSiteJobFence(db)},
 		PeriodicJobs: []*river.PeriodicJob{
+			river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) { return controlmaintenance.WebsiteCheckArgs{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
 			river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) { return provision.SweepOperationsArgs{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
 			river.NewPeriodicJob(river.PeriodicInterval(2*time.Second), func() (river.JobArgs, *river.InsertOpts) { return operations.DispatchArgs{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
 			river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) { return controlmailimport.ExpirePreviewsArgs{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),

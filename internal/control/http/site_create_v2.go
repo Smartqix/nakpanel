@@ -103,16 +103,6 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 		s.writeWebsiteCreateError(w, r, actor, http.StatusServiceUnavailable, "Website setup is temporarily unavailable.", input)
 		return
 	}
-	if input.Kind == "wordpress" {
-		if err := s.wordpress.PreflightNewSite(r.Context(), actor, input.SubscriptionID); err != nil {
-			if errors.Is(err, controlwordpress.ErrNotFound) {
-				http.NotFound(w, r)
-				return
-			}
-			s.writeWebsiteCreateError(w, r, actor, http.StatusBadRequest, wordpressPreflightMessage(err), input)
-			return
-		}
-	}
 	if actor.Role == auth.RoleAdmin {
 		if supportID := parseFormInt64Default(r, "support_customer_id", 0); supportID > 0 {
 			if s.workspace == nil {
@@ -124,6 +114,16 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 				http.NotFound(w, r)
 				return
 			}
+		}
+	}
+	if input.Kind == "wordpress" {
+		if err := s.wordpress.PreflightNewSite(r.Context(), actor, input.SubscriptionID); err != nil {
+			if errors.Is(err, controlwordpress.ErrNotFound) {
+				http.NotFound(w, r)
+				return
+			}
+			s.writeWebsiteCreateError(w, r, actor, http.StatusBadRequest, wordpressPreflightMessage(err), input)
+			return
 		}
 	}
 	siteID, err := s.sites.CreateSiteFor(r.Context(), actor, actor.ID, types.CreateSiteReq{
@@ -221,7 +221,11 @@ func (s *Server) writeWebsiteCreateError(w http.ResponseWriter, r *http.Request,
 }
 
 func (s *Server) renderWebsiteCreatePage(w http.ResponseWriter, r *http.Request, actor auth.SessionUser, status int, input websiteCreateInput, message string, result *web.SiteCreationResult) {
-	data, err := s.loadDashboard(r.Context(), actor)
+	supportID := int64(0)
+	if actor.Role == auth.RoleAdmin {
+		supportID = parseFormInt64Default(r, "support_customer_id", 0)
+	}
+	data, err := s.loadDashboardSections(r.Context(), actor, sectionsForRoute("site-new", "", supportID, true))
 	if err != nil {
 		http.Error(w, "Could not load website setup", http.StatusServiceUnavailable)
 		return
@@ -236,16 +240,52 @@ func (s *Server) renderWebsiteCreatePage(w http.ResponseWriter, r *http.Request,
 	if s.wordpress == nil && view.SiteCreateKind == "wordpress" {
 		view.SiteCreateKind = "php"
 	}
+	actions := s.dashboardActions(actor)
 	if actor.Role == auth.RoleAdmin {
-		view.SupportCustomerID = parseFormInt64Default(r, "support_customer_id", 0)
+		view.SupportCustomerID = supportID
 		if view.SupportCustomerID > 0 {
+			for _, customer := range data.Customers {
+				if customer.ID == view.SupportCustomerID {
+					name := customer.DisplayName
+					if name == "" {
+						name = customer.Email
+					}
+					view.SupportCustomerName = name
+					view.Title = "Support view"
+					actions = s.dashboardActions(auth.SessionUser{Role: auth.RoleClient})
+					break
+				}
+			}
+			if view.SupportCustomerName == "" {
+				http.NotFound(w, r)
+				return
+			}
 			data = filterDashboardForCustomer(data, view.SupportCustomerID)
+			if view.SelectedSubscription > 0 && !workspaceDetailVisible("subscription-detail", view.SelectedSubscription, data) {
+				http.NotFound(w, r)
+				return
+			}
 		}
+	}
+	if r.Header.Get("X-Nakpanel-Fragment") == "main" && status < http.StatusBadRequest {
+		w.Header().Set("Cache-Control", "no-store")
+		addFragmentVary(w)
+		s.loadOperationsView(r, actor, &view)
+		view.InstantNavDisabled = s.disableInstantNav
+		var body bytes.Buffer
+		if err := web.RoutedFragment("Add Website", actor, data, actions, view).Render(web.WithPanelHostname(r.Context(), r.Host), &body); err != nil {
+			http.Error(w, "Could not render website setup", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		_, _ = body.WriteTo(w)
+		return
 	}
 	view.InstantNavDisabled = s.disableInstantNav
 	w.Header().Add("Vary", "X-Nakpanel-Fragment")
 	var body bytes.Buffer
-	if err := web.RoutedDashboardPage("Add Website", actor, data, s.dashboardActions(actor), view).Render(r.Context(), &body); err != nil {
+	if err := web.RoutedDashboardPage("Add Website", actor, data, actions, view).Render(web.WithPanelHostname(r.Context(), r.Host), &body); err != nil {
 		http.Error(w, "Could not render website setup", http.StatusInternalServerError)
 		return
 	}

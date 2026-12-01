@@ -2,7 +2,7 @@ version: "3"
 
 vars:
   BIN_DIR: bin
-  TAILWIND_VERSION: v3.4.17
+  TAILWIND_VERSION: v4.3.5
   TAILWIND_BIN: "{{.BIN_DIR}}/tailwindcss"
   DB_DSN:
     sh: echo "${NAKPANEL_DATABASE_URL:-postgres://postgres@localhost:5432/nakpanel?sslmode=disable}"
@@ -34,7 +34,7 @@ tasks:
     desc: Download the Tailwind standalone CLI.
     status:
       - test -x {{.TAILWIND_BIN}}
-      - "{{.TAILWIND_BIN}} --help >/dev/null 2>&1"
+      - "{{.TAILWIND_BIN}} --help 2>&1 | grep -q {{.TAILWIND_VERSION}}"
     cmds:
       - mkdir -p {{.BIN_DIR}}
       - |
@@ -65,7 +65,7 @@ tasks:
     cmds:
       - |
         if test -x "{{.TAILWIND_BIN}}"; then
-          BROWSERSLIST_IGNORE_OLD_DATA=1 "{{.TAILWIND_BIN}}" -i internal/control/web/assets/input.css -o internal/control/web/static/app.css --minify --content 'internal/control/web/**/*.{templ,js,go}'
+          BROWSERSLIST_IGNORE_OLD_DATA=1 "{{.TAILWIND_BIN}}" -i internal/control/web/assets/input.css -o internal/control/web/static/app.css --minify
         elif ! test -s internal/control/web/static/app.css; then
           echo "Tailwind compiler and committed embedded CSS are both unavailable" >&2
           exit 1

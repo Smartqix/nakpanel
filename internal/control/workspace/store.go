@@ -169,8 +169,9 @@ func (s *Store) ListSitesForUser(ctx context.Context, userID int64) ([]dashboard
 	       r.tls_status, r.tls_issuer, r.tls_expires_at, r.tls_last_error, r.tls_cert_path, r.tls_key_path,
 		       COALESCE(r.subscription_id, 0), COALESCE(r.customer_id, 0), r.desired_status, r.desired_php_version,
 		       r.https_redirect, r.desired_https_redirect, r.settings_status, r.settings_error, r.tls_auto_renew, r.document_root,
-		       COALESCE(r.parent_site_id,0), r.dns_zone_mode,r.removal_state
+		       COALESCE(r.parent_site_id,0), r.dns_zone_mode,r.removal_state,checks.last_successful_at
 FROM sites r JOIN customers c ON c.id = r.customer_id
+LEFT JOIN site_website_checks checks ON checks.site_id = r.id AND checks.domain = r.domain
 WHERE c.login_user_id = $1 OR c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$1) ORDER BY r.domain`, userID)
 	if err != nil {
 		return nil, err
@@ -179,14 +180,15 @@ WHERE c.login_user_id = $1 OR c.reseller_id=(SELECT id FROM reseller_accounts WH
 	var out []dashboard.Site
 	for rows.Next() {
 		var item dashboard.Site
-		var expires sql.NullTime
+		var expires, checkedAt sql.NullTime
 		if err := rows.Scan(&item.ID, &item.Username, &item.Domain, &item.PHPVersion, &item.Status, &item.LastError,
 			&item.TLSStatus, &item.TLSIssuer, &expires, &item.TLSLastError, &item.TLSCertPath, &item.TLSKeyPath,
 			&item.SubscriptionID, &item.CustomerID, &item.DesiredStatus, &item.DesiredPHPVersion,
 			&item.HTTPSRedirect, &item.DesiredHTTPSRedirect, &item.SettingsStatus, &item.SettingsError, &item.TLSAutoRenew,
-			&item.DocumentRoot, &item.ParentSiteID, &item.DNSZoneMode, &item.RemovalState); err != nil {
+			&item.DocumentRoot, &item.ParentSiteID, &item.DNSZoneMode, &item.RemovalState, &checkedAt); err != nil {
 			return nil, err
 		}
+		item.LastSuccessfulWebsiteCheck = dashboard.NullableTime(checkedAt)
 		item.TLSExpiresAt = dashboard.NullableTime{Time: expires.Time, Valid: expires.Valid}
 		out = append(out, item)
 	}
@@ -297,7 +299,7 @@ ORDER BY dr.zone_id,dr.host,dr.record_type,dr.id`, userID)
 	return data, recordRows.Err()
 }
 
-func (s *Store) Search(ctx context.Context, actor auth.SessionUser, query string, limit int) ([]types.SearchResult, error) {
+func (s *Store) Search(ctx context.Context, actor auth.SessionUser, query string, limit int, customerID int64) ([]types.SearchResult, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return []types.SearchResult{}, nil
@@ -307,8 +309,9 @@ func (s *Store) Search(ctx context.Context, actor auth.SessionUser, query string
 	}
 	rows, err := s.db.QueryContext(ctx, `
 WITH visible_customers AS (
-  SELECT c.id FROM customers c WHERE $2::text = 'admin' OR c.login_user_id = $3
-  OR ($2::text='reseller' AND c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$3))
+  SELECT c.id FROM customers c WHERE ($5::bigint=0 OR c.id=$5)
+  AND ($2::text='admin' OR c.login_user_id=$3
+       OR ($2::text='reseller' AND c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$3)))
 ), results AS (
   SELECT 'site'::text kind, r.id, r.domain label, r.status detail, '/sites/' || r.id url, 1 rank
   FROM sites r WHERE r.customer_id IN (SELECT id FROM visible_customers) AND r.domain ILIKE '%' || $1 || '%'
@@ -332,14 +335,14 @@ WITH visible_customers AS (
   WHERE sub.customer_id IN (SELECT id FROM visible_customers) AND (lower(mb.local_part)||'@'||md.domain) ILIKE '%' || $1 || '%'
   UNION ALL
   SELECT 'customer', c.id, COALESCE(NULLIF(c.display_name,''),c.email), c.email, '/customers/' || c.id, 4
-  FROM customers c WHERE ($2::text = 'admin' OR ($2::text='reseller' AND c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$3))) AND (c.email ILIKE '%' || $1 || '%' OR c.display_name ILIKE '%' || $1 || '%')
+  FROM customers c WHERE $5::bigint=0 AND ($2::text = 'admin' OR ($2::text='reseller' AND c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$3))) AND (c.email ILIKE '%' || $1 || '%' OR c.display_name ILIKE '%' || $1 || '%')
 )
-SELECT kind,id,label,detail,url FROM results ORDER BY rank,label LIMIT $4`, query, string(actor.Role), actor.ID, limit)
+SELECT kind,id,label,detail,url FROM results ORDER BY rank,label,id LIMIT $4`, query, string(actor.Role), actor.ID, limit, customerID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var results []types.SearchResult
+	results := make([]types.SearchResult, 0)
 	for rows.Next() {
 		var item types.SearchResult
 		if err := rows.Scan(&item.Kind, &item.ID, &item.Label, &item.Detail, &item.URL); err != nil {

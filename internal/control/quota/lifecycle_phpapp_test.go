@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/nakroteck/nakpanel/internal/testutil/removaldb"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"github.com/riverqueue/river"
 )
@@ -73,7 +74,7 @@ func TestManagedActiveHostingStateFailsClosedWithoutReconciler(t *testing.T) {
 	defer db.Close()
 	mock.ExpectQuery(`SELECT CASE WHEN s.desired_status='active'`).WithArgs(int64(42)).WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("active"))
 	mock.ExpectQuery(`SELECT COALESCE.*hosting_mode FROM php_applications`).WithArgs(int64(42)).WillReturnRows(sqlmock.NewRows([]string{"mode"}).AddRow("managed"))
-	mock.ExpectExec(`UPDATE sites SET last_error`).WithArgs(int64(42), sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`UPDATE sites SET last_error`).WithArgs(int64(42), sqlmock.AnyArg(), nil).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(`INSERT INTO audit_events`).WithArgs(int64(42), sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
 	agent := &managedLifecycleAgent{}
 	err = NewSetHostingStateWorker(agent, db).Work(context.Background(), &river.Job[SetHostingStateArgs]{Args: SetHostingStateArgs{SiteID: 42, State: "active"}})
@@ -164,5 +165,48 @@ func TestHostingStateConvergenceImmediatelyReconcilesPHPApplication(t *testing.T
 	}
 	if err = mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type editingSiteRuntimeAgent struct {
+	lifecycleHostingAgent
+	apply func(context.Context, types.ApplySiteRuntimeReq) (types.Response, error)
+}
+
+func (a editingSiteRuntimeAgent) ApplySiteRuntime(ctx context.Context, req types.ApplySiteRuntimeReq) (types.Response, error) {
+	return a.apply(ctx, req)
+}
+
+func TestClassicRuntimeRechecksNewPHPIntentBeforeAcknowledging(t *testing.T) {
+	for _, firstFails := range []bool{false, true} {
+		t.Run(map[bool]string{false: "stale success", true: "stale failure"}[firstFails], func(t *testing.T) {
+			db := removaldb.New(t, "")
+			id := removaldb.Site(t, db, 1, "acknowledge.test", nil)
+			var versions []string
+			agent := editingSiteRuntimeAgent{apply: func(ctx context.Context, req types.ApplySiteRuntimeReq) (types.Response, error) {
+				versions = append(versions, req.DesiredPHPVersion)
+				if len(versions) == 1 {
+					_, err := db.ExecContext(ctx, `UPDATE sites SET desired_php_version='8.5',settings_status='pending',updated_at=clock_timestamp() WHERE id=$1`, id)
+					if err != nil {
+						return types.Response{}, err
+					}
+					if firstFails {
+						return types.Response{}, errors.New("superseded runtime attempt failed")
+					}
+				}
+				return types.Response{OK: true}, nil
+			}}
+			worker := NewSetHostingStateWorker(agent, db)
+			if err := worker.Work(context.Background(), &river.Job[SetHostingStateArgs]{Args: SetHostingStateArgs{SiteID: id, State: "active"}}); err != nil {
+				t.Fatal(err)
+			}
+			if len(versions) != 2 || versions[0] != "8.4" || versions[1] != "8.5" {
+				t.Fatalf("agent applied versions: %v", versions)
+			}
+			var matched bool
+			if err := db.QueryRow(`SELECT settings_status='in_sync' AND desired_php_version=php_version AND php_version='8.5' FROM sites WHERE id=$1`, id).Scan(&matched); err != nil || !matched {
+				t.Fatalf("runtime acknowledgement: matched=%v err=%v", matched, err)
+			}
+		})
 	}
 }

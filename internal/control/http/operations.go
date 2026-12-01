@@ -4,12 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/operations"
 	"github.com/nakroteck/nakpanel/internal/control/provision"
 	"github.com/nakroteck/nakpanel/internal/control/web"
-	"net/http"
-	"strconv"
+)
+
+var (
+	operationsStreamPollInterval      = 2 * time.Second
+	operationsStreamHeartbeatInterval = 15 * time.Second
 )
 
 type OperationsService interface {
@@ -63,6 +73,16 @@ func operationsFilter(r *http.Request) (operations.Filter, error) {
 		}
 	}
 	if len(f.Search) > 200 {
+		return f, operations.ErrInvalid
+	}
+	switch f.Status {
+	case "", "open", "acknowledged", "resolved", "active", "finished", "unread", "all":
+	default:
+		return f, operations.ErrInvalid
+	}
+	switch f.Severity {
+	case "", "info", "warning", "critical":
+	default:
 		return f, operations.ErrInvalid
 	}
 	return f, nil
@@ -130,6 +150,228 @@ func (s *Server) handleOperationEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(p)
+}
+
+func parseOperationsStreamCursor(r *http.Request) (int64, error) {
+	raw := strings.TrimSpace(r.Header.Get("Last-Event-ID"))
+	if raw == "" {
+		raw = strings.TrimSpace(r.URL.Query().Get("after"))
+	}
+	if raw == "" {
+		return 0, nil
+	}
+	cursor, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || cursor < 0 {
+		return 0, operations.ErrInvalid
+	}
+	return cursor, nil
+}
+
+func writeSSEEvent(w io.Writer, id int64, event string, payload any) error {
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", id, event, encoded)
+	return err
+}
+
+func flushSSE(rc *http.ResponseController, writeFn func() error) error {
+	if err := rc.SetWriteDeadline(time.Now().Add(15 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
+	if err := writeFn(); err != nil {
+		return err
+	}
+	if err := rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
+	_ = rc.SetWriteDeadline(time.Time{})
+	return nil
+}
+
+func (s *Server) handleOperationsStream(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	actor, ok := s.currentUser(w, r, func() { http.Error(w, "Unauthorized", http.StatusUnauthorized) })
+	if !ok {
+		return
+	}
+	var sessionToken string
+	if cookie, err := r.Cookie(SessionCookieName); err == nil {
+		sessionToken = cookie.Value
+	}
+	if s.operations == nil {
+		http.Error(w, "Operations unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	f, err := operationsFilter(r)
+	if err != nil {
+		operationsError(w, err)
+		return
+	}
+	cursor, err := parseOperationsStreamCursor(r)
+	if err != nil {
+		operationsError(w, err)
+		return
+	}
+
+	taskFilter := f
+	taskFilter.ActiveFirst = true
+	taskFilter.Before = 0
+	taskFilter.Search = ""
+	taskFilter.Status = ""
+	taskFilter.Severity = ""
+	if taskFilter.Limit == 0 {
+		taskFilter.Limit = 8
+	}
+
+	fetchTasksPage := func() (operations.Page, error) {
+		qctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		return s.operations.Page(qctx, actor, "tasks", taskFilter)
+	}
+
+	initialPage, err := fetchTasksPage()
+	if err != nil {
+		operationsError(w, err)
+		return
+	}
+	if cursor == 0 && strings.TrimSpace(r.Header.Get("Last-Event-ID")) == "" {
+		cursor = initialPage.Cursor
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Time{})
+	w.WriteHeader(http.StatusOK)
+
+	lastActiveTasks := initialPage.Counts.ActiveTasks
+	emitSnapshot := func(page operations.Page) error {
+		lastActiveTasks = page.Counts.ActiveTasks
+		tasks := page.Tasks
+		if tasks == nil {
+			tasks = []operations.Operation{}
+		}
+		payload := struct {
+			Cursor int64                  `json:"cursor"`
+			Counts operations.Counts      `json:"counts"`
+			Tasks  []operations.Operation `json:"tasks"`
+		}{
+			Cursor: cursor,
+			Counts: page.Counts,
+			Tasks:  tasks,
+		}
+		return flushSSE(rc, func() error {
+			return writeSSEEvent(w, cursor, "snapshot", payload)
+		})
+	}
+
+	checkStreamSession := func() bool {
+		if s.sessions == nil || sessionToken == "" {
+			return true
+		}
+		qctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		sessionUser, err := s.sessions.Authenticate(qctx, sessionToken)
+		cancel()
+		if err == nil && sessionUser.ID == actor.ID && sessionUser.Role == actor.Role {
+			return true
+		}
+		if r.Context().Err() != nil || (err != nil && !errors.Is(err, auth.ErrSessionNotFound)) {
+			return false
+		}
+		_ = flushSSE(rc, func() error {
+			_, writeErr := io.WriteString(w, "event: auth_expired\ndata: {\"status\":401,\"location\":\"/login\"}\n\n")
+			return writeErr
+		})
+		return false
+	}
+
+	if err := emitSnapshot(initialPage); err != nil {
+		return
+	}
+
+	pollInterval := operationsStreamPollInterval
+	if pollInterval <= 0 {
+		pollInterval = 2 * time.Second
+	}
+	heartbeatInterval := operationsStreamHeartbeatInterval
+	if heartbeatInterval <= 0 {
+		heartbeatInterval = 15 * time.Second
+	}
+	pollTicker := time.NewTicker(pollInterval)
+	defer pollTicker.Stop()
+	pingTicker := time.NewTicker(heartbeatInterval)
+	defer pingTicker.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-pollTicker.C:
+			if r.Context().Err() != nil {
+				return
+			}
+			if !checkStreamSession() {
+				return
+			}
+			hadEvents := false
+			for page := 0; page < 5; page++ {
+				qctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				feed, err := s.operations.Feed(qctx, actor, cursor, f)
+				cancel()
+				if err != nil {
+					return
+				}
+				if len(feed.Events) > 0 {
+					hadEvents = true
+					if err := flushSSE(rc, func() error {
+						for _, event := range feed.Events {
+							if err := writeSSEEvent(w, event.Cursor, "operation_event", event); err != nil {
+								return err
+							}
+						}
+						return nil
+					}); err != nil {
+						return
+					}
+					if feed.Cursor > cursor {
+						cursor = feed.Cursor
+					} else if last := feed.Events[len(feed.Events)-1].Cursor; last > cursor {
+						cursor = last
+					}
+				}
+				if !feed.More || len(feed.Events) == 0 {
+					break
+				}
+			}
+			if hadEvents || lastActiveTasks > 0 {
+				page, err := fetchTasksPage()
+				if err != nil {
+					return
+				}
+				if err := emitSnapshot(page); err != nil {
+					return
+				}
+			}
+		case <-pingTicker.C:
+			if r.Context().Err() != nil {
+				return
+			}
+			if !checkStreamSession() {
+				return
+			}
+			if err := flushSSE(rc, func() error {
+				_, err := io.WriteString(w, ": ping\n\n")
+				return err
+			}); err != nil {
+				return
+			}
+		}
+	}
 }
 func (s *Server) handleOperationDetail(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.operationsUser(w, r)

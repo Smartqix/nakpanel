@@ -150,41 +150,43 @@ func (q *Queries) GetSiteByDomain(ctx context.Context, domain string) (GetSiteBy
 }
 
 const listSites = `-- name: ListSites :many
-SELECT id, owner_user_id, username, domain, php_version, status, last_error, created_at, updated_at, tls_status, tls_issuer, tls_cert_path, tls_key_path, tls_expires_at, tls_last_error, subscription_id, customer_id, desired_status, desired_php_version, https_redirect, desired_https_redirect, settings_status, settings_error, tls_auto_renew, system_account_id, document_root, parent_site_id, dns_zone_mode, removal_state
+SELECT id, owner_user_id, username, domain, php_version, status, last_error, created_at, updated_at, tls_status, tls_issuer, tls_cert_path, tls_key_path, tls_expires_at, tls_last_error, subscription_id, customer_id, desired_status, desired_php_version, https_redirect, desired_https_redirect, settings_status, settings_error, tls_auto_renew, system_account_id, document_root, parent_site_id, dns_zone_mode, removal_state,
+    (SELECT last_successful_at FROM site_website_checks WHERE site_id = sites.id AND domain = sites.domain) AS last_successful_website_check
 FROM sites
 ORDER BY id
 `
 
 type ListSitesRow struct {
-	ID                   int64
-	OwnerUserID          int64
-	Username             string
-	Domain               string
-	PhpVersion           string
-	Status               string
-	LastError            string
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-	TlsStatus            string
-	TlsIssuer            string
-	TlsCertPath          string
-	TlsKeyPath           string
-	TlsExpiresAt         sql.NullTime
-	TlsLastError         string
-	SubscriptionID       int64
-	CustomerID           int64
-	DesiredStatus        string
-	DesiredPhpVersion    string
-	HttpsRedirect        bool
-	DesiredHttpsRedirect bool
-	SettingsStatus       string
-	SettingsError        string
-	TlsAutoRenew         bool
-	SystemAccountID      int64
-	DocumentRoot         string
-	ParentSiteID         sql.NullInt64
-	DnsZoneMode          string
-	RemovalState         string
+	ID                         int64
+	OwnerUserID                int64
+	Username                   string
+	Domain                     string
+	PhpVersion                 string
+	Status                     string
+	LastError                  string
+	CreatedAt                  time.Time
+	UpdatedAt                  time.Time
+	TlsStatus                  string
+	TlsIssuer                  string
+	TlsCertPath                string
+	TlsKeyPath                 string
+	TlsExpiresAt               sql.NullTime
+	TlsLastError               string
+	SubscriptionID             int64
+	CustomerID                 int64
+	DesiredStatus              string
+	DesiredPhpVersion          string
+	HttpsRedirect              bool
+	DesiredHttpsRedirect       bool
+	SettingsStatus             string
+	SettingsError              string
+	TlsAutoRenew               bool
+	SystemAccountID            int64
+	DocumentRoot               string
+	ParentSiteID               sql.NullInt64
+	DnsZoneMode                string
+	RemovalState               string
+	LastSuccessfulWebsiteCheck sql.NullTime
 }
 
 func (q *Queries) ListSites(ctx context.Context) ([]ListSitesRow, error) {
@@ -226,6 +228,7 @@ func (q *Queries) ListSites(ctx context.Context) ([]ListSitesRow, error) {
 			&i.ParentSiteID,
 			&i.DnsZoneMode,
 			&i.RemovalState,
+			&i.LastSuccessfulWebsiteCheck,
 		); err != nil {
 			return nil, err
 		}

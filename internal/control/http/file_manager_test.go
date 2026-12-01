@@ -3,6 +3,9 @@ package panelhttp
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -21,14 +24,18 @@ import (
 )
 
 type fakeFileManagerService struct {
-	batches   map[string]types.FileBatchReq
-	site      controlfiles.Site
-	listing   types.FileListResult
-	staged    bool
-	imported  bool
-	uploadMax int64
-	siteErr   error
-	listErr   error
+	batches     map[string]types.FileBatchReq
+	site        controlfiles.Site
+	listing     types.FileListResult
+	readResult  *types.FileReadResult
+	writeResult types.FileMutationResult
+	staged      bool
+	imported    bool
+	uploadMax   int64
+	siteErr     error
+	listErr     error
+	readErr     error
+	writeErr    error
 }
 
 func (f *fakeFileManagerService) UploadMaxBytes() int64 {
@@ -64,10 +71,19 @@ func (f *fakeFileManagerService) Search(context.Context, auth.SessionUser, int64
 	return f.site, types.FileSearchResult{}, nil
 }
 func (f *fakeFileManagerService) Read(context.Context, auth.SessionUser, int64, string) (controlfiles.Site, types.FileReadResult, error) {
+	if f.readErr != nil {
+		return f.site, types.FileReadResult{}, f.readErr
+	}
+	if f.readResult != nil {
+		return f.site, *f.readResult, nil
+	}
 	return f.site, types.FileReadResult{Path: "index.php", Content: "hello", SHA256: "hash", Mode: 0o644}, nil
 }
 func (f *fakeFileManagerService) Write(context.Context, auth.SessionUser, int64, types.FileWriteReq) (types.FileMutationResult, error) {
-	return types.FileMutationResult{}, nil
+	if f.writeErr != nil {
+		return types.FileMutationResult{}, f.writeErr
+	}
+	return f.writeResult, nil
 }
 func (f *fakeFileManagerService) Create(context.Context, auth.SessionUser, int64, types.FileCreateReq) (types.FileMutationResult, error) {
 	return types.FileMutationResult{}, nil
@@ -242,5 +258,159 @@ func TestFileManagerDeleteRejectsMalformedFormBeforeAgentCall(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnprocessableEntity || len(files.batches) != 0 {
 		t.Fatalf("invalid delete status=%d calls=%d body=%s", rec.Code, len(files.batches), rec.Body.String())
+	}
+}
+
+func TestFileEditorAndSaveJSONResponses(t *testing.T) {
+	files := &fakeFileManagerService{
+		site: controlfiles.Site{ID: 7, Username: "npdemo", Domain: "owned.test", CustomerID: 88, SubscriptionID: 20},
+		readResult: &types.FileReadResult{
+			Path:     "public_html/index.php",
+			Content:  "<?php echo 'hi';",
+			SHA256:   "abc123",
+			Mode:     0o644,
+			ReadOnly: true,
+		},
+	}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: &fakeDashboardReader{}, FileManager: files})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	// GET edit with Accept: application/json and support prefix.
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/support/customers/88/sites/7/files/edit?path=public_html/index.php", nil)
+	req.Header.Set("Accept", "application/json")
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET edit JSON = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var editResp struct {
+		OK        bool   `json:"ok"`
+		Path      string `json:"path"`
+		Content   string `json:"content"`
+		SHA256    string `json:"sha256"`
+		SizeBytes int    `json:"size_bytes"`
+		ReadOnly  bool   `json:"read_only"`
+		SaveURL   string `json:"save_url"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &editResp); err != nil {
+		t.Fatal(err)
+	}
+	if !editResp.OK || editResp.Path != "public_html/index.php" || editResp.Content != "<?php echo 'hi';" ||
+		editResp.SHA256 != "abc123" || editResp.SizeBytes != len("<?php echo 'hi';") || !editResp.ReadOnly ||
+		editResp.SaveURL != "/support/customers/88/sites/7/files/save" {
+		t.Fatalf("unexpected edit JSON: %+v", editResp)
+	}
+
+	// POST save with X-Nakpanel-SPA: true returns new SHA-256 JSON.
+	newContent := "<?php echo 'updated';"
+	wantSum := sha256.Sum256([]byte(newContent))
+	wantHex := hex.EncodeToString(wantSum[:])
+	form := url.Values{"path": {"public_html/index.php"}, "content": {newContent}, "sha256": {"abc123"}}
+	req = httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/save", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-SPA", "true")
+	addAuthenticatedCookie(req, cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST save JSON = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var saveResp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &saveResp); err != nil {
+		t.Fatal(err)
+	}
+	if saveResp["ok"] != true || saveResp["path"] != "public_html/index.php" || saveResp["sha256"] != wantHex || saveResp["notice"] != "File saved." {
+		t.Fatalf("unexpected save JSON: %#v", saveResp)
+	}
+
+	// Standard POST save without SPA header still redirects 303.
+	req = httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/save", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	addAuthenticatedCookie(req, cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("standard POST save = %d, want 303", rec.Code)
+	}
+
+	// JSON error mapping for conflict, too large, and validation errors.
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{
+		{controlfiles.ErrConflict, http.StatusConflict},
+		{controlfiles.ErrTooLarge, http.StatusRequestEntityTooLarge},
+		{controlfiles.ErrValidation, http.StatusUnprocessableEntity},
+	} {
+		files.writeErr = tc.err
+		req = httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/save", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Nakpanel-SPA", "true")
+		addAuthenticatedCookie(req, cookie)
+		rec = httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		var errBody map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &errBody); err != nil {
+			t.Fatalf("err=%v invalid JSON %q: %v", tc.err, rec.Body.String(), err)
+		}
+		if rec.Code != tc.want || errBody["ok"] != false || errBody["error"] == "" {
+			t.Fatalf("err=%v status=%d body=%#v", tc.err, rec.Code, errBody)
+		}
+	}
+
+	// Accept: application/json returns canonical path from result.Paths[0].
+	files.writeErr = nil
+	files.writeResult = types.FileMutationResult{Paths: []string{"public_html/canonical.php"}}
+	req = httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/save", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	addAuthenticatedCookie(req, cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Accept JSON save = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var acceptResp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &acceptResp); err != nil {
+		t.Fatal(err)
+	}
+	if acceptResp["ok"] != true || acceptResp["path"] != "public_html/canonical.php" {
+		t.Fatalf("unexpected Accept JSON save response: %#v", acceptResp)
+	}
+}
+
+func TestFileManagerCopyMoveSaveRejectMalformedAndOversizedForms(t *testing.T) {
+	files := &fakeFileManagerService{site: controlfiles.Site{ID: 7, Username: "npdemo", Domain: "owned.test"}, batches: map[string]types.FileBatchReq{}}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: &fakeDashboardReader{}, FileManager: files})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	for _, action := range []string{"copy", "move", "save"} {
+		t.Run(action+"/malformed", func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/"+action, strings.NewReader("paths=%GG"))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Accept", "application/json")
+			req.AddCookie(cookie)
+			req.Header.Set("X-Nakpanel-CSRF", csrfToken(req))
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest || len(files.batches) != 0 {
+				t.Fatalf("%s malformed status=%d calls=%d body=%s", action, rec.Code, len(files.batches), rec.Body.String())
+			}
+		})
+		t.Run(action+"/too-large", func(t *testing.T) {
+			largeBody := "content=" + strings.Repeat("a", maxFormBodyBytes+64)
+			req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/"+action, strings.NewReader(largeBody))
+			req.ContentLength = -1 // exercise MaxBytesReader in ParseForm rather than ContentLength precheck
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Accept", "application/json")
+			req.AddCookie(cookie)
+			req.Header.Set("X-Nakpanel-CSRF", csrfToken(req))
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusRequestEntityTooLarge || len(files.batches) != 0 {
+				t.Fatalf("%s too-large status=%d calls=%d body=%s", action, rec.Code, len(files.batches), rec.Body.String())
+			}
+		})
 	}
 }

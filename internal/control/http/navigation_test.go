@@ -3,17 +3,20 @@ package panelhttp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 	controlfiles "github.com/nakroteck/nakpanel/internal/control/filemanager"
+	"github.com/nakroteck/nakpanel/internal/control/operations"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -144,6 +147,12 @@ func TestWorkspaceRepresentations(t *testing.T) {
 				if !strings.Contains(rec.Header().Get("Vary"), "X-Nakpanel-Fragment") {
 					t.Errorf("%s missing Vary", path)
 				}
+				vary := strings.Join(rec.Header().Values("Vary"), ", ")
+				for _, header := range []string{"X-Nakpanel-Fragment", "X-Nakpanel-Target", "X-Nakpanel-Keep-Shell"} {
+					if !strings.Contains(vary, header) {
+						t.Errorf("%s Vary = %q, missing %s", path, vary, header)
+					}
+				}
 				if fragment {
 					for _, marker := range []string{`data-np-fragment="main"`, `data-np-shell="meta"`, `data-np-shell="sidebar"`, `data-np-shell="topbar"`, `data-np-shell="support"`} {
 						if !strings.Contains(body, marker) {
@@ -171,7 +180,7 @@ func TestWorkspaceRepresentations(t *testing.T) {
 		req.Header.Set("X-Nakpanel-Fragment", "main")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `data-full-document="true"`) || strings.Contains(rec.Body.String(), `data-np-fragment`) {
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `data-np-fragment="main"`) || !strings.Contains(rec.Body.String(), `data-np-editor-form`) || strings.Contains(rec.Body.String(), `data-full-document="true"`) {
 			t.Fatalf("editor fragment: %d %s", rec.Code, rec.Body.String())
 		}
 	}
@@ -296,5 +305,321 @@ func TestFragmentMultipartPOSTPreservesFields(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != 303 || !service.appCalled || service.application.Name != "submitted-name" || service.application.SiteID != 7 || rec.Header().Get("Location") != "/sites/7/containers?notice=service-saved" {
 		t.Fatalf("multipart fields lost: status=%d input=%+v location=%s body=%s", rec.Code, service.application, rec.Header().Get("Location"), rec.Body.String())
+	}
+}
+
+type spyOperationsService struct {
+	pageCalls int
+	views     []string
+}
+
+func (s *spyOperationsService) Page(_ context.Context, _ auth.SessionUser, view string, _ operations.Filter) (operations.Page, error) {
+	s.pageCalls++
+	s.views = append(s.views, view)
+	return operations.Page{}, nil
+}
+func (s *spyOperationsService) Feed(context.Context, auth.SessionUser, int64, operations.Filter) (operations.Feed, error) {
+	return operations.Feed{}, nil
+}
+func (s *spyOperationsService) Issue(context.Context, auth.SessionUser, int64) (operations.Issue, error) {
+	return operations.Issue{}, nil
+}
+func (s *spyOperationsService) Operation(context.Context, auth.SessionUser, int64) (operations.OperationDetail, error) {
+	return operations.OperationDetail{}, nil
+}
+func (s *spyOperationsService) Notification(context.Context, auth.SessionUser, int64, operations.Resource) (operations.Notification, error) {
+	return operations.Notification{}, nil
+}
+func (s *spyOperationsService) MarkNotificationRead(context.Context, auth.SessionUser, int64) error {
+	return nil
+}
+func (s *spyOperationsService) MarkAllNotificationsRead(context.Context, auth.SessionUser, operations.Filter) error {
+	return nil
+}
+func (s *spyOperationsService) ArchiveNotification(context.Context, auth.SessionUser, int64) error {
+	return nil
+}
+func (s *spyOperationsService) AcknowledgeIssue(context.Context, auth.SessionUser, int64) error {
+	return nil
+}
+
+type spyRouteDashboardReader struct {
+	data     dashboard.Data
+	sections []dashboard.LoadSection
+}
+
+func (r *spyRouteDashboardReader) GetDashboard(ctx context.Context, user auth.SessionUser) (dashboard.Data, error) {
+	r.sections = append(r.sections, dashboard.LoadAll)
+	return r.data, nil
+}
+
+func (r *spyRouteDashboardReader) GetDashboardSections(ctx context.Context, user auth.SessionUser, sections dashboard.LoadSection) (dashboard.Data, error) {
+	r.sections = append(r.sections, sections)
+	return r.data, nil
+}
+
+func TestFragmentKeepShellAndTargetSkipOperationsAndShellSections(t *testing.T) {
+	ops := &spyOperationsService{}
+	reader := &spyRouteDashboardReader{data: dashboard.Data{
+		Sites:         []dashboard.Site{{ID: 7, Domain: "owned.test", Username: "owned", Status: "active", CustomerID: 88, SubscriptionID: 20}},
+		Subscriptions: []types.SubscriptionSummary{{ID: 20, CustomerID: 88, SubscriptionName: "Owned hosting", Status: "active"}},
+	}}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: reader, Operations: ops})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	// Keep-shell fragment on /sites skips loadOperationsView and omits shell sections.
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/sites", nil)
+	addAuthenticatedCookie(req, cookie)
+	req.Header.Set("X-Nakpanel-Fragment", "main")
+	req.Header.Set("X-Nakpanel-Keep-Shell", "true")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || ops.pageCalls != 0 {
+		t.Fatalf("keep-shell /sites status=%d opsCalls=%d", rec.Code, ops.pageCalls)
+	}
+	if len(reader.sections) != 1 || reader.sections[0] != (dashboard.LoadSites|dashboard.LoadSubscriptions) {
+		t.Fatalf("/sites sections = %v, want LoadSites|LoadSubscriptions", reader.sections)
+	}
+	vary := strings.Join(rec.Header().Values("Vary"), ", ")
+	for _, header := range []string{"X-Nakpanel-Fragment", "X-Nakpanel-Target", "X-Nakpanel-Keep-Shell"} {
+		if !strings.Contains(vary, header) {
+			t.Fatalf("Vary = %q, missing %s", vary, header)
+		}
+	}
+
+	// X-Nakpanel-Target implies keep-shell on /sites/7?tab=databases.
+	reader.sections = nil
+	req = httptest.NewRequest(http.MethodGet, "https://panel.test/sites/7?tab=databases", nil)
+	addAuthenticatedCookie(req, cookie)
+	req.Header.Set("X-Nakpanel-Fragment", "main")
+	req.Header.Set("X-Nakpanel-Target", "site-tab")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || ops.pageCalls != 0 {
+		t.Fatalf("target /sites/7 status=%d opsCalls=%d", rec.Code, ops.pageCalls)
+	}
+	wantSiteDB := dashboard.LoadSites | dashboard.LoadSubscriptions | dashboard.LoadCapabilities | dashboard.LoadPhase6 | dashboard.LoadDatabases
+	if len(reader.sections) != 1 || reader.sections[0] != wantSiteDB {
+		t.Fatalf("/sites/7?tab=databases sections = %v, want %v", reader.sections, wantSiteDB)
+	}
+
+	// /activity with keep-shell still loads operations and passes 0 sections to dashboard reader.
+	reader.sections = nil
+	req = httptest.NewRequest(http.MethodGet, "https://panel.test/activity", nil)
+	addAuthenticatedCookie(req, cookie)
+	req.Header.Set("X-Nakpanel-Fragment", "main")
+	req.Header.Set("X-Nakpanel-Keep-Shell", "true")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || ops.pageCalls == 0 {
+		t.Fatalf("/activity keep-shell status=%d opsCalls=%d", rec.Code, ops.pageCalls)
+	}
+	if len(reader.sections) != 1 || reader.sections[0] != 0 {
+		t.Fatalf("/activity keep-shell sections = %v, want 0", reader.sections)
+	}
+
+	// /dashboard with keep-shell still loads operations for the Home Operations Cockpit.
+	ops.pageCalls = 0
+	reader.sections = nil
+	req = httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)
+	addAuthenticatedCookie(req, cookie)
+	req.Header.Set("X-Nakpanel-Fragment", "main")
+	req.Header.Set("X-Nakpanel-Keep-Shell", "true")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || ops.pageCalls == 0 {
+		t.Fatalf("/dashboard keep-shell status=%d opsCalls=%d", rec.Code, ops.pageCalls)
+	}
+}
+
+type recordingDomainManager struct {
+	fakeDomainManager
+	settingsReq types.UpdateSiteSettingsReq
+}
+
+func (m *recordingDomainManager) UpdateSiteSettings(_ context.Context, _ auth.SessionUser, req types.UpdateSiteSettingsReq) error {
+	m.settingsReq = req
+	return m.err
+}
+
+func TestInlineToggleJSONResponses(t *testing.T) {
+	reader := &fakeDashboardReader{data: dashboard.Data{
+		Sites: []dashboard.Site{{
+			ID: 7, Domain: "owned.test", Status: "active", DesiredStatus: "active",
+			PHPVersion: "8.4", DesiredPHPVersion: "8.4", TLSStatus: "active", CustomerID: 88, SubscriptionID: 20,
+		}},
+	}}
+	domains := &recordingDomainManager{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: reader, DomainManager: domains})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	// TLS auto-renew SPA JSON response.
+	form := url.Values{"tls_auto_renew": {"true"}}
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/tls-auto-renew", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-SPA", "true")
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !domains.called || !domains.autoRenew {
+		t.Fatalf("tls auto-renew SPA=%d manager=%+v body=%s", rec.Code, domains, rec.Body.String())
+	}
+	var tlsBody map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &tlsBody); err != nil {
+		t.Fatal(err)
+	}
+	if tlsBody["ok"] != true || tlsBody["tls_auto_renew"] != true || tlsBody["notice"] != "Certificate auto-renewal updated." {
+		t.Fatalf("tls JSON = %#v", tlsBody)
+	}
+
+	// HTTPS redirect inline toggle preserves DesiredStatus & DesiredPHPVersion and returns SPA JSON.
+	form = url.Values{"inline_toggle": {"https_redirect"}, "desired_https_redirect": {"true"}}
+	req = httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/hosting", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-SPA", "true")
+	addAuthenticatedCookie(req, cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("https redirect inline toggle=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !domains.settingsReq.PreserveStatus || domains.settingsReq.DesiredStatus != "" || domains.settingsReq.DesiredPHPVersion != "" || !domains.settingsReq.DesiredHTTPSRedirect {
+		t.Fatalf("settingsReq = %+v, want preserved active/8.4 and https_redirect=true", domains.settingsReq)
+	}
+	var httpsBody map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &httpsBody); err != nil {
+		t.Fatal(err)
+	}
+	if httpsBody["ok"] != true || httpsBody["https_redirect"] != true || httpsBody["notice"] != "HTTPS redirect change queued." {
+		t.Fatalf("https JSON = %#v", httpsBody)
+	}
+}
+
+func TestFilterDashboardForCustomerPreservesDNSRecordsAndRetainedBackups(t *testing.T) {
+	data := dashboard.Data{
+		Sites:             []dashboard.Site{{ID: 7, Domain: "owned.test", CustomerID: 88, SubscriptionID: 20}, {ID: 8, Domain: "other.test", CustomerID: 99, SubscriptionID: 30}},
+		Subscriptions:     []types.SubscriptionSummary{{ID: 20, CustomerID: 88}, {ID: 30, CustomerID: 99}},
+		Customers:         []types.Customer{{ID: 88, ResellerID: 2}, {ID: 99, ResellerID: 3}},
+		Resellers:         []types.Reseller{{ID: 2}, {ID: 3}},
+		SubscriptionUsage: []types.SubscriptionUsage{{SubscriptionID: 20}, {SubscriptionID: 30}},
+		UsageAlerts:       []types.UsageAlert{{SubscriptionID: 20}, {SubscriptionID: 30}},
+		Phase6: dashboard.Phase6Data{
+			Backups: []dashboard.Backup{
+				{ID: 1, TargetName: "owned.test", SubscriptionID: 20},
+				{ID: 2, TargetName: "deleted-site.test", SubscriptionID: 20},
+				{ID: 3, TargetName: "owned.test", SubscriptionID: 30},
+			},
+			DNSZones: []dashboard.DNSZone{
+				{ID: 11, SiteID: 7, Domain: "owned.test"},
+				{ID: 12, SiteID: 8, Domain: "other.test"},
+			},
+			DNSRecords: []types.DNSRecord{
+				{ID: 101, ZoneID: 11, Host: "@", Type: "A", Value: "192.0.2.1"},
+				{ID: 102, ZoneID: 12, Host: "@", Type: "A", Value: "192.0.2.2"},
+			},
+		},
+	}
+	filtered := filterDashboardForCustomer(data, 88)
+	if len(filtered.Customers) != 1 || filtered.Customers[0].ID != 88 || len(filtered.Resellers) != 1 || filtered.Resellers[0].ID != 2 || len(filtered.SubscriptionUsage) != 1 || filtered.SubscriptionUsage[0].SubscriptionID != 20 || len(filtered.UsageAlerts) != 1 || filtered.UsageAlerts[0].SubscriptionID != 20 {
+		t.Fatal("support view included rows from a different customer or omitted the selected customer")
+	}
+	if len(filtered.Phase6.Backups) != 2 || filtered.Phase6.Backups[0].ID != 1 || filtered.Phase6.Backups[1].ID != 2 {
+		t.Fatalf("filtered backups = %+v, want IDs 1 and 2", filtered.Phase6.Backups)
+	}
+	if len(filtered.Phase6.DNSRecords) != 1 || filtered.Phase6.DNSRecords[0].ID != 101 {
+		t.Fatalf("filtered DNSRecords = %+v, want ID 101", filtered.Phase6.DNSRecords)
+	}
+}
+
+func TestSupportSearchPassesCustomerScopeAndPrefixesResults(t *testing.T) {
+	ws := &fakeWorkspaceService{
+		results: []types.SearchResult{
+			{Kind: "site", ID: 7, Label: "owned.test", URL: "/sites/7"},
+			{Kind: "database", ID: 11, Label: "owned_db", URL: "/databases?focus=11"},
+			{Kind: "subscription", ID: 20, Label: "Owned Sub", URL: "/subscriptions/20"},
+			{Kind: "mail_domain", ID: 31, Label: "owned.test", URL: "/sites/7?tab=mail"},
+			{Kind: "mailbox", ID: 41, Label: "info@owned.test", URL: "/sites/7?tab=mail"},
+		},
+	}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{Workspace: ws})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/search?q=owned&support_customer_id=88", nil)
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("search status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var payload struct {
+		OK      bool                 `json:"ok"`
+		Results []types.SearchResult `json:"results"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if ws.searchCustomerID != 88 || !payload.OK || len(payload.Results) != 5 {
+		t.Fatalf("support search results = %+v", payload.Results)
+	}
+	for _, r := range payload.Results {
+		if !strings.HasPrefix(r.URL, "/support/customers/88/") {
+			t.Fatalf("unprefixed support URL: %+v", r)
+		}
+	}
+}
+
+func TestSectionsForRouteSkipsServicesOnDNSSSLBackupsAndNarrowsSiteNew(t *testing.T) {
+	for _, tab := range []string{"dns", "ssl", "backups"} {
+		sections := sectionsForRoute("site-detail", tab, 0, false)
+		if sections&dashboard.LoadServices != 0 {
+			t.Fatalf("site-detail tab=%s unexpectedly loaded LoadServices: %v", tab, sections)
+		}
+	}
+	siteNew := sectionsForRoute("site-new", "", 0, false)
+	wantSiteNew := dashboard.LoadSubscriptions | dashboard.LoadCapabilities | dashboard.LoadSites | dashboard.LoadCustomers
+	if siteNew != wantSiteNew {
+		t.Fatalf("site-new sections = %v, want %v", siteNew, wantSiteNew)
+	}
+}
+
+func TestSiteSettingsAndTLSAutoRenewHardening(t *testing.T) {
+	domains := &recordingDomainManager{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DomainManager: domains})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	// Independent toggles preserve unrelated fields under the store lock.
+	for _, tc := range []struct {
+		form      url.Values
+		keepHTTPS bool
+	}{
+		{url.Values{"inline_toggle": {"https_redirect"}, "desired_php_version": {"8.3"}, "desired_status": {"suspended"}}, false},
+		{url.Values{"preserve_https_redirect": {"true"}, "desired_status": {"active"}}, true},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/hosting", strings.NewReader(tc.form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Nakpanel-SPA", "true")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		got := domains.settingsReq
+		if rec.Code != http.StatusOK || got.PreserveHTTPSRedirect != tc.keepHTTPS || got.PreserveStatus == tc.keepHTTPS ||
+			got.DesiredPHPVersion != "" || (!tc.keepHTTPS && got.DesiredStatus != "") {
+			t.Fatalf("partial update = %+v, response %d", got, rec.Code)
+		}
+	}
+
+	// Oversized form triggers MaxBytesError -> 413 on both handleTLSAutoRenew and handleSiteSettings.
+	for _, target := range []string{"/sites/7/tls-auto-renew", "/sites/7/hosting"} {
+		large := "tls_auto_renew=" + strings.Repeat("a", maxFormBodyBytes+64)
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test"+target, strings.NewReader(large))
+		req.ContentLength = -1
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Nakpanel-SPA", "true")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("%s oversized status=%d body=%s", target, rec.Code, rec.Body.String())
+		}
 	}
 }

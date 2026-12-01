@@ -1,0 +1,767 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ settingsSection(data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	<section class={ "np-settings-page " + settingsFocusClass(view) } aria-labelledby="settings-title">
+		<div class="np-routed-page-head">
+			<div>
+				<span class="np-kicker">Server management</span>
+				<h1 id="settings-title">Tools &amp; Settings</h1>
+				<p>Manage the panel, hosting policies, and connected services from one server administration workspace.</p>
+			</div>
+			<span class="np-pill np-pill-run">admin only</span>
+		</div>
+		if view.SettingsFocus != "" {
+			@settingsFocusPanel(data,view)
+		}
+		<section class="np-settings-health" aria-labelledby="settings-health-title" data-np-settings-health>
+			<div class="np-settings-health-head">
+				<div><span class="np-kicker">Current state</span><h3 id="settings-health-title">Server administration health</h3></div>
+				<span class="np-settings-source">Only collected data is reported as live</span>
+			</div>
+			<div class="np-settings-health-grid">
+				<div>
+					if data.QuotaLoadError != "" {
+						<span class="np-health-indicator is-unknown" aria-hidden="true"></span>
+						<p><strong>Capacity policy</strong><span>Capacity state could not be loaded</span></p>
+						<span class="np-pill np-pill-susp">unknown</span>
+					} else {
+						<span class="np-health-indicator is-live" aria-hidden="true"></span>
+						<p><strong>Capacity policy</strong><span>{ settingsCapacitySummary(data.Settings.ServerDiskCapacityMB) }</span></p>
+						<span class="np-pill np-pill-ok">live</span>
+					}
+				</div>
+				<div>
+					if data.PlanLoadError != "" {
+						<span class="np-health-indicator is-unknown" aria-hidden="true"></span>
+						<p><strong>Service plans</strong><span>Plan state could not be loaded</span></p>
+						<span class="np-pill np-pill-susp">unknown</span>
+					} else {
+						<span class="np-health-indicator is-live" aria-hidden="true"></span>
+						<p><strong>Service plans</strong><span>{ formatPlanLimit(len(data.Plans)) } configured</span></p>
+						<span class="np-pill np-pill-ok">live</span>
+					}
+				</div>
+				<div>
+					<span class="np-health-indicator is-checking" aria-hidden="true" data-np-mail-health-indicator></span>
+					<p><strong>Mail service</strong><span data-np-mail-health-copy>Checking the agent</span></p>
+					<span class="np-pill np-pill-pend" data-np-mail-state>checking</span>
+				</div>
+				<div data-np-settings-inventory>
+					<span class="np-health-indicator is-unknown" aria-hidden="true"></span>
+					<p><strong>Host inventory</strong><span data-np-server-inventory-copy>Waiting for inventory</span></p>
+					<span class="np-pill np-pill-susp" data-np-server-inventory-state>unknown</span>
+				</div>
+			</div>
+		</section>
+		<div class="np-settings-toolbar">
+			<label class="np-settings-search">
+				@icon("search")
+				<span class="np-sr-only">Search tools and settings</span>
+				<input type="search" placeholder="Search tools and settings" autocomplete="off" data-np-settings-search/>
+			</label>
+				<span class="np-settings-result-count" aria-live="polite" data-np-settings-result-count>27 tools</span>
+		</div>
+		<div class="np-settings-categories">
+			<section class="np-settings-category" aria-labelledby="settings-general-title" data-np-settings-category>
+				<header><span class="np-settings-category-icon">@icon("settings")</span><div><h3 id="settings-general-title">General Settings</h3><p>Host identity, time, and shared capacity.</p></div></header>
+				<div class="np-settings-tool-list">
+					<a class="np-settings-tool is-actionable" href="/tools-settings/server" data-np-settings-tool data-np-settings-inventory data-np-settings-keywords="hostname public url agent inventory">
+						<span class="np-settings-tool-icon">@icon("globe")</span>
+						<span class="np-settings-tool-copy"><strong>General Server</strong><span data-np-server-hostname>Loading host identity...</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-susp">inventory</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/server" data-np-settings-tool data-np-settings-keywords="time timezone ntp clock date">
+						<span class="np-settings-tool-icon">@icon("activity")</span>
+						<span class="np-settings-tool-copy"><strong>Date &amp; Time</strong><span data-np-server-time>Loading timezone and NTP state...</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-susp">inventory</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="#settings-capacity-title" data-np-settings-tool data-np-settings-keywords="capacity overselling quota disk resources">
+						<span class="np-settings-tool-icon">@icon("activity")</span>
+						<span class="np-settings-tool-copy"><strong>Capacity &amp; Overselling</strong><span>{ settingsCapacitySummary(data.Settings.ServerDiskCapacityMB) }; policy is { data.Settings.OversellPolicy }.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">live</span>@icon("chevron-right")</span>
+					</a>
+				</div>
+			</section>
+			<section class="np-settings-category" aria-labelledby="settings-web-title" data-np-settings-category>
+				<header><span class="np-settings-category-icon">@icon("globe")</span><div><h3 id="settings-web-title">Web &amp; PHP</h3><p>PHP-FPM policy and web service configuration.</p></div></header>
+				<div class="np-settings-tool-list">
+					<a class="np-settings-tool is-actionable" href="/tools-settings/web-statistics" data-np-settings-tool data-np-settings-keywords="goaccess web statistics analytics privacy"><span class="np-settings-tool-icon">@icon("activity")</span><span class="np-settings-tool-copy"><strong>Web Statistics</strong><span>GoAccess engine, report window, daily schedule and privacy.</span></span><span class="np-settings-tool-meta">@icon("chevron-right")</span></a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/php" data-np-settings-tool data-np-settings-keywords="php fpm versions ini extensions limits Default PHP version">
+						<span class="np-settings-tool-icon">@icon("file-code")</span>
+						<span class="np-settings-tool-copy"><strong>PHP Runtime Inventory</strong><span>Default plan policy { settingsDefaultPHPVersion(data.Plans) }; allowed { settingsPHPAllowlist(data.Plans) }; { settingsPHPFPM(data.Plans) }.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-run">plan policy</span><small data-np-server-php-count>Host handlers loading</small>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/services" data-np-settings-tool data-np-settings-keywords="nginx web server hosting vhost">
+						<span class="np-settings-tool-icon">@icon("layers")</span>
+						<span class="np-settings-tool-copy"><strong>Web Server</strong><span>Inspect nginx and other managed hosting services.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-susp">inventory</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/dns" data-np-settings-tool data-np-settings-keywords="dns bind zones records template nameserver soa transfer">
+						<span class="np-settings-tool-icon">@icon("network")</span>
+						<span class="np-settings-tool-copy"><strong>DNS Settings</strong><span>{ formatPlanLimit(len(data.Phase6.DNSZones)) } managed zones with a versioned global template.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">template active</span>@icon("chevron-right")</span>
+					</a>
+				</div>
+			</section>
+			<section class="np-settings-category" aria-labelledby="settings-security-title" data-np-settings-category>
+				<header><span class="np-settings-category-icon">@icon("shield")</span><div><h3 id="settings-security-title">Security</h3><p>Network, access, and certificate policy.</p></div></header>
+				<div class="np-settings-tool-list">
+					<a class="np-settings-tool is-actionable" href="/tools-settings/security" data-np-settings-tool data-np-settings-keywords="firewall nftables ports rules network">
+						<span class="np-settings-tool-icon">@icon("shield")</span>
+						<span class="np-settings-tool-copy"><strong>Firewall</strong><span>Inspect staged nftables policy and protected panel access.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-susp">inventory</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/security" data-np-settings-tool data-np-settings-keywords="ssh terminal shell access sftp keys">
+						<span class="np-settings-tool-icon">@icon("file-code")</span>
+						<span class="np-settings-tool-copy"><strong>SSH Access Policy</strong><span>Browser shell is unavailable; subscription SSH is { settingsSSHAccess(data.Plans) }.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-run">plan policy</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/certificates" data-np-settings-tool data-np-settings-keywords="tls ssl certificates acme renew security">
+						<span class="np-settings-tool-icon">@icon("shield-check")</span>
+						<span class="np-settings-tool-copy"><strong>SSL/TLS Certificates</strong><span>Manage per-domain certificates, renewal, and HTTPS redirects.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">available</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/backups" data-np-settings-tool data-np-settings-keywords="backup restore disaster recovery archive sftp s3 offsite retention">
+						<span class="np-settings-tool-icon">@icon("layers")</span>
+						<span class="np-settings-tool-copy"><strong>Server Backups</strong><span>Encrypted whole-server archives with local, SFTP, and S3 destinations.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-run">scheduled</span>@icon("chevron-right")</span>
+					</a>
+				</div>
+			</section>
+			<section class="np-settings-category" aria-labelledby="settings-tools-title" data-np-settings-category>
+				<header><span class="np-settings-category-icon">@icon("archive")</span><div><h3 id="settings-tools-title">Tools &amp; Resources</h3><p>Backups, scheduled work, and reconciliation.</p></div></header>
+				<div class="np-settings-tool-list">
+					<a class="np-settings-tool is-actionable" href="/backups" data-np-settings-tool data-np-settings-keywords="backup retention restore archives storage">
+						<span class="np-settings-tool-icon">@icon("archive")</span>
+						<span class="np-settings-tool-copy"><strong>Backup Settings</strong><span>{ settingsBackupRetention(data.Plans) }; { settingsBackupLimits(data.Plans) }; { formatPlanLimit(len(data.Phase6.Backups)) } tracked.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-run">plan policy</span>@icon("chevron-right")</span>
+					</a>
+					<div class="np-settings-tool" data-np-settings-tool data-np-settings-keywords="cron scheduled tasks timers jobs">
+						<span class="np-settings-tool-icon">@icon("activity")</span>
+						<div class="np-settings-tool-copy"><strong>Scheduled Tasks</strong><span>{ formatPlanLimit(len(data.SubscriptionServices.Tasks)) } subscription tasks are visible.</span></div>
+						<div class="np-settings-tool-meta"><span class="np-pill np-pill-ok">inventory</span><small>Managed per subscription</small></div>
+					</div>
+					<a class="np-settings-tool is-actionable" href="/activity" data-np-settings-tool data-np-settings-keywords="reconciliation maintenance repair drift audit">
+						<span class="np-settings-tool-icon">@icon("activity")</span>
+						<span class="np-settings-tool-copy"><strong>Reconciliation</strong><span>{ formatPlanLimit(len(data.Phase6.Reconciliations)) } recorded system reconciliation runs.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">inventory</span>@icon("chevron-right")</span>
+					</a>
+				</div>
+			</section>
+			<section class="np-settings-category" aria-labelledby="settings-server-title" data-np-settings-category>
+				<header><span class="np-settings-category-icon">@icon("activity")</span><div><h3 id="settings-server-title">Server Management</h3><p>Services, updates, diagnostics, and host operations.</p></div></header>
+				<div class="np-settings-tool-list">
+					<a class="np-settings-tool is-actionable" href="/tools-settings/services" data-np-settings-tool data-np-settings-keywords="services systemd start stop restart reload">
+						<span class="np-settings-tool-icon">@icon("settings")</span>
+						<span class="np-settings-tool-copy"><strong>Service Management</strong><span data-np-server-service-count>Loading managed services...</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-susp">inventory</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/updates" data-np-settings-tool data-np-settings-keywords="updates packages apt security patches">
+						<span class="np-settings-tool-icon">@icon("download")</span>
+						<span class="np-settings-tool-copy"><strong>System Updates</strong><span>Review update inventory and managed update operations.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-susp">inventory</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/logs" data-np-settings-tool data-np-settings-keywords="diagnostics logs activity audit jobs">
+						<span class="np-settings-tool-icon">@icon("activity")</span>
+						<span class="np-settings-tool-copy"><strong>Diagnostics &amp; Activity</strong><span>Review current issues and task outcomes in Activity.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">live</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/operations" data-np-settings-tool data-np-settings-keywords="reboot shutdown power operations reauthentication">
+						<span class="np-settings-tool-icon">@icon("settings")</span>
+						<span class="np-settings-tool-copy"><strong>Host Operations</strong><span>Guarded reboot and shutdown with recent authentication and typed confirmation.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-pend">guarded</span>@icon("chevron-right")</span>
+					</a>
+				</div>
+			</section>
+			<section class="np-settings-category" aria-labelledby="settings-mail-title" data-np-settings-category>
+				<header><span class="np-settings-category-icon">@icon("mail")</span><div><h3 id="settings-mail-title">Mail</h3><p>Stalwart delivery, relay, queue, and tenant mail.</p></div></header>
+				<div class="np-settings-tool-list">
+					<div class="np-settings-tool np-mail-settings-tool" data-np-settings-tool data-np-settings-keywords="mail stalwart smtp relay queue imap">
+						<span class="np-settings-tool-icon">@icon("mail")</span>
+						<div class="np-settings-tool-copy">
+							<strong>Mail Server</strong>
+							if view.MailSettingsError != "" {
+								<span class="np-inline-error" role="alert">{ view.MailSettingsError }</span>
+							} else {
+								<span data-np-mail-status><span data-np-mail-version>Checking status...</span>; listeners <span data-np-mail-listeners>-</span>; queue <span data-np-mail-queue>-</span>; relay { mailRelayStatus(view.MailSettings) }.</span>
+								<span class="np-inline-error" data-np-mail-status-error hidden></span>
+							}
+						</div>
+						<div class="np-settings-tool-meta">
+							if view.MailSettingsError == "" {
+								<button type="button" class="np-link-button" data-np-dialog-open="mail-settings-dialog">Settings</button>
+							} else {
+								<span class="np-pill np-pill-fail">unavailable</span>
+							}
+						</div>
+					</div>
+					<a class="np-settings-tool is-actionable" href="/mail" data-np-settings-tool data-np-settings-keywords="mail domains mailboxes aliases autoresponders webmail">
+						<span class="np-settings-tool-icon">@icon("mail")</span>
+						<span class="np-settings-tool-copy"><strong>Tenant Mail</strong><span>{ formatPlanLimit(len(data.SubscriptionServices.Mailboxes)) } mailboxes and { formatPlanLimit(len(data.SubscriptionServices.MailAliases)) } aliases.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">available</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/tools-settings/mail" data-np-settings-tool data-np-settings-keywords="stalwart queue deferred retry delivery logs smtp">
+						<span class="np-settings-tool-icon">@icon("activity")</span>
+						<span class="np-settings-tool-copy"><strong>Mail Queue &amp; Logs</strong><span>Inspect bounded queue metadata and allowlisted Stalwart journal entries.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">read only</span>@icon("chevron-right")</span>
+					</a>
+				</div>
+			</section>
+			<section class="np-settings-category" aria-labelledby="settings-apps-title" data-np-settings-category>
+				<header><span class="np-settings-category-icon">@icon("database")</span><div><h3 id="settings-apps-title">Applications &amp; Databases</h3><p>Database inventory, applications, and container services.</p></div></header>
+				<div class="np-settings-tool-list">
+					if actions.CanUsePhase6 {
+						<a class="np-settings-tool is-actionable" href="/tools-settings/databases" data-np-settings-tool data-np-settings-keywords="database mariadb adminer mysql users health integrity roles passwords">
+							<span class="np-settings-tool-icon">@icon("database")</span>
+							<span class="np-settings-tool-copy"><strong>Database Server Settings</strong><span>MariaDB health and { formatPlanLimit(len(data.Databases)) } tracked databases.</span></span>
+							<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">available</span>@icon("chevron-right")</span>
+						</a>
+					} else {
+						<div class="np-settings-tool" data-np-settings-tool data-np-settings-keywords="database mariadb adminer mysql users">
+							<span class="np-settings-tool-icon">@icon("database")</span>
+							<div class="np-settings-tool-copy"><strong>Database Server Settings</strong><span>{ formatPlanLimit(len(data.Databases)) } provisioned databases; server administration is unavailable.</span></div>
+							<div class="np-settings-tool-meta"><span class="np-pill np-pill-susp">unavailable</span><small>Adminer disabled</small></div>
+						</div>
+					}
+					<a class="np-settings-tool is-actionable" href="/tools-settings/application-catalog" data-np-settings-tool data-np-settings-keywords="applications catalog containers podman oci images">
+						<span class="np-settings-tool-icon">@icon("package-open")</span>
+						<span class="np-settings-tool-copy"><strong>Applications</strong><span>{ formatPlanLimit(len(data.SubscriptionServices.Applications)) } subscription applications are visible.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">inventory</span>@icon("chevron-right")</span>
+					</a>
+					<div class="np-settings-tool" data-np-settings-tool data-np-settings-keywords="podman container runtime images registry quadlet">
+						<span class="np-settings-tool-icon">@icon("layers")</span>
+						<div class="np-settings-tool-copy"><strong>Container Runtime</strong><span>Podman version, storage, and registry policy are not collected.</span></div>
+						<div class="np-settings-tool-meta"><span class="np-pill np-pill-susp">unknown</span><small>No host data</small></div>
+					</div>
+				</div>
+			</section>
+			<section class="np-settings-category" aria-labelledby="settings-monitoring-title" data-np-settings-category>
+				<header><span class="np-settings-category-icon">@icon("activity")</span><div><h3 id="settings-monitoring-title">Monitoring &amp; Logs</h3><p>Resource health, background work, and audit records.</p></div></header>
+				<div class="np-settings-tool-list">
+					<a class="np-settings-tool is-actionable" href="/tools-settings/server" data-np-settings-tool data-np-settings-keywords="monitoring cpu memory disk inode load resources">
+						<span class="np-settings-tool-icon">@icon("activity")</span>
+						<span class="np-settings-tool-copy"><strong>Resource Monitoring</strong><span>Inspect current CPU and memory inventory with collection freshness.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-susp">inventory</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/activity" data-np-settings-tool data-np-settings-keywords="background jobs river queues provisioning maintenance">
+						<span class="np-settings-tool-icon">@icon("layers")</span>
+						<span class="np-settings-tool-copy"><strong>Background Jobs</strong><span>Open Activity for current task status and attempt history.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">live</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/activity" data-np-settings-tool data-np-settings-keywords="audit log security events history">
+						<span class="np-settings-tool-icon">@icon("shield-check")</span>
+						<span class="np-settings-tool-copy"><strong>Audit Log</strong><span>Review panel actions, resource changes, and convergence events.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">available</span>@icon("chevron-right")</span>
+					</a>
+				</div>
+			</section>
+			<section class="np-settings-category" aria-labelledby="settings-panel-title" data-np-settings-category>
+				<header><span class="np-settings-category-icon">@icon("settings")</span><div><h3 id="settings-panel-title">Panel Administration</h3><p>Plans, provider policy, and Nakpanel configuration.</p></div></header>
+				<div class="np-settings-tool-list">
+					<a class="np-settings-tool is-actionable" href="/service-plans" data-np-settings-tool data-np-settings-keywords="service plans packages php limits policy">
+						<span class="np-settings-tool-icon">@icon("layers")</span>
+						<span class="np-settings-tool-copy"><strong>Service Plans</strong><span>{ formatPlanLimit(len(data.Plans)) } plan revisions define subscription defaults and limits.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">live</span>@icon("chevron-right")</span>
+					</a>
+					<a class="np-settings-tool is-actionable" href="/resellers" data-np-settings-tool data-np-settings-keywords="providers resellers allocations delegation">
+						<span class="np-settings-tool-icon">@icon("users")</span>
+						<span class="np-settings-tool-copy"><strong>Providers &amp; Resellers</strong><span>{ formatPlanLimit(len(data.Resellers)) } reseller providers are configured.</span></span>
+						<span class="np-settings-tool-meta"><span class="np-pill np-pill-ok">live</span>@icon("chevron-right")</span>
+					</a>
+				</div>
+			</section>
+		</div>
+		<p class="np-settings-empty" data-np-settings-empty hidden>No tools or settings match your search.</p>
+		if view.MailSettingsError == "" {
+			@mailSettingsDialog(view)
+		}
+		if actions.CanManageQuotas {
+			<section class="np-section" aria-labelledby="settings-capacity-title">
+				<div class="np-section-heading">
+					<h2 id="settings-capacity-title">Capacity &amp; Overselling</h2>
+				</div>
+				<div class="np-settings-control-row">
+					@capacityCard(data.Settings, data.CommittedDiskMB, data.Quotas, actions, view.CSRFToken)
+					<form class="np-form np-action-form np-settings-form" method="post" action="/settings/oversell">
+						@csrfTokenInput(view.CSRFToken)
+						<label>Oversell <select name="oversell_policy"><option value="warn" selected?={ data.Settings.OversellPolicy == "warn" }>warn</option><option value="cap" selected?={ data.Settings.OversellPolicy == "cap" }>cap</option></select></label>
+						<label>Capacity MB <input type="number" min="0" name="server_disk_capacity_mb" value={ formatSettingsCapacity(data.Settings.ServerDiskCapacityMB) } required/></label>
+						<label>Valkey capacity MB <input type="number" min="0" name="valkey_capacity_mb" value={ formatSettingsCapacity(data.Settings.ValkeyCapacityMB) } required/></label>
+						<button type="submit">Save settings</button>
+					</form>
+				</div>
+			</section>
+			<section class="np-section" aria-labelledby="settings-plan-title">
+				<div class="np-section-heading">
+					<h2 id="settings-plan-title">Plan Defaults Behind Settings</h2>
+				</div>
+				@plansTable(data.Plans)
+			</section>
+		}
+	</section>
+}
+
+templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
+	<section class="np-settings-focus" data-np-settings-inventory aria-labelledby="settings-focus-title">
+		<a class="np-back-link" href="/tools-settings">@icon("corner-up-left") All tools and settings</a>
+		switch view.SettingsFocus {
+			case "web-statistics":
+				if view.StatisticsSettings != nil {
+					@statisticsSettings(*view.StatisticsSettings,view)
+				}
+			case "server":
+					<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h3 id="settings-focus-title">Server Information</h3><p>Latest host, time, resource, and component inventory collected by the agent.</p></div><span class="np-pill np-pill-susp" data-np-server-inventory-state>unknown</span></div>
+				<dl class="np-settings-facts">
+					<div><dt>Hostname</dt><dd data-np-focus-hostname>Unknown</dd></div>
+					<div><dt>Operating system</dt><dd data-np-focus-os>Unknown</dd></div>
+					<div><dt>Kernel</dt><dd data-np-focus-kernel>Unknown</dd></div>
+					<div><dt>Timezone / NTP</dt><dd data-np-focus-time>Unknown</dd></div>
+					<div><dt>CPU</dt><dd data-np-focus-cpu>Unknown</dd></div>
+					<div><dt>Memory</dt><dd data-np-focus-memory>Unknown</dd></div>
+				</dl>
+			case "php":
+				@phpRuntimeInventory(view)
+			case "services":
+				<div class="np-settings-focus-head">
+					<div><span class="np-kicker">Server Management</span><h3 id="settings-focus-title">Managed Services</h3><p>Monitor the allowlisted services that power the panel and hosting stack. Changes are validated and serialized through the system operation queue.</p></div>
+					<div class="np-service-head-actions">
+						<span class="np-pill np-pill-susp" data-np-server-inventory-state>checking</span>
+						<button type="button" class="np-secondary-button np-service-refresh" data-np-service-refresh>
+							@icon("activity")
+							<span data-np-service-refresh-label>Refresh</span>
+						</button>
+					</div>
+				</div>
+				<div class="np-service-overview" aria-label="Service inventory summary">
+					<div><span>Running</span><strong data-np-service-running>—</strong><small>active services</small></div>
+					<div><span>Stopped</span><strong data-np-service-stopped>—</strong><small>available but inactive</small></div>
+					<div><span>Unavailable</span><strong data-np-service-unavailable>—</strong><small>not installed on this host</small></div>
+					<div><span>Last checked</span><strong class="np-service-checked" data-np-service-checked>—</strong><small data-np-service-host>Waiting for inventory</small></div>
+				</div>
+				<div class="np-service-authorization">
+					<div class="np-service-authorization-copy">
+						<span class="np-settings-category-icon">@icon("shield-check")</span>
+						<div><strong>Protected service controls</strong><p>Restart and stop actions require a recent administrator password confirmation.</p></div>
+					</div>
+					<details class="np-service-auth-details">
+						<summary>Authorize actions</summary>
+						<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
+							<label><span>Administrator password</span><input type="password" name="password" autocomplete="current-password" required/></label>
+							<button type="submit" class="np-secondary-button">Authorize for 10 minutes</button>
+							<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
+						</form>
+					</details>
+				</div>
+				<p class="np-notice" data-np-service-operation role="status" aria-live="polite" hidden></p>
+				<div class="np-settings-service-groups" data-np-focus-services aria-live="polite"><p class="np-empty">Loading managed services...</p></div>
+			case "updates":
+				<div class="np-settings-focus-head">
+					<div><span class="np-kicker">Server Management</span><h3 id="settings-focus-title">System Updates</h3><p>Review signed repository inventory, simulate package changes, and schedule guarded installations.</p></div>
+					<div class="np-update-head-actions">
+						<span class="np-pill np-pill-susp" data-np-update-state>checking</span>
+						<button type="button" class="np-secondary-button np-update-refresh" data-np-update-refresh>
+							@icon("activity")
+							<span data-np-update-refresh-label>Refresh inventory</span>
+						</button>
+					</div>
+				</div>
+				<div class="np-service-overview np-update-overview" aria-label="Update inventory summary">
+					<div><span>Security</span><strong data-np-update-security>—</strong><small>security updates</small></div>
+					<div><span>Other</span><strong data-np-update-standard>—</strong><small>standard updates</small></div>
+					<div><span>Restart posture</span><strong class="np-update-summary-word" data-np-update-reboot>—</strong><small>after installation</small></div>
+					<div><span>Repository data</span><strong class="np-update-summary-word" data-np-update-freshness>—</strong><small data-np-update-checked>Waiting for inventory</small></div>
+				</div>
+				<div class="np-service-authorization np-update-authorization">
+					<div class="np-service-authorization-copy">
+						<span class="np-settings-category-icon">@icon("shield-check")</span>
+						<div><strong>Protected update controls</strong><p>Installation requires a recent administrator password confirmation and typed approval.</p></div>
+					</div>
+					<details class="np-service-auth-details">
+						<summary>Authorize installation</summary>
+						<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
+							<label><span>Administrator password</span><input type="password" name="password" autocomplete="current-password" required/></label>
+							<button type="submit" class="np-secondary-button">Authorize for 10 minutes</button>
+							<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
+						</form>
+					</details>
+				</div>
+				<p class="np-notice" data-np-update-operation role="status" aria-live="polite" hidden></p>
+				<section class="np-update-inventory" aria-labelledby="update-inventory-title">
+					<header class="np-update-inventory-head">
+						<div><h4 id="update-inventory-title">Available packages</h4><p data-np-update-summary>Loading update inventory...</p></div>
+						<button type="button" class="np-secondary-button" data-np-update-dry-run>@icon("activity") Simulate changes</button>
+					</header>
+					<div class="np-update-toolbar">
+						<label class="np-update-search">
+							@icon("search")
+							<span class="np-sr-only">Search packages</span>
+							<input type="search" placeholder="Search packages" autocomplete="off" data-np-update-search/>
+						</label>
+						<label class="np-update-filter-label">
+							<span>Class</span>
+							<select data-np-update-filter>
+								<option value="all">All updates</option>
+								<option value="security">Security</option>
+								<option value="standard">Standard</option>
+								<option value="held">Held</option>
+							</select>
+						</label>
+						<label class="np-check np-update-select-visible"><input type="checkbox" data-np-update-select-all/> Select shown</label>
+						<span class="np-update-visible-count" data-np-update-visible-count aria-live="polite">Loading packages</span>
+					</div>
+					<div class="np-table-wrap np-settings-update-table">
+						<table class="np-table np-update-table">
+							<thead><tr><th><span class="np-sr-only">Select</span></th><th>Package</th><th>Current</th><th>Candidate</th><th>Class</th></tr></thead>
+							<tbody data-np-update-packages><tr><td colspan="5">Loading update inventory...</td></tr></tbody>
+						</table>
+					</div>
+					<p class="np-update-empty" data-np-update-empty hidden>No packages match this filter.</p>
+				</section>
+				<form id="np-update-install-form" class="np-update-install-panel" method="post" action="/tools-settings/operations/updates" data-np-update-install-form data-np-full-nav>
+					<div class="np-update-install-copy">
+						<span class="np-settings-category-icon">@icon("download")</span>
+						<div><strong>Install selected updates</strong><p><span data-np-update-selected-count>0 packages selected</span>. Installations run through the serialized system operation queue.</p></div>
+					</div>
+					<label class="np-check np-update-security-only"><input type="checkbox" name="security_only" value="true"/> Install all security updates</label>
+					<label class="np-update-confirmation"><span>Typed confirmation</span><input name="confirmation" autocomplete="off" placeholder="INSTALL UPDATES" required/></label>
+					<button type="submit" class="np-danger-button" data-np-update-install disabled data-np-confirm="Install the selected updates? Package services may restart.">Install updates</button>
+				</form>
+			case "security":
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h3 id="settings-focus-title">Security Policy</h3><p>Managed nftables firewall (staged with timed auto-rollback), operational Fail2ban with panel-login protection, and login alerting.</p></div><span class="np-pill np-pill-susp" data-np-security-state>checking</span></div>
+				<p class="np-notice" data-np-security-smtp-warning hidden>SMTP delivery is not configured (NAKPANEL_SMTP_HOST / NAKPANEL_SMTP_FROM), so login and backup alerts stay in the panel only.</p>
+				<dl class="np-settings-facts">
+					<div><dt>Managed firewall</dt><dd data-np-security-firewall>Unknown</dd></div>
+					<div><dt>Inbound policy</dt><dd data-np-security-inbound>Unknown</dd></div>
+					<div><dt>Fail2ban</dt><dd data-np-security-fail2ban>Unknown</dd></div>
+					<div><dt>SSH</dt><dd data-np-security-ssh>Unknown</dd></div>
+					<div><dt>TLS profile</dt><dd data-np-security-tls>Unknown</dd></div>
+				</dl>
+				<div class="np-settings-guardrail"><strong>Staged firewall changes</strong><p>Firewall mutations validate only <code>table inet nakpanel</code>, preserve unrelated tables (ufw included), and auto-revert unless confirmed before the rollback deadline. Fail2ban applies directly with in-place rollback on reload failure.</p></div>
+				<h4>Active bans</h4>
+				<div class="np-table-wrap">
+					<table class="np-table">
+						<thead><tr><th>Jail</th><th>Banned addresses</th><th>Actions</th></tr></thead>
+						<tbody data-np-security-bans><tr><td colspan="3">Loading jail status...</td></tr></tbody>
+					</table>
+				</div>
+				<div class="np-settings-actions">
+					<button type="button" class="np-secondary-button" data-np-security-fail2ban-defaults data-np-confirm="Apply the default Fail2ban policy (sshd + panel-login jails, 5 retries, 1h ban)?">Apply default Fail2ban policy</button>
+				</div>
+				<h4>Staged firewall operation</h4>
+				<p class="np-empty" data-np-security-op-copy>No staged firewall change is pending.</p>
+				<form class="np-form" data-np-security-op-form hidden>
+					<label>Operation ID <input type="text" name="operation_id" readonly/></label>
+					<div class="np-settings-actions">
+						<button type="button" class="np-secondary-button" data-np-security-op-confirm>Confirm</button>
+						<button type="button" class="np-danger-button" data-np-security-op-revert>Revert now</button>
+					</div>
+				</form>
+				<p class="np-notice" data-np-security-action-state hidden></p>
+			case "backups":
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h3 id="settings-focus-title">Server Backups &amp; Disaster Recovery</h3><p>Whole-server archives (panel database, configuration, tenant data, mail, DNS, certificates) encrypted with AES-256-GCM and shipped to local, SFTP, or S3-compatible destinations on a schedule.</p></div><span class="np-pill np-pill-susp" data-np-backup-state>checking</span></div>
+				<p class="np-notice" data-np-backup-smtp-warning hidden>SMTP delivery is not configured (NAKPANEL_SMTP_HOST / NAKPANEL_SMTP_FROM), so backup failure alerts will stay in the panel only.</p>
+				<dl class="np-settings-facts">
+					<div><dt>Archive key</dt><dd data-np-backup-key>Unknown</dd></div>
+					<div><dt>Destinations</dt><dd data-np-backup-destination-count>Unknown</dd></div>
+					<div><dt>Latest backup</dt><dd data-np-backup-latest>Unknown</dd></div>
+				</dl>
+				<div class="np-settings-guardrail"><strong>Key custody</strong><p>The archive key is shown exactly once when generated. Store it offline: a destroyed server can only be rebuilt from an archive together with this key (<code>panelctl restore-server</code>).</p></div>
+				<div class="np-settings-actions">
+					<button type="button" class="np-secondary-button" data-np-backup-key-init data-np-confirm="Generate the backup archive key now? It is displayed exactly once.">Generate archive key</button>
+				</div>
+				<pre class="np-notice" data-np-backup-key-output hidden></pre>
+				<h4>Destinations</h4>
+				<div class="np-table-wrap">
+					<table class="np-table">
+						<thead><tr><th>Name</th><th>Kind</th><th>Schedule</th><th>Retention</th><th>Last success</th><th>Actions</th></tr></thead>
+						<tbody data-np-backup-destinations><tr><td colspan="6">Loading destinations...</td></tr></tbody>
+					</table>
+				</div>
+				<p class="np-empty">Add or edit destinations with <code>panelctl backup-server destination add</code>; credentials are sealed in the encrypted service-secret store.</p>
+				<h4>Recent archives</h4>
+				<div class="np-table-wrap">
+					<table class="np-table">
+						<thead><tr><th>ID</th><th>Destination</th><th>Status</th><th>Archive</th><th>Size</th><th>Verified</th></tr></thead>
+						<tbody data-np-backup-rows><tr><td colspan="6">Loading server backups...</td></tr></tbody>
+					</table>
+				</div>
+				<p class="np-notice" data-np-backup-error hidden></p>
+			case "logs":
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Monitoring &amp; Logs</span><h3 id="settings-focus-title">Diagnostics &amp; Activity</h3><p>Journal reads are source-allowlisted, capped at 1,000 entries, and limited to a 30-day window.</p></div><span class="np-pill np-pill-ok">bounded</span></div>
+				<form class="np-settings-log-toolbar" data-np-journal-filter>
+					<label>Source<select name="source">
+						<option value="panel">Panel</option>
+						<option value="agent">Agent</option>
+						<option value="web">Web and PHP</option>
+						<option value="dns">DNS</option>
+						<option value="mail">Mail</option>
+						<option value="database">Databases</option>
+						<option value="system">System services</option>
+					</select></label>
+					<label>Window<select name="hours"><option value="1">Last hour</option><option value="6">Last 6 hours</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option></select></label>
+					<label>Entries<select name="limit"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select></label>
+					<button type="submit" class="np-secondary-button">Refresh</button>
+				</form>
+				<p class="np-notice" data-np-journal-state hidden></p>
+				<div class="np-table-wrap np-settings-log-table">
+					<table class="np-table">
+						<thead><tr><th>Time</th><th>Source</th><th>Priority</th><th>Message</th></tr></thead>
+						<tbody data-np-journal-entries><tr><td colspan="4">Loading bounded journal entries...</td></tr></tbody>
+					</table>
+				</div>
+				<a class="np-settings-tool is-actionable" href="/activity"><span class="np-settings-tool-icon">@icon("activity")</span><span class="np-settings-tool-copy"><strong>Open Activity</strong><span>Review River jobs, convergence failures, and audit outcomes.</span></span><span class="np-settings-tool-meta">@icon("chevron-right")</span></a>
+			case "dns":
+				@dnsSettingsFocus(view)
+			case "mail":
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Mail</span><h3 id="settings-focus-title">Mail Queue &amp; Logs</h3><p>Metadata-only Stalwart queue inspection and bounded mail journal reads. Message bodies and arbitrary queries are never exposed.</p></div><span class="np-pill np-pill-ok">read only</span></div>
+				<form class="np-settings-log-toolbar" data-np-mail-queue-filter>
+					<label>State<select name="state"><option value="">All</option><option value="queued">Queued</option><option value="deferred">Deferred</option></select></label>
+					<label>Older than<select name="older_than_minutes"><option value="">Any age</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="1440">1 day</option></select></label>
+					<label>Limit<select name="limit"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option><option value="200">200</option></select></label>
+					<button type="submit" class="np-secondary-button">Refresh queue</button>
+				</form>
+				<p class="np-notice" data-np-mail-queue-state hidden></p>
+				<div class="np-table-wrap">
+					<table class="np-table">
+						<thead><tr><th>ID</th><th>Sender</th><th>State</th><th>Recipients</th><th>Created</th><th>Size</th></tr></thead>
+						<tbody data-np-mail-queue-rows><tr><td colspan="6">Loading queue metadata...</td></tr></tbody>
+					</table>
+				</div>
+				<div class="np-settings-focus-head np-settings-subhead"><div><h3>Mail logs</h3><p>The source is fixed to the Stalwart journal and capped at 500 entries.</p></div></div>
+				<form class="np-settings-log-toolbar" data-np-mail-log-filter>
+					<label>Window<select name="since_minutes"><option value="60">Last hour</option><option value="360">Last 6 hours</option><option value="1440">Last day</option><option value="10080">Last 7 days</option></select></label>
+					<label>Entries<select name="limit"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select></label>
+					<button type="submit" class="np-secondary-button">Refresh logs</button>
+				</form>
+				<div class="np-table-wrap">
+					<table class="np-table">
+						<thead><tr><th>Time</th><th>Priority</th><th>Message</th></tr></thead>
+						<tbody data-np-mail-log-rows><tr><td colspan="3">Loading bounded mail logs...</td></tr></tbody>
+					</table>
+				</div>
+			case "databases":
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Databases</span><h3 id="settings-focus-title">MariaDB Administration</h3><p>Live health and tracked database checks. Names and principals come only from Nakpanel records.</p></div><span class="np-pill np-pill-susp" data-np-database-state>checking</span></div>
+					<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
+						<label><span>Confirm administrator password before rotating credentials or changing roles</span><input type="password" name="password" autocomplete="current-password" required/></label>
+						<button type="submit" class="np-secondary-button">Reauthenticate</button>
+						<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
+					</form>
+					<p class="np-notice" data-np-database-operation role="status" aria-live="polite" hidden></p>
+				<div class="np-settings-update-summary" data-np-database-summary>Loading MariaDB health...</div>
+				<div class="np-table-wrap">
+					<table class="np-table">
+						<thead><tr><th>Database</th><th>Principal</th><th>Tracked state</th><th>Live state</th><th>Actions</th></tr></thead>
+						<tbody data-np-database-rows><tr><td colspan="5">Loading tracked databases...</td></tr></tbody>
+					</table>
+				</div>
+			case "applications":
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Applications &amp; Containers</span><h3 id="settings-focus-title">Provider Application Catalog</h3><p>Provider-curated, digest-pinned OCI recipes. Managed PHP releases and WordPress Toolkit live in their domain workspaces; Node.js and Python adapters remain unavailable.</p></div><span class="np-pill np-pill-ok">OCI catalog</span></div>
+				<div class="np-table-wrap"><table class="np-table"><thead><tr><th>Recipe</th><th>Runtime</th><th>Image</th><th>Status</th></tr></thead><tbody>
+					for _, preset := range data.SubscriptionServices.ApplicationPresets {
+						<tr><td data-label="Recipe"><strong>{ preset.Name }</strong><small>{ preset.Slug }</small></td><td data-label="Runtime">{ preset.Runtime }</td><td data-label="Image"><code>{ shortImageReference(preset.ImageRef) }</code></td><td data-label="Status">
+							if preset.Active {
+								@statusPill("active")
+							} else {
+								@statusPill("inactive")
+							}
+						</td></tr>
+					}
+				</tbody></table></div>
+				<form class="np-form np-action-form" method="post" action="/application-presets">@csrfInput(view)
+					<div class="np-form-grid"><label>Name<input name="name" required/></label><label>Slug<input name="slug" pattern="[a-z][a-z0-9\-]{1,47}" required/></label><input type="hidden" name="runtime" value="oci"/><label class="np-wide-field">Digest-pinned OCI image<input name="image_ref" placeholder="docker.io/vendor/image@sha256:..." required/></label><label>Container port<input type="number" name="container_port" min="1" max="65535" value="8080" required/></label><label>Health check<select name="health_kind"><option value="http">HTTP</option><option value="tcp">TCP</option></select></label><label>Health path<input name="health_path" value="/healthz"/></label><label>Readiness timeout<input type="number" name="health_timeout_seconds" min="1" max="300" value="30"/></label><label class="np-wide-field">Provider-declared volume slots<textarea name="volumes" rows="4" spellcheck="false" placeholder={ "[{\"name\":\"data\",\"target\":\"/data\",\"size_mb\":1024,\"read_only\":false}]" }></textarea></label><label class="np-check"><input type="checkbox" name="active" value="true" checked/>Available to new deployments</label></div>
+					<p class="np-form-help">Mutable tags are rejected. Service plans grant recipes by slug; volume targets and sizes are versioned with the recipe, and the agent independently revalidates the manifest.</p><button type="submit">Save catalog recipe</button>
+				</form>
+				<div class="np-settings-focus-head"><div><h3>Observed catalog usage</h3><p>Aggregated instance state. Image digests, environment values, and mounted secrets are omitted.</p></div><span class="np-pill np-pill-susp" data-np-application-state>checking</span></div>
+				<div class="np-table-wrap">
+					<table class="np-table">
+						<thead><tr><th>Catalog</th><th>Runtime</th><th>Instances</th><th>Running</th><th>Stopped</th><th>Failed / Pending</th><th>Last change</th></tr></thead>
+						<tbody data-np-application-rows><tr><td colspan="7">Loading application catalog inventory...</td></tr></tbody>
+					</table>
+				</div>
+			case "operations":
+				<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h3 id="settings-focus-title">Host Operations</h3><p>Disruptive operations run on the single-worker system queue and require recent authentication plus typed confirmation.</p></div><span class="np-pill np-pill-pend">guarded</span></div>
+					<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
+						<label><span>Confirm administrator password for host operations</span><input type="password" name="password" autocomplete="current-password" required/></label>
+						<button type="submit" class="np-secondary-button">Reauthenticate</button>
+						<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
+					</form>
+					<p class="np-notice" data-np-power-operation role="status" aria-live="polite" hidden></p>
+				<div class="np-settings-guardrail"><strong>Out-of-band access required</strong><p>Shutdown is available only when another management path can power the host on again. Both actions are audit logged before execution.</p></div>
+				<div class="np-settings-operation-actions">
+					<button type="button" class="np-danger-button" data-np-power-action="reboot">Reboot host</button>
+					<button type="button" class="np-danger-button" data-np-power-action="shutdown">Shut down host</button>
+				</div>
+					<dialog class="np-dialog" id="host-power-dialog" data-np-dialog aria-labelledby="host-power-title" aria-describedby="host-power-copy">
+					<form method="post" action="/tools-settings/operations/power" class="np-dialog-form" data-np-power-form data-np-full-nav>
+							<div class="np-dialog-head"><span class="np-kicker">Guarded host operation</span><h2 id="host-power-title" data-np-power-title>Confirm host operation</h2><p id="host-power-copy" data-np-power-copy>Reauthenticate first, then type the required confirmation.</p></div>
+						<input type="hidden" name="action"/>
+						<label>Typed confirmation<input name="confirmation" autocomplete="off" required data-np-power-confirmation/></label>
+						<label class="np-check" data-np-power-oob><input type="checkbox" name="out_of_band_acknowledged" value="true"/> I have an out-of-band path to power this host on again.</label>
+						<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit" class="np-danger-button">Queue operation</button></div>
+					</form>
+				</dialog>
+		}
+	</section>
+}
+
+templ phpRuntimeInventory(view WorkspaceView) {
+	<div class="np-settings-focus-head"><div><span class="np-kicker">Web &amp; PHP</span><h3 id="settings-focus-title">PHP Runtime Inventory</h3><p>Only complete, validated PHP-FPM runtimes are offered to hosting plans and websites. System package controls remain outside the browser.</p></div>
+		if view.PHPRuntimeInventory != nil && len(view.PHPRuntimeInventory.PHPVersions) > 0 {
+			<span class="np-pill np-pill-ok">{ formatPlanLimit(len(view.PHPRuntimeInventory.PHPVersions)) } ready</span>
+		} else {
+			<span class="np-pill np-pill-fail">No ready runtime</span>
+		}
+	</div>
+	if view.PHPRuntimeInventory == nil {
+		<p class="np-gate is-blocked">PHP capability inventory is unavailable.</p>
+	}
+	if view.PHPRuntimeInventory != nil {
+		@phpRuntimeInventoryContent(*view.PHPRuntimeInventory)
+	}
+}
+
+templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
+	<div class="np-php-runtime-workspace">
+		<dl class="np-php-tool-summary"><div><dt>Composer</dt><dd>{ phpToolStatus(inventory.ComposerAvailable,"Composer "+inventory.ComposerVersion) }</dd><small>self-update disabled</small></div><div><dt>WP-CLI</dt><dd>{ phpToolStatus(inventory.WPCLIAvailable,"WP-CLI "+inventory.WPCLIVersion) }</dd><small>compatibility tooling</small></div><div><dt>Production default</dt><dd>PHP 8.4</dd><small>recommended for new sites</small></div></dl>
+		<div class="np-php-runtime-list">
+			for _, runtime := range inventory.PHPRuntimes {
+				<article class={ "np-php-runtime " + phpRuntimeState(runtime) }><header><div><span class="np-object-icon">PHP</span><div><h4>PHP { runtime.Version }</h4><p>{ phpRuntimeRecommendation(runtime) } · { phpSupportLabel(runtime.SupportStatus) }</p></div></div>@statusPill(phpRuntimeState(runtime))</header>
+					<dl><div><dt>CLI</dt><dd>{ yesNo(runtime.CLIAvailable) }</dd><code>{ runtime.CLIPath }</code></div><div><dt>PHP-FPM</dt><dd>{ yesNo(runtime.FPMAvailable) }</dd><code>{ runtime.FPMPath }</code></div><div><dt>FPM validation</dt><dd>{ yesNo(runtime.FPMConfigValid) }</dd></div><div><dt>OPcache</dt><dd>{ yesNo(runtime.OPcacheAvailable) }</dd></div></dl>
+					@phpExtensionSummary(runtime)
+					if len(runtime.ValidationErrors) > 0 {
+						<div class="np-php-validation-errors"><strong>Capability checks</strong><ul>
+							for _, message := range runtime.ValidationErrors {
+								<li>{ message }</li>
+							}
+						</ul></div>
+					}
+				</article>
+			}
+			</div>
+			<p class="np-callout">PHP 8.3 remains visible for migrated sites while security support lasts. PHP 8.5 is offered only after every CLI, FPM, extension, OPcache, and probe-pool check succeeds.</p>
+	</div>
+}
+
+
+templ mailSettingsDialog(view WorkspaceView) {
+		<dialog class="np-dialog np-mail-settings-dialog" id="mail-settings-dialog" data-np-dialog aria-labelledby="mail-settings-title" aria-describedby="mail-settings-copy">
+		<form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")</button></form>
+			<div class="np-dialog-head"><span class="np-kicker">Server management</span><h2 id="mail-settings-title">Mail server settings</h2><p id="mail-settings-copy">Configure Stalwart identity, outbound relay, queue alerts, and service convergence.</p></div>
+		<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
+				<label><span>Confirm administrator password before relay or service changes</span><input type="password" name="password" autocomplete="current-password" required/></label>
+				<button type="submit" class="np-secondary-button">Reauthenticate</button>
+				<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
+			</form>
+		<form class="np-form np-dialog-form" method="post" action="/settings/mail">
+			@csrfInput(view)
+			<label>Mail hostname<input name="mail_hostname" value={ view.MailSettings.MailHostname } placeholder="mail.example.com" required/></label>
+			<div class="np-form-grid">
+				<label>Smarthost<input name="smarthost_host" value={ view.MailSettings.SmarthostHost } placeholder="smtp.example.com"/></label>
+				<label>Port<input type="number" min="1" max="65535" name="smarthost_port" value={ formatPlanLimit(view.MailSettings.SmarthostPort) }/></label>
+				<label>Username<input name="smarthost_username" value={ view.MailSettings.SmarthostUsername } autocomplete="off"/></label>
+				<label>Replacement password <span class="np-muted">leave blank to preserve</span><input type="password" name="smarthost_password" autocomplete="new-password"/></label>
+				<label>Outbound rate limit<input name="outbound_rate_limit" value={ view.MailSettings.OutboundRateLimit } placeholder="100/hour" required/></label>
+				<label>Queue alert threshold<input type="number" min="0" name="queue_alert_threshold" value={ formatPlanLimit(view.MailSettings.QueueAlertThreshold) } required/></label>
+			</div>
+			<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Save mail settings</button></div>
+		</form>
+		<div class="np-mail-server-actions">
+			<form method="post" action="/settings/mail/reconfigure">@csrfInput(view)<button type="submit" class="np-secondary-button">Reconfigure Stalwart</button></form>
+			if view.MailSettings.SmarthostHost != "" {
+				<form method="post" action="/settings/mail">@csrfInput(view)<input type="hidden" name="mail_hostname" value={ view.MailSettings.MailHostname }/><input type="hidden" name="outbound_rate_limit" value={ view.MailSettings.OutboundRateLimit }/><input type="hidden" name="queue_alert_threshold" value={ formatPlanLimit(view.MailSettings.QueueAlertThreshold) }/><input type="hidden" name="clear_smarthost" value="true"/><button type="submit" class="np-danger-button" data-np-confirm="Clear the outbound relay and its stored credential?">Clear relay</button></form>
+			}
+			<form method="post" action="/settings/mail/restart">@csrfInput(view)<button type="submit" class="np-danger-button" data-np-confirm="Restart Stalwart Mail now? Active connections may be interrupted.">Restart mail service</button></form>
+		</div>
+	</dialog>
+}
+
+templ capacityCard(settings controlquota.Settings, committedDiskMB int, quotas []controlquota.Summary, actions DashboardActions, csrfToken string) {
+	<section class="np-capacity-card" aria-label="Server capacity">
+		<div class="np-capacity-copy">
+			<strong>Server capacity</strong>
+			<span>Panel allocation limit &middot; <code>server_disk_capacity_mb = { formatSettingsCapacity(settings.ServerDiskCapacityMB) }</code> ({ formatCapacityGB(settings.ServerDiskCapacityMB) })</span>
+		</div>
+		<div class="np-capacity-row">
+			<span>Committed to plans (at max)</span>
+			<strong>{ formatCapacityCommitment(committedDiskMB, settings.ServerDiskCapacityMB) }</strong>
+		</div>
+		<div class="np-capacity-meter" aria-hidden="true">
+			<span style={ "width:" + capacityMeterWidth(committedDiskMB, settings.ServerDiskCapacityMB) + "%" }></span>
+		</div>
+		<div class="np-capacity-foot">
+			<span><i aria-hidden="true"></i> In use now: { formatUsedDiskGB(quotas) }</span>
+			<span>red line = real capacity</span>
+		</div>
+		<div class="np-oversell-head">
+			<strong>Overselling policy</strong>
+			<code>settings.oversell_policy</code>
+		</div>
+		if actions.CanManageQuotas {
+			<form class="np-oversell-form" method="post" action="/settings/oversell" aria-label="Oversell policy">
+				@csrfTokenInput(csrfToken)
+				<input type="hidden" name="server_disk_capacity_mb" value={ formatSettingsCapacity(settings.ServerDiskCapacityMB) }/>
+				<input type="hidden" name="valkey_capacity_mb" value={ formatSettingsCapacity(settings.ValkeyCapacityMB) }/>
+				<button type="submit" name="oversell_policy" value="warn" class={ "np-segment " + oversellActiveClass(settings.OversellPolicy, "warn") }>warn</button>
+				<button type="submit" name="oversell_policy" value="cap" class={ "np-segment " + oversellActiveClass(settings.OversellPolicy, "cap") }>cap</button>
+			</form>
+		} else {
+			<div class="np-oversell-form" aria-label="Oversell policy">
+				<span class={ "np-segment " + oversellActiveClass(settings.OversellPolicy, "warn") }>warn</span>
+				<span class={ "np-segment " + oversellActiveClass(settings.OversellPolicy, "cap") }>cap</span>
+			</div>
+		}
+		<p class="np-oversell-note">
+			<strong>{ settings.OversellPolicy }</strong> - { oversellPolicyCopy(settings.OversellPolicy) }
+			if committedExceedsCapacity(committedDiskMB, settings.ServerDiskCapacityMB) {
+				<span>Committed exceeds capacity now.</span>
+			}
+		</p>
+	</section>
+}
+
+templ plansTable(plans []controlquota.Plan) {
+	if len(plans) == 0 {
+		<p class="np-empty">No plans found.</p>
+	} else {
+		<div class="np-table-wrap">
+			<table class="np-table">
+				<thead><tr><th>Plan</th><th>Status</th><th>Disk</th><th>Sites</th><th>Databases</th><th>Backups</th><th>PHP</th><th>SSH</th><th>DNS</th><th>Action</th></tr></thead>
+				<tbody>
+					for _, plan := range plans {
+						<tr>
+							<td data-label="Plan"><span class="np-table-value">{ plan.Name }</span></td>
+							<td data-label="Status"><span class="np-table-value">{ formatPlanStatus(plan) }</span></td>
+							<td data-label="Disk"><span class="np-table-value">{ formatPlanLimitMB(plan.DiskMB) }</span></td>
+							<td data-label="Sites"><span class="np-table-value">{ formatPlanLimit(plan.MaxSites) }</span></td>
+							<td data-label="Databases"><span class="np-table-value">{ formatPlanLimit(plan.MaxDatabases) }</span></td>
+							<td data-label="Backups"><span class="np-table-value">{ formatPlanLimit(plan.MaxBackups) }</span></td>
+							<td data-label="PHP"><span class="np-table-value">{ formatPlanPHP(plan) }</span></td>
+							<td data-label="SSH"><span class="np-table-value">{ formatPlanBool(plan.AllowSSH) }</span></td>
+							<td data-label="DNS"><span class="np-table-value">{ formatPlanBool(plan.AllowDNS) }</span></td>
+							<td data-label="Action">
+								<span class="np-table-value">
+									<form class="np-inline-form" method="post" action="/plans/status">
+										<input type="hidden" name="plan_id" value={ formatPlanID(plan.ID) }/>
+										if plan.IsActive {
+											<input type="hidden" name="is_active" value="false"/>
+											<button type="submit">Disable</button>
+										} else {
+											<input type="hidden" name="is_active" value="true"/>
+											<button type="submit">Enable</button>
+										}
+									</form>
+								</span>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}

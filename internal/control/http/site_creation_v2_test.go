@@ -295,4 +295,77 @@ func TestSupportViewWebsiteCreationKeepsCustomerContext(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `name="support_customer_id" value="88"`) || !strings.Contains(rec.Body.String(), "Set up WordPress") {
 		t.Fatalf("support creation page = %d body=%s", rec.Code, rec.Body.String())
 	}
+	req = httptest.NewRequest(http.MethodGet, "https://panel.test/support/customers/88/site-new?subscription_id=999", nil)
+	addAuthenticatedCookie(req, cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unowned support subscription status=%d", rec.Code)
+	}
+
+}
+
+func TestWordPressWebsiteFragmentRendersViaRoutedPageOnSuccessAndCompleteErrorPageOnFailure(t *testing.T) {
+	creator := &fakeSiteCreator{}
+	service := &fakeWordPressService{}
+	ops := &spyOperationsService{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{
+		SiteCreator:     creator,
+		WordPress:       service,
+		DashboardReader: &fakeDashboardReader{data: wordpressHTTPDashboard()},
+		Operations:      ops,
+	})
+	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
+
+	// Status < 400 with X-Nakpanel-Fragment: main renders RoutedFragment with 202 Accepted.
+	form := wordpressWebsiteForm()
+	form.Del("admin_password")
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/websites", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-Fragment", "main")
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	vary := strings.Join(rec.Header().Values("Vary"), ", ")
+	if rec.Code != http.StatusAccepted || rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(vary, "X-Nakpanel-Target") || ops.pageCalls == 0 || !strings.Contains(rec.Body.String(), `data-np-fragment="main"`) || strings.Contains(rec.Body.String(), "<html") || !strings.Contains(rec.Body.String(), "Save this password now") {
+		t.Fatalf("fragment success status=%d cache=%q vary=%q opsCalls=%d body=%s", rec.Code, rec.Header().Get("Cache-Control"), vary, ops.pageCalls, rec.Body.String())
+	}
+
+	// Status >= 400 preserves complete error page rendering and 400 status.
+	bad := url.Values{"subscription_id": {"20"}, "website_type": {"php"}}
+	req = httptest.NewRequest(http.MethodPost, "https://panel.test/websites", strings.NewReader(bad.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-Fragment", "main")
+	addAuthenticatedCookie(req, cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "<html") || !strings.Contains(rec.Body.String(), "Review the website details") {
+		t.Fatalf("fragment error status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestWordPressWebsiteFragmentSupportViewPopulatesCustomerNameAndClientActions(t *testing.T) {
+	data := wordpressHTTPDashboard()
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{
+		SiteCreator:     &fakeSiteCreator{},
+		WordPress:       &fakeWordPressService{},
+		DashboardReader: &fakeDashboardReader{data: data},
+		Workspace:       &fakeWorkspaceService{},
+		Operations:      &spyOperationsService{},
+	})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	form := wordpressWebsiteForm()
+	form.Set("support_customer_id", "88")
+	form.Del("admin_password")
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/websites", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-Fragment", "main")
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	body := rec.Body.String()
+	if rec.Code != http.StatusAccepted || !strings.Contains(body, `data-np-fragment="main"`) || !strings.Contains(body, "Managing Owned customer as administrator") || strings.Contains(body, `href="/tools-settings"`) {
+		t.Fatalf("support fragment status=%d body=%s", rec.Code, body)
+	}
 }

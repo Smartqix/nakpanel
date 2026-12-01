@@ -1,6 +1,8 @@
 package panelhttp
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -132,11 +134,27 @@ func (s *Server) handleFileEdit(w http.ResponseWriter, r *http.Request) {
 		writeFileManagerError(w, r, err)
 		return
 	}
+	if wantsFileJSON(r) {
+		fileBasePath := "/sites/" + strconv.FormatInt(request.siteID, 10) + "/files"
+		if request.supportID > 0 {
+			fileBasePath = "/support/customers/" + strconv.FormatInt(request.supportID, 10) + fileBasePath
+		}
+		writeSPAJSON(w, http.StatusOK, map[string]any{
+			"ok":         true,
+			"path":       result.Path,
+			"content":    result.Content,
+			"sha256":     result.SHA256,
+			"size_bytes": len(result.Content),
+			"read_only":  result.ReadOnly,
+			"save_url":   fileBasePath + "/save",
+		})
+		return
+	}
 	data, view, ok := s.fileWorkspaceData(w, r, request, "site-file-edit")
 	if !ok {
 		return
 	}
-	view.FileEditor = &web.FileEditorView{SiteID: request.siteID, Domain: request.site.Domain, Path: result.Path, Name: path.Base(result.Path), Content: result.Content, SHA256: result.SHA256, Mode: result.Mode}
+	view.FileEditor = &web.FileEditorView{SiteID: request.siteID, Domain: request.site.Domain, Path: result.Path, Name: path.Base(result.Path), Content: result.Content, SHA256: result.SHA256, Mode: result.Mode, ReadOnly: result.ReadOnly}
 	w.Header().Set("Cache-Control", "no-store")
 	s.renderRoutedPage(w, r, "Edit "+path.Base(result.Path), request.user, data, s.dashboardActions(request.user), view)
 }
@@ -249,13 +267,31 @@ func (s *Server) handleFileSave(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !parseFileManagerForm(w, r) {
+		return
+	}
 	filePath := r.FormValue("path")
-	_, err := s.files.Write(r.Context(), request.user, request.siteID, types.FileWriteReq{Path: filePath, Content: r.FormValue("content"), ExpectedSHA256: r.FormValue("sha256")})
+	content := r.FormValue("content")
+	result, err := s.files.Write(r.Context(), request.user, request.siteID, types.FileWriteReq{Path: filePath, Content: content, ExpectedSHA256: r.FormValue("sha256")})
 	if err != nil {
 		writeFileManagerError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, fileListURL(request, path.Dir(filePath), "file-saved"), http.StatusSeeOther)
+	savedPath := filePath
+	if len(result.Paths) > 0 && result.Paths[0] != "" {
+		savedPath = result.Paths[0]
+	}
+	if wantsFileJSON(r) {
+		sum := sha256.Sum256([]byte(content))
+		writeSPAJSON(w, http.StatusOK, map[string]any{
+			"ok":     true,
+			"path":   savedPath,
+			"sha256": hex.EncodeToString(sum[:]),
+			"notice": "File saved.",
+		})
+		return
+	}
+	http.Redirect(w, r, fileListURL(request, path.Dir(savedPath), "file-saved"), http.StatusSeeOther)
 }
 
 func (s *Server) handleFileRename(w http.ResponseWriter, r *http.Request) {
@@ -273,6 +309,9 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !parseFileManagerForm(w, r) {
+		return
+	}
 	_, err := s.files.Copy(r.Context(), request.user, request.siteID, batchRequest(r))
 	s.finishFileMutation(w, r, request, r.FormValue("path"), "file-copied", err)
 }
@@ -280,6 +319,9 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleFileMove(w http.ResponseWriter, r *http.Request) {
 	request, ok := s.currentFileRequest(w, r)
 	if !ok {
+		return
+	}
+	if !parseFileManagerForm(w, r) {
 		return
 	}
 	_, err := s.files.Move(r.Context(), request.user, request.siteID, batchRequest(r))
@@ -382,7 +424,12 @@ func (s *Server) finishFileMutation(w http.ResponseWriter, r *http.Request, requ
 }
 
 func (s *Server) fileWorkspaceData(w http.ResponseWriter, r *http.Request, request fileRequest, route string) (dashboard.Data, web.WorkspaceView, bool) {
-	data, err := s.loadDashboard(workspaceServiceContext(r.Context(), route, strconv.FormatInt(request.siteID, 10)), request.user)
+	_, keepShell := workspaceFragmentTarget(r)
+	data, err := s.loadDashboardSections(
+		workspaceServiceContext(r.Context(), route, strconv.FormatInt(request.siteID, 10)),
+		request.user,
+		sectionsForRoute(route, "", request.supportID, !keepShell),
+	)
 	if err != nil {
 		http.Error(w, "Could not load File Manager", http.StatusInternalServerError)
 		return dashboard.Data{}, web.WorkspaceView{}, false
@@ -434,6 +481,27 @@ func contentDisposition(name string) string {
 	return fmt.Sprintf("attachment; filename=\"%s\"; filename*=UTF-8''%s", name, url.PathEscape(name))
 }
 
+func wantsFileJSON(r *http.Request) bool {
+	return wantsSPAJSON(r) || strings.Contains(r.Header.Get("Accept"), "application/json")
+}
+
+func parseFileManagerForm(w http.ResponseWriter, r *http.Request) bool {
+	if err := r.ParseForm(); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeFileManagerError(w, r, controlfiles.ErrTooLarge)
+			return false
+		}
+		if wantsFileJSON(r) {
+			writeSPAError(w, http.StatusBadRequest, "Invalid form data.")
+			return false
+		}
+		http.Error(w, "Invalid form data.", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
 func writeFileManagerError(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusInternalServerError
 	message := publicFileManagerError(err)
@@ -450,6 +518,10 @@ func writeFileManagerError(w http.ResponseWriter, r *http.Request, err error) {
 		status = http.StatusUnprocessableEntity
 	case errors.Is(err, controlfiles.ErrUnavailable):
 		status = http.StatusServiceUnavailable
+	}
+	if wantsFileJSON(r) {
+		writeSPAError(w, status, message)
+		return
 	}
 	http.Error(w, message, status)
 }

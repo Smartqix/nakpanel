@@ -100,7 +100,7 @@ func (s *SQLStore) SiteIdentity(ctx context.Context, siteID int64) (SiteIdentity
 	}
 	var item SiteIdentity
 	err := s.db.QueryRowContext(ctx, `SELECT site.id,site.subscription_id,subscription.customer_id,
-account.username,site.domain,application.php_version,application.hosting_mode
+account.username,site.domain,site.php_version,application.hosting_mode
 FROM sites site JOIN subscriptions subscription ON subscription.id=site.subscription_id
 JOIN subscription_system_accounts account ON account.subscription_id=subscription.id
 JOIN php_applications application ON application.site_id=site.id WHERE site.id=$1`, siteID).Scan(

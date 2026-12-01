@@ -25,7 +25,7 @@ func (s *Service) RuntimeProviderInUse(ctx context.Context, provider, version, i
 	var used bool
 	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (
  SELECT 1 FROM sites WHERE php_version=$1 OR desired_php_version=$1
- UNION ALL SELECT 1 FROM php_applications WHERE php_version=$1
+ UNION ALL SELECT 1 FROM php_applications WHERE hosting_mode='managed' AND php_version=$1
  UNION ALL SELECT 1 FROM site_removal_operations WHERE state<>'completed' AND
    (jsonb_path_exists(snapshot,'$.**.php_version ? (@ == $version)',jsonb_build_object('version',$1::text))
     OR jsonb_path_exists(snapshot,'$.**.desired_php_version ? (@ == $version)',jsonb_build_object('version',$1::text)))

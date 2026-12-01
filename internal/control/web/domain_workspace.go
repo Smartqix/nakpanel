@@ -11,14 +11,9 @@ import (
 
 func domainWorkspaceClass(view WorkspaceView) string {
 	if view.Route == "site-detail" && view.Tab == "mail" {
-		return "np-app np-routed np-domains np-mail-page"
+		return "np-app np-routed np-mail-page"
 	}
-	switch view.Route {
-	case "sites", "site-new", "site-detail", "site-files", "site-file-edit", "site-setup", "site-removal", "site-removal-progress":
-		return "np-app np-routed np-domains"
-	default:
-		return "np-app np-routed"
-	}
+	return "np-app np-routed"
 }
 
 func domainCanAddChild(site dashboard.Site, subscription types.SubscriptionSummary, actions DashboardActions) bool {

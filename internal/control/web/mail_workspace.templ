@@ -8,7 +8,7 @@ import (
 
 templ routedMail(user auth.SessionUser, data dashboard.Data, view WorkspaceView) {
 	<section class="np-mail-workspace" aria-labelledby="mail-title">
-		<div class="np-page-head">
+		<div class="np-routed-page-head">
 			<div>
 				<span class="np-kicker">Hosting services</span>
 				<h1 id="mail-title">Mail</h1>
@@ -156,13 +156,13 @@ templ mailDomainCard(subscription types.SubscriptionSummary, domain dashboard.Ma
 	if site, siteFound := siteForMailDomain(data.Sites, domain); true {
 		if webmail, webmailFound := webmailForSite(data.SubscriptionServices.WebmailHosts, site.ID); true {
 			<article class="np-mail-domain-card">
-				<header><div><span class="np-object-icon">@icon("mail")</span><span><strong>{ domain.Domain }</strong><small>{ subscription.SubscriptionName }</small></span></div>@statusPill(domain.Status)</header>
-				<dl class="np-mail-domain-facts"><div><dt>DKIM</dt><dd>{ formatEnabled(domain.DKIM) }</dd></div><div><dt>DMARC</dt><dd>{ domain.DMARCPolicy }</dd></div><div><dt>Webmail</dt><dd>{ mailWebmailStatus(webmail, webmailFound) }</dd></div></dl>
+				<header><div><span class="np-object-icon">@icon("mail")</span><span><strong>{ domain.Domain }</strong><small>{ subscription.SubscriptionName }</small></span></div>@statusPill(mailDomainState(domain))</header>
+				<dl class="np-mail-service-strip"><div><dt>Mail service</dt><dd>@statusPill(mailDomainState(domain))</dd></div><div><dt>DKIM</dt><dd>{ formatEnabled(domain.DKIM) }</dd></div><div><dt>DMARC</dt><dd>{ mailDMARCLabel(domain.DMARCPolicy) }</dd></div><div><dt>Webmail</dt><dd>{ mailWebmailStatus(webmail, webmailFound) }</dd></div></dl>
 				if domain.LastError != "" {
 					<p class="np-inline-error" role="alert">{ domain.LastError }</p>
 				}
 				<div class="np-mail-card-actions">
-					<a class="np-secondary-button" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"settings")) } data-np-dialog-open={ mailDialogID("domain", subscription.ID, domain.ID) }>Manage domain</a>
+					<a class="np-secondary-button" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"settings")) } data-np-dialog-open={ mailDialogID("domain", subscription.ID, domain.ID) }>@icon("settings")<span>Manage domain</span></a>
 					<a class="np-secondary-button" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"create-address")) } data-np-dialog-open={ mailDialogID("mailbox", subscription.ID, domain.ID) }>@icon("plus")<span>Mailbox</span></a>
 					<a class="np-secondary-button" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"create-alias")) } data-np-dialog-open={ mailDialogID("alias", subscription.ID, domain.ID) }>@icon("plus")<span>Alias</span></a>
 				</div>

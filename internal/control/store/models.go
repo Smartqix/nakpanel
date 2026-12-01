@@ -1339,6 +1339,13 @@ type SiteWebStatistic struct {
 	LastError        string
 }
 
+type SiteWebsiteCheck struct {
+	SiteID           int64
+	Domain           string
+	LastAttemptedAt  time.Time
+	LastSuccessfulAt sql.NullTime
+}
+
 type StagingOperation struct {
 	ID                    int64
 	SourceSiteID          int64

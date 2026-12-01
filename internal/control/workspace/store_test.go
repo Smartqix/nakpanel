@@ -128,12 +128,12 @@ func TestSearchUsesActorRoleAndIdentity(t *testing.T) {
 	defer db.Close()
 	store := NewStore(db)
 	client := auth.SessionUser{ID: 42, Role: auth.RoleClient}
-	mock.ExpectQuery(regexp.QuoteMeta("CASE WHEN site.id IS NULL THEN '/subscriptions/' || sub.id || '?tab=mail' ELSE '/sites/' || site.id || '?tab=mail' END")).WithArgs("demo", "client", int64(42), 8).
+	mock.ExpectQuery(regexp.QuoteMeta("CASE WHEN site.id IS NULL THEN '/subscriptions/' || sub.id || '?tab=mail' ELSE '/sites/' || site.id || '?tab=mail' END")).WithArgs("demo", "client", int64(42), 8, int64(0)).
 		WillReturnRows(sqlmock.NewRows([]string{"kind", "id", "label", "detail", "url"}).
 			AddRow("site", int64(7), "demo.test", "active", "/sites/7").
 			AddRow("mailbox", int64(8), "hello@demo.test", "Demo hosting", "/sites/7?tab=mail"))
 
-	results, err := store.Search(context.Background(), client, " demo ", 8)
+	results, err := store.Search(context.Background(), client, " demo ", 8, 0)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}

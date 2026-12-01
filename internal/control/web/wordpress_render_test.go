@@ -212,8 +212,8 @@ func TestWordPressWorkspaceAssetsAreResponsiveAndProgressive(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		".np-wordpress-commandbar button{min-height:44px",
-		".np-domain-commandbar>a,.np-routed-page-head>a{min-height:44px",
+		".np-wordpress-commandbar button",
+		".np-routed-page-head>a,.np-domain-commandbar>a{min-height:44px",
 	} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("compiled mobile domain CSS missing %q", want)

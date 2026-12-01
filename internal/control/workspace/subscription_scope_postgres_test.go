@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -12,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/policy"
+	"github.com/nakroteck/nakpanel/internal/types"
 )
 
 // Use an isolated schema, as in phpapp's PostgreSQL state tests. Only local
@@ -63,15 +66,25 @@ CREATE TABLE subscription_entitlements(subscription_id bigint,hosting_policy jso
 CREATE TABLE subscription_policy_overrides(subscription_id bigint,policy_patch jsonb);
 CREATE TABLE site_policy_overrides(site_id bigint,policy_patch jsonb);
 CREATE TABLE sites(id bigint,subscription_id bigint);
+CREATE TABLE php_applications(site_id bigint,hosting_mode text,php_version text);
 CREATE TABLE subscription_system_accounts(id bigint,subscription_id bigint,username text,home_path text,linux_uid bigint,shell_mode text,desired_state text,applied_state text,convergence_status text,last_error text,migration_status text,migration_error text);
 CREATE TABLE sftp_access_identities(id bigint,subscription_id bigint,name text,relative_root text,enabled boolean);
 CREATE TABLE application_presets(id bigint,reseller_id bigint,slug text,name text,runtime text,image_ref text,active boolean,created_at timestamptz);
 INSERT INTO reseller_accounts VALUES(1,100),(2,200);
 INSERT INTO customers VALUES(10,11,1),(20,22,2);
 INSERT INTO subscriptions VALUES(42,10),(43,10),(99,20);
+INSERT INTO sites VALUES(101,42),(102,43),(201,99);
+INSERT INTO php_applications VALUES(101,'managed','8.5'),(102,'classic','8.3'),(201,'managed','8.4');
 INSERT INTO sftp_access_identities VALUES(1,42,'first','.',true),(2,43,'second','.',true),(3,99,'other tenant','.',true);
 `)
 	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := json.Marshal(policy.DefaultFromEntitlements(types.SubscriptionEntitlements{DefaultPHPVersion: "8.4", PHPAllowlist: "8.3,8.4,8.5"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO subscription_entitlements SELECT id,$1::jsonb FROM subscriptions`, base); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -90,10 +103,59 @@ INSERT INTO sftp_access_identities VALUES(1,42,'first','.',true),(2,43,'second',
 		if len(data.SFTP) != tc.want {
 			t.Fatalf("%s user %d subscription %d: %#v", tc.role, tc.user, tc.id, data.SFTP)
 		}
+		if len(data.SitePolicies) != tc.want {
+			t.Fatalf("%s user %d subscription %d: got policies %+v", tc.role, tc.user, tc.id, data.SitePolicies)
+		}
+		for _, item := range data.SitePolicies {
+			wantPHP := map[int64]string{42: "8.5", 43: "", 99: "8.4"}[tc.id]
+			if item.SubscriptionID != tc.id || item.ManagedPHPVersion != wantPHP {
+				t.Errorf("%s subscription %d: site %d managed runtime=%q, want %q", tc.role, tc.id, item.SiteID, item.ManagedPHPVersion, wantPHP)
+			}
+		}
+
 		for _, item := range data.SFTP {
 			if item.SubscriptionID != tc.id {
 				t.Fatalf("unscoped row: %#v", item)
 			}
+		}
+	}
+}
+
+func TestCustomerSearchScopesBeforeRankingPostgres(t *testing.T) {
+	db := subscriptionScopePostgres(t)
+	_, err := db.Exec(`
+CREATE TABLE reseller_accounts(id bigint,login_user_id bigint);
+CREATE TABLE customers(id bigint,login_user_id bigint,reseller_id bigint,email text,display_name text);
+CREATE TABLE sites(id bigint,customer_id bigint,subscription_id bigint,domain text,status text);
+CREATE TABLE databases(id bigint,customer_id bigint,db_name text,engine text,status text);
+CREATE TABLE subscriptions(id bigint,customer_id bigint,name text);
+CREATE TABLE subscription_entitlements(subscription_id bigint,plan_name text);
+CREATE TABLE mail_domains(id bigint,subscription_id bigint,site_id bigint,domain text);
+CREATE TABLE mailboxes(id bigint,mail_domain_id bigint,local_part text);
+INSERT INTO reseller_accounts VALUES(1,100),(2,200);
+INSERT INTO customers VALUES(10,11,1,'catalog@target.test','catalog target'),(20,22,2,'catalog@elsewhere.test','catalog elsewhere');
+INSERT INTO sites SELECT i,20,99,'aa-'||i||'-catalog.test','active' FROM generate_series(1,25) i;
+INSERT INTO sites VALUES(50,10,42,'zz-catalog.test','active');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		role           auth.Role
+		user, customer int64
+		want           bool
+	}{
+		{auth.RoleAdmin, 1, 10, true},
+		{auth.RoleClient, 11, 10, true},
+		{auth.RoleClient, 11, 20, false},
+		{auth.RoleReseller, 100, 10, true},
+		{auth.RoleReseller, 100, 20, false},
+	} {
+		results, err := NewStore(db).Search(context.Background(), auth.SessionUser{Role: tc.role, ID: tc.user}, "catalog", 8, tc.customer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (tc.want && (len(results) != 1 || results[0].ID != 50 || results[0].Kind != "site")) || (!tc.want && len(results) != 0) {
+			t.Errorf("%s customer %d: got %v", tc.role, tc.customer, results)
 		}
 	}
 }

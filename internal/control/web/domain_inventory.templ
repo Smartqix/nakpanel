@@ -26,13 +26,68 @@ templ domainInventory(sites []dashboard.Site, subscriptions []types.Subscription
 			</select></label>
 			<label class="np-domain-find">Find a domain<input type="search" placeholder="Search domain name..." autocomplete="off" data-np-list-search/></label>
 			<label class="np-domain-health-filter"><span class="np-sr-only">Health</span><select data-np-list-filter="health"><option value="">All websites</option><option value="attention">Needs attention</option><option value="healthy">Healthy</option></select></label>
+			<div class="np-domain-view-switch" role="group" aria-label="Domain view">
+				<button type="button" class="np-secondary-button is-active" data-np-domain-view="cards" aria-pressed="true">@icon("layout-grid")<span>Cards</span></button>
+				<button type="button" class="np-secondary-button" data-np-domain-view="table" aria-pressed="false">@icon("menu")<span>Table</span></button>
+			</div>
 			<button type="button" class="np-icon-button" data-np-domain-refresh aria-label="Refresh domains" title="Refresh domains">@icon("refresh-cw")</button>
 		</div>
-		<div class="np-table-scroll"><table class="np-table np-list-table np-domain-inventory-table"><thead><tr><th><button type="button" data-np-list-sort="0">Domain</button></th><th>Service status</th><th><button type="button" data-np-list-sort="2">Subscription</button></th><th><button type="button" data-np-list-sort="3">PHP</button></th><th><span class="np-sr-only">Actions</span></th></tr></thead>
+		<div class="np-domain-dynamic-list" data-np-domain-cards-panel>
+			for _, item := range sitesInDomainOrder(sites) {
+				{{ health := siteHealthOf(item) }}
+				<details class="np-domain-card" data-np-domain-card data-site-id={ formatJobID(item.ID) } data-site-url={ workspacePath(view, "/sites/"+formatJobID(item.ID)) } data-status={ item.Status } data-health={ healthFilterValue(health) } data-subscription={ formatJobID(item.SubscriptionID) } data-subdomain?={ item.ParentSiteID>0 } data-sort-domain={ item.Domain } data-sort-sub={ siteSubscriptionName(subscriptions,item) } data-sort-php={ item.PHPVersion }>
+					<summary class="np-domain-card-head">
+						<div class="np-domain-card-title">
+							if item.ParentSiteID>0 {
+								@icon("git-branch")
+							} else {
+								@icon("globe")
+							}
+							<div>
+								<a href={ templ.SafeURL(workspacePath(view, "/sites/"+formatJobID(item.ID))) }><strong>{ item.Domain }</strong></a>
+								<small>
+									if parent := parentDomain(sites, item); parent != "" {
+										Subdomain of { parent }
+									} else if isPrimarySite(item, subscriptions) {
+										Primary domain
+									} else {
+										Add-on domain
+									}
+									<span> · { siteSubscriptionName(subscriptions, item) }</span>
+								</small>
+								@lastSuccessfulWebsiteCheck(item.LastSuccessfulWebsiteCheck)
+							</div>
+						</div>
+						<div class="np-domain-card-pills">
+							if health.NeedsAttention() {
+								@tonePill("Needs attention", "pend")
+							} else {
+								@siteLifecyclePill(item)
+							}
+							<span class={ "np-domain-tls-"+domainTLSTone(item) }>SSL { domainTLSLabel(item) }</span>
+							<span class="np-domain-card-php">PHP { displayFallback(item.PHPVersion, "unknown") }</span>
+						</div>
+						<div class="np-domain-card-actions">
+							<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view, "/sites/"+formatJobID(item.ID))) }>Open</a>
+							if actions.CanUseFileManager {
+								<a class="np-secondary-link" href={ templ.SafeURL(siteQuickToolURL(item.ID, "files", view)) }>Files</a>
+							}
+							<a class="np-secondary-link" href={ templ.SafeURL(siteQuickToolURL(item.ID, "php", view)) }>PHP</a>
+							<a class="np-secondary-link" href={ templ.SafeURL(siteQuickToolURL(item.ID, "ssl", view)) }>SSL</a>
+							<a class="np-secondary-link" href={ templ.SafeURL(siteQuickToolURL(item.ID, "mail", view)) }>Mail</a>
+						</div>
+					</summary>
+					<div class="np-domain-card-body" data-np-domain-card-body>
+						<p class="np-domain-card-loading">Loading domain tools...</p>
+					</div>
+				</details>
+			}
+		</div>
+		<div class="np-table-scroll" data-np-domain-table-panel><table class="np-table np-list-table np-domain-inventory-table"><thead><tr><th><button type="button" data-np-list-sort="0">Domain</button></th><th>Service status</th><th><button type="button" data-np-list-sort="2">Subscription</button></th><th><button type="button" data-np-list-sort="3">PHP</button></th><th><span class="np-sr-only">Actions</span></th></tr></thead>
 			<tbody data-np-list-body>
 				for _, item := range sitesInDomainOrder(sites) {
 					{{ health := siteHealthOf(item) }}
-					<tr data-np-list-row data-status={ item.Status } data-health={ healthFilterValue(health) } data-subscription={ formatJobID(item.SubscriptionID) } data-subdomain?={ item.ParentSiteID>0 }>
+					<tr data-np-list-row data-site-id={ formatJobID(item.ID) } data-site-url={ workspacePath(view, "/sites/"+formatJobID(item.ID)) } data-status={ item.Status } data-health={ healthFilterValue(health) } data-subscription={ formatJobID(item.SubscriptionID) } data-subdomain?={ item.ParentSiteID>0 }>
 						<td data-label="Domain"><div class="np-domain-inventory-identity">
 							if item.ParentSiteID>0 {
 								@icon("git-branch")
@@ -56,9 +111,10 @@ templ domainInventory(sites []dashboard.Site, subscriptions []types.Subscription
 								@siteLifecyclePill(item)
 							}
 							<small class={ "np-domain-tls-"+domainTLSTone(item) }>SSL { domainTLSLabel(item) }</small>
+							@lastSuccessfulWebsiteCheck(item.LastSuccessfulWebsiteCheck)
 						</td>
 						<td data-label="Subscription"><a href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(item.SubscriptionID))) }>{ siteSubscriptionName(subscriptions,item) }</a><small>{ siteSubscriptionPlan(subscriptions,item) }</small></td>
-						<td data-label="PHP">{ item.PHPVersion }</td>
+						<td data-label="PHP"><a href={ templ.SafeURL(domainToolURL(item.ID,"php",view)) } aria-label={ "PHP settings for "+item.Domain+", "+displayFallback(item.PHPVersion,"version unknown") }>{ displayFallback(item.PHPVersion,"PHP settings") }</a></td>
 						<td data-label="Actions">@siteRemovalActions(item,isPrimarySite(item,subscriptions),view)</td>
 					</tr>
 				}

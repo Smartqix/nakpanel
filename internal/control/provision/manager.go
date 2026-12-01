@@ -1282,18 +1282,17 @@ func (m *Manager) UpdateSiteSettings(ctx context.Context, owner auth.SessionUser
 	if err := m.canManageDomain(ctx, owner, domain); err != nil {
 		return err
 	}
-	if owner.Role != auth.RoleAdmin {
-		switch req.Section {
-		case "php":
-			if err := m.canManagePHP(ctx, owner, domain); err != nil {
-				return err
-			}
-		case "hosting":
-			if req.DesiredHTTPSRedirect {
-				if err := m.canManageTLS(ctx, owner, domain); err != nil {
-					return err
-				}
-			}
+	if req.Section == "php" || strings.TrimSpace(req.DesiredPHPVersion) != "" {
+		if err := m.canManagePHP(ctx, owner, domain); err != nil {
+			return err
+		}
+		if err := m.validateInstalledPHP(ctx, req.DesiredPHPVersion); err != nil {
+			return err
+		}
+	}
+	if !req.PreserveHTTPSRedirect {
+		if err := m.canManageTLS(ctx, owner, domain); err != nil {
+			return err
 		}
 	}
 	return store.UpdateSiteSettings(ctx, req)

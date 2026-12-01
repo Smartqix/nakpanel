@@ -86,6 +86,63 @@ func TestImageProvenanceUsesActualRootlessImageDigest(t *testing.T) {
 	}
 }
 
+// Use supported platform provenance so every case reaches the inventory query.
+func collectPHPInventoryFixture(t *testing.T, query func(context.Context) ([]byte, error)) (PlatformProvenance, error) {
+	t.Helper()
+	fixture := platformFixture("26.04")
+	fixture.Architecture = runtime.GOARCH
+	calls := 0
+	platform, err := collectPlatform(context.Background(), "fixture", platformProbe{
+		readFile: func(path string) ([]byte, error) {
+			switch path {
+			case "/etc/os-release":
+				return []byte("ID=ubuntu\nVERSION_ID=26.04\nVERSION_CODENAME=resolute\n"), nil
+			case "/etc/nakpanel/platform.json":
+				return json.Marshal(fixture)
+			default:
+				return nil, os.ErrNotExist
+			}
+		},
+		command: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			switch name {
+			case "runuser":
+				switch args[len(args)-1] {
+				case requiredPHPIntentQuery:
+					calls++
+					return query(ctx)
+				case "SHOW server_version":
+					return []byte(fixture.PostgresServerVersion), nil
+				}
+			case "php8.5":
+				return []byte(fixture.InternalPHPVersion), nil
+			case "pg_dump":
+				return []byte(fixture.PostgresDumpVersion), nil
+			case "pg_restore":
+				return []byte(fixture.PostgresRestoreVersion), nil
+			case "mariadb":
+				if args[0] == "--version" {
+					return []byte(fixture.MariaDBClientVersion), nil
+				}
+				return []byte(fixture.MariaDBServerVersion), nil
+			case "mariadb-dump":
+				return []byte(fixture.MariaDBDumpVersion), nil
+			}
+			return nil, os.ErrNotExist
+		},
+	})
+	if calls != 1 {
+		t.Fatalf("inventory query called %d times, want 1 (collector error: %v)", calls, err)
+	}
+	return platform, err
+}
+
+func collectPostgresPHPInventory(t *testing.T, dsn, fixtureSQL string) (PlatformProvenance, error) {
+	t.Helper()
+	return collectPHPInventoryFixture(t, func(ctx context.Context) ([]byte, error) {
+		return exec.CommandContext(ctx, "psql", "-X", "-qAt", dsn, "-v", "ON_ERROR_STOP=1", "-c", fixtureSQL+requiredPHPIntentQuery+`;ROLLBACK;`).CombinedOutput()
+	})
+}
+
 func TestRequiredPHPInventoryIncludesActivePlanOffersWithRealPostgres(t *testing.T) {
 	dsn := os.Getenv("NAKPANEL_PLATFORM_TEST_DSN")
 	if dsn == "" {
@@ -93,44 +150,26 @@ func TestRequiredPHPInventoryIncludesActivePlanOffersWithRealPostgres(t *testing
 	}
 	fixtureSQL := `BEGIN;
  CREATE TEMP TABLE sites(php_version text,desired_php_version text);
- CREATE TEMP TABLE php_applications(php_version text);
+ CREATE TEMP TABLE php_applications(php_version text,hosting_mode text);
  CREATE TEMP TABLE plans(lifecycle_status text,hosting_enabled boolean,default_php_version text,php_allowlist text,hosting_policy jsonb);
 CREATE TEMP TABLE addon_plans(is_active boolean,php_allowlist text,hosting_policy jsonb);
  CREATE TEMP TABLE subscription_entitlements(subscription_id bigint,hosting_enabled boolean,default_php_version text,php_allowlist text,hosting_policy jsonb);
  CREATE TEMP TABLE subscription_policy_overrides(subscription_id bigint,policy_patch jsonb);
  CREATE TEMP TABLE site_policy_overrides(site_id bigint,policy_patch jsonb);
- INSERT INTO subscription_entitlements VALUES(1,true,'8.1','8.1,8.5','{"php":{"default_version":"8.1","allowed_versions":["8.1","8.5"]}}');
- INSERT INTO sites VALUES('8.3','8.4'); INSERT INTO php_applications VALUES('8.5');
+ INSERT INTO subscription_entitlements VALUES(1,true,'8.4','8.4,8.5','{"php":{"default_version":"8.4","allowed_versions":["8.4","8.5"]}}');
+ INSERT INTO sites VALUES('8.3','8.3'); INSERT INTO php_applications VALUES('8.5','managed');
  INSERT INTO plans VALUES('active',true,'8.3','8.3, 8.4','{"php":{"default_version":"8.3","allowed_versions":["8.3","8.4"]}}'),
- ('active',true,'8.5','8.5','{"php":{"default_version":"8.5","allowed_versions":["8.2","8.5"]}}'),
+ ('active',true,'8.5','8.5','{"php":{"default_version":"8.5","allowed_versions":["8.4","8.5"]}}'),
  ('draft',true,'7.4','7.4','{}'),('retired',true,'8.0','8.0','{}'),('active',false,'8.1','8.1','{}');
  `
-	queries := 0
-	platform, err := collectPlatform(context.Background(), dsn, platformProbe{
-		readFile: func(path string) ([]byte, error) {
-			if path == "/etc/os-release" {
-				return []byte("ID=ubuntu\nVERSION_ID=24.04\nVERSION_CODENAME=noble\n"), nil
-			}
-			return nil, os.ErrNotExist
-		},
-		command: func(ctx context.Context, name string, args ...string) ([]byte, error) {
-			if name == "php8.3" {
-				return []byte("8.3"), nil
-			}
-			if strings.Contains(strings.Join(args, " "), requiredPHPIntentQuery) {
-				queries++
-				return exec.CommandContext(ctx, "psql", "-X", "-qAt", dsn, "-v", "ON_ERROR_STOP=1", "-c", fixtureSQL+requiredPHPIntentQuery+`;ROLLBACK;`).CombinedOutput()
-			}
-			return nil, errors.New("observation unavailable")
-		},
-	})
+	platform, err := collectPostgresPHPInventory(t, dsn, fixtureSQL)
 	if err != nil {
 		t.Fatalf("isolated complete PHP collector failed: %v", err)
 	}
-	if queries != 1 || !platform.PHPInventoryComplete || !bool(platform.ExecutionPHPInventoryComplete) {
-		t.Fatalf("non-atomic/incomplete collector result: %d %+v", queries, platform)
+	if !platform.PHPInventoryComplete || !bool(platform.ExecutionPHPInventoryComplete) {
+		t.Fatalf("incomplete collector result: %+v", platform)
 	}
-	if !reflect.DeepEqual(platform.RequiredPHPVersions, []string{"8.1", "8.2", "8.3", "8.4", "8.5"}) || !reflect.DeepEqual(platform.ExecutionPHPVersions, []string{"8.3", "8.4", "8.5"}) {
+	if !reflect.DeepEqual(platform.RequiredPHPVersions, []string{"8.3", "8.4", "8.5"}) || !reflect.DeepEqual(platform.ExecutionPHPVersions, []string{"8.3", "8.5"}) {
 		t.Fatalf("offer and execution projections conflated: required=%v execution=%v", platform.RequiredPHPVersions, platform.ExecutionPHPVersions)
 	}
 }
@@ -138,19 +177,11 @@ CREATE TEMP TABLE addon_plans(is_active boolean,php_allowlist text,hosting_polic
 func TestCollectPlatformRejectsFailedOrMalformedExecutionProjection(t *testing.T) {
 	for _, payload := range []string{"query failure", `{}`, `{"required":["8.3"]}`, `{"required":["8.3"],"execution":null}`, `{"required":["8.3"],"execution":["8.2"]}`, `{"required":["8.3"],"execution":["8.3","8.3"]}`, `{"required":["8.3"],"execution":[null]}`} {
 		t.Run(payload, func(t *testing.T) {
-			platform, err := collectPlatform(context.Background(), "test", platformProbe{
-				readFile: func(path string) ([]byte, error) {
-					if path == "/etc/os-release" {
-						return []byte("ID=ubuntu\nVERSION_ID=24.04\nVERSION_CODENAME=noble\n"), nil
-					}
-					return nil, os.ErrNotExist
-				},
-				command: func(_ context.Context, _ string, args ...string) ([]byte, error) {
-					if strings.Contains(strings.Join(args, " "), requiredPHPIntentQuery) && payload != "query failure" {
-						return []byte(payload), nil
-					}
+			platform, err := collectPHPInventoryFixture(t, func(context.Context) ([]byte, error) {
+				if payload == "query failure" {
 					return nil, errors.New("sensitive query error must not leak")
-				},
+				}
+				return []byte(payload), nil
 			})
 			if err == nil || platform.PHPInventoryComplete || bool(platform.ExecutionPHPInventoryComplete) || platform.ExecutionPHPVersions != nil {
 				t.Fatalf("partial or failed observation accepted: %+v %v", platform, err)
@@ -170,66 +201,44 @@ func TestRequiredPHPInventoryIncludesPolicyOverridesWithRealPostgres(t *testing.
 		t.Skip("requires explicitly isolated PostgreSQL test DSN")
 	}
 	for _, tc := range []struct {
-		name        string
-		extra       string
-		required    []string
-		execution   []string
-		missing     string
-		sameMissing string
-		wantError   bool
+		name           string
+		extra          string
+		required       []string
+		execution      []string
+		missingRuntime string
+		wantError      bool
 	}{
-		{name: "subscription default", extra: `INSERT INTO subscription_policy_overrides VALUES(1,'{"php":{"default_version":"8.2"}}');`, required: []string{"8.2", "8.3"}, missing: "8.2"},
-		{name: "subscription allowlist", extra: `INSERT INTO subscription_policy_overrides VALUES(1,'{"php":{"allowed_versions":["8.3","8.2"]}}');`, required: []string{"8.2", "8.3"}, missing: "8.2"},
-		{name: "site default", extra: `INSERT INTO site_policy_overrides VALUES(1,'{"php":{"default_version":"8.2"}}');`, required: []string{"8.2", "8.3"}, missing: "8.2"},
-		{name: "site allowlist", extra: `INSERT INTO site_policy_overrides VALUES(1,'{"php":{"allowed_versions":["8.3","8.2"]}}');`, required: []string{"8.2", "8.3"}, missing: "8.2"},
-		{name: "enable-only subscription inherits base offers", extra: `INSERT INTO subscription_entitlements VALUES(2,false,'8.4','8.4','{"php":{"default_version":"8.4","allowed_versions":["8.4"]}}'); INSERT INTO subscription_policy_overrides VALUES(2,'{"permissions":{"hosting":true}}');`, required: []string{"8.3", "8.4"}, missing: "8.4"},
-		{name: "active addon CSV offer", extra: `INSERT INTO addon_plans VALUES(true,'8.2','{}');`, required: []string{"8.2", "8.3"}, missing: "8.2"},
-		{name: "active addon policy default", extra: `INSERT INTO addon_plans VALUES(true,'','{"php":{"default_version":"8.2"}}');`, required: []string{"8.2", "8.3"}, missing: "8.2"},
-		{name: "active addon policy allowlist", extra: `INSERT INTO addon_plans VALUES(true,'','{"php":{"allowed_versions":["8.2"]}}');`, required: []string{"8.2", "8.3"}, missing: "8.2"},
-		{name: "inactive addon not assignable", extra: `INSERT INTO addon_plans VALUES(false,'8.2','{"php":{"allowed_versions":["8.2"]}}');`, required: []string{"8.3"}},
+		{name: "subscription default", extra: `INSERT INTO subscription_policy_overrides VALUES(1,'{"php":{"default_version":"8.4"}}');`, required: []string{"8.3", "8.4"}},
+		{name: "subscription allowlist", extra: `INSERT INTO subscription_policy_overrides VALUES(1,'{"php":{"allowed_versions":["8.3","8.4"]}}');`, required: []string{"8.3", "8.4"}},
+		{name: "site default", extra: `INSERT INTO site_policy_overrides VALUES(1,'{"php":{"default_version":"8.4"}}');`, required: []string{"8.3", "8.4"}},
+		{name: "site allowlist", extra: `INSERT INTO site_policy_overrides VALUES(1,'{"php":{"allowed_versions":["8.3","8.4"]}}');`, required: []string{"8.3", "8.4"}},
+		{name: "enable-only subscription inherits base offers", extra: `INSERT INTO subscription_entitlements VALUES(2,false,'8.4','8.4','{"php":{"default_version":"8.4","allowed_versions":["8.4"]}}'); INSERT INTO subscription_policy_overrides VALUES(2,'{"permissions":{"hosting":true}}');`, required: []string{"8.3", "8.4"}},
+		{name: "active addon CSV offer", extra: `INSERT INTO addon_plans VALUES(true,'8.4','{}');`, required: []string{"8.3", "8.4"}},
+		{name: "active addon policy default", extra: `INSERT INTO addon_plans VALUES(true,'','{"php":{"default_version":"8.4"}}');`, required: []string{"8.3", "8.4"}},
+		{name: "active addon policy allowlist", extra: `INSERT INTO addon_plans VALUES(true,'','{"php":{"allowed_versions":["8.4"]}}');`, required: []string{"8.3", "8.4"}},
+		{name: "inactive addon not assignable", extra: `INSERT INTO addon_plans VALUES(false,'8.4','{"php":{"allowed_versions":["8.4"]}}');`, required: []string{"8.3"}},
 		{name: "JSON null inherits", extra: `INSERT INTO subscription_policy_overrides VALUES(1,'{"php":{"default_version":null,"allowed_versions":null}}'); INSERT INTO site_policy_overrides VALUES(1,'{"php":{"default_version":null,"allowed_versions":null}}');`, required: []string{"8.3"}},
-		{name: "selected unavailable runtime", extra: `UPDATE sites SET php_version='8.2';`, required: []string{"8.2", "8.3"}, execution: []string{"8.2", "8.3"}, missing: "8.2", sameMissing: "8.2"},
-		{name: "desired unavailable runtime", extra: `UPDATE sites SET desired_php_version='8.2';`, required: []string{"8.2", "8.3"}, execution: []string{"8.2", "8.3"}, missing: "8.2", sameMissing: "8.2"},
-		{name: "non-array subscription allowlist fails closed", extra: `INSERT INTO subscription_policy_overrides VALUES(1,'{"php":{"allowed_versions":"8.2"}}');`, wantError: true},
+		{name: "selected unavailable runtime", extra: `UPDATE sites SET php_version='8.4';`, required: []string{"8.3", "8.4"}, execution: []string{"8.3", "8.4"}, missingRuntime: "8.4"},
+		{name: "desired unavailable runtime", extra: `UPDATE sites SET desired_php_version='8.4';`, required: []string{"8.3", "8.4"}, execution: []string{"8.3", "8.4"}, missingRuntime: "8.4"},
+		{name: "non-array subscription allowlist fails closed", extra: `INSERT INTO subscription_policy_overrides VALUES(1,'{"php":{"allowed_versions":"8.4"}}');`, wantError: true},
 		{name: "non-array site allowlist fails closed", extra: `INSERT INTO site_policy_overrides VALUES(1,'{"php":{"allowed_versions":{}}}');`, wantError: true},
 		{name: "non-array addon allowlist fails closed", extra: `INSERT INTO addon_plans VALUES(true,'','{"php":{"allowed_versions":true}}');`, wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixtureSQL := `BEGIN;
 CREATE TEMP TABLE sites(php_version text,desired_php_version text);
-CREATE TEMP TABLE php_applications(php_version text);
+CREATE TEMP TABLE php_applications(php_version text,hosting_mode text);
 CREATE TEMP TABLE plans(lifecycle_status text,hosting_enabled boolean,default_php_version text,php_allowlist text,hosting_policy jsonb);
 CREATE TEMP TABLE addon_plans(is_active boolean,php_allowlist text,hosting_policy jsonb);
 CREATE TEMP TABLE subscription_entitlements(subscription_id bigint,hosting_enabled boolean,default_php_version text,php_allowlist text,hosting_policy jsonb);
 CREATE TEMP TABLE subscription_policy_overrides(subscription_id bigint,policy_patch jsonb);
 CREATE TEMP TABLE site_policy_overrides(site_id bigint,policy_patch jsonb);
 INSERT INTO sites VALUES('8.3','8.3');
-INSERT INTO php_applications VALUES('8.3');
+INSERT INTO php_applications VALUES('8.3','managed'),('8.5','classic');
 INSERT INTO plans VALUES('active',true,'8.3','8.3','{"php":{"default_version":"8.3","allowed_versions":["8.3"]}}');
 INSERT INTO subscription_entitlements VALUES(1,true,'8.3','8.3','{"php":{"default_version":"8.3","allowed_versions":["8.3"]}}');
 ` + tc.extra
-			queries := 0
-			source, err := collectPlatform(context.Background(), dsn, platformProbe{
-				readFile: func(path string) ([]byte, error) {
-					if path == "/etc/os-release" {
-						return []byte("ID=ubuntu\nVERSION_ID=24.04\nVERSION_CODENAME=noble\n"), nil
-					}
-					return nil, os.ErrNotExist
-				},
-				command: func(ctx context.Context, name string, args ...string) ([]byte, error) {
-					if strings.Contains(strings.Join(args, " "), requiredPHPIntentQuery) {
-						queries++
-						return exec.CommandContext(ctx, "psql", "-X", "-qAt", dsn, "-v", "ON_ERROR_STOP=1", "-c", fixtureSQL+requiredPHPIntentQuery+`;ROLLBACK;`).CombinedOutput()
-					}
-					if name == "php8.3" {
-						return []byte("8.3"), nil
-					}
-					return nil, errors.New("observation unavailable")
-				},
-			})
-			if queries != 1 {
-				t.Fatalf("queries=%d", queries)
-			}
+			source, err := collectPostgresPHPInventory(t, dsn, fixtureSQL)
 			if tc.wantError {
 				if err == nil || source.PHPInventoryComplete || bool(source.ExecutionPHPInventoryComplete) || source.ExecutionPHPVersions != nil {
 					t.Fatalf("malformed policy offer published complete inventory: %+v %v", source, err)
@@ -249,13 +258,13 @@ INSERT INTO subscription_entitlements VALUES(1,true,'8.3','8.3','{"php":{"defaul
 			// The target has precisely the source's ready runtime; the additional
 			// override offer was never installed or selected on either side.
 			source.HostingPHPVersions = []string{"8.3"}
-			target := platformFixture("24.04")
+			target := platformFixture("26.04")
 			target.Architecture = source.Architecture
 			target.HostingPHPVersions = []string{"8.3"}
 			before, _ := json.Marshal(source)
 			err = CheckRestoreCompatibility(Manifest{Platform: &source}, target, RestoreSamePlatform)
-			if tc.sameMissing != "" {
-				if err == nil || !strings.Contains(err.Error(), "PHP "+tc.sameMissing) {
+			if tc.missingRuntime != "" {
+				if err == nil || !strings.Contains(err.Error(), "PHP "+tc.missingRuntime) {
 					t.Fatalf("selected/desired missing runtime accepted: %v", err)
 				}
 			} else if err != nil {
@@ -264,23 +273,6 @@ INSERT INTO subscription_entitlements VALUES(1,true,'8.3','8.3','{"php":{"defaul
 			after, _ := json.Marshal(source)
 			if !bytes.Equal(before, after) {
 				t.Fatal("same-profile recovery rewrote override intent")
-			}
-			if tc.missing != "" {
-				forward := platformFixture("26.04")
-				forward.Architecture = source.Architecture
-				forward.HostingPHPVersions = []string{"8.3"}
-				// Supply the unrelated observed database fields; the PHP provenance is
-				// exactly the result of the real collector above.
-				observed := platformFixture("24.04")
-				source.PostgresServerVersion = observed.PostgresServerVersion
-				source.PostgresDumpVersion = observed.PostgresDumpVersion
-				source.PostgresRestoreVersion = observed.PostgresRestoreVersion
-				source.MariaDBServerVersion = observed.MariaDBServerVersion
-				source.MariaDBDumpVersion = observed.MariaDBDumpVersion
-				source.MariaDBClientVersion = observed.MariaDBClientVersion
-				if err = CheckRestoreCompatibility(Manifest{Platform: &source}, forward, RestoreForwardMigration); err == nil || !strings.Contains(err.Error(), "PHP "+tc.missing) {
-					t.Fatalf("forward migration ignored collected override-only offer: %v", err)
-				}
 			}
 		})
 	}

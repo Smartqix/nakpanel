@@ -208,6 +208,7 @@ type fakeQuotaManager struct {
 	bulkAddonIDs         []int64
 	bulkResellerPlanIDs  []int64
 	subscriptionReq      types.CreateSubscriptionReq
+	subscriptionWarning  string
 	settings             controlquota.Settings
 	err                  error
 	called               bool
@@ -341,7 +342,7 @@ func (m *fakeQuotaManager) CreateSubscription(ctx context.Context, owner auth.Se
 	m.owner = owner
 	m.subscriptionReq = req
 	m.subCalled = true
-	return types.SubscriptionSummary{ID: 77, CustomerID: req.CustomerID, PlanID: req.PlanID, SubscriptionName: req.SubscriptionName, Status: "active"}, m.err
+	return types.SubscriptionSummary{ID: 77, CustomerID: req.CustomerID, PlanID: req.PlanID, SubscriptionName: req.SubscriptionName, Status: "active", Warning: m.subscriptionWarning}, m.err
 }
 
 func (m *fakeQuotaManager) UpdateSettings(ctx context.Context, owner auth.SessionUser, settings controlquota.Settings) error {
@@ -411,15 +412,17 @@ type fakePhase6Manager struct {
 }
 
 type fakeWorkspaceService struct {
-	results []types.SearchResult
-	actor   auth.SessionUser
-	query   string
-	audits  []types.AuditEvent
+	results          []types.SearchResult
+	actor            auth.SessionUser
+	query            string
+	searchCustomerID int64
+	audits           []types.AuditEvent
 }
 
-func (s *fakeWorkspaceService) Search(_ context.Context, actor auth.SessionUser, query string, _ int) ([]types.SearchResult, error) {
+func (s *fakeWorkspaceService) Search(_ context.Context, actor auth.SessionUser, query string, _ int, customerID int64) ([]types.SearchResult, error) {
 	s.actor = actor
 	s.query = query
+	s.searchCustomerID = customerID
 	return s.results, nil
 }
 func (s *fakeWorkspaceService) RecordAudit(_ context.Context, event types.AuditEvent) error {
@@ -497,11 +500,20 @@ func TestLoginSuccessSetsSecureCookieAndShowsAdminDashboard(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/dashboard" {
+		t.Fatalf("GET /?legacy=1 status=%d location=%q, want 303 -> /dashboard", rec.Code, rec.Header().Get("Location"))
 	}
-	if !strings.Contains(rec.Body.String(), "Admin dashboard") {
-		t.Fatalf("dashboard body %q does not contain Admin dashboard", rec.Body.String())
+
+	req = httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)
+	addAuthenticatedCookie(req, cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /dashboard status = %d, want 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "np-routed-layout") || !strings.Contains(rec.Body.String(), "Provider") {
+		t.Fatalf("dashboard body missing routed admin shell:\n%s", rec.Body.String())
 	}
 }
 
@@ -547,10 +559,11 @@ func TestEmbeddedStylesheetIsServedByPanel(t *testing.T) {
 	if body := rec.Body.String(); !strings.Contains(body, "overflow-y:auto") || !strings.Contains(body, "overscroll-behavior:contain") {
 		t.Fatalf("embedded stylesheet missing scrollable sidebar rules:\n%s", body)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, ".np-routed{--np-ink:#1f2733") ||
-		!strings.Contains(body, ".np-routed .np-table td{color:var(--np-ink-soft);font-size:13px") ||
-		!strings.Contains(body, ".np-routed .np-routed-page-head p{color:var(--np-muted);font-size:13px") {
-		t.Fatalf("embedded stylesheet missing operator readability rules:\n%s", body)
+	if body := rec.Body.String(); !strings.Contains(body, "#a6389e") ||
+		!strings.Contains(body, "#6503a6") ||
+		!strings.Contains(body, ".np-routed{color:var(--np-ink)") ||
+		!strings.Contains(body, ".np-routed .np-routed-page-head p{color:var(--np-muted)") {
+		t.Fatalf("embedded stylesheet missing Nakroteck tokens or operator readability rules:\n%s", body)
 	}
 }
 
@@ -567,7 +580,7 @@ func TestEmbeddedScriptIsServedByPanel(t *testing.T) {
 		t.Fatalf("Content-Type = %q, want javascript", contentType)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"nakpanel", "data-np-view", "data-np-dialog-open", "X-Nakpanel-SPA", "X-Nakpanel-CSRF", "data-np-search-input", "data-np-bulk-menu"} {
+	for _, want := range []string{"nakpanel", "data-np-theme-toggle", "data-np-dialog-open", "X-Nakpanel-SPA", "X-Nakpanel-CSRF", "data-np-search-input", "data-np-bulk-menu"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("embedded script missing %q:\n%s", want, body)
 		}
@@ -649,7 +662,7 @@ func TestEmbeddedAssetsRejectUnexpectedPathsAndMethods(t *testing.T) {
 			if rec.Code != test.want {
 				t.Fatalf("%s %s status = %d, want %d; body:\n%s", test.method, test.target, rec.Code, test.want, rec.Body.String())
 			}
-			if body := rec.Body.String(); strings.Contains(body, "--np-bg") || strings.Contains(body, ".np-app") || strings.Contains(body, "data-np-view") {
+			if body := rec.Body.String(); strings.Contains(body, "--np-bg") || strings.Contains(body, ".np-app") || strings.Contains(body, "data-np-theme-toggle") {
 				t.Fatalf("%s %s exposed asset body:\n%s", test.method, test.target, body)
 			}
 		})
@@ -686,35 +699,29 @@ func TestAdminDashboardRendersOperationalInventoryAndForms(t *testing.T) {
 	})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
-	addAuthenticatedCookie(req, cookie)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
-	}
-	if !reader.called || reader.user.Role != auth.RoleAdmin {
-		t.Fatalf("dashboard reader called=%v user=%#v, want admin user", reader.called, reader.user)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{
-		"Sites",
-		"example.test",
-		"npdemo",
-		"local-self-signed",
-		"2026-10-01",
-		"Databases",
-		"np_demo",
-		"np_demo_user",
-		"access denied",
-		"Open Activity for issues, tasks and history",
-		`action="/sites"`,
-		`action="/certificates"`,
-		`action="/databases"`,
+	for _, tc := range []struct {
+		path string
+		want []string
+	}{
+		{path: "/sites", want: []string{"example.test", `action="/sites"`}},
+		{path: "/certificates", want: []string{"local-self-signed", "2026-10-01", `action="/certificates"`}},
+		{path: "/databases", want: []string{"Databases", "np_demo", "np_demo_user", "access denied", `action="/databases"`}},
 	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("dashboard body missing %q:\n%s", want, body)
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
+		}
+		if !reader.called || reader.user.Role != auth.RoleAdmin {
+			t.Fatalf("dashboard reader called=%v user=%#v, want admin user", reader.called, reader.user)
+		}
+		body := rec.Body.String()
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Fatalf("GET %s body missing %q:\n%s", tc.path, want, body)
+			}
 		}
 	}
 }
@@ -739,26 +746,25 @@ func TestAdminDashboardRendersMobileTableLabels(t *testing.T) {
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: reader})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
-	addAuthenticatedCookie(req, cookie)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{
-		`data-label="Domain"><span class="np-table-value">example.test`,
-		`data-label="User"><span class="np-table-value">npdemo`,
-		`data-label="PHP"><span class="np-table-value">8.3`,
-		`data-label="Status" class="np-status"><span class="np-table-value">active`,
-		`data-label="TLS"><span class="np-table-value">none`,
-		`data-label="Name"><span class="np-table-value">np_demo`,
-		`data-label="Engine"><span class="np-table-value">mariadb`,
+	for _, tc := range []struct {
+		path string
+		want []string
+	}{
+		{path: "/certificates", want: []string{`data-label="Domain"`, `example.test`, `data-label="Status"`}},
+		{path: "/databases", want: []string{`data-label="Name"><span class="np-table-value">np_demo`, `data-label="User"><span class="np-table-value">np_demo_user`, `data-label="Engine"><span class="np-table-value">mariadb`, `data-label="Status"`}},
 	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("dashboard body missing responsive table label %q:\n%s", want, body)
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
+		}
+		body := rec.Body.String()
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Fatalf("GET %s body missing responsive table label %q:\n%s", tc.path, want, body)
+			}
 		}
 	}
 }
@@ -900,6 +906,7 @@ func TestAdminDashboardRendersPhase6Operations(t *testing.T) {
 			Phase6: dashboard.Phase6Data{
 				Backups: []dashboard.Backup{{
 					ID:          1,
+					SiteID:      5,
 					TargetName:  "example.test",
 					Status:      "active",
 					ArchivePath: "/var/lib/nakpanel/backups/example.tar.gz",
@@ -943,30 +950,26 @@ func TestAdminDashboardRendersPhase6Operations(t *testing.T) {
 	})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
-	addAuthenticatedCookie(req, cookie)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{
-		"Operations",
-		`action="/backups"`,
-		`action="/webmail"`,
-		`action="/dns"`,
-		`action="/reconcile"`,
-		`action="/restores"`,
-		`href="/db"`,
-		"example.test",
-		"webmail.example.test",
-		"/etc/bind/nakpanel/zones/db.example.test",
-		"operator approval required",
+	for _, tc := range []struct {
+		path string
+		want []string
+	}{
+		{path: "/backups", want: []string{"Backups", `action="/backups"`, `action="/restores"`, "example.test"}},
+		{path: "/dns", want: []string{"DNS", `action="/dns"`, "example.test"}},
+		{path: "/activity", want: []string{"Activity"}},
 	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("dashboard body missing %q:\n%s", want, body)
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
+		}
+		body := rec.Body.String()
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Fatalf("GET %s body missing %q:\n%s", tc.path, want, body)
+			}
 		}
 	}
 }
@@ -1044,23 +1047,28 @@ func TestAdminDashboardHidesUnavailableActionForms(t *testing.T) {
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: reader})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
-	addAuthenticatedCookie(req, cookie)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{"example.test", "np_demo"} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("dashboard body missing inventory %q:\n%s", want, body)
+	for _, tc := range []struct {
+		path      string
+		want      string
+		unwanted  string
+	}{
+		{path: "/sites", want: "example.test", unwanted: `action="/sites"`},
+		{path: "/certificates", want: "example.test", unwanted: `action="/certificates"`},
+		{path: "/databases", want: "np_demo", unwanted: `action="/databases"`},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
 		}
-	}
-	for _, unwanted := range []string{`action="/sites"`, `action="/certificates"`, `action="/databases"`} {
-		if strings.Contains(body, unwanted) {
-			t.Fatalf("dashboard body rendered unavailable form %q:\n%s", unwanted, body)
+		body := rec.Body.String()
+		if !strings.Contains(body, tc.want) {
+			t.Fatalf("GET %s body missing inventory %q:\n%s", tc.path, tc.want, body)
+		}
+		if strings.Contains(body, tc.unwanted) {
+			t.Fatalf("GET %s body rendered unavailable form %q:\n%s", tc.path, tc.unwanted, body)
 		}
 	}
 }
@@ -1121,47 +1129,53 @@ func TestAdminDashboardRendersQuotaManagement(t *testing.T) {
 	})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
-	addAuthenticatedCookie(req, cookie)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{
-		"Plans & subscriptions",
-		"Add Subscription",
-		"Change Plan",
-		"Service Plans",
-		`data-np-subscription-filter`,
-		`data-np-change-plan`,
-		`data-np-subscription-check`,
-		`data-customer-user-id="2"`,
-		`data-subscriber-email="client@nakpanel.test"`,
-		`data-plan-name="Starter"`,
-		`>Subscription<`,
-		`>Subscriber<`,
-		`>Resources<`,
-		"Starter",
-		"Committed disk",
-		"5120 MB",
-		`action="/plans"`,
-		`action="/plans/status"`,
-		`action="/subscriptions"`,
-		`action="/settings/oversell"`,
-		"client@nakpanel.test",
-		`name="plan_id"`,
-		`name="site_disk_quota_mb"`,
-		"1 / 2",
+	for _, tc := range []struct {
+		path string
+		want []string
+	}{
+		{
+			path: "/subscriptions",
+			want: []string{
+				"Subscriptions",
+				"Add subscription",
+				"Service Plans",
+				`data-np-subscription-filter`,
+				`data-np-bulk-all`,
+				`data-np-subscription-check`,
+				`data-customer-user-id="2"`,
+				`data-subscriber-email="client@nakpanel.test"`,
+				`data-plan-name="Starter"`,
+				"Starter",
+				`name="plan_id"`,
+				"client@nakpanel.test",
+			},
+		},
+		{
+			path: "/tools-settings",
+			want: []string{
+				"Capacity &amp; Overselling",
+				"Starter",
+				`action="/plans/status"`,
+				`action="/settings/oversell"`,
+			},
+		},
 	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("dashboard body missing %q:\n%s", want, body)
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
 		}
-	}
-	if strings.Contains(body, `action="/quotas"`) || strings.Contains(body, "Account quotas") {
-		t.Fatalf("admin dashboard exposed legacy quota form:\n%s", body)
+		body := rec.Body.String()
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Fatalf("GET %s body missing %q:\n%s", tc.path, want, body)
+			}
+		}
+		if strings.Contains(body, `action="/quotas"`) || strings.Contains(body, "Account quotas") {
+			t.Fatalf("GET %s exposed legacy quota form:\n%s", tc.path, body)
+		}
 	}
 }
 
@@ -1231,52 +1245,61 @@ func TestAdminDashboardRendersPrototypeShellAndCreateGateData(t *testing.T) {
 	})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
-	addAuthenticatedCookie(req, cookie)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{
-		`class="np-layout"`,
-		`panel.test`,
-		`data-np-view="dashboard"`,
-		`data-np-view="sites"`,
-		`data-np-view="subscriptions"`,
-		`class="np-nav-item is-active" data-np-view="subscriptions"`,
-		`data-np-section-title>Subscriptions`,
-		`placeholder="Search sites, databases, records..."`,
-		`id="create-site-modal"`,
-		`agent connected`,
-		`RA</button>`,
-		`Add Subscription`,
-		`Change Plan`,
-		`Service Plans`,
-		`data-np-subscription-filter`,
-		`data-np-subscription-row`,
-		`data-np-subscription-check`,
-		`data-customer-user-id="2"`,
-		`data-customer-id="88"`,
-		`data-subscriber-email="client@nakpanel.test"`,
-		`Server capacity`,
-		`Committed to plans (at max)`,
-		`settings.oversell_policy`,
-		`name="oversell_policy" value="warn"`,
-		`>Subscription<`,
-		`>Subscriber<`,
-		`>Resources<`,
-		`Manage`,
-		`New site`,
-		`data-max-sites="2"`,
-		`data-sites-used="2"`,
-		`data-plan-name="Starter"`,
-		`data-subscription-id="20"`,
+	for _, tc := range []struct {
+		path string
+		want []string
+	}{
+		{
+			path: "/dashboard",
+			want: []string{
+				`class="np-routed-layout"`,
+				`panel.test`,
+				`href="/dashboard"`,
+				`href="/sites"`,
+				`href="/subscriptions"`,
+				`class="np-side-scope"`,
+				`Provider`,
+				`placeholder="Search sites, customers, subscriptions..."`,
+				`id="site-dialog"`,
+				`RA</span>`,
+			},
+		},
+		{
+			path: "/subscriptions",
+			want: []string{
+				`Add subscription`,
+				`Service Plans`,
+				`data-np-subscription-filter`,
+				`data-np-subscription-row`,
+				`data-np-subscription-check`,
+				`data-customer-user-id="2"`,
+				`data-customer-id="88"`,
+				`data-subscriber-email="client@nakpanel.test"`,
+				`data-plan-name="Starter"`,
+			},
+		},
+		{
+			path: "/tools-settings",
+			want: []string{
+				`Server capacity`,
+				`Committed to plans (at max)`,
+				`settings.oversell_policy`,
+				`name="oversell_policy" value="warn"`,
+			},
+		},
 	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("dashboard shell missing %q:\n%s", want, body)
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
+		}
+		body := rec.Body.String()
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Fatalf("GET %s shell missing %q:\n%s", tc.path, want, body)
+			}
 		}
 	}
 }
@@ -1314,18 +1337,16 @@ func TestAdminDashboardRendersPleskStyleSettingsHub(t *testing.T) {
 	})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/tools-settings", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
+		t.Fatalf("GET /tools-settings status = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		`data-np-view="settings"`,
-		`data-np-panel="settings"`,
 		"Tools &amp; Settings",
 		"General Server",
 		"PHP Runtime Inventory",
@@ -1346,9 +1367,6 @@ func TestAdminDashboardRendersPleskStyleSettingsHub(t *testing.T) {
 			t.Fatalf("settings hub missing %q:\n%s", want, body)
 		}
 	}
-	if strings.Contains(body, `data-np-view="settings" disabled`) {
-		t.Fatalf("settings nav is still disabled:\n%s", body)
-	}
 	for _, forbidden := range []string{"Privileged agent op pending", "nftables preview", "Root terminal disabled"} {
 		if strings.Contains(body, forbidden) {
 			t.Fatalf("settings hub still renders placeholder %q", forbidden)
@@ -1363,18 +1381,16 @@ func TestClientDashboardDoesNotRenderSettingsHub(t *testing.T) {
 	})
 	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
+		t.Fatalf("GET /dashboard status = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
 	for _, unwanted := range []string{
-		`data-np-view="settings"`,
-		`data-np-panel="settings"`,
 		"Tools &amp; Settings",
 		"Global PHP",
 		"SSH Terminal",
@@ -1383,38 +1399,47 @@ func TestClientDashboardDoesNotRenderSettingsHub(t *testing.T) {
 			t.Fatalf("client dashboard rendered settings hub fragment %q:\n%s", unwanted, body)
 		}
 	}
+
+	req = httptest.NewRequest(http.MethodGet, "https://panel.test/tools-settings", nil)
+	addAuthenticatedCookie(req, cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("GET /tools-settings for client status = %d, want 403", rec.Code)
+	}
 }
 
 func TestNonAdminDashboardRendersOwnQuotaReadOnly(t *testing.T) {
 	reader := &fakeDashboardReader{
 		data: dashboard.Data{
-			Quotas: []controlquota.Summary{{
-				UserID:   1,
-				Email:    "client@nakpanel.test",
-				Role:     "client",
-				HasQuota: true,
-				Limits:   controlquota.Limits{UserID: 1, MaxSites: 2},
-				Usage:    controlquota.Usage{UserID: 1, Sites: 1, Domains: 1},
+			Subscriptions: []types.SubscriptionSummary{{
+				ID:               20,
+				CustomerUserID:   1,
+				SubscriptionName: "client.example.test",
+				PlanName:         "Starter",
+				Status:           "active",
+				MaxSites:         2,
+				DomainsUsed:      1,
 			}},
 		},
 	}
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{DashboardReader: reader, QuotaManager: &fakeQuotaManager{}})
 	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/subscriptions", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
+		t.Fatalf("GET /subscriptions status = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "Resource usage") || !strings.Contains(body, "1 / 2") {
-		t.Fatalf("client dashboard missing own quota usage:\n%s", body)
+	if !strings.Contains(body, "client.example.test") || !strings.Contains(body, "1/2") {
+		t.Fatalf("client subscriptions missing own quota usage:\n%s", body)
 	}
 	if strings.Contains(body, `action="/quotas"`) {
-		t.Fatalf("client dashboard exposed quota form:\n%s", body)
+		t.Fatalf("client subscriptions exposed quota form:\n%s", body)
 	}
 }
 
@@ -1712,80 +1737,110 @@ func TestAdminDashboardRendersAllSiteErrorsSafely(t *testing.T) {
 	reader := &fakeDashboardReader{
 		data: dashboard.Data{
 			Sites: []dashboard.Site{{
-				Username:     "npdemo",
-				Domain:       "example.test",
-				PHPVersion:   "8.3",
-				Status:       "failed",
-				LastError:    "site create failed",
-				TLSStatus:    "failed",
-				TLSLastError: "<script>alert(1)</script>",
+				ID:             7,
+				SubscriptionID: 20,
+				Username:       "npdemo",
+				Domain:         "example.test",
+				PHPVersion:     "8.3",
+				Status:         "failed",
+				LastError:      "site create failed",
+				TLSStatus:      "failed",
+				TLSLastError:   "<script>alert(1)</script>",
+			}},
+			Subscriptions: []types.SubscriptionSummary{{
+				ID:               20,
+				SubscriptionName: "sub.example.test",
+				PlanName:         "Starter",
+				Status:           "active",
+			}},
+			Databases: []dashboard.Database{{
+				Name:      "np_demo",
+				Status:    "failed",
+				LastError: "db <script>alert(2)</script> failed",
 			}},
 		},
 	}
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: reader})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
-	addAuthenticatedCookie(req, cookie)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, "site create failed") {
-		t.Fatalf("dashboard body missing site error:\n%s", body)
-	}
-	if !strings.Contains(body, "&lt;script&gt;alert(1)&lt;/script&gt;") {
-		t.Fatalf("dashboard body missing escaped TLS error:\n%s", body)
-	}
-	if strings.Contains(body, "<script>alert(1)</script>") {
-		t.Fatalf("dashboard body rendered unescaped TLS error:\n%s", body)
+	for _, tc := range []struct {
+		path      string
+		want      string
+		forbidden string
+	}{
+		{path: "/sites/7?tab=ssl", want: "&lt;script&gt;alert(1)&lt;/script&gt;", forbidden: "<script>alert(1)</script>"},
+		{path: "/databases", want: "&lt;script&gt;alert(2)&lt;/script&gt;", forbidden: "<script>alert(2)</script>"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", tc.path, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, tc.want) {
+			t.Fatalf("GET %s body missing escaped error %q:\n%s", tc.path, tc.want, body)
+		}
+		if strings.Contains(body, tc.forbidden) {
+			t.Fatalf("GET %s body rendered unescaped error %q:\n%s", tc.path, tc.forbidden, body)
+		}
 	}
 }
 
 func TestClientDashboardDoesNotLoadAdminInventory(t *testing.T) {
 	reader := &fakeDashboardReader{
 		data: dashboard.Data{
-			Sites: []dashboard.Site{{Domain: "admin-only.test", Status: "active"}},
+			Customers: []types.Customer{{ID: 99, DisplayName: "Admin Only Customer", Email: "secret-customer@example.test"}},
+			Plans:     []controlquota.Plan{{ID: 1, Name: "AdminInternalPlan"}},
 		},
 	}
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{DashboardReader: reader})
 	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
+		t.Fatalf("GET /dashboard status = %d, want 200", rec.Code)
 	}
-	if strings.Contains(rec.Body.String(), "admin-only.test") {
-		t.Fatalf("client dashboard leaked admin inventory:\n%s", rec.Body.String())
+	body := rec.Body.String()
+	for _, secret := range []string{"Admin Only Customer", "secret-customer@example.test", "AdminInternalPlan", "System pulse"} {
+		if strings.Contains(body, secret) {
+			t.Fatalf("client dashboard leaked admin inventory %q:\n%s", secret, body)
+		}
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "https://panel.test/customers", nil)
+	addAuthenticatedCookie(req, cookie)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("GET /customers for client status = %d, want 403", rec.Code)
 	}
 }
 
-func TestNonAdminDashboardHidesCreateSiteLauncherWhenConfigured(t *testing.T) {
+func TestNonAdminDashboardHidesAdminNavigationWhenConfigured(t *testing.T) {
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{
 		SiteCreator:     &fakeSiteCreator{},
 		DashboardReader: &fakeDashboardReader{},
 	})
 	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
+		t.Fatalf("GET /dashboard status = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, blocked := range []string{`data-np-open-create`, `id="create-site-modal"`, `action="/sites"`} {
+	for _, blocked := range []string{`href="/customers"`, `href="/tools-settings"`, `id="create-site-modal"`} {
 		if strings.Contains(body, blocked) {
-			t.Fatalf("client dashboard exposed create-site UI %q:\n%s", blocked, body)
+			t.Fatalf("client dashboard exposed admin navigation %q:\n%s", blocked, body)
 		}
 	}
 }
@@ -1794,20 +1849,18 @@ func TestClientUsesSameURLAndSeesClientDashboard(t *testing.T) {
 	handler, _ := newTestHandler(t, auth.RoleClient)
 	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
+		t.Fatalf("GET /dashboard status = %d, want 200", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "Client dashboard") {
-		t.Fatalf("dashboard body %q does not contain Client dashboard", rec.Body.String())
-	}
-	for _, want := range []string{"Account overview", "Hosting account"} {
-		if !strings.Contains(rec.Body.String(), want) {
-			t.Fatalf("client dashboard body missing %q:\n%s", want, rec.Body.String())
+	body := rec.Body.String()
+	for _, want := range []string{"Customer", "Websites &amp; Domains", "Account &amp; Usage"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("client dashboard body missing %q:\n%s", want, body)
 		}
 	}
 }
@@ -1816,22 +1869,23 @@ func TestResellerUsesSameURLAndSeesResellerDashboard(t *testing.T) {
 	handler, _ := newTestHandler(t, auth.RoleReseller)
 	cookie := login(t, handler, "reseller@nakpanel.test", "NakpanelReseller!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d, want 200", rec.Code)
+		t.Fatalf("GET /dashboard status = %d, want 200", rec.Code)
 	}
-	for _, want := range []string{"Reseller dashboard", "Account overview", "Customer portfolio"} {
-		if !strings.Contains(rec.Body.String(), want) {
-			t.Fatalf("reseller dashboard body missing %q:\n%s", want, rec.Body.String())
+	body := rec.Body.String()
+	for _, want := range []string{"Reseller", "Customers", "Tools &amp; Utilities", "My Resources"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("reseller dashboard body missing %q:\n%s", want, body)
 		}
 	}
-	for _, blocked := range []string{`action="/sites"`, `action="/databases"`, `action="/certificates"`} {
-		if strings.Contains(rec.Body.String(), blocked) {
-			t.Fatalf("reseller dashboard exposed admin action %s:\n%s", blocked, rec.Body.String())
+	for _, blocked := range []string{`href="/tools-settings"`, `action="/databases"`, `action="/certificates"`} {
+		if strings.Contains(body, blocked) {
+			t.Fatalf("reseller dashboard exposed admin action %s:\n%s", blocked, body)
 		}
 	}
 }
@@ -1859,15 +1913,27 @@ func TestLoginFailureDoesNotSetSessionCookie(t *testing.T) {
 
 func TestUnauthenticatedDashboardRedirectsToLogin(t *testing.T) {
 	handler, _ := newTestHandler(t, auth.RoleAdmin)
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("GET / status = %d, want 303", rec.Code)
+		t.Fatalf("GET /dashboard status = %d, want 303", rec.Code)
 	}
 	if location := rec.Header().Get("Location"); location != "/login" {
 		t.Fatalf("Location = %q, want /login", location)
+	}
+}
+
+func TestLegacyQueryRedirectsToDashboard(t *testing.T) {
+	handler, _ := newTestHandler(t, auth.RoleAdmin)
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/dashboard" {
+		t.Fatalf("GET /?legacy=1 status=%d location=%q, want 303 -> /dashboard", rec.Code, rec.Header().Get("Location"))
 	}
 }
 
@@ -1897,12 +1963,12 @@ func TestLogoutDeletesSessionAndClearsCookie(t *testing.T) {
 		t.Fatal("logout did not clear the session cookie")
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "https://panel.test/?legacy=1", nil)
+	req = httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("GET / after logout status = %d, want 303", rec.Code)
+		t.Fatalf("GET /dashboard after logout status = %d, want 303", rec.Code)
 	}
 }
 
@@ -2940,6 +3006,318 @@ func TestOnboardingRetainsSubscriptionWhenInitialSiteFails(t *testing.T) {
 	}
 	if len(workspace.audits) != 1 || workspace.audits[0].Action != "subscription.created" {
 		t.Fatalf("audits = %#v", workspace.audits)
+	}
+}
+
+func TestOnboardingSPACreatesSubscriptionAndSite(t *testing.T) {
+	quotas := &fakeQuotaManager{}
+	sites := &fakeSiteCreator{}
+	workspace := &fakeWorkspaceService{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{QuotaManager: quotas, SiteCreator: sites, Workspace: workspace})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	form := url.Values{
+		"customer_mode":   {"existing"},
+		"customer_id":     {"88"},
+		"plan_id":         {"10"},
+		"create_site":     {"true"},
+		"domain":          {"https://Example.TEST/path?a=1#frag"},
+		"secure_with_ssl": {"true"},
+		"php_version":     {"8.4"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/onboard", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-SPA", "true")
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /subscriptions/onboard = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	if quotas.subscriptionReq.SubscriptionName != "example.test" {
+		t.Fatalf("subscription_name = %q, want %q", quotas.subscriptionReq.SubscriptionName, "example.test")
+	}
+	if len(sites.requests) != 1 {
+		t.Fatalf("site calls = %d, want 1", len(sites.requests))
+	}
+	if sites.requests[0].Domain != "example.test" || sites.requests[0].Username != "" || !sites.requests[0].SecureWithSSL || sites.requests[0].PHPVersion != "8.4" || sites.requests[0].SubscriptionID != 77 {
+		t.Fatalf("site req = %+v", sites.requests[0])
+	}
+	var payload struct {
+		OK              bool   `json:"ok"`
+		SubscriptionID  int64  `json:"subscription_id"`
+		SiteID          int64  `json:"site_id"`
+		Redirect        string `json:"redirect"`
+		SubscriptionURL string `json:"subscription_url"`
+		Notice          string `json:"notice"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal response: %v (%s)", err, rec.Body.String())
+	}
+	if !payload.OK || payload.SubscriptionID != 77 || payload.SiteID != 7 || payload.Redirect != "/sites/7/setup" || payload.SubscriptionURL != "/subscriptions/77" || payload.Notice == "" {
+		t.Fatalf("unexpected SPA payload: %+v", payload)
+	}
+}
+
+func TestOnboardingSPAPartialFailureWhenInitialSiteFails(t *testing.T) {
+	quotas := &fakeQuotaManager{}
+	sites := &fakeSiteCreator{err: errors.New("agent unavailable")}
+	workspace := &fakeWorkspaceService{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{QuotaManager: quotas, SiteCreator: sites, Workspace: workspace})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	form := url.Values{
+		"customer_mode": {"existing"},
+		"customer_id":   {"88"},
+		"plan_id":       {"10"},
+		"create_site":   {"true"},
+		"domain":        {"owned.test"},
+		"php_version":   {"8.3"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/onboard", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-SPA", "true")
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /subscriptions/onboard = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	var payload struct {
+		OK             bool   `json:"ok"`
+		Partial        bool   `json:"partial"`
+		SubscriptionID int64  `json:"subscription_id"`
+		Redirect       string `json:"redirect"`
+		Warning        string `json:"warning"`
+		Notice         string `json:"notice"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal response: %v (%s)", err, rec.Body.String())
+	}
+	if !payload.OK || !payload.Partial || payload.SubscriptionID != 77 || payload.Redirect != "/subscriptions/77?notice=subscription-site-warning" || payload.Warning == "" || !strings.Contains(payload.Notice, payload.Warning) {
+		t.Fatalf("unexpected partial payload: %+v", payload)
+	}
+}
+
+func TestOnboardingSPAWithoutSiteAndValidationErrors(t *testing.T) {
+	quotas := &fakeQuotaManager{}
+	sites := &fakeSiteCreator{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{QuotaManager: quotas, SiteCreator: sites})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	// Subscription only (no initial website).
+	form := url.Values{
+		"customer_mode":     {"existing"},
+		"customer_id":       {"88"},
+		"plan_id":           {"10"},
+		"subscription_name": {"Mail hosting"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/onboard", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-SPA", "true")
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("subscription-only onboard = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	var okPayload struct {
+		OK             bool   `json:"ok"`
+		SubscriptionID int64  `json:"subscription_id"`
+		Redirect       string `json:"redirect"`
+		Notice         string `json:"notice"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &okPayload); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if !okPayload.OK || okPayload.SubscriptionID != 77 || okPayload.Redirect != "/subscriptions/77?notice=subscription-saved" || len(sites.requests) != 0 {
+		t.Fatalf("unexpected subscription-only payload=%+v siteCalls=%d", okPayload, len(sites.requests))
+	}
+
+	validationCases := []struct {
+		name string
+		form url.Values
+		want string
+	}{
+		{
+			name: "create_site_empty_domain",
+			form: url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "subscription_name": {"Owned"}, "create_site": {"true"}, "domain": {""}},
+			want: "Domain name is required when creating a website",
+		},
+		{
+			name: "new_customer_login_without_password",
+			form: url.Values{"customer_mode": {"new"}, "customer_email": {"new@test"}, "enable_login": {"true"}, "password": {""}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
+			want: "Password is required when panel login is enabled",
+		},
+		{
+			name: "new_customer_without_email",
+			form: url.Values{"customer_mode": {"new"}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
+			want: "Customer email is required",
+		},
+		{
+			name: "no_site_empty_subscription_name",
+			form: url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}},
+			want: "Subscription name is required",
+		},
+		{
+			name: "invalid_customer_mode",
+			form: url.Values{"customer_mode": {"unknown"}, "customer_id": {"88"}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
+			want: "Invalid customer selection",
+		},
+		{
+			name: "new_customer_invalid_email",
+			form: url.Values{"customer_mode": {"new"}, "customer_email": {"not-an-email"}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
+			want: "Customer email is invalid",
+		},
+		{
+			name: "new_customer_control_char_company",
+			form: url.Values{"customer_mode": {"new"}, "customer_email": {"new@test"}, "company": {"Acme\nCorp"}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
+			want: "Customer details contain invalid characters",
+		},
+		{
+			name: "invalid_domain_rejected_before_subscription",
+			form: url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "subscription_name": {"Owned"}, "create_site": {"true"}, "domain": {"https://user@host:8080/path"}},
+			want: "Website domain is invalid",
+		},
+		{
+			name: "subscription_name_control_char",
+			form: url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "subscription_name": {"Owned\r\nSub"}},
+			want: "Subscription name contains invalid characters",
+		},
+		{
+			name: "subscription_name_too_long",
+			form: url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "subscription_name": {strings.Repeat("a", 121)}},
+			want: "Subscription name must be 120 characters or fewer",
+		},
+	}
+	for _, tc := range validationCases {
+		t.Run(tc.name, func(t *testing.T) {
+			quotas.subCalled = false
+			req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/onboard", strings.NewReader(tc.form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("X-Nakpanel-SPA", "true")
+			addAuthenticatedCookie(req, cookie)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("%s = %d; body=%s", tc.name, rec.Code, rec.Body.String())
+			}
+			var errPayload struct {
+				OK    bool   `json:"ok"`
+				Error string `json:"error"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &errPayload); err != nil {
+				t.Fatalf("unmarshal error: %v", err)
+			}
+			if errPayload.OK || errPayload.Error != tc.want || quotas.subCalled {
+				t.Fatalf("%s payload=%+v subCalled=%v", tc.name, errPayload, quotas.subCalled)
+			}
+		})
+	}
+}
+
+func TestOnboardingOversizedBodyReturns413(t *testing.T) {
+	quotas := &fakeQuotaManager{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{QuotaManager: quotas, SiteCreator: &fakeSiteCreator{}})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	large := "customer_mode=existing&customer_id=88&plan_id=10&subscription_name=" + strings.Repeat("a", maxFormBodyBytes+64)
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/onboard", strings.NewReader(large))
+	req.ContentLength = -1 // exercise *http.MaxBytesError in ParseForm rather than ContentLength precheck
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Nakpanel-SPA", "true")
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("POST /subscriptions/onboard oversized = %d, want 413; body=%s", rec.Code, rec.Body.String())
+	}
+	if quotas.subCalled {
+		t.Fatal("CreateSubscription should not be called for oversized request")
+	}
+}
+
+func TestOnboardingSurfacesOversellWarning(t *testing.T) {
+	const oversellWarning = "Warning: committed disk 5000 MB exceeds capacity 2000 MB."
+	quotas := &fakeQuotaManager{subscriptionWarning: oversellWarning}
+	sites := &fakeSiteCreator{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{QuotaManager: quotas, SiteCreator: sites})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+
+	t.Run("spa_with_site", func(t *testing.T) {
+		form := url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "create_site": {"true"}, "domain": {"warn-site.test"}}
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/onboard", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Nakpanel-SPA", "true")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		var payload struct {
+			OK      bool   `json:"ok"`
+			Warning string `json:"warning"`
+			Notice  string `json:"notice"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if !payload.OK || payload.Warning != oversellWarning || !strings.Contains(payload.Notice, oversellWarning) {
+			t.Fatalf("unexpected payload: %+v", payload)
+		}
+	})
+
+	t.Run("spa_without_site", func(t *testing.T) {
+		form := url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "subscription_name": {"Warn sub"}}
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/onboard", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Nakpanel-SPA", "true")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		var payload struct {
+			OK       bool   `json:"ok"`
+			Redirect string `json:"redirect"`
+			Warning  string `json:"warning"`
+			Notice   string `json:"notice"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if !payload.OK || payload.Warning != oversellWarning || !strings.Contains(payload.Notice, oversellWarning) || payload.Redirect != "/subscriptions/77?notice=subscription-warning" {
+			t.Fatalf("unexpected payload: %+v", payload)
+		}
+	})
+
+	t.Run("redirect_uses_subscription_warning_notice", func(t *testing.T) {
+		form := url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "subscription_name": {"Warn sub"}}
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/onboard", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/subscriptions/77?notice=subscription-warning" {
+			t.Fatalf("redirect = %d %q", rec.Code, rec.Header().Get("Location"))
+		}
+	})
+}
+
+func TestOnboardingSectionsForRouteIncludeDrawerDependencies(t *testing.T) {
+	if got, want := sectionsForRoute("subscription-new", "", 0, false), dashboard.LoadCustomers|dashboard.LoadPlansAndSettings|dashboard.LoadCapabilities|dashboard.LoadSubscriptions; got != want {
+		t.Fatalf("subscription-new sections = %v, want %v", got, want)
+	}
+	required := dashboard.LoadCustomers | dashboard.LoadPlansAndSettings | dashboard.LoadCapabilities
+	for _, route := range []string{"dashboard", "subscriptions", "customer-detail"} {
+		if got := sectionsForRoute(route, "", 0, false); got&required != required {
+			t.Fatalf("route %s missing drawer sections: got %v, want bits %v", route, got, required)
+		}
 	}
 }
 

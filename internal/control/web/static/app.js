@@ -7,13 +7,28 @@
   var pendingPlanForm = null;
   var pendingPlanSignal = null;
   var planPreviewGenerations = new WeakMap();
+  var customerSelectOptionCache = new WeakMap();
+  var planSelectOptionCache = new WeakMap();
   var confirmationResolver = null;
   var serverInventoryHostname = "";
+  var editorLoadSeq = 0;
+  var editorLoadController = null;
   var dialogs = window.NakpanelUI.createDialogController({document: document, onClose: function (dialog) {
     if (dialog.id === "np-confirmation-dialog" && confirmationResolver) {
       var resolve = confirmationResolver;
       confirmationResolver = null;
       resolve(false);
+    }
+    if (dialog.id === "np-file-editor-drawer") {
+      editorLoadSeq++;
+      if (editorLoadController) {
+        editorLoadController.abort();
+        editorLoadController = null;
+      }
+      var drawerBody = dialog.querySelector && (dialog.querySelector("[data-np-editor-drawer-body]") || dialog.querySelector("[data-np-file-editor-body]") || dialog.querySelector(".np-drawer-body"));
+      if (drawerBody && window.NakpanelUI && window.NakpanelUI.lifecycle && typeof window.NakpanelUI.lifecycle.unmount === "function") {
+        window.NakpanelUI.lifecycle.unmount(drawerBody);
+      }
     }
   }});
 	window.NakpanelUI.dialogs = dialogs;
@@ -79,14 +94,63 @@
     });
   }
 
+  var dirtySnapshots = new WeakMap();
+
+  function readDirtyControlValue(control) {
+    if (!control) return "";
+    var type = String(control.type || "").toLowerCase();
+    if (type === "checkbox" || type === "radio") return control.checked ? "1" : "0";
+    if (control.multiple && control.options) {
+      return Array.prototype.map.call(control.options, function (opt) { return opt.selected ? "1" : "0"; }).join(",");
+    }
+    return String(control.value == null ? "" : control.value);
+  }
+
+  function snapshotDirtyForm(form) {
+    if (!form || !form.elements) return null;
+    var entries = [];
+    Array.prototype.forEach.call(form.elements, function (control) {
+      if (!control) return;
+      var type = String(control.type || "").toLowerCase();
+      if (type === "hidden" || type === "submit" || type === "button" || type === "reset" || type === "image") return;
+      entries.push([control, readDirtyControlValue(control)]);
+    });
+    dirtySnapshots.set(form, entries);
+    return entries;
+  }
+
+  function setFormDirtyState(form, dirty) {
+    if (!form) return;
+    if (form.dataset) form.dataset.npDirty = dirty ? "true" : "false";
+    var submits = form.querySelectorAll ? form.querySelectorAll("[data-np-dirty-submit]") : (form.querySelector && form.querySelector("[data-np-dirty-submit]") ? [form.querySelector("[data-np-dirty-submit]")] : []);
+    Array.prototype.forEach.call(submits, function (submit) {
+      if (submit) submit.disabled = !dirty;
+    });
+    var bar = form.querySelector ? form.querySelector("[data-np-dirty-bar]") : null;
+    if (bar) {
+      bar.hidden = !dirty;
+      if (bar.classList) bar.classList.toggle("is-visible", Boolean(dirty));
+    }
+  }
+
   function initializeDirtyForms(root) {
     mountEach('[data-np-dirty-guard]', root, function (form) {
       if (form.hasAttribute("data-np-editor-form")) return;
-      form.dataset.npDirty = "false";
-      var submit = form.querySelector("[data-np-dirty-submit]");
+      snapshotDirtyForm(form);
+      setFormDirtyState(form, false);
+      form.addEventListener("invalid", function (event) {
+        var disclosure = event.target && event.target.closest ? event.target.closest(".np-php-advanced") : null;
+        if (disclosure) disclosure.open = true;
+      }, true);
       function markDirty() {
-        form.dataset.npDirty = "true";
-        if (submit) submit.disabled = false;
+        var entries = dirtySnapshots.get(form);
+        var isDirty = true;
+        if (entries && entries.length) {
+          isDirty = entries.some(function (entry) {
+            return readDirtyControlValue(entry[0]) !== entry[1];
+          });
+        }
+        setFormDirtyState(form, isDirty);
       }
       form.addEventListener("input", markDirty);
       form.addEventListener("change", markDirty);
@@ -233,37 +297,75 @@
     });
 
     mountEach(".np-php-app form[method='post']", root, function (form) {
-      if (form.hasAttribute("data-np-confirm") || form.querySelector('input[name="confirm"]')) return;
       form.addEventListener("submit", function (event) {
-        if (!window.fetch || form.dataset.npNativeSubmit === "true") return;
+        if (event.defaultPrevented || !window.fetch || form.dataset.npNativeSubmit === "true") return;
         event.preventDefault();
-        var submit = form.querySelector("button[type='submit']");
-        if (submit) submit.disabled = true;
-        fetch(form.action, {method: "POST", body: new FormData(form), headers: {"X-Nakpanel-SPA": "true", "Accept": "application/json"}, credentials: "same-origin"})
-          .then(function (response) { return response.json().catch(function () { return {}; }).then(function (payload) { return {response: response, payload: payload}; }); })
-          .then(function (result) {
-            if (!result.response.ok || result.payload.ok === false) throw new Error(result.payload.error || "The PHP application operation could not be completed.");
-            var notice = document.createElement("p");
-            notice.className = "np-notice";
-            notice.setAttribute("role", "status");
-            notice.textContent = "PHP application operation queued successfully.";
-            var workspace = form.closest(".np-php-app");
-            if (workspace) workspace.insertBefore(notice, workspace.firstChild);
-            later(form, refreshPage, 500);
-          })
-          .catch(function (error) {
-            var notice = form.querySelector("[data-np-php-form-error]");
-            if (!notice) {
-              notice = document.createElement("p");
-              notice.className = "np-gate is-blocked";
-              notice.setAttribute("data-np-php-form-error", "");
-              form.insertBefore(notice, form.lastElementChild);
-            }
-            notice.textContent = error.message || "The PHP application operation could not be completed.";
-            if (submit) submit.disabled = false;
-          });
+        submitPHPApplication(form);
       });
     });
+  }
+
+  async function submitPHPApplication(form) {
+    if (form.getAttribute("aria-busy") === "true") return;
+    var workspace = form.closest(".np-php-app");
+    var signal = lifetime(workspace);
+    var body = new URLSearchParams(new FormData(form));
+    var error = form.querySelector("[data-np-php-form-error]");
+    if (error) error.hidden = true;
+    setFormBusy(form, true);
+    try {
+      var response = await fetch(form.action, {method:"POST", body:body, signal:signal, headers:{"X-Nakpanel-SPA":"true", Accept:"application/json"}});
+      var result = (response.headers.get("Content-Type") || "").includes("application/json") && await response.json();
+      if (signal.aborted) return;
+      if (!response.ok || !result || result.ok !== true || typeof result.notice !== "string" || !result.notice) {
+        throw new Error("The panel could not confirm the result. Check the application before submitting again.");
+      }
+
+      form.dataset.npDirty = "false";
+      clearSensitiveInputs(form);
+      var dialog = form.closest("dialog");
+      if (dialog && dialog.open) closeDialog(dialog);
+      var notice = workspace.querySelector("[data-np-php-feedback]") || document.createElement("p");
+      notice.className = "np-notice";
+      notice.setAttribute("data-np-php-feedback", "");
+      notice.setAttribute("role", "status");
+      notice.textContent = result.notice;
+      workspace.prepend(notice);
+      try {
+        var page = await fetch(window.location.href, {headers:{Accept:"text/html", "X-Nakpanel-Fragment":"main"}, signal:signal});
+        var next = new DOMParser().parseFromString(await page.text(), "text/html").querySelector(".np-php-app");
+        if (signal.aborted) return;
+        if (!page.ok || page.redirected || !next) throw new Error();
+        // Keep a newly opened editor or a second pending submission in place.
+        if (workspace.querySelector('dialog[open], [data-np-dirty="true"]') ||
+            Array.from(workspace.querySelectorAll('form[aria-busy="true"]')).some(function (other) { return other !== form; })) return;
+        var restoreFocus = workspace.contains(document.activeElement);
+        if (lifecycle.unmount) lifecycle.unmount(workspace);
+        next.prepend(notice);
+        workspace.replaceWith(next);
+        if (lifecycle.mount) lifecycle.mount(next);
+        else mount(next);
+        if (restoreFocus) {
+          notice.setAttribute("tabindex", "-1");
+          notice.focus({preventScroll:true});
+        }
+      } catch (_) {
+        if (!signal.aborted) notice.textContent = result.notice + " Refresh this tab to see the latest status.";
+      }
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (!error) {
+        error = document.createElement("p");
+        error.className = "np-gate is-blocked";
+        error.setAttribute("data-np-php-form-error", "");
+        error.setAttribute("role", "alert");
+        form.insertBefore(error, form.lastElementChild);
+      }
+      error.hidden = false;
+      error.textContent = failure.message || "The panel could not confirm the result. Check the application before submitting again.";
+    } finally {
+      setFormBusy(form, false);
+    }
   }
 
   function initializeWordPressUninstall(root) {
@@ -405,18 +507,6 @@
     });
   }
 
-  function setLegacyView(name) {
-    if (!name) return;
-    each("[data-np-view]", document, function (button) {
-      var active = button.getAttribute("data-np-view") === name;
-      button.classList.toggle("is-active", active);
-      button.setAttribute("aria-current", active ? "page" : "false");
-    });
-    each("[data-np-panel]", document, function (panel) {
-      panel.classList.toggle("is-active", panel.getAttribute("data-np-panel") === name);
-    });
-  }
-
   function selectedSubscription(form) {
     var select = form && form.querySelector('select[name="subscription_id"]');
     return select && select.selectedOptions.length ? select.selectedOptions[0].dataset : null;
@@ -506,19 +596,85 @@
   function openDialog(id, trigger) {
     var dialog = document.getElementById(id);
     if (!dialog || !dialog.showModal) return false;
+    if (id === "subscription-onboarding-dialog" && dialog.querySelector) {
+      var onboardingForm = dialog.querySelector("form[data-np-onboarding]");
+      if (onboardingForm) {
+        var custSelect = onboardingForm.querySelector && onboardingForm.querySelector("[data-np-customer-select]");
+        if (custSelect && typeof custSelect.replaceChildren === "function") {
+          var allCustomers = cachedSelectOptions(customerSelectOptionCache, custSelect);
+          if (allCustomers.length) custSelect.replaceChildren.apply(custSelect, allCustomers);
+        }
+        var planSelect = onboardingForm.querySelector && onboardingForm.querySelector("[data-np-onboarding-plan]");
+        if (planSelect && typeof planSelect.replaceChildren === "function") {
+          var allPlans = cachedSelectOptions(planSelectOptionCache, planSelect);
+          if (allPlans.length) planSelect.replaceChildren.apply(planSelect, allPlans);
+        }
+        if (typeof onboardingForm.reset === "function") onboardingForm.reset();
+        if (window.NakpanelUI && typeof window.NakpanelUI.setBusy === "function") window.NakpanelUI.setBusy(onboardingForm, false);
+        else setFormBusy(onboardingForm, false);
+        var custFilter = onboardingForm.querySelector && onboardingForm.querySelector("[data-np-customer-filter]");
+        if (custFilter) custFilter.value = "";
+        var nameEl = onboardingForm.querySelector && onboardingForm.querySelector("[data-np-onboarding-name]");
+        if (nameEl && nameEl.dataset) delete nameEl.dataset.npManualName;
+        var sslEl = onboardingForm.querySelector && onboardingForm.querySelector("[data-np-onboarding-ssl]");
+        if (sslEl && sslEl.dataset) delete sslEl.dataset.npSslManual;
+        if (planSelect && planSelect.dataset) delete planSelect.dataset.npLastPlan;
+        if (onboardingForm.querySelectorAll) {
+          each("details", onboardingForm, function (details) { details.open = false; });
+        }
+        clearSensitiveInputs(onboardingForm);
+      }
+      var onboardingError = dialog.querySelector("[data-np-onboarding-error]");
+      if (onboardingError) {
+        onboardingError.hidden = true;
+        onboardingError.textContent = "";
+      }
+    }
     dialogs.prefill(dialog, trigger);
-	if (trigger && trigger.dataset.npSubscriptionId) {
-	  var subscription = dialog.querySelector('select[name="subscription_id"]');
-	  if (subscription) subscription.value = trigger.dataset.npSubscriptionId;
-	}
+    if (trigger && trigger.dataset && trigger.dataset.npSubscriptionId) {
+      var subscription = dialog.querySelector('select[name="subscription_id"]');
+      if (subscription) subscription.value = trigger.dataset.npSubscriptionId;
+    }
+    if (id === "subscription-onboarding-dialog" && dialog.querySelector) {
+      if (trigger && trigger.getAttribute && trigger.getAttribute("data-np-dialog-prefill")) {
+        var existingMode = dialog.querySelector('input[name="customer_mode"][value="existing"]');
+        if (existingMode) existingMode.checked = true;
+      }
+    }
     updateCreateGate(dialog);
     updateSubdomainGate(dialog);
+    updateOnboarding(dialog);
     dialogs.open(dialog, trigger);
     initSiteSetupProgress(dialog);
     return true;
   }
 
   function closeDialog(dialog) {
+    if (dialog && dialog.id === "np-file-editor-drawer" && dialog.open && dialog.querySelector && dialog.querySelector('[data-np-editor-form][data-np-dirty="true"]')) {
+      askConfirmation("Discard unsaved changes to this file?", { textContent: "Discard", isConnected: false }).then(function (confirmed) {
+        if (!confirmed) {
+          var closeBtn = dialog.querySelector && dialog.querySelector("[data-np-dialog-close]");
+          if (closeBtn && typeof closeBtn.focus === "function" && dialog.open) closeBtn.focus();
+          return;
+        }
+        var dirtyForm = dialog.querySelector("[data-np-editor-form]");
+        if (dirtyForm && dirtyForm.dataset) dirtyForm.dataset.npDirty = "false";
+        editorLoadSeq++;
+        if (editorLoadController) {
+          editorLoadController.abort();
+          editorLoadController = null;
+        }
+        dialogs.close(dialog);
+      });
+      return;
+    }
+    if (dialog && dialog.id === "np-file-editor-drawer") {
+      editorLoadSeq++;
+      if (editorLoadController) {
+        editorLoadController.abort();
+        editorLoadController = null;
+      }
+    }
     dialogs.close(dialog);
   }
 
@@ -559,42 +715,358 @@
     if (scrim) scrim.hidden = !open;
   }
 
-  function updateOnboarding() {
-    var selected = document.querySelector('input[name="customer_mode"]:checked');
-    var mode = selected ? selected.value : "existing";
-    each("[data-np-customer-mode]", document, function (section) {
-      var active = section.getAttribute("data-np-customer-mode") === mode;
-      section.hidden = !active;
-      each("input, select", section, function (input) {
-        if (input.name === "customer_id" || input.name === "customer_email") input.required = active;
-      });
+  function normalizeOnboardingDomain(raw) {
+    return String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/[/?#].*$/, "")
+      .replace(/\.+$/, "")
+      .trim();
+  }
+
+  function cachedSelectOptions(cache, select) {
+    if (!select || !select.options) return [];
+    var cached = cache.get(select);
+    if (!cached) {
+      cached = Array.prototype.slice.call(select.options);
+      cache.set(select, cached);
+    }
+    return cached;
+  }
+
+  function selectedOption(select) {
+    if (!select || !select.options) return null;
+    if (select.value) {
+      for (var i = 0; i < select.options.length; i++) {
+        if (String(select.options[i].value) === String(select.value)) return select.options[i];
+      }
+    }
+    if (typeof select.selectedIndex === "number" && select.selectedIndex >= 0 && select.options[select.selectedIndex]) {
+      return select.options[select.selectedIndex];
+    }
+    return null;
+  }
+
+  function filterCustomerSelect(select, rawQuery) {
+    if (!select || !select.options) return;
+    var allOptions = cachedSelectOptions(customerSelectOptionCache, select);
+    var filterQuery = String(rawQuery || "").trim().toLowerCase();
+    var currentValue = String(select.value || "");
+    var kept = allOptions.filter(function (option) {
+      if (!option.value || option.selected || (currentValue && String(option.value) === currentValue)) {
+        return true;
+      }
+      var haystack = ((option.dataset && option.dataset.search) || option.textContent || "").toLowerCase();
+      return !filterQuery || haystack.indexOf(filterQuery) !== -1;
     });
-    var createSite = document.querySelector("[data-np-create-first-site]");
-    var site = document.querySelector("[data-np-first-site]");
-    if (createSite && site) {
-      site.hidden = !createSite.checked;
-      each("input, select", site, function (input) { input.required = createSite.checked; });
-      var plan = document.querySelector("[data-np-onboarding-plan]");
-      var php = site.querySelector("[data-np-onboarding-php]");
-      var gate = site.querySelector("[data-np-onboarding-php-gate]");
-      var option = plan && plan.options[plan.selectedIndex];
-      var versions = option ? (option.dataset.phpVersions || "").split(",").map(function (value) { return value.trim(); }).filter(Boolean) : [];
+    if (typeof select.replaceChildren === "function") {
+      select.replaceChildren.apply(select, kept);
+    }
+    if (currentValue) select.value = currentValue;
+  }
+
+  function updateOnboardingSummary(form, state) {
+    var layout = (form.closest && form.closest(".np-onboarding-layout")) || (form.querySelector && form.querySelector(".np-onboarding-layout")) || form;
+    var summary = layout && layout.querySelector ? layout.querySelector("[data-np-onboarding-summary]") : null;
+    if (!summary || !summary.querySelector) return;
+    function setText(selector, value) {
+      var target = summary.querySelector(selector);
+      if (target) target.textContent = value;
+    }
+    var ds = state.planDataset || {};
+    var domainText = state.createChecked ? (state.normalizedDomain || "Enter a domain") : "No website yet";
+    var sslText = "No website yet";
+    if (state.createChecked) {
+      if (!state.hasPlan) sslText = "—";
+      else if (!state.allowTLS) sslText = "Not included in plan";
+      else sslText = state.sslChecked ? "Let's Encrypt SSL" : "HTTP only";
+    }
+    var ownerText = "Select a customer";
+    if (state.mode === "new") {
+      var nameEl = form.querySelector('input[name="customer_name"]');
+      var companyEl = form.querySelector('input[name="company"]');
+      var emailEl = form.querySelector('input[name="customer_email"]');
+      var cname = nameEl ? nameEl.value.trim() : "";
+      var ccomp = companyEl ? companyEl.value.trim() : "";
+      var cemail = emailEl ? emailEl.value.trim() : "";
+      ownerText = cname || ccomp || cemail || "New customer";
+    } else {
+      var custSelect = form.querySelector("[data-np-customer-select]");
+      var custOption = selectedOption(custSelect);
+      if (custOption && custOption.value) ownerText = (custOption.textContent || "").trim();
+    }
+    setText("[data-np-summary-domain]", domainText);
+    setText("[data-np-summary-ssl]", sslText);
+    setText("[data-np-summary-name]", state.subscriptionName || (state.createChecked && state.normalizedDomain) || "Auto-filled from domain");
+    setText("[data-np-summary-owner]", ownerText);
+    setText("[data-np-summary-plan]", ds.planName || state.planLabel || "Select a plan");
+    setText("[data-np-summary-price]", ds.price || "—");
+    setText("[data-np-summary-disk]", ds.disk || "—");
+    setText("[data-np-summary-sites]", ds.sites || "—");
+    setText("[data-np-summary-databases]", ds.databases || "—");
+    setText("[data-np-summary-mailboxes]", ds.mailboxes || "—");
+    setText("[data-np-summary-backups]", ds.backups || "—");
+    setText("[data-np-summary-bandwidth]", ds.bandwidth || "—");
+    setText("[data-np-summary-php]", state.createChecked ? (!state.hasPlan ? "Select a plan" : (state.phpValue || "Unavailable")) : "Not applicable");
+
+    var caps = summary.querySelector("[data-np-summary-caps]");
+    if (caps && caps.replaceChildren && document.createElement) {
+      var items = [
+        { label: "SSL/TLS", on: ds.allowTls === "true" },
+        { label: "DNS", on: ds.allowDns === "true" },
+        { label: "SSH", on: ds.allowSsh === "true" },
+        { label: "Backups", on: ds.allowBackups === "true" }
+      ];
+      caps.replaceChildren.apply(caps, items.map(function (item) {
+        var pill = document.createElement("span");
+        pill.className = "np-pill " + (item.on ? "np-pill-ok" : "np-pill-susp");
+        pill.textContent = item.label + ": " + (item.on ? "Included" : "Not included");
+        return pill;
+      }));
+    }
+  }
+
+  function updateOnboarding(scope) {
+    var root = scope || document;
+    if (!root || !root.querySelectorAll) return;
+    var forms = Array.prototype.slice.call(root.querySelectorAll("form[data-np-onboarding]"));
+    if (root.matches && root.matches("form[data-np-onboarding]")) forms.unshift(root);
+    forms.forEach(function (form) {
+      var selected = form.querySelector('input[name="customer_mode"]:checked');
+      var mode = selected ? selected.value : "existing";
+      each("[data-np-customer-mode]", form, function (section) {
+        var active = section.getAttribute("data-np-customer-mode") === mode;
+        section.hidden = !active;
+        each("input, select", section, function (input) {
+          if (input.name === "password") return;
+          if (!input.hasAttribute("data-np-customer-filter")) input.disabled = !active;
+          if (input.name === "customer_id" || input.name === "customer_email") input.required = active;
+        });
+      });
+
+      var loginToggle = form.querySelector("[data-np-onboarding-login-toggle]");
+      var passwordWrap = form.querySelector("[data-np-onboarding-password-wrap]");
+      var passwordField = passwordWrap && passwordWrap.querySelector('input[name="password"]');
+      var loginActive = mode === "new" && Boolean(loginToggle && loginToggle.checked);
+      if (passwordWrap) passwordWrap.hidden = !loginActive;
+      if (passwordField) {
+        passwordField.disabled = !loginActive;
+        passwordField.required = loginActive;
+        if (!loginActive) {
+          passwordField.value = "";
+          if ("type" in passwordField) passwordField.type = "password";
+          resetPasswordToggle(passwordWrap);
+          var fieldWrap = passwordField.closest && passwordField.closest(".np-password-field");
+          resetPasswordToggle(fieldWrap);
+          resetPasswordToggle(form);
+        }
+      }
+
+      var createSite = form.querySelector("[data-np-create-first-site]");
+      var createChecked = Boolean(createSite && createSite.checked);
+      var site = form.querySelector("[data-np-first-site]");
+      var domainInput = form.querySelector("[data-np-onboarding-domain]");
+      var nameInput = form.querySelector("[data-np-onboarding-name]");
+      var sslInput = form.querySelector("[data-np-onboarding-ssl]");
+      var sslNote = form.querySelector("[data-np-onboarding-ssl-note]");
+      var plan = form.querySelector("[data-np-onboarding-plan]");
+      var planGate = form.querySelector("[data-np-onboarding-plan-gate]");
+      var php = form.querySelector("[data-np-onboarding-php]");
+      var gate = form.querySelector("[data-np-onboarding-php-gate]");
+      var custSelect = form.querySelector("[data-np-customer-select]");
+
+      if (site) site.hidden = !createChecked;
+      if (domainInput) {
+        domainInput.required = createChecked;
+        domainInput.disabled = !createChecked;
+      }
+      if (nameInput) {
+        nameInput.required = !createChecked;
+      }
+
+      var normalizedDomain = domainInput ? normalizeOnboardingDomain(domainInput.value) : "";
+      if (nameInput && (!nameInput.dataset || nameInput.dataset.npManualName !== "true")) {
+        if (createChecked) nameInput.value = normalizedDomain;
+      }
+
+      var bodyRole = (document.body && ((document.body.dataset && document.body.dataset.npRole) || (typeof document.body.getAttribute === "function" && document.body.getAttribute("data-np-role")))) || "";
+      var activeResellerId = "";
+      if (mode === "existing") {
+        var custOption = selectedOption(custSelect);
+        if (custOption && custOption.value) {
+          activeResellerId = (custOption.dataset && custOption.dataset.resellerId) || "0";
+        }
+      } else if (bodyRole !== "reseller") {
+        activeResellerId = "0";
+      }
+
+      if (plan && plan.options) {
+        var allPlans = cachedSelectOptions(planSelectOptionCache, plan);
+        var matchingPlans = activeResellerId
+          ? allPlans.filter(function (opt) { return ((opt.dataset && opt.dataset.resellerId) || "0") === activeResellerId; })
+          : allPlans.slice();
+        var prevPlanVal = String(plan.value || "");
+        if (typeof plan.replaceChildren === "function") {
+          plan.replaceChildren.apply(plan, matchingPlans);
+        }
+        if (matchingPlans.length > 0) {
+          var hasPrevPlan = prevPlanVal && matchingPlans.some(function (opt) { return String(opt.value) === prevPlanVal; });
+          if (hasPrevPlan) {
+            plan.value = prevPlanVal;
+          } else {
+            plan.value = String(matchingPlans[0].value || "");
+            if (typeof plan.selectedIndex === "number") plan.selectedIndex = 0;
+          }
+        } else {
+          plan.value = "";
+          if (typeof plan.selectedIndex === "number") plan.selectedIndex = -1;
+        }
+        plan.disabled = matchingPlans.length === 0;
+        if (planGate) planGate.hidden = !(allPlans.length > 0 && matchingPlans.length === 0);
+      }
+
+      var option = selectedOption(plan);
+      var hasPlan = Boolean(option && option.value);
+      var ds = (hasPlan && option && option.dataset) || {};
+      var versions = hasPlan && ds.phpVersions ? ds.phpVersions.split(",").map(function (value) { return value.trim(); }).filter(Boolean) : [];
+      var defaultPHP = hasPlan ? (ds.defaultPhp || "").trim() : "";
+      var planValue = plan ? String(plan.value || "") : "";
+      var planChanged = Boolean(plan && plan.dataset && plan.dataset.npLastPlan !== planValue);
+      if (plan && plan.dataset) plan.dataset.npLastPlan = planValue;
+
       if (php) {
         var previous = php.value;
-        php.replaceChildren();
-        versions.forEach(function (version) {
-          var item = document.createElement("option");
-          item.value = version;
-          item.textContent = version;
-          php.appendChild(item);
-        });
-        if (versions.indexOf(previous) !== -1) php.value = previous;
-        php.disabled = createSite.checked && versions.length === 0;
+        if (typeof php.replaceChildren === "function" && document.createElement) {
+          php.replaceChildren();
+          if (hasPlan && versions.length > 0) {
+            var defaultOpt = document.createElement("option");
+            defaultOpt.value = "";
+            defaultOpt.textContent = "Plan default";
+            php.appendChild(defaultOpt);
+          }
+          versions.forEach(function (version) {
+            var item = document.createElement("option");
+            item.value = version;
+            item.textContent = version;
+            php.appendChild(item);
+          });
+        }
+        if (!hasPlan || versions.length === 0) php.value = "";
+        else if (!planChanged && previous && versions.indexOf(previous) !== -1) php.value = previous;
+        else if (defaultPHP && versions.indexOf(defaultPHP) !== -1) php.value = defaultPHP;
+        else php.value = versions[0];
+        php.disabled = !hasPlan || !createChecked || versions.length === 0;
       }
-      if (gate) gate.hidden = !createSite.checked || versions.length > 0;
-      var form = createSite.closest("form");
-      var submit = form && form.querySelector('button[type="submit"]');
-      if (submit) submit.disabled = createSite.checked && versions.length === 0;
+
+      var allowTLS = hasPlan && ds.allowTls === "true";
+      if (sslInput) {
+        if (!hasPlan || !createChecked) {
+          if (!hasPlan) sslInput.checked = false;
+          sslInput.disabled = true;
+        } else if (!allowTLS) {
+          sslInput.checked = false;
+          sslInput.disabled = true;
+        } else {
+          if (sslInput.disabled && (!sslInput.dataset || sslInput.dataset.npSslManual !== "true")) {
+            sslInput.checked = true;
+          }
+          sslInput.disabled = false;
+        }
+      }
+      if (sslNote) sslNote.hidden = !hasPlan || !createChecked || allowTLS;
+      if (gate) gate.hidden = !(hasPlan && createChecked && versions.length === 0);
+
+      var submit = form.querySelector('button[type="submit"]');
+      if (submit) {
+        submit.disabled = !hasPlan || (createChecked && versions.length === 0) || (typeof form.getAttribute === "function" && form.getAttribute("aria-busy") === "true");
+      }
+
+      updateOnboardingSummary(form, {
+        hasPlan: hasPlan,
+        mode: mode,
+        createChecked: createChecked,
+        normalizedDomain: normalizedDomain,
+        allowTLS: allowTLS,
+        sslChecked: Boolean(sslInput && sslInput.checked),
+        subscriptionName: nameInput ? nameInput.value.trim() : "",
+        planDataset: ds,
+        planLabel: hasPlan && option ? (option.textContent || "").trim() : "",
+        phpValue: (php && php.value) || defaultPHP || ""
+      });
+    });
+  }
+
+  async function submitOnboardingForm(form) {
+    if (!form || (form.getAttribute && form.getAttribute("aria-busy") === "true")) return;
+    var domainInput = form.querySelector && form.querySelector("[data-np-onboarding-domain]");
+    var createSite = form.querySelector && form.querySelector("[data-np-create-first-site]");
+    if (domainInput && createSite && createSite.checked) {
+      domainInput.value = normalizeOnboardingDomain(domainInput.value);
+      updateOnboarding(form);
+    }
+    var errorEl = form.querySelector ? form.querySelector("[data-np-onboarding-error]") : null;
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+    }
+    var body = new URLSearchParams(new FormData(form));
+    var fetchFn = (window.NakpanelUI && window.NakpanelUI.fetch) ? window.NakpanelUI.fetch : fetch;
+    if (window.NakpanelUI && typeof window.NakpanelUI.setBusy === "function") window.NakpanelUI.setBusy(form, true);
+    else setFormBusy(form, true);
+    var navigated = false;
+    try {
+      var response = await fetchFn(form.action, {
+        method: "POST",
+        body: body,
+        headers: {
+          Accept: "application/json",
+          "X-Nakpanel-SPA": "true"
+        },
+        signal: lifetime(form)
+      });
+      var payload = response && typeof response.json === "function" ? await response.json() : null;
+      if ((response && response.ok === false) || !payload || payload.ok === false) {
+        throw new Error((payload && (payload.error || payload.message)) || "Could not create subscription.");
+      }
+      clearSensitiveInputs(form);
+      var dialog = form.closest && form.closest("dialog");
+      if (dialog && dialog.open) closeDialog(dialog);
+      showToastNotice(payload.notice || "Subscription created.", payload.warning ? "warning" : "success");
+      if (payload.redirect) {
+        if (window.NakpanelUI && typeof window.NakpanelUI.navigate === "function") {
+          navigated = true;
+          window.NakpanelUI.navigate(payload.redirect);
+        } else if (window.location && typeof window.location.assign === "function") {
+          navigated = true;
+          window.location.assign(payload.redirect);
+        }
+      }
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      var message = (error && error.message) || "Could not create subscription.";
+      var openModal = form.closest && form.closest("dialog[open]");
+      if (openModal) {
+        var drawerBody = openModal.querySelector ? openModal.querySelector(".np-drawer-body") : null;
+        if (!drawerBody && form.querySelector) drawerBody = form.querySelector(".np-drawer-body");
+        if (drawerBody && "scrollTop" in drawerBody) drawerBody.scrollTop = 0;
+      }
+      if (errorEl) {
+        errorEl.textContent = message;
+        errorEl.hidden = false;
+        if (typeof errorEl.focus === "function") {
+          if (typeof errorEl.setAttribute === "function") errorEl.setAttribute("tabindex", "-1");
+          errorEl.focus({ preventScroll: true });
+        }
+      }
+      if (!openModal) {
+        showToastNotice(message, "error");
+      }
+    } finally {
+      if (!navigated) {
+        if (window.NakpanelUI && typeof window.NakpanelUI.setBusy === "function") window.NakpanelUI.setBusy(form, false);
+        else setFormBusy(form, false);
+      }
     }
   }
 
@@ -1009,8 +1481,33 @@
     form.setAttribute("aria-busy", busy ? "true" : "false");
   }
 
+  function resetPasswordToggle(scope) {
+    if (!scope) return;
+    if (scope.querySelectorAll) {
+      each("[data-np-toggle-password]", scope, function (btn) {
+        if (typeof btn.setAttribute === "function") {
+          btn.setAttribute("aria-pressed", "false");
+          btn.setAttribute("title", "Show password");
+          btn.setAttribute("aria-label", "Show password");
+        }
+      });
+    } else if (scope.querySelector) {
+      var singleBtn = scope.querySelector("[data-np-toggle-password]");
+      if (singleBtn && typeof singleBtn.setAttribute === "function") {
+        singleBtn.setAttribute("aria-pressed", "false");
+        singleBtn.setAttribute("title", "Show password");
+        singleBtn.setAttribute("aria-label", "Show password");
+      }
+    }
+  }
+
   function clearSensitiveInputs(form) {
-    each('input[type="password"]', form, function (input) { input.value = ""; });
+    if (!form || !form.querySelectorAll) return;
+    each('input[type="password"], input[data-np-generated-password], input[data-np-sensitive], input[name="password"]', form, function (input) {
+      input.value = "";
+      if ("type" in input) input.type = "password";
+    });
+    resetPasswordToggle(form);
   }
 
   function pollServerOperation(operationID, status, onSuccess) {
@@ -2598,8 +3095,9 @@
     function current() {
       return !signal.aborted && form.isConnected !== false && pendingPlanForm === form && planPreviewGenerations.get(form) === generation;
     }
-    var submit = form.querySelector("[data-np-plan-submit]");
-    if (submit) submit.disabled = true;
+    var submits = form.querySelectorAll ? Array.prototype.slice.call(form.querySelectorAll("[data-np-plan-submit]")) : (form.querySelector && form.querySelector("[data-np-plan-submit]") ? [form.querySelector("[data-np-plan-submit]")] : []);
+    var submit = submits[0] || null;
+    submits.forEach(function (btn) { if (btn) btn.disabled = true; });
     clearPlanPreview();
     fetch("/plans/preview", {
       method: "POST",
@@ -2624,7 +3122,7 @@
       if (confirm) confirm.disabled = true;
       openDialog("plan-preview-dialog", submit);
     }).finally(function () {
-      if (current() && submit) submit.disabled = false;
+      if (current()) submits.forEach(function (btn) { if (btn) btn.disabled = false; });
     });
   }
 
@@ -2713,8 +3211,10 @@
       }
       if (label) label.textContent = entries.length + " of " + entries.length;
       if (bar) bar.style.width = "100%";
-      if (redirect) window.location.assign(redirect);
-      else refreshPage();
+      if (redirect) {
+        if (window.NakpanelUI && window.NakpanelUI.navigate) window.NakpanelUI.navigate(redirect, { replace: true });
+        else refreshPage();
+      } else refreshPage();
     }
 
     function send(index, overwrite) {
@@ -2770,31 +3270,346 @@
     send(0, false);
   }
 
+  var aceLoadPromise = null;
+  var editorInstances = new WeakMap();
+
+  function loadAce() {
+    if (window.ace) return Promise.resolve(window.ace);
+    if (aceLoadPromise) return aceLoadPromise;
+    if (!document.createElement || !document.head) return Promise.resolve(null);
+    var existing = document.querySelector && document.querySelector('script[src*="/assets/ace/ace.js"]');
+    aceLoadPromise = new Promise(function (resolve) {
+      var script = existing || document.createElement("script");
+      function done() { resolve(window.ace || null); }
+      function fail() { aceLoadPromise = null; resolve(null); }
+      script.addEventListener("load", done, { once: true });
+      script.addEventListener("error", fail, { once: true });
+      if (!existing) {
+        script.src = "/assets/ace/ace.js";
+        script.async = true;
+        document.head.appendChild(script);
+      }
+    });
+    return aceLoadPromise;
+  }
+
+  function showToastNotice(message, tone) {
+    var api = window.NakpanelToasts;
+    if (!api || !message) return;
+    if (typeof api.show === "function") {
+      api.show(message, tone || "info");
+      return;
+    }
+    if (typeof api.getSharedToastManager === "function") {
+      var manager = api.getSharedToastManager();
+      if (manager && typeof manager.show === "function") {
+        manager.show({ message: message, tone: tone || "info" });
+      }
+    }
+  }
+
+  function ajaxSaveEditorForm(form) {
+    if (!form || form.dataset.npReadOnly === "true" || form.dataset.npSaving === "true") return Promise.resolve();
+    var textarea = form.querySelector("[data-np-code-editor]");
+    var editor = textarea && editorInstances.get(textarea);
+    if (editor && textarea) textarea.value = editor.getValue();
+    var submit = form.querySelector('button[type="submit"]');
+    if (submit && submit.disabled && !form.dataset.npSaving) return Promise.resolve();
+
+    var savedSeq = String(form.dataset.npEditSeq || "0");
+    var status = form.querySelector("[data-np-editor-status]");
+    form.dataset.npSaving = "true";
+    if (submit) submit.disabled = true;
+    if (status) { status.textContent = "Saving…"; status.classList.remove("is-error"); }
+
+    var body = new URLSearchParams(new FormData(form));
+    var fetchFn = (window.NakpanelUI && window.NakpanelUI.fetch) ? window.NakpanelUI.fetch : fetch;
+    return fetchFn(form.action, {
+      method: "POST",
+      body: body,
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "X-Nakpanel-SPA": "true",
+        "X-Nakpanel-CSRF": csrfToken()
+      },
+      signal: lifetime(form)
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (payload) {
+        if (!payload || payload.ok === false) throw new Error((payload && payload.error) || "Could not save file.");
+        var shaInput = form.querySelector('input[name="sha256"]');
+        if (shaInput && payload.sha256) shaInput.value = payload.sha256;
+        if (String(form.dataset.npEditSeq || "0") === savedSeq) {
+          form.dataset.npDirty = "false";
+          if (status) status.textContent = "Saved";
+        } else if (status) {
+          status.textContent = "Saved prior version; unsaved edits remain";
+        }
+        showToastNotice(payload.notice || "File saved.", "success");
+      })
+      .catch(function (error) {
+        if (error && error.name === "AbortError") return;
+        if (status) {
+          status.textContent = (error && error.message) || "Could not save file.";
+          status.classList.add("is-error");
+        }
+        showToastNotice((error && error.message) || "Could not save file.", "error");
+      })
+      .finally(function () {
+        delete form.dataset.npSaving;
+        if (submit) submit.disabled = form.dataset.npReadOnly === "true";
+      });
+  }
+
   function initializeCodeEditor(root) {
-    var textarea = root.querySelector("[data-np-code-editor]");
-    var form = textarea && textarea.closest("[data-np-editor-form]");
+    var textarea = root && root.querySelector ? root.querySelector("[data-np-code-editor]") : null;
+    var form = textarea && textarea.closest ? textarea.closest("[data-np-editor-form]") : null;
     if (!textarea || !form || !claim(textarea, "code-editor")) return;
     form.setAttribute("data-np-dirty-guard", "");
     form.dataset.npDirty = "false";
-    if (!window.ace) {
-      textarea.addEventListener("input", function () { form.dataset.npDirty = "true"; });
-      form.addEventListener("submit", function () { form.dataset.npDirty = "false"; });
-      return;
+    form.dataset.npEditSeq = "0";
+    function markEditorDirty() {
+      form.dataset.npEditSeq = String((parseInt(form.dataset.npEditSeq || "0", 10) || 0) + 1);
+      form.dataset.npDirty = "true";
     }
-    var host = document.createElement("div");
-    host.className = "np-ace-editor";
-    textarea.hidden = true;
-    textarea.parentNode.insertBefore(host, textarea);
-    window.ace.config.set("basePath", "/assets/ace");
-    var editor = window.ace.edit(host);
-    lifetime(textarea).addEventListener("abort", function () { editor.destroy(); }, {once:true});
-    editor.setValue(textarea.value, -1);
-    editor.setOptions({fontSize: "14px", showPrintMargin: false, useWorker: false, tabSize: 2});
-    var extension = (textarea.closest("form").querySelector('input[name="path"]').value.split(".").pop() || "text").toLowerCase();
-    var modes = {php:"php", js:"javascript", json:"json", css:"css", html:"html", htm:"html", xml:"xml", sh:"sh", sql:"sql", yml:"yaml", yaml:"yaml"};
-    editor.session.setMode("ace/mode/" + (modes[extension] || "text"));
-    editor.session.on("change", function () { form.dataset.npDirty = "true"; });
-    form.addEventListener("submit", function () { textarea.value = editor.getValue(); form.dataset.npDirty = "false"; });
+    textarea.addEventListener("input", markEditorDirty);
+    form.addEventListener("submit", function (event) {
+      if (textarea.readOnly) { event.preventDefault(); return; }
+      var editor = editorInstances.get(textarea);
+      if (editor) textarea.value = editor.getValue();
+      if (form.hasAttribute("data-np-ajax-editor")) {
+        event.preventDefault();
+        ajaxSaveEditorForm(form);
+        return;
+      }
+      form.dataset.npDirty = "false";
+    });
+    loadAce().then(function (ace) {
+      if (!ace || textarea.isConnected === false || lifetime(textarea).aborted || !claim(textarea, "ace-mounted")) return;
+      var host = document.createElement("div");
+      host.className = "np-ace-editor";
+      textarea.hidden = true;
+      textarea.parentNode.insertBefore(host, textarea);
+      ace.config.set("basePath", "/assets/ace");
+      var editor = ace.edit(host);
+      editorInstances.set(textarea, editor);
+      lifetime(textarea).addEventListener("abort", function () { editor.destroy(); editorInstances.delete(textarea); }, { once: true });
+      editor.setValue(textarea.value, -1);
+      editor.setOptions({ fontSize: "14px", showPrintMargin: false, useWorker: false, tabSize: 2, readOnly: Boolean(textarea.readOnly) });
+      var pathField = form.querySelector('input[name="path"]');
+      var extension = ((pathField && pathField.value ? pathField.value : "").split(".").pop() || "text").toLowerCase();
+      var modes = { php: "php", js: "javascript", json: "json", css: "css", html: "html", htm: "html", xml: "xml", sh: "sh", sql: "sql", yml: "yaml", yaml: "yaml" };
+      editor.session.setMode("ace/mode/" + (modes[extension] || "text"));
+      editor.session.on("change", function () {
+        textarea.value = editor.getValue();
+        markEditorDirty();
+      });
+      editor.commands.addCommand({
+        name: "saveFile",
+        bindKey: { win: "Ctrl-S", mac: "Command-S" },
+        exec: function () {
+          if (textarea.readOnly) return;
+          textarea.value = editor.getValue();
+          if (form.hasAttribute("data-np-ajax-editor")) ajaxSaveEditorForm(form);
+          else if (typeof form.requestSubmit === "function") form.requestSubmit();
+        }
+      });
+    });
+  }
+
+  function supportCustomerIDFromPath() {
+    var match = String((window.location && window.location.pathname) || "").match(/^\/support\/customers\/(\d+)(?=\/|$)/);
+    return match ? match[1] : "";
+  }
+
+  function openFileEditorDrawer(editURL, trigger) {
+    var drawer = document.getElementById("np-file-editor-drawer");
+    if (!drawer || !editURL) return false;
+    var existingDirty = drawer.open && drawer.querySelector('[data-np-editor-form][data-np-dirty="true"]');
+    if (existingDirty) {
+      askConfirmation("Discard unsaved changes to this file?", { textContent: "Discard", isConnected: false }).then(function (confirmed) {
+        if (!confirmed) return;
+        existingDirty.dataset.npDirty = "false";
+        openFileEditorDrawer(editURL, trigger);
+      });
+      return true;
+    }
+
+    var body = drawer.querySelector("[data-np-editor-drawer-body]") || drawer.querySelector("[data-np-file-editor-body]") || drawer.querySelector(".np-drawer-body");
+    if (!body) {
+      body = document.createElement("div");
+      body.className = "np-drawer-body np-editor-drawer-body";
+      body.setAttribute("data-np-editor-drawer-body", "");
+      drawer.appendChild(body);
+    }
+    var titleEl = drawer.querySelector("[data-np-editor-title]") || drawer.querySelector("[data-np-file-editor-title]") || drawer.querySelector(".np-dialog-head h2");
+    var pathEl = drawer.querySelector("[data-np-editor-path]") || drawer.querySelector("[data-np-file-editor-path]") || drawer.querySelector(".np-dialog-head p");
+    if (editorLoadController) {
+      editorLoadController.abort();
+      editorLoadController = null;
+    }
+    var seq = ++editorLoadSeq;
+    var loadController = typeof AbortController === "function" ? new AbortController() : null;
+    editorLoadController = loadController;
+    var pageSignal = lifetime(drawer);
+    if (loadController && pageSignal) {
+      if (pageSignal.aborted) loadController.abort();
+      else pageSignal.addEventListener("abort", function () { loadController.abort(); }, { once: true });
+    }
+    var signal = loadController ? loadController.signal : pageSignal;
+    if (window.NakpanelUI && window.NakpanelUI.lifecycle && typeof window.NakpanelUI.lifecycle.unmount === "function") {
+      window.NakpanelUI.lifecycle.unmount(body);
+    }
+    if (titleEl) titleEl.textContent = "Edit file";
+    if (pathEl) pathEl.textContent = "Loading…";
+    var loadingMsg = document.createElement("p");
+    loadingMsg.textContent = "Loading file…";
+    body.replaceChildren(loadingMsg);
+    openDialog(drawer.id, trigger);
+
+    var fetchFn = (window.NakpanelUI && window.NakpanelUI.fetch) ? window.NakpanelUI.fetch : fetch;
+    fetchFn(editURL, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+      signal: signal
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (data) {
+        if (seq !== editorLoadSeq || (signal && signal.aborted) || !drawer.open) return;
+        if (!data || data.ok === false) throw new Error((data && data.error) || "Could not load file.");
+        var filePath = data.path || "";
+        var fileName = filePath.split("/").pop() || filePath || "File";
+        if (titleEl) titleEl.textContent = fileName;
+        if (pathEl) pathEl.textContent = "public_html/" + filePath;
+
+        var form = document.createElement("form");
+        form.className = "np-code-editor";
+        form.method = "post";
+        form.action = data.save_url || editURL.replace("/files/edit", "/files/save");
+        form.setAttribute("data-np-editor-form", "");
+        form.setAttribute("data-np-ajax-editor", "");
+        if (data.read_only) form.dataset.npReadOnly = "true";
+
+        function hiddenInput(name, value) {
+          var input = document.createElement("input");
+          input.type = "hidden";
+          input.name = name;
+          input.value = value || "";
+          return input;
+        }
+        var token = csrfToken();
+        if (token) form.appendChild(hiddenInput("csrf_token", token));
+        var supportID = supportCustomerIDFromPath();
+        if (supportID) form.appendChild(hiddenInput("support_customer_id", supportID));
+        form.appendChild(hiddenInput("path", filePath));
+        form.appendChild(hiddenInput("sha256", data.sha256 || ""));
+
+        var toolbar = document.createElement("div");
+        toolbar.className = "np-editor-toolbar";
+        var left = document.createElement("div");
+        var strong = document.createElement("strong");
+        strong.textContent = fileName;
+        var status = document.createElement("span");
+        status.className = "np-editor-status";
+        status.setAttribute("data-np-editor-status", "");
+        status.setAttribute("aria-live", "polite");
+        if (data.read_only) status.textContent = "Read-only";
+        left.append(strong, status);
+
+        var right = document.createElement("div");
+        var downloadLink = document.createElement("a");
+        downloadLink.className = "np-secondary-link";
+        downloadLink.href = editURL.replace("/files/edit", "/files/download");
+        downloadLink.textContent = "Download";
+        var saveBtn = document.createElement("button");
+        saveBtn.type = "submit";
+        saveBtn.textContent = "Save";
+        saveBtn.disabled = Boolean(data.read_only);
+        right.append(downloadLink, saveBtn);
+        toolbar.append(left, right);
+
+        var textarea = document.createElement("textarea");
+        textarea.name = "content";
+        textarea.spellcheck = false;
+        textarea.setAttribute("data-np-code-editor", "");
+        textarea.value = data.content || "";
+        if (data.read_only) textarea.readOnly = true;
+
+        form.append(toolbar, textarea);
+        if (window.NakpanelUI && window.NakpanelUI.lifecycle && typeof window.NakpanelUI.lifecycle.unmount === "function") {
+          window.NakpanelUI.lifecycle.unmount(body);
+        }
+        body.replaceChildren(form);
+        initializeCodeEditor(body);
+      })
+      .catch(function (error) {
+        if (seq !== editorLoadSeq || (error && error.name === "AbortError") || (signal && signal.aborted) || !drawer.open) return;
+        if (window.NakpanelUI && window.NakpanelUI.lifecycle && typeof window.NakpanelUI.lifecycle.unmount === "function") {
+          window.NakpanelUI.lifecycle.unmount(body);
+        }
+        var err = document.createElement("p");
+        err.className = "np-error";
+        err.textContent = (error && error.message) || "Could not load file.";
+        body.replaceChildren(err);
+      });
+    return true;
+  }
+
+  function dismissFileContextMenu() {
+    var existing = document.querySelector && document.querySelector(".np-file-context-menu");
+    if (existing) existing.remove();
+  }
+
+  function openFileContextMenu(row, clientX, clientY) {
+    dismissFileContextMenu();
+    var menuSource = row && row.querySelector ? row.querySelector(".np-file-menu") : null;
+    if (!menuSource || !document.body) return;
+    var items = [];
+    var folderLink = row.querySelector('td[data-label="Name"] a[href]');
+    if (folderLink) {
+      items.push({ label: "Open", danger: false, run: function () { folderLink.click(); } });
+    }
+    Array.prototype.forEach.call(menuSource.querySelectorAll("a[href], button"), function (control) {
+      var text = (control.textContent || "").trim();
+      if (!text) return;
+      items.push({
+        label: text,
+        danger: control.classList && control.classList.contains("is-danger"),
+        run: function () { control.click(); }
+      });
+    });
+    if (!items.length) return;
+
+    var menu = document.createElement("div");
+    menu.className = "np-file-context-menu";
+    menu.setAttribute("role", "menu");
+    menu.style.position = "fixed";
+    menu.style.zIndex = "90";
+    menu.style.left = clientX + "px";
+    menu.style.top = clientY + "px";
+
+    items.forEach(function (entry) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("role", "menuitem");
+      if (entry.danger) btn.className = "is-danger";
+      btn.textContent = entry.label;
+      btn.addEventListener("click", function () {
+        dismissFileContextMenu();
+        entry.run();
+      });
+      menu.appendChild(btn);
+    });
+
+    document.body.appendChild(menu);
+    var rect = menu.getBoundingClientRect ? menu.getBoundingClientRect() : { width: 180, height: 180 };
+    var maxLeft = Math.max(8, (window.innerWidth || 1024) - rect.width - 8);
+    var maxTop = Math.max(8, (window.innerHeight || 768) - rect.height - 8);
+    menu.style.left = Math.min(Math.max(8, clientX), maxLeft) + "px";
+    menu.style.top = Math.min(Math.max(8, clientY), maxTop) + "px";
+    var firstItem = menu.querySelector('[role="menuitem"]');
+    if (firstItem && typeof firstItem.focus === "function") firstItem.focus();
   }
 
   function buildHostingPolicyPatch(form) {
@@ -2916,6 +3731,8 @@
       field.dataset.npErrorDescribedby = field.getAttribute("aria-describedby") || "";
       field.setAttribute("aria-describedby", [field.dataset.npErrorDescribedby, error.id, label && fieldError.id].filter(Boolean).join(" "));
       field.setAttribute("aria-invalid", "true");
+      var disclosure = field.closest(".np-php-advanced");
+      if (disclosure) disclosure.open = true;
       field.focus();
       field.scrollIntoView({block: "center", behavior: "smooth"});
     } else {
@@ -2930,34 +3747,43 @@
     if (form.getAttribute("aria-busy") === "true") return;
     clearSitePolicyError(form);
     var body = new URLSearchParams(new window.FormData(form));
+    var advanced = form.querySelector(".np-php-advanced");
+    if (advanced) {
+      // Hidden checkbox fallbacks share the visible control's name. Remove
+      // both values together so unchanged options keep inheriting the plan.
+      advanced.querySelectorAll('input[name]:not([type="hidden"]), select[name]').forEach(function (field) {
+        var changed = field.type === "checkbox" ? field.checked !== field.defaultChecked :
+          field.tagName === "SELECT" ? !field.selectedOptions[0].defaultSelected : field.value !== field.defaultValue;
+        if (!changed) body.delete(field.name);
+      });
+    }
     if (submitter && submitter.name) body.append(submitter.name, submitter.value);
     var action = submitter && submitter.hasAttribute("formaction") ? submitter.formAction : form.action;
-    if (submitter) submitter.disabled = true;
-    form.setAttribute("aria-busy", "true");
-    return fetch(action, {
-      method: "POST", body: body, credentials: "same-origin", allowPageResponse: true,
-      headers: {"Accept": "application/json", "X-Nakpanel-SPA": "true", "X-Nakpanel-CSRF": csrfToken()}
-    }).then(function (response) {
+    var submitLabel = submitter && submitter.textContent;
+    if (submitter) submitter.textContent = submitter.name === "reset_scope" ? "Resetting…" : "Saving…";
+    window.NakpanelUI.setBusy(form, true);
+    form.inert = true;
+    return fetch(action, {method: "POST", body: body, signal: pageSignal}).then(function (response) {
+      return response.json();
+    }).then(function (result) {
       if (form.isConnected === false || pageSignal && pageSignal.aborted) return;
-      if (response.ok) {
-        form.dataset.npDirty = "false";
-        if (response.redirected) window.location.assign(response.url);
-        else refreshPage();
-        return null;
-      }
-      return response.json().catch(function () {
-        return {error: "Nakpanel could not save these settings. Review the form and try again."};
-      }).then(function (payload) {
-        showSitePolicyError(form, payload);
-      });
+      if (!result || result.ok !== true || !result.location) throw new Error("Check the settings status before submitting again.");
+      if (typeof setFormDirtyState === "function") setFormDirtyState(form, false);
+      else if (form.dataset) form.dataset.npDirty = "false";
+      if (window.NakpanelUI.navigate) return window.NakpanelUI.navigate(result.location, {replace: true, refresh: true});
+      window.location.assign(result.location);
     }).catch(function (error) {
       if (form.isConnected === false || pageSignal && pageSignal.aborted) return;
+      form.inert = false;
       showSitePolicyError(form, error.payload || {error: error.message || "The panel could not be reached. Check status before trying again."});
-    }).then(function () {
-      form.removeAttribute("aria-busy");
-      if (submitter) submitter.disabled = false;
-      var dirtySubmit = form.querySelector("[data-np-dirty-submit]");
-      if (dirtySubmit) dirtySubmit.disabled = false;
+    }).finally(function () {
+      form.inert = false;
+      if (submitter) submitter.textContent = submitLabel;
+      window.NakpanelUI.setBusy(form, false);
+      var dirtySubmits = form.querySelectorAll ? form.querySelectorAll("[data-np-dirty-submit]") : (form.querySelector && form.querySelector("[data-np-dirty-submit]") ? [form.querySelector("[data-np-dirty-submit]")] : []);
+      Array.prototype.forEach.call(dirtySubmits, function (dirtySubmit) {
+        if (dirtySubmit) dirtySubmit.disabled = form.dataset.npDirty !== "true";
+      });
     });
   }
 
@@ -3122,8 +3948,6 @@
     each(".np-dns-action-menu[open]", document, function (menu) {
       if (!dnsMenuSummary || dnsMenuSummary.parentElement !== menu) menu.open = false;
     });
-    var legacy = event.target.closest("[data-np-view]");
-    if (legacy && !legacy.disabled) setLegacyView(legacy.getAttribute("data-np-view"));
     var opener = event.target.closest("[data-np-dialog-open]");
     if (opener && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0) && openDialog(opener.getAttribute("data-np-dialog-open"), opener)) {
       event.preventDefault();
@@ -3217,7 +4041,25 @@
       if (generatedInput && window.crypto && window.crypto.getRandomValues) {
         generatedInput.value = securePassword(24);
         generatedInput.type = "text";
+        var fieldWrap = generator.closest(".np-password-field");
+        var toggleBtn = fieldWrap && fieldWrap.querySelector("[data-np-toggle-password]");
+        if (toggleBtn) {
+          toggleBtn.setAttribute("aria-pressed", "true");
+          toggleBtn.setAttribute("title", "Hide password");
+          toggleBtn.setAttribute("aria-label", "Hide password");
+        }
         generatedInput.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+    var passwordToggle = event.target.closest && event.target.closest("[data-np-toggle-password]");
+    if (passwordToggle) {
+      var toggleInput = passwordInput(passwordToggle);
+      if (toggleInput) {
+        var reveal = toggleInput.type === "password";
+        toggleInput.type = reveal ? "text" : "password";
+        passwordToggle.setAttribute("aria-pressed", reveal ? "true" : "false");
+        passwordToggle.setAttribute("title", reveal ? "Hide password" : "Show password");
+        passwordToggle.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
       }
     }
     var secretCopy = event.target.closest("[data-np-copy-secret]");
@@ -3271,7 +4113,12 @@
   document.addEventListener("change", function (event) {
     if (event.target.matches('[data-np-create-site-form] select[name="subscription_id"]')) updateCreateGate(event.target.closest("form"));
     if (event.target.matches('[data-np-v2-create-site-form] select[name="subscription_id"]')) updateV2CreateGate(event.target.closest("form"));
-    if (event.target.matches('input[name="customer_mode"], [data-np-create-first-site], [data-np-onboarding-plan]')) updateOnboarding();
+    if (event.target.matches('input[name="customer_mode"], [data-np-create-first-site], [data-np-onboarding-plan], [data-np-onboarding-login-toggle], [data-np-onboarding-ssl], [data-np-onboarding-php], [data-np-customer-select]')) {
+      if (event.target.matches("[data-np-onboarding-ssl]") && event.target.dataset) {
+        event.target.dataset.npSslManual = event.target.checked ? "false" : "true";
+      }
+      updateOnboarding((event.target.closest && event.target.closest("form[data-np-onboarding]")) || document);
+    }
     if (event.target.matches("[data-np-subscription-nav]") && event.target.value) {
       if (window.NakpanelUI.navigate) window.NakpanelUI.navigate(event.target.value);
       else window.location.assign(event.target.value);
@@ -3301,7 +4148,7 @@
 	}
 	if (event.target.matches("[data-np-file-input]")) uploadFiles(event.target.closest("[data-np-file-manager]"), event.target);
 	var editor = event.target.closest("[data-np-plan-editor]");
-	if (editor) editor.dataset.npDirty = "true";
+	if (editor && !editor.hasAttribute("data-np-dirty-guard")) editor.dataset.npDirty = "true";
   });
 
   document.addEventListener("input", function (event) {
@@ -3312,8 +4159,31 @@
       var query = event.target.value.toLowerCase();
       each("[data-np-subscription-row]", document, function (row) { row.hidden = query && row.textContent.toLowerCase().indexOf(query) === -1; });
     }
+    if (event.target.matches("[data-np-onboarding-domain]")) {
+      updateOnboarding((event.target.closest && event.target.closest("form[data-np-onboarding]")) || document);
+    }
+    if (event.target.matches("[data-np-onboarding-name]")) {
+      if (event.target.dataset) event.target.dataset.npManualName = event.target.value.trim() ? "true" : "false";
+      updateOnboarding((event.target.closest && event.target.closest("form[data-np-onboarding]")) || document);
+    }
+    if (event.target.matches("[data-np-customer-filter]")) {
+      var filterForm = event.target.closest && event.target.closest("form[data-np-onboarding]");
+      var select = filterForm && filterForm.querySelector ? filterForm.querySelector("[data-np-customer-select]") : null;
+      filterCustomerSelect(select, event.target.value);
+    }
+    if (event.target.matches('input[name="customer_name"], input[name="customer_email"], input[name="company"]')) {
+      var ownerForm = event.target.closest && event.target.closest("form[data-np-onboarding]");
+      if (ownerForm) updateOnboarding(ownerForm);
+    }
     var editor = event.target.closest("[data-np-plan-editor]");
-    if (editor) editor.dataset.npDirty = "true";
+    if (editor && !editor.hasAttribute("data-np-dirty-guard")) editor.dataset.npDirty = "true";
+  });
+
+  document.addEventListener("focusout", function (event) {
+    if (event.target && event.target.matches && event.target.matches("[data-np-onboarding-domain]")) {
+      event.target.value = normalizeOnboardingDomain(event.target.value);
+      updateOnboarding((event.target.closest && event.target.closest("form[data-np-onboarding]")) || document);
+    }
   });
 
   // Reusable list-report controller. Any panel marked [data-np-list] gets
@@ -3369,6 +4239,9 @@
     if (more) more.hidden = visible >= matched.length;
     var empty = list.querySelector("[data-np-list-empty]");
     if (empty) empty.hidden = matched.length !== 0;
+    if (typeof CustomEvent === "function" && typeof list.dispatchEvent === "function") {
+      list.dispatchEvent(new CustomEvent("nakpanel:list-updated", { bubbles: true }));
+    }
   }
 
   function sortList(list, columnIndex, button) {
@@ -3432,6 +4305,21 @@
   });
 
   document.addEventListener("submit", function (event) {
+    var onboardingForm = event.target && event.target.closest ? event.target.closest("form[data-np-onboarding]") : null;
+    if (onboardingForm && ((window.NakpanelUI && window.NakpanelUI.fetch) || window.fetch)) {
+      event.preventDefault();
+      submitOnboardingForm(onboardingForm);
+      return;
+    }
+    var inlineToggleForm = event.target && event.target.closest ? event.target.closest("form[data-np-inline-toggle]") : null;
+    if (inlineToggleForm) {
+      event.preventDefault();
+      var toggleCheckbox = inlineToggleForm.querySelector ? inlineToggleForm.querySelector('input[type="checkbox"]') : null;
+      if (toggleCheckbox && inlineToggleForm.dataset.npInlineBusy !== "true") {
+        submitInlineToggle(inlineToggleForm, toggleCheckbox, toggleCheckbox.checked);
+      }
+      return;
+    }
 	var sslRetry = event.target.closest('[data-np-setup-retry]');
 	if (sslRetry && window.NakpanelUI) {
 		event.preventDefault();
@@ -3479,6 +4367,7 @@
 	if (policyForm) buildHostingPolicyPatch(policyForm);
 	var sitePolicyForm = event.target.closest("[data-np-site-policy-builder]");
 	if (sitePolicyForm) buildSitePolicyPatch(sitePolicyForm);
+    else sitePolicyForm = event.target.closest("[data-np-site-policy-form]");
     prepareForms(document);
 	if (sitePolicyForm && window.fetch) {
 	  event.preventDefault();
@@ -3576,29 +4465,99 @@
     if (manager && (!event.relatedTarget || !manager.contains(event.relatedTarget))) manager.classList.remove("is-dragging");
   });
 
+  function readFileEntry(entry) {
+    return new Promise(function (resolve) {
+      if (!entry) return resolve([]);
+      if (entry.isFile && typeof entry.file === "function") {
+        entry.file(function (file) {
+          var rel = String(entry.fullPath || file.webkitRelativePath || file.name).replace(/^\/+/, "");
+          resolve([{ file: file, relative: rel }]);
+        }, function () {
+          resolve([]);
+        });
+        return;
+      }
+      if (entry.isDirectory && typeof entry.createReader === "function") {
+        var reader = entry.createReader();
+        var collected = [];
+        function readBatch() {
+          reader.readEntries(function (batch) {
+            if (!batch || !batch.length) {
+              Promise.all(collected.map(readFileEntry)).then(function (groups) {
+                resolve([].concat.apply([], groups));
+              });
+              return;
+            }
+            collected = collected.concat(Array.prototype.slice.call(batch));
+            readBatch();
+          }, function () {
+            resolve([]);
+          });
+        }
+        readBatch();
+        return;
+      }
+      resolve([]);
+    });
+  }
+
+  function collectDroppedEntries(dataTransfer) {
+    var items = dataTransfer && dataTransfer.items;
+    if (items && items.length) {
+      var fsEntries = [];
+      for (var i = 0; i < items.length; i += 1) {
+        if (items[i] && typeof items[i].webkitGetAsEntry === "function") {
+          var fsEntry = items[i].webkitGetAsEntry();
+          if (fsEntry) fsEntries.push(fsEntry);
+        }
+      }
+      if (fsEntries.length) {
+        return Promise.all(fsEntries.map(readFileEntry)).then(function (groups) {
+          var flattened = [].concat.apply([], groups);
+          if (flattened.length) return flattened;
+          var fallbackFiles = dataTransfer.files;
+          return fallbackFiles ? Array.prototype.map.call(fallbackFiles, function (file) {
+            return { file: file, relative: file.webkitRelativePath || file.name };
+          }) : [];
+        });
+      }
+    }
+    var files = dataTransfer && dataTransfer.files;
+    if (!files || !files.length) return Promise.resolve([]);
+    return Promise.resolve(Array.prototype.map.call(files, function (file) {
+      return { file: file, relative: file.webkitRelativePath || file.name };
+    }));
+  }
+
   document.addEventListener("drop", function (event) {
-    var manager = event.target.closest && event.target.closest("[data-np-file-manager]");
+    var manager = event.target && event.target.closest && event.target.closest("[data-np-file-manager]");
     if (!manager || manager.hasAttribute("data-np-file-unavailable")) return;
     event.preventDefault();
     manager.classList.remove("is-dragging");
-    var files = event.dataTransfer && event.dataTransfer.files;
-    if (!files || !files.length) return;
-    var entries = Array.prototype.map.call(files, function (file) { return {file: file, relative: file.name}; });
-    uploadFileQueue(manager, entries, null);
+    collectDroppedEntries(event.dataTransfer).then(function (entries) {
+      if (entries && entries.length) uploadFileQueue(manager, entries, null);
+    });
   });
 
   // Run after document delegates and the navigation controller claim submits.
   window.addEventListener("submit", function (event) {
     if (event.defaultPrevented) return;
-    var form = event.target.closest && event.target.closest("[data-np-dirty-guard]");
+    var form = event.target && event.target.closest && event.target.closest("[data-np-dirty-guard]");
     if (!form || form.hasAttribute("data-np-editor-form")) return;
     form.dataset.npDirty = "false";
-    var submit = form.querySelector("[data-np-dirty-submit]");
-    if (submit) submit.disabled = false;
+    var submits = form.querySelectorAll ? form.querySelectorAll("[data-np-dirty-submit]") : (form.querySelector && form.querySelector("[data-np-dirty-submit]") ? [form.querySelector("[data-np-dirty-submit]")] : []);
+    Array.prototype.forEach.call(submits, function (submit) {
+      if (submit) submit.disabled = false;
+    });
+    var bar = form.querySelector ? form.querySelector("[data-np-dirty-bar]") : null;
+    if (bar) {
+      bar.hidden = true;
+      if (bar.classList) bar.classList.remove("is-visible");
+    }
   });
 
   window.addEventListener("beforeunload", function (event) {
-    var dirty = document.querySelector('[data-np-dirty-guard][data-np-dirty="true"]');
+    var dirty = document.querySelector && document.querySelector('[data-np-dirty-guard][data-np-dirty="true"]');
     if (!dirty) return;
     event.preventDefault();
     event.returnValue = "";
@@ -3606,6 +4565,12 @@
 
   document.addEventListener("keydown", function (event) {
     var openDialog = dialogs.top();
+    if (openDialog && openDialog.id === "np-file-editor-drawer" && (event.metaKey || event.ctrlKey) && !event.altKey && String(event.key || "").toLowerCase() === "s") {
+      event.preventDefault();
+      var drawerForm = openDialog.querySelector && openDialog.querySelector("[data-np-ajax-editor]");
+      if (drawerForm) ajaxSaveEditorForm(drawerForm);
+      return;
+    }
     if (event.key === "Tab" && openDialog) {
       var focusable = dialogs.focusable(openDialog);
       if (focusable.length) {
@@ -3616,12 +4581,13 @@
       }
       return;
     }
-    if (event.key === "ArrowDown" && event.target.matches("[data-np-search-input]")) {
+    if (event.key === "ArrowDown" && event.target && event.target.matches && event.target.matches("[data-np-search-input]")) {
       var firstResult = document.querySelector("[data-np-search-results] a");
       if (firstResult) { event.preventDefault(); firstResult.focus(); }
       return;
     }
     if (event.key !== "Escape") return;
+    dismissFileContextMenu();
     if (openDialog) { event.preventDefault(); closeDialog(openDialog); return; }
     each(".np-dns-action-menu[open]", document, function (menu) { menu.open = false; });
     setMenu(false);
@@ -3629,20 +4595,462 @@
     if (results) results.hidden = true;
   });
 
+  function syncShellToggles(root) {
+    var scope = root || document;
+    var docEl = document.documentElement;
+    var ds = docEl && docEl.dataset;
+    var collapsed = Boolean(ds && ds.npSidebarCollapsed === "true");
+    var theme = (ds && ds.npTheme === "dark") ? "dark" : "light";
+    if (scope.querySelectorAll) {
+      each("[data-np-sidebar-toggle]", scope, function (btn) {
+        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        btn.setAttribute("aria-pressed", collapsed ? "true" : "false");
+        btn.dataset.npSidebarCollapsed = collapsed ? "true" : "false";
+      });
+      each("[data-np-theme-toggle]", scope, function (btn) {
+        btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+        btn.dataset.npThemeState = theme;
+        var label = btn.querySelector && btn.querySelector("[data-np-theme-label]");
+        if (label) label.textContent = theme === "dark" ? "Light mode" : "Dark mode";
+        btn.setAttribute("title", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
+        btn.setAttribute("aria-label", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
+      });
+    }
+  }
+
+  function toggleSidebar() {
+    var docEl = document.documentElement;
+    if (!docEl || !docEl.dataset) return;
+    var next = docEl.dataset.npSidebarCollapsed !== "true";
+    docEl.dataset.npSidebarCollapsed = next ? "true" : "false";
+    try {
+      if (window.localStorage) window.localStorage.setItem("np-sidebar-collapsed", next ? "true" : "false");
+    } catch (_) {}
+    syncShellToggles(document);
+  }
+
+  function applyTheme(stored) {
+    var docEl = document.documentElement;
+    if (!docEl || !docEl.dataset) return;
+    var mode = stored || "system";
+    var prefersDark = mode === "system" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    docEl.dataset.npTheme = (mode === "dark" || prefersDark) ? "dark" : "light";
+    var schemeMeta = document.querySelector && document.querySelector('meta[name="color-scheme"]');
+    if (schemeMeta) {
+      schemeMeta.content = (mode === "dark" || mode === "light") ? mode : "light dark";
+    }
+    syncShellToggles(document);
+  }
+
+  function toggleTheme() {
+    var docEl = document.documentElement;
+    if (!docEl || !docEl.dataset) return;
+    var next = docEl.dataset.npTheme === "dark" ? "light" : "dark";
+    try {
+      if (window.localStorage) window.localStorage.setItem("np-theme", next);
+    } catch (_) {}
+    applyTheme(next);
+  }
+
+  if (typeof window.matchMedia === "function") {
+    var colorQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    var onMediaChange = function () {
+      try {
+        var stored = window.localStorage && window.localStorage.getItem("np-theme");
+        if (!stored || stored === "system") applyTheme("system");
+      } catch (_) {
+        applyTheme("system");
+      }
+    };
+    if (typeof colorQuery.addEventListener === "function") colorQuery.addEventListener("change", onMediaChange);
+    else if (typeof colorQuery.addListener === "function") colorQuery.addListener(onMediaChange);
+  }
+
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("storage", function (event) {
+      if (!event) return;
+      if (event.key === "np-theme") {
+        applyTheme(event.newValue || "system");
+      } else if (event.key === "np-sidebar-collapsed") {
+        var docEl = document.documentElement;
+        if (docEl && docEl.dataset) {
+          docEl.dataset.npSidebarCollapsed = event.newValue === "true" ? "true" : "false";
+          syncShellToggles(document);
+        }
+      }
+    });
+  }
+
+  if (window.NakpanelUI) {
+    window.NakpanelUI.toggleSidebar = toggleSidebar;
+    window.NakpanelUI.toggleTheme = toggleTheme;
+  }
+
+  function formatPulseBytes(value) {
+    var bytes = Number(value || 0);
+    if (!bytes) return "0 B";
+    var units = ["B", "KB", "MB", "GB", "TB"];
+    var index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+    var scaled = bytes / Math.pow(1024, index);
+    return scaled.toFixed(index > 0 && scaled < 10 ? 1 : 0) + " " + units[index];
+  }
+
+  function formatPulseUptime(seconds) {
+    var total = Math.floor(Number(seconds || 0));
+    if (!(total > 0)) return "Unknown";
+    var days = Math.floor(total / 86400);
+    var hours = Math.floor((total % 86400) / 3600);
+    var mins = Math.floor((total % 3600) / 60);
+    if (days > 0) return days + "d " + hours + "h";
+    if (hours > 0) return hours + "h " + mins + "m";
+    if (mins === 0) mins = 1;
+    return mins + "m";
+  }
+
+  function setPulseMeter(meter, pct) {
+    if (!meter) return;
+    var clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (meter.style) meter.style.width = clamped + "%";
+    if (typeof meter.value === "number") meter.value = clamped;
+    meter.setAttribute("aria-valuenow", String(clamped));
+  }
+
+  function pulseServiceEntry(item, isPHP) {
+    if (!item) return null;
+    if (isPHP) {
+      var phpID = String(item.service_id || (item.version ? "php-" + item.version : item.id) || "").toLowerCase().trim();
+      var phpRaw = String(item.state || "").toLowerCase().trim();
+      var phpPill = "np-pill-pend";
+      var phpState = "Stopped";
+      if (phpRaw === "active" || phpRaw === "running" || phpRaw === "ready") {
+        phpPill = "np-pill-ok";
+        phpState = "Running";
+      } else if (phpRaw === "failed" || phpRaw === "degraded") {
+        phpPill = "np-pill-fail";
+        phpState = phpRaw === "degraded" ? "Degraded" : "Failed";
+      } else if (phpRaw === "unavailable") {
+        phpPill = "np-pill-pend";
+        phpState = "Unavailable";
+      } else if (phpRaw && phpRaw !== "stopped" && phpRaw !== "inactive") {
+        phpState = item.state;
+      }
+      return {
+        id: phpID,
+        altId: item.version ? ("php-" + String(item.version).trim()).toLowerCase() : "",
+        label: item.version ? "PHP " + item.version : (item.id || phpID || "PHP"),
+        state: phpState,
+        pillClass: phpPill
+      };
+    }
+    var svcID = String(item.id || "").toLowerCase().trim();
+    var rawState = String(item.active_state || "").toLowerCase().trim();
+    var res = String(item.result || "").toLowerCase().trim();
+    var pillClass = "np-pill-pend";
+    var state = "Stopped";
+    if (!item.available) {
+      pillClass = "np-pill-pend";
+      state = "Unavailable";
+    } else if ((res && res !== "success") || rawState === "failed" || rawState === "degraded") {
+      pillClass = "np-pill-fail";
+      state = rawState === "degraded" ? "Degraded" : "Failed";
+    } else if (rawState === "active" || rawState === "running" || rawState === "ready") {
+      pillClass = "np-pill-ok";
+      state = "Running";
+    } else if (rawState && rawState !== "inactive" && rawState !== "stopped") {
+      state = item.active_state;
+    }
+    return {
+      id: svcID,
+      altId: "",
+      label: item.display_name || item.id || "service",
+      state: state,
+      pillClass: pillClass
+    };
+  }
+
+  function loadCockpitPulse(pulse) {
+    if (!pulse || !window.fetch) return;
+    var signal = lifetime(pulse);
+    var fetchFn = (window.NakpanelUI && window.NakpanelUI.fetch) ? window.NakpanelUI.fetch : fetch;
+    fetchFn("/tools-settings/inventory", {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+      signal: signal
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (payload) {
+        if (signal.aborted || pulse.isConnected === false) return;
+        var inv = payload && payload.inventory;
+        if (!inv) return;
+
+        var hostEl = pulse.querySelector("[data-np-pulse-host]");
+        if (hostEl) {
+          var hostParts = [];
+          if (inv.hostname) hostParts.push(inv.hostname);
+          if (inv.operating_system) hostParts.push(inv.operating_system);
+          var hostText = hostParts.length ? hostParts.join(" · ") : "Host telemetry";
+          if (payload.cached === true) hostText += " · cached";
+          hostEl.textContent = hostText;
+        }
+
+        var load1 = Array.isArray(inv.load_average) && inv.load_average.length ? Number(inv.load_average[0]) : null;
+        var cpus = Number(inv.cpu_count || 1);
+        var cpuEl = pulse.querySelector("[data-np-pulse-cpu]");
+        if (cpuEl) cpuEl.textContent = load1 !== null ? (load1.toFixed(2) + (inv.cpu_count ? " (" + inv.cpu_count + " CPU)" : "")) : "Unavailable";
+        if (load1 !== null) setPulseMeter(pulse.querySelector("[data-np-pulse-cpu-meter]"), (load1 / Math.max(1, cpus)) * 100);
+
+        var mem = inv.memory || {};
+        var memTotal = Number(mem.total_bytes || 0);
+        var memAvail = Number(mem.available_bytes || 0);
+        var memUsed = Math.max(0, memTotal - memAvail);
+        var memPct = memTotal > 0 ? Math.max(0, Math.min(100, Math.round((memUsed / memTotal) * 100))) : 0;
+        var ramEl = pulse.querySelector("[data-np-pulse-ram]");
+        var ramDetailEl = pulse.querySelector("[data-np-pulse-ram-detail]");
+        if (ramEl && memTotal > 0) ramEl.textContent = memPct + "%";
+        if (ramDetailEl && memTotal > 0) ramDetailEl.textContent = formatPulseBytes(memUsed) + " / " + formatPulseBytes(memTotal);
+        if (memTotal > 0) setPulseMeter(pulse.querySelector("[data-np-pulse-ram-meter]"), memPct);
+
+        var fsList = Array.isArray(inv.filesystems) ? inv.filesystems : [];
+        var rootFS = fsList.find(function (fs) { return fs && fs.mountpoint === "/"; }) || fsList[0];
+        if (rootFS && Number(rootFS.total_bytes || 0) > 0) {
+          var diskTotal = Number(rootFS.total_bytes);
+          var diskUsed = Math.max(0, diskTotal - Number(rootFS.available_bytes || 0));
+          var diskPct = Math.max(0, Math.min(100, Math.round((diskUsed / diskTotal) * 100)));
+          var diskEl = pulse.querySelector("[data-np-pulse-disk]");
+          var diskDetailEl = pulse.querySelector("[data-np-pulse-disk-detail]");
+          if (diskEl) diskEl.textContent = diskPct + "%";
+          if (diskDetailEl) diskDetailEl.textContent = formatPulseBytes(diskUsed) + " / " + formatPulseBytes(diskTotal);
+          setPulseMeter(pulse.querySelector("[data-np-pulse-disk-meter]"), diskPct);
+        }
+
+        var uptimeEl = pulse.querySelector("[data-np-pulse-uptime]");
+        if (uptimeEl) uptimeEl.textContent = formatPulseUptime(inv.uptime_seconds);
+
+        var statusEl = pulse.querySelector("[data-np-pulse-status]");
+        if (statusEl) {
+          var st = String(inv.status || "unknown").toLowerCase();
+          statusEl.textContent = st;
+          statusEl.className = "np-pill " + (st === "healthy" ? "np-pill-ok" : (st === "critical" || st === "degraded" ? "np-pill-fail" : "np-pill-pend"));
+        }
+
+        var services = Array.isArray(inv.services) ? inv.services : [];
+        var phpHandlers = Array.isArray(inv.php_handlers) ? inv.php_handlers : [];
+        var merged = [];
+        var byID = {};
+        services.forEach(function (svc) {
+          var entry = pulseServiceEntry(svc, false);
+          if (!entry) return;
+          merged.push(entry);
+          if (entry.id) byID[entry.id] = entry;
+        });
+        phpHandlers.forEach(function (handler) {
+          var entry = pulseServiceEntry(handler, true);
+          if (!entry) return;
+          if (!byID[entry.id] && (!entry.altId || !byID[entry.altId])) merged.push(entry);
+          if (entry.id && !byID[entry.id]) byID[entry.id] = entry;
+          if (entry.altId && !byID[entry.altId]) byID[entry.altId] = entry;
+        });
+
+        var servicesBox = pulse.querySelector("[data-np-pulse-services]");
+        if (servicesBox) {
+          var existingPills = servicesBox.querySelectorAll("[data-np-pulse-service]");
+          if (existingPills.length) {
+            existingPills.forEach(function (pill) {
+              var id = String(pill.getAttribute("data-np-pulse-service") || "").toLowerCase().trim();
+              var match = byID[id];
+              if (!match) return;
+              var existingText = String(pill.textContent || "");
+              var colonIdx = existingText.indexOf(":");
+              var pillLabel = colonIdx > 0 ? existingText.slice(0, colonIdx).trim() : match.label;
+              pill.className = "np-pill " + match.pillClass;
+              pill.textContent = pillLabel + ": " + match.state;
+            });
+          } else {
+            servicesBox.replaceChildren();
+            merged.slice(0, 8).forEach(function (entry) {
+              var pill = document.createElement("span");
+              pill.className = "np-pill " + entry.pillClass;
+              pill.setAttribute("data-np-pulse-service", entry.id || "");
+              pill.textContent = entry.label + ": " + entry.state;
+              servicesBox.appendChild(pill);
+            });
+          }
+        }
+        if (pulse.dataset) pulse.dataset.npPulseLoaded = "true";
+      })
+      .catch(function () {});
+  }
+
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (!target.closest(".np-file-context-menu")) dismissFileContextMenu();
+
+    var sidebarBtn = target.closest("[data-np-sidebar-toggle]");
+    if (sidebarBtn) {
+      event.preventDefault();
+      toggleSidebar();
+      return;
+    }
+    var themeBtn = target.closest("[data-np-theme-toggle]");
+    if (themeBtn) {
+      event.preventDefault();
+      toggleTheme();
+      return;
+    }
+    var dirtyReset = target.closest("[data-np-dirty-reset]");
+    if (dirtyReset) {
+      var resetForm = dirtyReset.closest("[data-np-dirty-guard]") || dirtyReset.form;
+      if (resetForm) {
+        event.preventDefault();
+        if (typeof resetForm.reset === "function") resetForm.reset();
+        if (resetForm.elements) {
+          Array.prototype.forEach.call(resetForm.elements, function (ctrl) {
+            if (!ctrl) return;
+            var t = String(ctrl.type || "").toLowerCase();
+            if (t !== "hidden" && t !== "submit" && t !== "button" && t !== "reset" && t !== "image" && typeof ctrl.dispatchEvent === "function") {
+              ctrl.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+          });
+        }
+        setFormDirtyState(resetForm, false);
+      }
+      return;
+    }
+    var editLink = target.closest('.np-file-menu a[href*="/files/edit"]');
+    if (editLink && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0)) {
+      if (document.getElementById("np-file-editor-drawer")) {
+        event.preventDefault();
+        var detailsMenu = editLink.closest("details");
+        if (detailsMenu) detailsMenu.open = false;
+        openFileEditorDrawer(editLink.href, editLink);
+      }
+    }
+  });
+
+  document.addEventListener("dblclick", function (event) {
+    var target = event.target;
+    if (!target || !target.closest || target.closest("a, button, input, summary, details, select, textarea")) return;
+    var row = target.closest('[data-np-file-row][data-editable="true"]');
+    if (!row || !document.getElementById("np-file-editor-drawer")) return;
+    var editLink = row.querySelector('.np-file-menu a[href*="/files/edit"]');
+    var editURL = (row.dataset && row.dataset.editUrl) || (editLink && editLink.href);
+    if (!editURL) return;
+    event.preventDefault();
+    openFileEditorDrawer(editURL, row);
+  });
+
+  document.addEventListener("contextmenu", function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var manager = target.closest("[data-np-file-manager]");
+    if (!manager || manager.hasAttribute("data-np-file-unavailable")) return;
+    var row = target.closest("[data-np-file-row]");
+    if (!row) return;
+    event.preventDefault();
+    openFileContextMenu(row, event.clientX || 0, event.clientY || 0);
+  });
+
+  document.addEventListener("scroll", function () {
+    dismissFileContextMenu();
+  }, true);
+
+  document.addEventListener("nakpanel:navigated", function () {
+    dismissFileContextMenu();
+  });
+
+  document.addEventListener("cancel", function (event) {
+    var target = event.target;
+    if (target && target.id === "np-file-editor-drawer" && target.querySelector && target.querySelector('[data-np-editor-form][data-np-dirty="true"]')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeDialog(target);
+    }
+  }, true);
+
+  function submitInlineToggle(inlineForm, checkbox, prevChecked) {
+    if (!inlineForm || !checkbox || inlineForm.dataset.npInlineBusy === "true") return;
+    var statusEl = inlineForm.querySelector("[data-np-inline-status]");
+    var body = new URLSearchParams(new FormData(inlineForm));
+    inlineForm.dataset.npInlineBusy = "true";
+    checkbox.disabled = true;
+    if (checkbox.classList) checkbox.classList.add("is-busy");
+    if (inlineForm.classList) inlineForm.classList.add("is-busy");
+    if (statusEl) { statusEl.textContent = "Saving…"; statusEl.classList.remove("is-error"); statusEl.hidden = false; }
+
+    var fetchFn = (window.NakpanelUI && window.NakpanelUI.fetch) ? window.NakpanelUI.fetch : fetch;
+    fetchFn(inlineForm.action, {
+      method: "POST",
+      body: body,
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "X-Nakpanel-SPA": "true",
+        "X-Nakpanel-CSRF": csrfToken()
+      },
+      signal: lifetime(inlineForm)
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (payload) {
+        if (!payload || payload.ok === false) throw new Error((payload && payload.error) || "Could not save setting.");
+        if (statusEl) {
+          statusEl.textContent = "Saved";
+          statusEl.classList.remove("is-error");
+          statusEl.hidden = false;
+        }
+        if (checkbox.name === "tls_auto_renew") {
+          var tlsScope = (inlineForm.closest && inlineForm.closest("[data-np-tls-workspace]")) || document;
+          var factValue = tlsScope && tlsScope.querySelector ? tlsScope.querySelector("[data-np-tls-auto-renew-value]") : null;
+          if (!factValue && document.querySelector) factValue = document.querySelector("[data-np-tls-auto-renew-value]");
+          if (factValue) {
+            var enabled = payload.tls_auto_renew !== undefined ? Boolean(payload.tls_auto_renew) : Boolean(checkbox.checked);
+            factValue.textContent = enabled ? "Yes" : "No";
+          }
+        }
+        showToastNotice(payload.notice || "Saved", "success");
+      })
+      .catch(function (error) {
+        if (error && error.name === "AbortError") return;
+        checkbox.checked = prevChecked;
+        if (statusEl) {
+          statusEl.textContent = (error && error.message) || "Could not save setting.";
+          statusEl.classList.add("is-error");
+          statusEl.hidden = false;
+        }
+        showToastNotice((error && error.message) || "Could not save setting.", "error");
+      })
+      .finally(function () {
+        delete inlineForm.dataset.npInlineBusy;
+        checkbox.disabled = false;
+        if (checkbox.classList) checkbox.classList.remove("is-busy");
+        if (inlineForm.classList) inlineForm.classList.remove("is-busy");
+      });
+  }
+
+  document.addEventListener("change", function (event) {
+    var checkbox = event.target && event.target.matches && event.target.matches('input[type="checkbox"]') ? event.target : null;
+    var inlineForm = checkbox && checkbox.closest && checkbox.closest("form[data-np-inline-toggle]");
+    if (!inlineForm || inlineForm.dataset.npInlineBusy === "true") return;
+    submitInlineToggle(inlineForm, checkbox, !checkbox.checked);
+  });
+
   function mount(root) {
     prepareForms(root);
+    syncShellToggles(root);
     mountEach("[data-np-list]", root, applyList);
+    mountEach("[data-np-cockpit-pulse]", root, loadCockpitPulse);
     initDatabaseRefresh(root);
     initSiteLogs(root);
     initContainerLogs(root);
     initContainerDeployForms(root);
     mountEach("[data-np-error-back]", root, function (button) {
       button.addEventListener("click", function () {
-        if (window.history.length > 1) window.history.back();
-        else window.location.assign("/dashboard");
+        if (window.history && window.history.length > 1) window.history.back();
+        else if (window.location) window.location.assign("/dashboard");
       });
     });
-    var requestedDrawer = new URLSearchParams(window.location.search).get("drawer");
+    var searchParams = new URLSearchParams((window.location && window.location.search) || "");
+    var requestedDrawer = searchParams.get("drawer");
     each("dialog[data-np-dialog]", root, function (dialog) {
       dialogs.prepare(dialog);
       if (dialog.open && dialog.id === requestedDrawer && claim(dialog, "drawer-fallback")) {
@@ -3652,24 +5060,26 @@
         openDialog(dialog.id, null);
       }
     });
-    if (root.matches && root.matches('dialog[data-np-dialog]')) dialogs.prepare(root);
+    if (root && root.matches && root.matches('dialog[data-np-dialog]')) dialogs.prepare(root);
     updateCreateGate(root);
     updateSubdomainGate(root);
     mountEach("[data-np-v2-create-site-form]", root, updateV2CreateGate);
-    if (new URLSearchParams(window.location.search).get("add") === "subdomain") {
-      var subdomainDialog = root.querySelector(".np-subdomain-dialog");
+    if (searchParams.get("add") === "subdomain") {
+      var subdomainDialog = root && root.querySelector ? root.querySelector(".np-subdomain-dialog") : null;
       if (subdomainDialog) {
         openDialog(subdomainDialog.id, null);
-        var cleanURL = new URL(window.location.href);
-        cleanURL.searchParams.delete("add");
-        window.history.replaceState(window.history.state, "", cleanURL.pathname + cleanURL.search + cleanURL.hash);
+        if (window.location && window.history && typeof window.history.replaceState === "function") {
+          var cleanURL = new URL(window.location.href);
+          cleanURL.searchParams.delete("add");
+          window.history.replaceState(window.history.state, "", cleanURL.pathname + cleanURL.search + cleanURL.hash);
+        }
       }
     }
-    if (root === document || root.querySelector("[data-np-customer-mode]")) updateOnboarding();
+    if (root === document || (root && root.querySelector && root.querySelector("form[data-np-onboarding], [data-np-customer-mode]"))) updateOnboarding(root);
     mountEach("[data-np-bulk-form]", root, updateBulkForm);
     mountEach("[data-np-unlimited]", root, updateUnlimited);
     mountEach("[data-np-file-manager]", root, updateFileSelection);
-    if (root === document || root.querySelector(".np-settings-page")) filterSettings("");
+    if (root === document || (root && root.querySelector && root.querySelector(".np-settings-page"))) filterSettings("");
     initializeDirtyForms(root);
     initTLSRefresh(root);
     initSiteSetupProgress(root);
@@ -3683,7 +5093,7 @@
     mountEach('[data-np-wordpress-progress]', root, function (panel) {
       var signal = lifetime(panel);
       var timer = window.setInterval(function () {
-        if (signal.aborted || document.hidden || document.querySelector('#main-content[aria-busy="true"]') || document.querySelector("dialog[open]") || document.querySelector('[data-np-dirty-guard][data-np-dirty="true"]')) return;
+        if (signal.aborted || document.hidden || (document.querySelector && (document.querySelector('#main-content[aria-busy="true"]') || document.querySelector("dialog[open]") || document.querySelector('[data-np-dirty-guard][data-np-dirty="true"]')))) return;
         refreshPage();
       }, 8000);
       signal.addEventListener('abort', function () { window.clearInterval(timer); }, {once:true});

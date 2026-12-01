@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/nakroteck/nakpanel/internal/types"
 	"github.com/riverqueue/river"
@@ -190,6 +191,7 @@ func (w *SetHostingStateWorker) Work(ctx context.Context, job *river.Job[SetHost
 		var resp types.Response
 		var agentErr error
 		runtimeReq := types.ApplySiteRuntimeReq{}
+		var siteUpdatedAt time.Time
 		runtimeAgent, useRuntime := w.agent.(SiteRuntimeAgent)
 		if managedActive {
 			// The managed owner preserves release, environment, and FPM unit state.
@@ -204,7 +206,7 @@ func (w *SetHostingStateWorker) Work(ctx context.Context, job *river.Job[SetHost
 			}
 			resp.OK = agentErr == nil
 		} else if useRuntime && w.db != nil {
-			runtimeReq, agentErr = w.siteRuntimeRequest(ctx, job.Args.SiteID, state)
+			runtimeReq, siteUpdatedAt, agentErr = w.siteRuntimeRequest(ctx, job.Args.SiteID, state)
 			if agentErr == nil {
 				state = runtimeReq.State
 				resp, agentErr = runtimeAgent.ApplySiteRuntime(ctx, runtimeReq)
@@ -216,8 +218,11 @@ func (w *SetHostingStateWorker) Work(ctx context.Context, job *river.Job[SetHost
 			agentErr = errors.New(resp.Error)
 		}
 		if agentErr != nil {
-			w.recordHostingFailure(ctx, job.Args.SiteID, state, agentErr)
-			return agentErr
+			stale, recordErr := w.recordHostingFailure(ctx, job.Args.SiteID, state, agentErr, siteUpdatedAt)
+			if stale {
+				continue
+			}
+			return errors.Join(agentErr, recordErr)
 		}
 		if w.db == nil {
 			return nil
@@ -244,7 +249,17 @@ FROM sites s CROSS JOIN LATERAL (SELECT id FROM users WHERE role='admin' ORDER B
 			return err
 		}
 		if useRuntime {
-			_, err = w.db.ExecContext(ctx, `UPDATE sites SET status=$2,php_version=$3,https_redirect=$4,settings_status='in_sync',settings_error='',last_error='',updated_at=now() WHERE id=$1`, job.Args.SiteID, state, runtimeReq.DesiredPHPVersion, runtimeReq.HTTPSRedirect)
+			// Only acknowledge the settings read before the agent call. A newer PHP or
+			// HTTPS edit can leave the lifecycle state unchanged while this job runs.
+			var result sql.Result
+			result, err = w.db.ExecContext(ctx, `UPDATE sites SET status=$2,php_version=$3,https_redirect=$4,settings_status='in_sync',settings_error='',last_error='',updated_at=now() WHERE id=$1 AND updated_at=$5`, job.Args.SiteID, state, runtimeReq.DesiredPHPVersion, runtimeReq.HTTPSRedirect, siteUpdatedAt)
+			if err == nil {
+				var updated int64
+				updated, err = result.RowsAffected()
+				if err == nil && updated == 0 {
+					continue
+				}
+			}
 		} else {
 			_, err = w.db.ExecContext(ctx, `UPDATE sites SET status=$2,last_error='',updated_at=now() WHERE id=$1`, job.Args.SiteID, state)
 		}
@@ -267,9 +282,7 @@ FROM sites s CROSS JOIN LATERAL (SELECT id FROM users WHERE role='admin' ORDER B
 		}
 		return nil
 	}
-	err := errors.New("hosting intent changed repeatedly during convergence")
-	w.recordHostingFailure(ctx, job.Args.SiteID, state, err)
-	return err
+	return errors.New("hosting intent changed repeatedly during convergence")
 }
 
 func (w *SetHostingStateWorker) desiredHostingState(ctx context.Context, siteID int64, fallback string) (string, error) {
@@ -284,28 +297,29 @@ WHERE s.id=$1`, siteID).Scan(&state)
 	return state, err
 }
 
-func (w *SetHostingStateWorker) siteRuntimeRequest(ctx context.Context, siteID int64, fallbackState string) (types.ApplySiteRuntimeReq, error) {
+func (w *SetHostingStateWorker) siteRuntimeRequest(ctx context.Context, siteID int64, fallbackState string) (types.ApplySiteRuntimeReq, time.Time, error) {
 	var req types.ApplySiteRuntimeReq
+	var updatedAt time.Time
 	req.SiteID = siteID
 	var tlsStatus string
 	var documentRoot string
 	tx, err := w.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return req, err
+		return req, updatedAt, err
 	}
 	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, `SELECT s.username,s.domain,s.document_root,s.php_version,s.desired_php_version,s.desired_https_redirect,s.tls_status,s.tls_cert_path,s.tls_key_path,
+	err = tx.QueryRowContext(ctx, `SELECT s.username,s.domain,s.document_root,s.php_version,s.desired_php_version,s.desired_https_redirect,s.tls_status,s.tls_cert_path,s.tls_key_path,s.updated_at,
 CASE WHEN s.desired_status='active' AND c.status='active' AND sub.status='active' AND (c.reseller_id IS NULL OR (ra.status='active' AND rs.id IS NOT NULL)) THEN 'active' ELSE 'suspended' END
 FROM sites s JOIN subscriptions sub ON sub.id=s.subscription_id JOIN customers c ON c.id=sub.customer_id
 LEFT JOIN reseller_accounts ra ON ra.id=c.reseller_id LEFT JOIN reseller_subscriptions rs ON rs.reseller_id=ra.id AND rs.status='active'
-WHERE s.id=$1`, siteID).Scan(&req.Username, &req.Domain, &documentRoot, &req.CurrentPHPVersion, &req.DesiredPHPVersion, &req.HTTPSRedirect, &tlsStatus, &req.TLSCertPath, &req.TLSKeyPath, &req.State)
+WHERE s.id=$1`, siteID).Scan(&req.Username, &req.Domain, &documentRoot, &req.CurrentPHPVersion, &req.DesiredPHPVersion, &req.HTTPSRedirect, &tlsStatus, &req.TLSCertPath, &req.TLSKeyPath, &updatedAt, &req.State)
 	if err != nil {
-		return req, err
+		return req, updatedAt, err
 	}
 	req.SharedAccount = IsSharedSiteDocumentRoot(req.Username, req.Domain, documentRoot)
 	req.Limits, err = EffectiveSiteResourceLimitsTx(ctx, tx, siteID)
 	if err != nil {
-		return req, err
+		return req, updatedAt, err
 	}
 	if req.State == "" {
 		req.State = fallbackState
@@ -315,18 +329,27 @@ WHERE s.id=$1`, siteID).Scan(&req.Username, &req.Domain, &documentRoot, &req.Cur
 		req.TLSKeyPath = ""
 		req.HTTPSRedirect = false
 	}
-	return req, tx.Commit()
+	return req, updatedAt, tx.Commit()
 }
 
-func (w *SetHostingStateWorker) recordHostingFailure(ctx context.Context, siteID int64, state string, convergenceErr error) {
+func (w *SetHostingStateWorker) recordHostingFailure(ctx context.Context, siteID int64, state string, convergenceErr error, updatedAt time.Time) (stale bool, err error) {
 	if w.db == nil {
-		return
+		return false, nil
 	}
-	_, _ = w.db.ExecContext(ctx, `UPDATE sites SET last_error=$2,settings_status='failed',settings_error=$2 WHERE id=$1`, siteID, convergenceErr.Error())
+	expected := sql.NullTime{Time: updatedAt, Valid: !updatedAt.IsZero()}
+	result, err := w.db.ExecContext(ctx, `UPDATE sites SET last_error=$2,settings_status='failed',settings_error=$2 WHERE id=$1 AND ($3::timestamptz IS NULL OR updated_at=$3)`, siteID, convergenceErr.Error(), expected)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil || n == 0 {
+		return n == 0 && err == nil, err
+	}
 	metadata, _ := json.Marshal(map[string]string{"state": state, "error": convergenceErr.Error()})
-	_, _ = w.db.ExecContext(ctx, `INSERT INTO audit_events(actor_user_id,customer_id,subscription_id,action,target_type,target_id,metadata)
+	_, err = w.db.ExecContext(ctx, `INSERT INTO audit_events(actor_user_id,customer_id,subscription_id,action,target_type,target_id,metadata)
 SELECT u.id,s.customer_id,s.subscription_id,'hosting.convergence_failed','site',s.id,$2::jsonb
 FROM sites s CROSS JOIN LATERAL (SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1) u WHERE s.id=$1`, siteID, string(metadata))
+	return false, err
 }
 
 func (s *SQLStore) enqueueCustomerHostingStateTx(ctx context.Context, tx *sql.Tx, customerID int64) error {

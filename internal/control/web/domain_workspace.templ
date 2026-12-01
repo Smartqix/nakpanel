@@ -1,6 +1,8 @@
 package web
 
 import (
+	"time"
+
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -14,7 +16,29 @@ templ domainWorkspaceHeader(item dashboard.Site, subscription types.Subscription
 		<span aria-current="page">{ item.Domain }</span>
 	</div>
 	<header class="np-domain-object-header" data-np-domain-context>
-		<div class="np-domain-identity"><h1 id="np-domain-title">{ item.Domain }</h1><p><a href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(subscription.ID))) }>{ subscription.SubscriptionName }</a><span aria-hidden="true">/</span><span>{ domainKind(item,subscription) }</span></p></div>
+		<div class="np-domain-identity">
+			<div class="np-domain-title-row">
+				<h1 id="np-domain-title">{ item.Domain }</h1>
+				if customerSites := sitesInDomainOrder(sitesForCustomer(data.Sites, view.SupportCustomerID)); len(customerSites) > 0 {
+					<details class="np-domain-switcher" data-np-domain-menu>
+						<summary class="np-secondary-button" aria-label="Switch domain"><span>Switch domain</span>@icon("chevron-down")</summary>
+						<div class="np-domain-switcher-menu np-domain-more-menu" role="menu">
+							for _, candidate := range customerSites {
+								<a class={ activeClass(candidate.ID == item.ID) } href={ templ.SafeURL(workspacePath(view, "/sites/"+formatJobID(candidate.ID))) } role="menuitem">
+									if candidate.ParentSiteID > 0 {
+										@icon("git-branch")
+									} else {
+										@icon("globe")
+									}
+									<span>{ candidate.Domain }</span>
+								</a>
+							}
+						</div>
+					</details>
+				}
+			</div>
+			<p><a href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(subscription.ID))) }>{ subscription.SubscriptionName }</a><span aria-hidden="true">/</span><span>{ domainKind(item,subscription) }</span></p>
+		</div>
 		<div class="np-domain-header-actions">
 			if domainCanAddChild(item,subscription,actions) {
 				<button type="button" class="np-secondary-button np-domain-add-child" data-np-dialog-open={ "subdomain-dialog-"+formatJobID(item.ID) }>@icon("plus")<span>Add subdomain</span></button>
@@ -26,27 +50,32 @@ templ domainWorkspaceHeader(item dashboard.Site, subscription types.Subscription
 		</div>
 	</header>
 	<div class="np-domain-status-strip" aria-label="Domain service status">
-		<a href={ templ.SafeURL(domainToolURL(item.ID,"hosting",view)) } class={ "np-domain-service np-domain-service-"+domainStateTone(item.Status) }>@icon("globe")<span>Hosting</span><strong>{ displayFallback(item.Status,"Not ready") }</strong></a>
+		<div>
+			<a href={ templ.SafeURL(domainToolURL(item.ID,"hosting",view)) } class={ "np-domain-service np-domain-service-"+domainStateTone(item.Status) }>@icon("globe")<span>Hosting</span><strong>{ displayFallback(item.Status,"Not ready") }</strong></a>
+			@lastSuccessfulWebsiteCheck(item.LastSuccessfulWebsiteCheck)
+		</div>
 		<a href={ templ.SafeURL(domainToolURL(item.ID,"php",view)) } class="np-domain-service">@icon("file-code")<span>PHP</span><strong>{ displayFallback(item.PHPVersion,"Not configured") }</strong></a>
 		<a href={ templ.SafeURL(domainToolURL(item.ID,"ssl",view)) } class={ "np-domain-service np-domain-service-"+domainTLSTone(item) }>@icon("shield-check")<span>SSL</span><strong>{ domainTLSLabel(item) }</strong></a>
 		<a href={ templ.SafeURL(domainToolURL(item.ID,"dns",view)) } class="np-domain-service">@icon("globe")<span>DNS</span><strong>{ domainDNSLabel(item,data.Phase6) }</strong></a>
 	</div>
 }
 
-templ domainWorkspaceTool(siteID int64, tool string, label string, iconName string, view WorkspaceView) {
-	<a class="np-domain-hub-tool" href={ templ.SafeURL(domainToolURL(siteID,tool,view)) }>@domainDesignIcon(iconName)<strong>{ label }</strong></a>
+templ lastSuccessfulWebsiteCheck(check dashboard.NullableTime) {
+	<small class="np-website-check">Last successful website check:
+		if check.Valid && !check.Time.IsZero() {
+			<time datetime={ check.Time.UTC().Format(time.RFC3339) }>{ check.Time.UTC().Format("02 Jan 2006 15:04:05 UTC") }</time>
+		} else {
+			<span>None recorded</span>
+		}
+	</small>
 }
 
-templ domainDesignIcon(name string) {
-	if name=="server" || name=="terminal" || name=="chart" {
-		<img class="np-icon" width="20" height="20" src={ "/assets/domain-icons/"+name+".svg" } alt="" aria-hidden="true"/>
-	} else {
-		@icon(name)
-	}
+templ domainWorkspaceTool(siteID int64, tool string, label string, iconName string, view WorkspaceView) {
+	<a class="np-domain-hub-tool" href={ templ.SafeURL(domainToolURL(siteID,tool,view)) }>@icon(iconName)<strong>{ label }</strong></a>
 }
 
 templ domainDrawerTool(siteID int64, tool string, label string, iconName string, current string, view WorkspaceView) {
-	<a class={ domainTabActive(current,tool) } href={ templ.SafeURL(domainToolURL(siteID,tool,view)) } aria-current={ ariaCurrent(domainTabActive(current,tool)) }>@domainDesignIcon(iconName)<span>{ label }</span></a>
+	<a class={ domainTabActive(current,tool) } href={ templ.SafeURL(domainToolURL(siteID,tool,view)) } aria-current={ ariaCurrent(domainTabActive(current,tool)) }>@icon(iconName)<span>{ label }</span></a>
 }
 
 templ domainDrawerGroups(siteID int64, current string, view WorkspaceView, canUseFileManager bool) {
@@ -82,7 +111,7 @@ templ domainDrawerGroups(siteID int64, current string, view WorkspaceView, canUs
 }
 
 templ domainSSLRecovery(item dashboard.Site, view WorkspaceView) {
-	<div class="np-domain-attention" role="status">@icon("shield-check")<div><strong>Website is available; SSL needs attention</strong><p>{ item.TLSLastError }</p></div><a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID)+"/setup")) } data-np-dialog-open={ "domain-ssl-review-"+formatJobID(item.ID) } data-np-domain-ssl-review>Review SSL validation</a></div>
+	<div class="np-domain-attention" role="status">@icon("shield-check")<div><strong>SSL validation needs attention</strong><p>{ item.TLSLastError }</p></div><a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID)+"/setup")) } data-np-dialog-open={ "domain-ssl-review-"+formatJobID(item.ID) } data-np-domain-ssl-review>Review SSL validation</a></div>
 	<dialog class="np-dialog np-domain-create-dialog" id={ "domain-ssl-review-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "domain-ssl-title-"+formatJobID(item.ID) }>
 		<div class="np-dialog-head"><div><h2 id={ "domain-ssl-title-"+formatJobID(item.ID) }>SSL validation</h2><p>{ item.Domain }</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close SSL validation" aria-label="Close SSL validation">@icon("x")</button></div>
 		@siteSetupProgress(types.SiteSetupStatus{SiteID:item.ID,Domain:item.Domain,Kind:mapSiteKind(item),State:"failed",Message:item.TLSLastError,SSLRequested:true},view,true)
@@ -172,7 +201,7 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 					<p class="np-domain-empty">No subdomains yet.</p>
 				}
 				for _, child := range childSites(data.Sites,item.ID) {
-					<a class="np-domain-child-row" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(child.ID))) }>@icon("git-branch")<span><strong>{ child.Domain }</strong><small>{ domainTLSLabel(child) }</small></span>@siteLifecyclePill(child)@icon("chevron-right")</a>
+					<a class="np-domain-child-row" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(child.ID))) }>@icon("git-branch")<span><strong>{ child.Domain }</strong><small>{ domainTLSLabel(child) }</small>@lastSuccessfulWebsiteCheck(child.LastSuccessfulWebsiteCheck)</span>@siteLifecyclePill(child)@icon("chevron-right")</a>
 				}
 				</section>
 			}
@@ -202,5 +231,69 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 			}
 			<div><dt>Document root</dt><dd><code>{ displayFallback(item.DocumentRoot,"Not available") }</code></dd></div><div><dt>System account</dt><dd>{ displayFallback(item.Username,"Not available") }</dd></div></dl></section>
 		</aside>
+	</div>
+}
+
+templ domainCardToolsByID(data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	if item, ok := siteByID(data.Sites, view.DetailID); ok {
+		{{ subscription, _ := subscriptionForSite(data.Subscriptions, item) }}
+		@domainCardToolsFragment(item, subscription, data, actions, view)
+	} else {
+		<p class="np-empty">Website not found.</p>
+	}
+}
+
+templ domainCardToolsFragment(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	<div class="np-domain-card-tools" data-site-id={ formatJobID(item.ID) }>
+		<div class="np-domain-card-tool-groups">
+			<section class="np-domain-card-tool-group">
+				<h3>Files &amp; access</h3>
+				if actions.CanUseFileManager {
+					@domainWorkspaceTool(item.ID, "files", "File Manager", "folder", view)
+				}
+				@domainWorkspaceTool(item.ID, "access", "FTP / SFTP access", "terminal", view)
+				@domainWorkspaceTool(item.ID, "git", "Git deployment", "git-branch", view)
+			</section>
+			<section class="np-domain-card-tool-group">
+				<h3>Hosting &amp; security</h3>
+				@domainWorkspaceTool(item.ID, "web-server", "Hosting settings", "server", view)
+				@domainWorkspaceTool(item.ID, "php", "PHP settings", "file-code", view)
+				@domainWorkspaceTool(item.ID, "ssl", "SSL/TLS certificates", "shield-check", view)
+			</section>
+			<section class="np-domain-card-tool-group">
+				<h3>Applications &amp; data</h3>
+				if actions.CanUseWordPress {
+					@domainWorkspaceTool(item.ID, "wordpress", "WordPress Toolkit", "layers", view)
+				}
+				@domainWorkspaceTool(item.ID, "databases", "Databases", "database", view)
+				@domainWorkspaceTool(item.ID, "backups", "Backups & restore", "archive", view)
+			</section>
+			<section class="np-domain-card-tool-group">
+				<h3>Domain services</h3>
+				@domainWorkspaceTool(item.ID, "dns", "DNS settings", "globe", view)
+				@domainWorkspaceTool(item.ID, "mail", "Mail accounts", "mail", view)
+				@domainWorkspaceTool(item.ID, "statistics", "Logs & statistics", "chart", view)
+			</section>
+		</div>
+		if subscription.ID > 0 {
+			<aside class="np-domain-card-summary" aria-label="Subscription usage summary">
+				<div class="np-domain-card-summary-row">
+					<span>Subscription</span>
+					<a href={ templ.SafeURL(workspacePath(view, "/subscriptions/"+formatJobID(subscription.ID))) }><strong>{ subscription.SubscriptionName }</strong></a>
+				</div>
+				<div class="np-domain-card-summary-row">
+					<span>Disk</span>
+					if usage, ok := subscriptionCollectedUsage(subscription, data); ok && usage.Complete {
+						<strong>{ formatBytes(usage.DiskBytes) } / { formatPlanLimitMB(subscription.DiskMB) }</strong>
+					} else {
+						<strong>Not measured ({ formatPlanLimitMB(subscription.DiskMB) })</strong>
+					}
+				</div>
+				<div class="np-domain-card-summary-row">
+					<span>Domains</span>
+					<strong>{ formatQuotaCompactCount(subscription.DomainsUsed, subscription.MaxSites, true) }</strong>
+				</div>
+			</aside>
+		}
 	</div>
 }

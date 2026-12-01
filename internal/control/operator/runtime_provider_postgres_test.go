@@ -31,7 +31,7 @@ func TestRuntimeProviderRemovalPostgresRetainedAndDesiredReferences(t *testing.T
 	}
 	for _, query := range []string{
 		"CREATE TEMP TABLE sites(php_version text,desired_php_version text)",
-		"CREATE TEMP TABLE php_applications(php_version text)",
+		"CREATE TEMP TABLE php_applications(php_version text,hosting_mode text)",
 		"CREATE TEMP TABLE site_removal_operations(state text,snapshot jsonb)",
 		"CREATE TEMP TABLE server_backups(status text,manifest jsonb)",
 	} {
@@ -46,7 +46,8 @@ func TestRuntimeProviderRemovalPostgresRetainedAndDesiredReferences(t *testing.T
 		{"unused", "", false},
 		{"current site", `INSERT INTO sites VALUES('8.4','8.5')`, true},
 		{"desired site", `INSERT INTO sites VALUES('8.5','8.4')`, true},
-		{"managed app", `INSERT INTO php_applications VALUES('8.4')`, true},
+		{"managed app", `INSERT INTO php_applications VALUES('8.4','managed')`, true},
+		{"superseded classic application value", `INSERT INTO php_applications VALUES('8.4','classic')`, false},
 		{"retained removal", `INSERT INTO site_removal_operations VALUES('failed','{"sites":[{"php_version":"8.4"}]}')`, true},
 		{"retained desired", `INSERT INTO site_removal_operations VALUES('waiting','{"sites":[{"desired_php_version":"8.4"}]}')`, true},
 		{"completed deletion", `INSERT INTO site_removal_operations VALUES('completed','{"sites":[{"php_version":"8.4"}]}')`, false},

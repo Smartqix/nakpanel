@@ -53,7 +53,7 @@ templ mailDomainWorkspace(site dashboard.Site, subscription types.SubscriptionSu
 			@mailAliasTable(subscription,domain,aliases,view,"site-mail",site.ID)
 		} else {
 			@mailAddressList(site,subscription,domain,data,view,"site-mail",site.ID)
-			<div class="np-mail-help-band"><div><span class="np-mail-help-icon" aria-hidden="true"><img src="/assets/domain-icons/mail-help.svg" width="20" height="20" alt=""/></span><div><strong>Use your email in a mail app</strong><p>IMAP keeps your mail and folders in sync across devices.</p></div></div>
+			<div class="np-mail-help-band"><div><span class="np-mail-help-icon" aria-hidden="true">@icon("help-circle")</span><div><strong>Use your email in a mail app</strong><p>IMAP keeps your mail and folders in sync across devices.</p></div></div>
 					if len(mailboxes)>0 {
 						<a class="np-secondary-button" href={ templ.SafeURL(mailConnectionURL(view,site.ID,mailboxes[0].ID)) } data-np-mail-connect>@icon("settings") Connection settings</a>
 					}
@@ -86,7 +86,7 @@ templ mailAddressList(site dashboard.Site, subscription types.SubscriptionSummar
 						} else {
 							<span class="np-mail-action-unavailable">Webmail unavailable</span>
 						}
-						<a class="np-mail-connect-link" href={ templ.SafeURL(mailConnectionURL(view,site.ID,mailbox.ID)) } data-np-mail-connect aria-label={ "Connect a mail app for "+mailbox.Address }><img src="/assets/domain-icons/mail-help.svg" width="20" height="20" alt=""/><span class="np-mail-label-desktop">Connect a mail app</span><span class="np-mail-label-mobile">Connect app</span></a>
+						<a class="np-mail-connect-link" href={ templ.SafeURL(mailConnectionURL(view,site.ID,mailbox.ID)) } data-np-mail-connect aria-label={ "Connect a mail app for "+mailbox.Address }>@icon("help-circle")<span class="np-mail-label-desktop">Connect a mail app</span><span class="np-mail-label-mobile">Connect app</span></a>
 						<details class="np-domain-actions np-mail-actions" data-np-domain-menu><summary class="np-icon-button np-secondary-button" aria-label={ "More actions for "+mailbox.Address } title="More actions">@icon("ellipsis")</summary><div class="np-domain-actions-menu"><a href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"edit-address")+"&resource_id="+formatJobID(mailbox.ID)) } data-np-dialog-open={ mailDialogID("mailbox-edit",subscription.ID,mailbox.ID) }>@icon("pencil") Edit email address</a>@mailServiceDelete(subscription.ID,"mailbox",mailbox.ID,view,returnTo,returnSiteID)</div></details>
 					</div></td></tr>
 				}

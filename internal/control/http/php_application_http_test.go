@@ -2,6 +2,7 @@ package panelhttp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -395,6 +396,16 @@ func TestPHPApplicationMutationRoutes(t *testing.T) {
 			}
 			if !strings.Contains(rec.Header().Get("Content-Type"), "application/json") || len(workspace.audits) != 1 {
 				t.Fatalf("response content-type=%q audits=%#v", rec.Header().Get("Content-Type"), workspace.audits)
+			}
+			var result struct {
+				OK     bool   `json:"ok"`
+				Notice string `json:"notice"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || !result.OK || result.Notice == "" {
+				t.Fatalf("missing operation feedback for %s", tc.name)
+			}
+			if tc.wantStatus == http.StatusAccepted && !strings.Contains(result.Notice, "queued") {
+				t.Fatalf("background operation %s reported %q", tc.name, result.Notice)
 			}
 		})
 	}

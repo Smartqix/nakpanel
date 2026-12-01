@@ -357,6 +357,37 @@ INSERT INTO php_applications VALUES(9,2,NULL,NULL,'pending','',1,'pending','',NU
 	}
 }
 
+func TestPostgresHostingModeRuntimeOwnership(t *testing.T) {
+	db := phpApplicationPostgres(t)
+	_, err := db.Exec(`CREATE TABLE sites(id bigint,subscription_id bigint,domain text,php_version text,desired_php_version text);
+CREATE TABLE subscriptions(id bigint,customer_id bigint);
+CREATE TABLE php_applications(id bigint,site_id bigint,subscription_id bigint,hosting_mode text,php_version text);
+INSERT INTO subscriptions VALUES(1,11),(2,22);
+INSERT INTO sites VALUES(1,1,'classic.test','8.3','8.4'),(2,2,'managed.test','8.3','8.3');
+INSERT INTO php_applications VALUES(10,1,1,'classic','8.3'),(20,2,2,'managed','8.5');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &SQLStore{db: db}
+	check := func(id int64, want string) {
+		t.Helper()
+		identity, err := store.SiteIdentity(context.Background(), id)
+		if err != nil || identity.PHPVersion != want {
+			t.Fatalf("site %d runtime = %q, want %q: %v", id, identity.PHPVersion, want, err)
+		}
+		var inventory string
+		if err := db.QueryRow(`SELECT runtime_version FROM (`+runtimeSweepTargetsSQL+`) target WHERE subscription_id=$1`, id).Scan(&inventory); err != nil || inventory != want {
+			t.Fatalf("subscription %d runtime inventory = %q, want %q: %v", id, inventory, want, err)
+		}
+	}
+	check(1, "8.3")
+	if _, err := db.Exec(`UPDATE sites SET php_version=desired_php_version WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	check(1, "8.4")
+	check(2, "8.5")
+}
+
 func phpApplicationPostgres(t *testing.T) *sql.DB {
 	t.Helper()
 	fixtureDSN := os.Getenv("NAKPANEL_OPERATIONS_TEST_DSN")

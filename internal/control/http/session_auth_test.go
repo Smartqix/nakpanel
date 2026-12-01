@@ -30,7 +30,7 @@ func TestSessionBackendFailurePreservesCookie(t *testing.T) {
 	}{
 		{name: "full", handler: server.Handler()},
 		{name: "fragment", handler: server.Handler(), fragment: true},
-		{name: "direct", handler: http.HandlerFunc(server.handleDashboard)},
+		{name: "direct", handler: server.handleWorkspace("dashboard")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)

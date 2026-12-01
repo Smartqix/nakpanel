@@ -218,19 +218,41 @@ func (m *Manager) persistInventory(ctx context.Context, inventory types.ServerIn
 	return nil
 }
 
+// CachedServerInventory returns the durably cached host server inventory
+// without issuing any agent RPCs, along with whether the cache entry is fresh.
+func (m *Manager) CachedServerInventory(ctx context.Context) (*types.ServerInventory, bool) {
+	if m == nil || m.store == nil {
+		return nil, false
+	}
+	inventory, item, err := m.cachedServerInventoryItem(ctx)
+	if err != nil {
+		return nil, false
+	}
+	now := time.Now().UTC()
+	if m.now != nil {
+		now = m.now().UTC()
+	}
+	return &inventory, item.Fresh(now)
+}
+
 func (m *Manager) cachedServerInventory(ctx context.Context) (types.ServerInventory, error) {
+	inventory, _, err := m.cachedServerInventoryItem(ctx)
+	return inventory, err
+}
+
+func (m *Manager) cachedServerInventoryItem(ctx context.Context) (types.ServerInventory, InventoryItem, error) {
 	item, err := m.store.GetInventory(ctx, "server", "host")
 	if err != nil {
-		return types.ServerInventory{}, err
+		return types.ServerInventory{}, InventoryItem{}, err
 	}
 	var inventory types.ServerInventory
 	if err := json.Unmarshal(item.Payload, &inventory); err != nil {
-		return types.ServerInventory{}, fmt.Errorf("decode cached server inventory: %w", err)
+		return types.ServerInventory{}, InventoryItem{}, fmt.Errorf("decode cached server inventory: %w", err)
 	}
 	if inventory.CheckedAt.IsZero() {
 		inventory.CheckedAt = item.CheckedAt
 	}
-	return inventory, nil
+	return inventory, item, nil
 }
 
 type RefreshInventoryWorker struct {

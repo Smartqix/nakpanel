@@ -45,8 +45,8 @@ func TestFragmentDocumentRequirements(t *testing.T) {
 		view WorkspaceView
 		full bool
 	}{
-		{WorkspaceView{Route: "site-new"}, true},
-		{WorkspaceView{FileEditor: &FileEditorView{}}, true},
+		{WorkspaceView{Route: "site-new"}, false},
+		{WorkspaceView{Route: "site-file-edit", FileEditor: &FileEditorView{}}, false},
 		{WorkspaceView{Route: "site-setup", SiteSetup: &types.SiteSetupStatus{State: "pending"}}, false},
 		{WorkspaceView{Route: "site-setup", SiteSetup: &types.SiteSetupStatus{State: "pending"}, SiteSetupTimedOut: true}, false},
 		{WorkspaceView{Route: "site-setup", SiteSetup: &types.SiteSetupStatus{State: "ready"}}, false},
@@ -75,13 +75,92 @@ func TestSubscriptionNavigationScope(t *testing.T) {
 	}
 }
 
+func TestSiteNavigationScopeAndKeepShellFragments(t *testing.T) {
+	data := dashboard.Data{
+		Sites:         []dashboard.Site{{ID: 7, Domain: "owned.test", SubscriptionID: 20, Status: "active", DesiredStatus: "active", PHPVersion: "8.4"}},
+		Subscriptions: []types.SubscriptionSummary{{ID: 20, PrimarySiteID: 7, SubscriptionName: "Main", Status: "active", MaxSites: 5, DomainsUsed: 1}},
+	}
+	actions := DashboardActions{CanCreateSite: true, CanUseFileManager: true}
+
+	t.Run("site detail wraps body in nav scope", func(t *testing.T) {
+		var b bytes.Buffer
+		if err := RoutedDashboardPage("Panel", auth.SessionUser{Role: auth.RoleAdmin}, data, actions, WorkspaceView{Route: "site-detail", DetailID: 7, Tab: "overview"}).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), `<div data-np-nav-scope-body data-np-site-scope="7">`) {
+			t.Fatal("site detail missing explicit data-np-nav-scope-body with data-np-site-scope")
+		}
+	})
+
+	t.Run("keep shell omits shell templates", func(t *testing.T) {
+		for _, view := range []WorkspaceView{
+			{Route: "sites", KeepShell: true},
+			{Route: "site-detail", DetailID: 7, Tab: "php", Target: "domain-body"},
+			{Route: "subscription-detail", DetailID: 20, Tab: "resources", Target: "subscription-body"},
+		} {
+			var b bytes.Buffer
+			if err := RoutedFragment("Panel", auth.SessionUser{Role: auth.RoleAdmin}, data, actions, view).Render(context.Background(), &b); err != nil {
+				t.Fatal(err)
+			}
+			body := b.String()
+			if !strings.Contains(body, `data-keep-shell="true"`) || !strings.Contains(body, `data-np-fragment="main"`) {
+				t.Fatalf("%+v missing keep-shell main fragment: %s", view, body)
+			}
+			for _, omitted := range []string{`data-np-shell="sidebar"`, `data-np-shell="topbar"`, `data-np-shell="support"`, `data-np-shell="site-dialog"`, `data-np-shell="customer-dialog"`} {
+				if strings.Contains(body, omitted) {
+					t.Fatalf("%+v should omit %s", view, omitted)
+				}
+			}
+		}
+	})
+
+	t.Run("domain-card-tools target renders card tools fragment", func(t *testing.T) {
+		var b bytes.Buffer
+		view := WorkspaceView{Route: "sites", DetailID: 7, Target: "domain-card-tools"}
+		if err := RoutedFragment("Panel", auth.SessionUser{Role: auth.RoleAdmin}, data, actions, view).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		body := b.String()
+		for _, want := range []string{`data-keep-shell="true"`, `data-target="domain-card-tools"`, `data-np-fragment="domain-card-tools"`, `class="np-domain-card-tools"`, `data-site-id="7"`} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("domain-card-tools fragment missing %q: %s", want, body)
+			}
+		}
+		if strings.Contains(body, `data-np-fragment="main"`) || strings.Contains(body, `data-np-shell="sidebar"`) {
+			t.Fatalf("domain-card-tools fragment leaked shell/main: %s", body)
+		}
+	})
+
+	t.Run("dashboard shell includes Wave 2 scripts and controls", func(t *testing.T) {
+		var b bytes.Buffer
+		if err := RoutedDashboardPage("Panel", auth.SessionUser{Role: auth.RoleAdmin}, data, actions, WorkspaceView{Route: "dashboard"}).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		body := b.String()
+		for _, want := range []string{
+			`<script src="/assets/shell-init.js"></script>`,
+			`<script defer src="/assets/morph.js"></script>`,
+			`<script defer src="/assets/toast.js"></script>`,
+			`<script defer src="/assets/command-palette.js"></script>`,
+			`id="np-command-palette"`,
+			`data-np-sidebar-toggle`,
+			`data-np-palette-open`,
+			`data-np-theme-toggle`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("RoutedDashboardPage missing %q", want)
+			}
+		}
+	})
+}
+
 func TestDocumentOnlyFormsMarker(t *testing.T) {
 	for _, tc := range []struct {
 		view WorkspaceView
 		want bool
 	}{
-		{WorkspaceView{Route: "site-new"}, true},
-		{WorkspaceView{Route: "site-file-edit", FileEditor: &FileEditorView{}}, true},
+		{WorkspaceView{Route: "site-new"}, false},
+		{WorkspaceView{Route: "site-file-edit", FileEditor: &FileEditorView{}}, false},
 		{WorkspaceView{Route: "sites"}, false},
 	} {
 		var b bytes.Buffer
@@ -173,5 +252,57 @@ func TestFragmentCustomerDialogShell(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSubscriptionInventoryProviderControlsRespectSupportScope(t *testing.T) {
+	data := dashboard.Data{Subscriptions: []types.SubscriptionSummary{{ID: 20, SubscriptionName: "Customer hosting"}}}
+	for _, tc := range []struct {
+		name      string
+		role      auth.Role
+		supportID int64
+		provider  bool
+		wantHref  string
+	}{
+		{"admin", auth.RoleAdmin, 0, true, "/subscriptions/20"},
+		{"reseller", auth.RoleReseller, 0, true, "/subscriptions/20"},
+		{"client", auth.RoleClient, 0, false, "/subscriptions/20"},
+		{"admin in customer support", auth.RoleAdmin, 42, false, "/support/customers/42/subscriptions/20"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			view := WorkspaceView{Route: "subscriptions", SupportCustomerID: tc.supportID}
+			if err := routedSubscriptions(auth.SessionUser{Role: tc.role}, data, view).Render(context.Background(), &out); err != nil {
+				t.Fatal(err)
+			}
+			body := out.String()
+			for _, marker := range []string{"Add subscription", `href="/service-plans"`, "data-np-subscription-check", "data-np-bulk-menu", `action="/subscriptions/bulk-status"`, `formaction="/subscriptions/bulk-plan"`, `formaction="/subscriptions/bulk-subscriber"`} {
+				if strings.Contains(body, marker) != tc.provider {
+					t.Errorf("provider control %q present = %t, want %t", marker, !tc.provider, tc.provider)
+				}
+			}
+			if !strings.Contains(body, "Search subscriptions") || !strings.Contains(body, "Customer hosting") || strings.Count(body, `href="`+tc.wantHref+`"`) != 2 {
+				t.Error("missing subscription search, name or scoped name and Manage links")
+			}
+		})
+	}
+}
+
+func TestRoutedFileEditorReadOnly(t *testing.T) {
+	for _, readOnly := range []bool{false, true} {
+		var out bytes.Buffer
+		view := WorkspaceView{FileEditor: &FileEditorView{SiteID: 1, Path: "index.php", Name: "index.php", Content: "fixture content", ReadOnly: readOnly}}
+		if err := routedFileEditor(view).Render(context.Background(), &out); err != nil {
+			t.Fatal(err)
+		}
+		body := out.String()
+		for _, marker := range []string{`data-np-read-only="true"`, `type="submit" disabled`, `readonly`, ">Read-only<"} {
+			if strings.Contains(body, marker) != readOnly {
+				t.Errorf("readOnly=%v: incorrect presence of %s", readOnly, marker)
+			}
+		}
+		if !strings.Contains(body, "fixture content</textarea>") || !strings.Contains(body, ">Download<") {
+			t.Error("file contents and download must be available in both modes")
+		}
 	}
 }

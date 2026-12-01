@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/GehirnInc/crypt/sha512_crypt"
 	"github.com/nakroteck/nakpanel/internal/control/auth"
@@ -54,6 +55,15 @@ func (m *Manager) SetSitePolicy(ctx context.Context, actor auth.SessionUser, sit
 	if err := m.canManageDomain(ctx, actor, domain); err != nil {
 		return err
 	}
+	var scopes map[string]json.RawMessage
+	if err := json.Unmarshal(patch, &scopes); err != nil {
+		return err
+	}
+	if _, writesPHP := scopes["php"]; writesPHP {
+		if err := m.canManagePHP(ctx, actor, domain); err != nil {
+			return err
+		}
+	}
 	return store.SetSitePolicy(ctx, siteID, actor.ID, patch)
 }
 
@@ -72,6 +82,12 @@ func (m *Manager) ResetSitePolicy(ctx context.Context, actor auth.SessionUser, s
 	}
 	if err := m.canManageDomain(ctx, actor, domain); err != nil {
 		return err
+	}
+	scope = strings.ToLower(strings.TrimSpace(scope))
+	if scope == "php" || scope == "all" {
+		if err := m.canManagePHP(ctx, actor, domain); err != nil {
+			return err
+		}
 	}
 	return store.ResetSitePolicy(ctx, siteID, actor.ID, scope)
 }

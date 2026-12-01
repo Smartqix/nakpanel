@@ -51,3 +51,105 @@ test('pagination aborts on unmount and ignores stale success and failure even if
  const second=pager.run();context={identity:'C',panel:3};release.reject(Error('old scope failure'));assert.equal(await second,false);assert.deepEqual(errors,[]);
  const third=pager.run();release.resolve({notifications:[{id:3}]});assert.equal(await third,true);assert.equal(appended.length,1);assert.equal(appended[0][0],context);
 });
+
+test('SSE error falls back to poller preserving 401 detection via ui.fetch and stays alive across #main-content unmount',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const {createLifecycle}=require('./navigation.js');
+
+ class MockNode{
+  constructor(tag,doc){this.tagName=tag.toUpperCase();this.ownerDocument=doc;this.children=[];this.parentNode=null;this.dataset={};this.attrs={};this.style={};this.hidden=false;this.textContent='';this.listeners=new Map();}
+  set id(v){this.attrs.id=String(v);}get id(){return this.attrs.id||'';}
+  get isConnected(){let c=this;while(c){if(c===this.ownerDocument.body||c===this.ownerDocument.documentElement)return true;c=c.parentNode;}return false;}
+  append(...nodes){for(const n of nodes){if(!n)continue;if(n.remove)n.remove();this.children.push(n);n.parentNode=this;}}
+  remove(){if(this.parentNode){const i=this.parentNode.children.indexOf(this);if(i>=0)this.parentNode.children.splice(i,1);this.parentNode=null;}}
+  replaceChildren(...nodes){this.children.slice().forEach(n=>n.remove());this.append(...nodes);}
+  setAttribute(k,v){this.attrs[k]=String(v);}getAttribute(k){return this.attrs[k]??null;}hasAttribute(k){return Object.prototype.hasOwnProperty.call(this.attrs,k);}
+  toggleAttribute(k,f){if(f)this.setAttribute(k,'');else delete this.attrs[k];}
+  addEventListener(t,f,c=false){const k=t+':'+Boolean(c);if(!this.listeners.has(k))this.listeners.set(k,[]);this.listeners.get(k).push(f);}
+  removeEventListener(){}
+  contains(n){return n===this||this.children.some(c=>c.contains(n));}
+  matches(sel){
+   if(sel.startsWith('#'))return this.id===sel.slice(1);
+   if(sel.startsWith('[data-')){const eq=sel.indexOf('='),inner=sel.slice(1,-1);if(eq<0){const k=inner.slice(5).replace(/-([a-z])/g,(_m,c)=>c.toUpperCase());return this.dataset[k]!==undefined;}const k=inner.slice(5,eq-1).replace(/-([a-z])/g,(_m,c)=>c.toUpperCase());return this.dataset[k]===inner.slice(eq).replace(/^"|"$/g,'');}
+   return this.tagName===sel.toUpperCase();
+  }
+  querySelectorAll(sel){const out=[];for(const c of this.children){if(c.matches(sel))out.push(c);out.push(...c.querySelectorAll(sel));}return out;}
+  querySelector(sel){return this.querySelectorAll(sel)[0]||null;}
+  closest(){return null;}
+ }
+
+ const docListeners=new Map(),winListeners=new Map(),sources=[],timers=[];
+ const doc={
+  hidden:false,activeElement:null,
+  createElement:t=>new MockNode(t,doc),createElementNS:(_ns,t)=>new MockNode(t,doc),
+  addEventListener:(t,f,c=false)=>{const k=t+':'+Boolean(c);if(!docListeners.has(k))docListeners.set(k,[]);docListeners.get(k).push(f);},
+  removeEventListener(){},dispatchEvent(){},
+  querySelector:s=>doc.body.querySelector(s),querySelectorAll:s=>doc.body.querySelectorAll(s)
+ };
+ doc.documentElement=new MockNode('html',doc);doc.body=new MockNode('body',doc);doc.body.dataset.npRole='admin';doc.documentElement.append(doc.body);
+
+ const topbar=new MockNode('header',doc);topbar.className='np-routed-top';
+ const shell=new MockNode('div',doc);shell.dataset.npOperationsShell='';shell.dataset.npOperationsScope='';shell.dataset.npOperationsCursor='3';
+ const shellStatus=new MockNode('span',doc);shellStatus.dataset.npOpShellStatus='';
+ shell.append(shellStatus);topbar.append(shell);
+
+ const main=new MockNode('main',doc);main.id='main-content';
+ const opsPanel=new MockNode('section',doc);opsPanel.dataset.npOperations='';opsPanel.dataset.npOperationsView='issues';
+ const opStatus=new MockNode('p',doc);opStatus.dataset.npOpStatus='';
+ opsPanel.append(opStatus);main.append(opsPanel);
+ doc.body.append(topbar,main);
+
+ class MockEventSource{
+  constructor(url){this.url=url;this.listeners=new Map();this.closed=false;sources.push(this);}
+  addEventListener(t,f){if(!this.listeners.has(t))this.listeners.set(t,[]);this.listeners.get(t).push(f);}
+  emit(t,d){(this.listeners.get(t)||[]).forEach(f=>f({data:d}));}
+  close(){this.closed=true;}
+ }
+
+ let return401=true,pollRequests=0;
+ const client=createClient({
+  baseURL:'https://panel.example',csrf:()=> 'token',
+  fetch:async url=>{
+   if(url.includes('/api/workspace/operations'))pollRequests++;
+   if(return401)return new Response(null,{status:401});
+   if(url.includes('/events'))return new Response(JSON.stringify({cursor:4,events:[],more:false}),{status:200,headers:{'Content-Type':'application/json'}});
+   if(url.includes('/tasks'))return new Response(JSON.stringify({items:[]}),{status:200,headers:{'Content-Type':'application/json'}});
+   return new Response(JSON.stringify({counts:{unread:0,active_tasks:0,open_issues:0},issues:[],notifications:[],checked_at:'2026-11-30T10:00:00Z'}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+ });
+
+ const lifecycle=createLifecycle();
+ const win={
+  document:doc,location:{pathname:'/activity',search:'',href:'https://panel.example/activity',origin:'https://panel.example',assign(){}},
+  EventSource:MockEventSource,
+  setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},clearTimeout(){},
+  addEventListener:(t,f)=>{if(!winListeners.has(t))winListeners.set(t,[]);winListeners.get(t).push(f);},removeEventListener(){},
+  NakpanelUI:{fetch:client.fetch,lifecycle}
+ };
+ win.window=win;
+
+ const ctx=vm.createContext({window:win,document:doc,URL,URLSearchParams,Headers,AbortController,DOMException,EventSource:MockEventSource,setTimeout:win.setTimeout,clearTimeout:win.clearTimeout,console});
+ vm.runInContext(fs.readFileSync(require.resolve('./notifications.js'),'utf8'),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('./operations.js'),'utf8'),ctx);
+
+ assert.equal(sources.length,1);
+ sources[0].emit('error');
+ await new Promise(r=>setTimeout(r,20));
+
+ assert.equal(sources[0].closed,true);
+ assert.ok(pollRequests>0);
+ assert.equal(shellStatus.textContent,'Your session expired. Refresh this page and sign in again.');
+ assert.equal(doc.documentElement.hasAttribute('data-np-operations-stale'),true);
+
+ // Unmounting #main-content leaves fallback poller alive; online upgrades back to SSE
+ return401=false;
+ lifecycle.unmount(main);
+ const beforeOnline=sources.length;
+ (winListeners.get('online')||[]).forEach(f=>f());
+ assert.equal(sources.length,beforeOnline+1);
+ assert.equal(sources.at(-1).url,'/api/workspace/stream?after=3');
+
+ // Unmounting .np-routed-top closes the upgraded stream
+ lifecycle.unmount(topbar);
+ assert.equal(sources.at(-1).closed,true);
+});

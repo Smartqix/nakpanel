@@ -1,6 +1,10 @@
 package web
 
-import "github.com/nakroteck/nakpanel/internal/control/dashboard"
+import (
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
 
 templ databasePasswordInput() {
  <label>Password<input type="password" name="password" minlength="16" maxlength="128" pattern="[A-Za-z0-9_\-]{16,128}" title="16-128 letters, digits, underscores or hyphens" autocomplete="new-password" required data-np-db-password/></label>
@@ -23,4 +27,99 @@ templ databaseRowActions(database dashboard.Database, actions DashboardActions, 
    <form method="post" action={templ.SafeURL("/databases/"+formatJobID(database.ID)+"/retry")} data-np-domain-db-form>@csrfInput(view)<p class="np-error" data-np-db-form-error role="alert" hidden></p><button type="submit" class="np-secondary-button">Retry</button></form>
   }
  </div>
+}
+
+templ databasesSection(databases []dashboard.Database, quotas []controlquota.Summary, subscriptions []types.SubscriptionSummary, actions DashboardActions, csrfToken string) {
+	<section class="np-section" aria-labelledby="databases-title">
+		<div class="np-section-heading">
+			<h2 id="databases-title">Databases</h2>
+		</div>
+		if len(databases) == 0 {
+			<p class="np-empty">No databases yet.</p>
+		} else {
+			<div class="np-table-wrap">
+				<table class="np-table">
+					<thead>
+						<tr>
+							<th>Name</th>
+							<th>User</th>
+							<th>Engine</th>
+							<th>Status</th>
+							<th>Last error</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, database := range databases {
+							<tr>
+								<td data-label="Name"><span class="np-table-value">{ database.Name }</span></td>
+								<td data-label="User"><span class="np-table-value">{ database.User }</span></td>
+								<td data-label="Engine"><span class="np-table-value">{ database.Engine }</span></td>
+								<td data-label="Status">@statusPill(database.Status)</td>
+								<td data-label="Last error">
+									<span class="np-table-value">
+										for _, message := range errorMessages(database.LastError) {
+											<span class="np-error">{ message }</span>
+										}
+									</span>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+		if actions.CanCreateDatabase {
+			<form class="np-form np-action-form" method="post" action="/databases">
+				@csrfTokenInput(csrfToken)
+				@subscriptionSelect(quotas, subscriptions)
+				<label>Engine <select name="engine"><option value="mariadb">mariadb</option></select></label>
+				<label>Name <input name="db_name" autocomplete="off" required/></label>
+				<label>User <input name="db_user" autocomplete="off" required/></label>
+				<button type="submit">Create database</button>
+			</form>
+		}
+	</section>
+}
+
+templ customerSelect(quotas []controlquota.Summary) {
+	if len(quotas) > 0 {
+		<label>Customer <select name="subscription_id">
+			for _, quota := range quotas {
+				<option
+					value={ formatQuotaUserID(quota.SubscriptionID) }
+					data-user-id={ formatQuotaUserID(quota.UserID) }
+					data-subscription-id={ formatQuotaUserID(quota.SubscriptionID) }
+					data-email={ quota.Email }
+					data-plan-name={ formatSummaryPlanName(quota) }
+					data-has-quota={ formatBool(quota.HasQuota) }
+					data-max-sites={ formatPlanLimitFormValue(quota.Limits.MaxSites) }
+					data-sites-used={ formatPlanLimitFormValue(quota.Usage.Domains) }
+					data-storage-mb={ formatPlanLimitFormValue(quota.Limits.StorageMB) }
+				>{ quota.Email } - { formatSummaryPlanName(quota) }</option>
+			}
+		</select></label>
+	}
+}
+
+templ subscriptionSelect(quotas []controlquota.Summary, subscriptions []types.SubscriptionSummary) {
+	if len(subscriptions) > 0 {
+		<label>Subscription <select name="subscription_id">
+			for _, subscription := range subscriptions {
+				<option
+					value={ formatQuotaUserID(subscription.ID) }
+					data-subscription-id={ formatQuotaUserID(subscription.ID) }
+					data-customer-id={ formatQuotaUserID(subscription.CustomerID) }
+					data-email={ subscription.CustomerEmail }
+					data-plan-name={ subscription.PlanName }
+					data-has-quota="true"
+					data-max-sites={ formatPlanLimitFormValue(subscription.MaxSites) }
+					data-sites-used={ formatPlanLimitFormValue(subscription.DomainsUsed) }
+					data-storage-mb={ formatPlanLimitFormValue(subscription.DiskMB) }
+					data-php-versions={ subscription.PHPAllowlist }
+				>{ subscriptionSelectLabel(subscription) }</option>
+			}
+		</select></label>
+	} else {
+		@customerSelect(quotas)
+	}
 }

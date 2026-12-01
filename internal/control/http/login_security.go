@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/control/web"
 	qrcode "github.com/skip2/go-qrcode"
@@ -554,11 +555,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		setChallengeCookie(w, token)
-		target := "/login/2fa"
-		if r.Form.Get("legacy") == "1" {
-			target += "?legacy=1"
-		}
-		http.Redirect(w, r, target, http.StatusSeeOther)
+		http.Redirect(w, r, "/login/2fa", http.StatusSeeOther)
 		return
 	}
 
@@ -584,11 +581,7 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, userID int6
 	s.auditAuth(r.Context(), "auth.login_succeeded", userID, email, map[string]any{"ip": ip, "totp": usedTOTP})
 	s.alertNewDevice(r.Context(), userID, email, ip, auth.TokenHash(token))
 
-	legacy := r.Form.Get("legacy") == "1" || r.URL.Query().Get("legacy") == "1"
 	target := "/dashboard"
-	if legacy {
-		target = "/?legacy=1"
-	}
 	if role == "admin" && !usedTOTP {
 		if requireTOTP := s.securitySettings(r.Context()); requireTOTP {
 			// Soft enforcement: the session exists, but administrators are
@@ -727,6 +720,23 @@ func (s *Server) requireRecentAuth(w http.ResponseWriter, r *http.Request) (auth
 	return user, true
 }
 
+func (s *Server) renderTwoFactorPage(w http.ResponseWriter, r *http.Request, user auth.SessionUser, tf web.TwoFactorView) {
+	data := dashboard.Data{}
+	if s.dashboard != nil {
+		loaded, err := s.loadDashboardSections(r.Context(), user, sectionsForRoute("account-2fa", "", 0, true))
+		if err == nil {
+			data = loaded
+		}
+	}
+	view := web.WorkspaceView{
+		Route:              "account-2fa",
+		Title:              dashboardTitle(user.Role),
+		CSRFToken:          tf.CSRFToken,
+		TwoFactor:          &tf,
+	}
+	s.renderRoutedPage(w, r, "Two-factor authentication", user, data, s.dashboardActions(user), view)
+}
+
 func (s *Server) handleTwoFactorPage(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.currentUser(w, r)
 	if !ok {
@@ -745,7 +755,7 @@ func (s *Server) handleTwoFactorPage(w http.ResponseWriter, r *http.Request) {
 		RecoveryUnused: s.countRecoveryCodes(r.Context(), user.ID),
 		RecentAuth:     s.sessions.RecentlyAuthenticated(user, 10*time.Minute),
 	}
-	renderPage(w, r, web.TwoFactorPage(user, view))
+	s.renderTwoFactorPage(w, r, user, view)
 }
 
 func (s *Server) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
@@ -783,7 +793,7 @@ func (s *Server) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 		QRDataURI:  qrDataURI,
 		RecentAuth: true,
 	}
-	renderPage(w, r, web.TwoFactorPage(user, view))
+	s.renderTwoFactorPage(w, r, user, view)
 }
 
 func (s *Server) handleTwoFactorActivate(w http.ResponseWriter, r *http.Request) {
@@ -812,7 +822,7 @@ func (s *Server) handleTwoFactorActivate(w http.ResponseWriter, r *http.Request)
 			Secret: auth.FormatTOTPSecret(secret), OTPAuthURI: auth.OTPAuthURI(totpIssuer, user.Email, secret),
 			Error: "That code did not match. Scan the QR code again and enter the current code.", RecentAuth: true,
 		}
-		renderPage(w, r, web.TwoFactorPage(user, view))
+		s.renderTwoFactorPage(w, r, user, view)
 		return
 	}
 	if err := s.confirmTOTP(r.Context(), user.ID, acceptedStep); err != nil {
@@ -834,7 +844,7 @@ func (s *Server) handleTwoFactorActivate(w http.ResponseWriter, r *http.Request)
 		CSRFToken: csrfToken(r), Enrolled: true, RecoveryCodes: codes,
 		RecoveryUnused: len(codes), RecentAuth: true,
 	}
-	renderPage(w, r, web.TwoFactorPage(user, view))
+	s.renderTwoFactorPage(w, r, user, view)
 }
 
 func (s *Server) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request) {
@@ -928,5 +938,5 @@ func (s *Server) handleTwoFactorRecoveryCodes(w http.ResponseWriter, r *http.Req
 		CSRFToken: csrfToken(r), Enrolled: true, RecoveryCodes: codes,
 		RecoveryUnused: len(codes), RecentAuth: true,
 	}
-	renderPage(w, r, web.TwoFactorPage(user, view))
+	s.renderTwoFactorPage(w, r, user, view)
 }

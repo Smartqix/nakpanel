@@ -29,7 +29,7 @@ templ operationsSummary(view WorkspaceView) {
 }
 templ operationsCenter(user auth.SessionUser, view WorkspaceView) {
  <section data-np-operations data-np-operations-view={ view.OperationsTab } data-np-op-next={ formatJobID(view.Operations.NextBefore) } aria-labelledby="np-operations-title">
-  <div class="np-op-heading"><div><span class="np-kicker">Operations</span><h1 id="np-operations-title">Activity</h1><p>Issues that need attention, background work and verified outcomes.</p></div><a href={ templ.SafeURL(operationsPath(view,"preferences")) }>Notification preferences</a></div>
+  <div class="np-routed-page-head np-op-heading"><div><span class="np-kicker">Operations</span><h1 id="np-operations-title">Activity</h1><p>Issues that need attention, background work and verified outcomes.</p></div><a class="np-secondary-button" href={ templ.SafeURL(operationsPath(view,"preferences")) }>Notification preferences</a></div>
   <nav class="np-domain-tabs" aria-label="Activity views">
    for _, tab:=range []string{"issues","tasks","history","inbox"} {
 <a href={ templ.SafeURL(operationsPath(view,tab)) } aria-current={ operationsCurrent(view.OperationsTab,tab) } class={ operationsActive(view.OperationsTab,tab) }>{ operationsTabLabel(tab) }</a>

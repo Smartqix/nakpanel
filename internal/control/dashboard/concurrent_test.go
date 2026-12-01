@@ -36,9 +36,9 @@ func (r *sleepingReader) wait() {
 	r.running--
 	r.mu.Unlock()
 }
-func (r *sleepingReader) ListSites(context.Context) ([]store.Site, error) {
+func (r *sleepingReader) ListSites(context.Context) ([]store.ListSitesRow, error) {
 	r.wait()
-	return []store.Site{{ID: 7, SubscriptionID: 22, Domain: "owned.test"}}, r.siteErr
+	return []store.ListSitesRow{{ID: 7, SubscriptionID: 22, Domain: "owned.test"}}, r.siteErr
 }
 func (r *sleepingReader) ListDatabases(context.Context) ([]store.Database, error) {
 	r.wait()
@@ -82,7 +82,7 @@ func TestConcurrentDashboardMatchesSequential(t *testing.T) {
 				s := NewStore(r, WithScopedReader(r), WithPhase6Reader(r), WithQuotaReader(r), WithCapabilityReader(r))
 				ctx := servertiming.WithRecorder(context.Background())
 				start := time.Now()
-				data, err := s.getDashboard(ctx, auth.SessionUser{ID: 1, Role: role}, limit)
+				data, err := s.getDashboardSections(ctx, auth.SessionUser{ID: 1, Role: role}, limit, LoadAll)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -127,6 +127,30 @@ func TestConcurrentDashboardErrorSemantics(t *testing.T) {
 		t.Fatalf("nonfatal: %#v %v", data, err)
 	}
 }
+func TestScopedInventoryReadFailures(t *testing.T) {
+	for _, role := range []auth.Role{auth.RoleClient, auth.RoleReseller} {
+		t.Run(string(role), func(t *testing.T) {
+			reader := &sleepingReader{siteErr: errors.New("sites unavailable"), dbErr: errors.New("databases unavailable"), phaseErr: errors.New("operations unavailable")}
+			service := NewStore(nil, WithScopedReader(reader))
+			user := auth.SessionUser{ID: 2, Role: role}
+			ctx := WithServiceScope(context.Background(), 0, 7)
+			for _, test := range []struct {
+				section LoadSection
+				want    error
+			}{{LoadSites, reader.siteErr}, {LoadServices, reader.siteErr}, {LoadDatabases, reader.dbErr}} {
+				data, err := service.GetDashboardSections(ctx, user, test.section)
+				if !errors.Is(err, test.want) || !reflect.DeepEqual(data, Data{}) {
+					t.Fatalf("sections %v returned partial data or wrong error: %v", test.section, err)
+				}
+			}
+			data, err := service.GetDashboardSections(ctx, user, LoadPhase6)
+			if err != nil || data.Phase6Error == "" || !reflect.DeepEqual(data.Phase6, Phase6Data{}) {
+				t.Fatalf("phase6 load failure hidden: %#v %v", data, err)
+			}
+		})
+	}
+}
+
 func TestServiceScopeResolvesLoadedSitesAndNeverFallsBack(t *testing.T) {
 	for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleReseller, auth.RoleClient} {
 		for _, tc := range []struct{ sub, site, want int64 }{{22, 0, 22}, {0, 7, 22}, {0, 999, 0}} {

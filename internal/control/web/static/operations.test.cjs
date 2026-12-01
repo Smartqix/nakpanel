@@ -48,3 +48,464 @@ test('poller preserves authentication failure identity for visible sign-in guida
  const x=setup();let status;x.env.load=async()=>{throw Object.assign(Error('Session expired'),{status:401})};x.env.error=(failed,cause)=>{if(failed)status=cause?.status};
  x.poller.mount('all',0);await new Promise(r=>setImmediate(r));assert.equal(status,401);assert.equal(x.rendered.length,0);x.poller.stop();
 });
+
+test('SSE stream parses snapshot and operation_event with monotonic cursor and falls back on error',()=>{
+ const {createOperationsStream}=require('./operations.js');
+ const sources=[];const timers=new Map();let timerId=0,clock=1000;
+ class FakeEventSource{
+  constructor(url){this.url=url;this.listeners=new Map();this.closed=false;sources.push(this);}
+  addEventListener(type,fn){if(!this.listeners.has(type))this.listeners.set(type,[]);this.listeners.get(type).push(fn);}
+  emit(type,data){(this.listeners.get(type)||[]).forEach(fn=>fn({data:typeof data==='string'?data:JSON.stringify(data)}));}
+  close(){this.closed=true;}
+ }
+ const consumed=new Map(),snapshots=[],events=[],pollerStarts=[],pollerStops=[];
+ const stream=createOperationsStream({
+  EventSource:FakeEventSource,
+  consumed,
+  now:()=>clock,
+  setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,at:clock+ms});return id;},
+  clearTimeout:id=>timers.delete(id),
+  hidden:()=>false,
+  scopeQuery:()=>'resource_kind=site&resource_id=51',
+  onSnapshot:p=>snapshots.push(p),
+  onEvent:e=>events.push(e),
+  onError:()=>{},
+  startPoller:(s,c,id)=>pollerStarts.push({s,c,id}),
+  stopPoller:()=>pollerStops.push(true),
+  visibilityPoller:()=>{}
+ });
+
+ stream.mount('/sites/51',5,'admin|site:51');
+ assert.equal(sources.length,1);
+ assert.equal(sources[0].url,'/api/workspace/stream?resource_kind=site&resource_id=51&after=5');
+
+ // Snapshot advances cursor monotonically; stale cursor does not rewind
+ sources[0].emit('snapshot',{cursor:12,counts:{unread:2,active_tasks:1},tasks:[]});
+ sources[0].emit('snapshot',{cursor:8,counts:{unread:2,active_tasks:1},tasks:[]});
+ assert.equal(stream.cursor(),12);
+ assert.equal(consumed.get('admin|site:51'),12);
+ assert.equal(snapshots.length,2);
+
+ // operation_event skips stale/duplicate cursor <= 12 and accepts > 12 or cursorless events
+ sources[0].emit('operation_event',{id:1,cursor:12,kind:'task.succeeded',trigger:'manual',summary:'Stale'});
+ sources[0].emit('operation_event',{id:2,cursor:15,kind:'task.succeeded',trigger:'manual',summary:'Fresh'});
+ sources[0].emit('operation_event',{id:3,kind:'issue.resolved',summary:'No cursor'});
+ assert.deepEqual(events.map(e=>e.id),[2,3]);
+ assert.equal(stream.cursor(),15);
+
+ // Error closes EventSource and falls back to poller preserving cursor 15
+ sources[0].emit('error',{});
+ assert.equal(sources[0].closed,true);
+ assert.equal(stream.isPolling(),true);
+ assert.deepEqual(pollerStarts,[{s:'/sites/51',c:15,id:'admin|site:51'}]);
+
+ // Unhealthy poll cancels upgrade timer; healthy poll restarts 60s timer and upgrades
+ stream.notifyPollResult(false);
+ assert.equal(timers.size,0);
+ stream.notifyPollResult(true);
+ assert.equal(timers.size,1);
+ clock+=60000;
+ for(const [id,t] of Array.from(timers.entries())){if(t.at<=clock){timers.delete(id);t.fn();}}
+ assert.equal(sources.length,2);
+ assert.equal(sources[1].url,'/api/workspace/stream?resource_kind=site&resource_id=51&after=15');
+ assert.equal(stream.isStreaming(),true);
+
+ // Immediate upgrade on online event after fallback
+ sources[1].emit('error',{});
+ assert.equal(stream.isPolling(),true);
+ stream.online();
+ assert.equal(sources.length,3);
+ assert.equal(stream.isStreaming(),true);
+
+ stream.stop();
+ assert.equal(sources[2].closed,true);
+
+ // auth_expired stops stream and poller immediately and calls onError(true, { status: 401 })
+ const authErrors=[];
+ let authPollerStopped=0;
+ const authStream=createOperationsStream({
+  EventSource:FakeEventSource,
+  consumed:new Map(),
+  setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,at:clock+ms});return id;},
+  clearTimeout:id=>timers.delete(id),
+  hidden:()=>false,
+  scopeQuery:()=>'',
+  onError:(failed,cause)=>authErrors.push({failed,status:cause?.status}),
+  stopPoller:()=>{authPollerStopped++;}
+ });
+ authStream.mount('/activity',1,'admin|all');
+ const authSource=sources.at(-1);
+ authSource.emit('auth_expired',{});
+ assert.equal(authSource.closed,true);
+ assert.equal(authStream.isStarted(),false);
+ assert.equal(authPollerStopped>=2,true);
+ assert.deepEqual(authErrors,[{failed:true,status:401}]);
+});
+
+test('browser runtime keeps SSE alive across #main-content unmount and wires toasts, taskDock, and detail modal',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const {createLifecycle}=require('./navigation.js');
+
+ class MockClassList{
+  constructor(){this.set=new Set();}
+  add(...n){n.forEach(x=>this.set.add(x));}
+  remove(...n){n.forEach(x=>this.set.delete(x));}
+  toggle(n,f){if(f===undefined)f=!this.set.has(n);if(f)this.set.add(n);else this.set.delete(n);return f;}
+  contains(n){return this.set.has(n);}
+ }
+ class MockNode{
+  constructor(tag,doc){
+   this.tagName=tag.toUpperCase();this.ownerDocument=doc;this.children=[];this.parentNode=null;
+   this.dataset={};this.attrs={};this.style={};this.classList=new MockClassList();this._className='';
+   this.hidden=false;this.textContent='';this.listeners=new Map();this.disabled=false;this.open=false;
+  }
+  set className(v){this._className=String(v||'');this.classList.set=new Set(this._className.split(/\s+/).filter(Boolean));}
+  get className(){return this._className;}
+  set id(v){this.attrs.id=String(v);}
+  get id(){return this.attrs.id||'';}
+  get firstChild(){return this.children[0]||null;}
+  get nextSibling(){if(!this.parentNode)return null;const i=this.parentNode.children.indexOf(this);return i>=0&&i+1<this.parentNode.children.length?this.parentNode.children[i+1]:null;}
+  get isConnected(){let c=this;while(c){if(c===this.ownerDocument.body||c===this.ownerDocument.documentElement)return true;c=c.parentNode;}return false;}
+  insertBefore(n,ref){if(!n)return n;if(n.remove)n.remove();n.parentNode=this;if(!ref){this.children.push(n);return n;}const i=this.children.indexOf(ref);if(i<0)this.children.push(n);else this.children.splice(i,0,n);return n;}
+  append(...nodes){for(const n of nodes){if(!n)continue;if(typeof n==='object'&&n.remove)n.remove();this.children.push(n);if(typeof n==='object')n.parentNode=this;}}
+  prepend(...nodes){for(let i=nodes.length-1;i>=0;i--){const n=nodes[i];if(!n)continue;if(n.remove)n.remove();this.children.unshift(n);n.parentNode=this;}}
+  remove(){if(this.parentNode){const i=this.parentNode.children.indexOf(this);if(i>=0)this.parentNode.children.splice(i,1);this.parentNode=null;}}
+  replaceChildren(...nodes){this.children.slice().forEach(n=>n.remove());this.append(...nodes);}
+  setAttribute(k,v){this.attrs[k]=String(v);if(k==='class')this.className=v;}
+  removeAttribute(k){delete this.attrs[k];}
+  getAttribute(k){return Object.prototype.hasOwnProperty.call(this.attrs,k)?this.attrs[k]:null;}
+  hasAttribute(k){return Object.prototype.hasOwnProperty.call(this.attrs,k);}
+  toggleAttribute(k,f){if(f)this.setAttribute(k,'');else this.removeAttribute(k);}
+  addEventListener(t,fn,c=false){const k=t+':'+Boolean(c);if(!this.listeners.has(k))this.listeners.set(k,[]);this.listeners.get(k).push(fn);}
+  removeEventListener(t,fn,c=false){const k=t+':'+Boolean(c);const l=this.listeners.get(k);if(l){const i=l.indexOf(fn);if(i>=0)l.splice(i,1);}}
+  dispatchEvent(ev){if(!ev.target)ev.target=this;if(!ev.preventDefault)ev.preventDefault=()=>{};if(!ev.stopImmediatePropagation)ev.stopImmediatePropagation=()=>{};(this.listeners.get(ev.type+':true')||[]).slice().forEach(f=>f(ev));(this.listeners.get(ev.type+':false')||[]).slice().forEach(f=>f(ev));if(this.parentNode)this.parentNode.dispatchEvent(ev);else if(this===this.ownerDocument.documentElement)this.ownerDocument.dispatchEvent(ev);}
+  contains(n){return n===this||this.children.some(c=>typeof c==='object'&&c.contains(n));}
+  matches(sel){
+   const parts=sel.trim().split(/\s+/);
+   if(parts.length>1){if(!this.matches(parts.at(-1)))return false;let cur=this.parentNode;for(let i=parts.length-2;i>=0;i--){while(cur&&!cur.matches(parts[i]))cur=cur.parentNode;if(!cur)return false;cur=cur.parentNode;}return true;}
+   const toks=sel.match(/(#[a-zA-Z0-9_-]+|\[[^\]]+\]|\.[^.\[\s]+|[a-zA-Z0-9_-]+)/g)||[sel];
+   return toks.every(tok=>{
+    if(tok.startsWith('#'))return this.id===tok.slice(1);
+    if(tok.startsWith('.'))return this.classList.contains(tok.slice(1));
+    if(tok.startsWith('[')){
+     const inner=tok.slice(1,-1),eq=inner.indexOf('=');
+     if(eq<0){if(inner.startsWith('data-')){const key=inner.slice(5).replace(/-([a-z])/g,(_m,c)=>c.toUpperCase());return this.dataset[key]!==undefined;}return inner==='open'?this.open||this.hasAttribute('open'):this.hasAttribute(inner);}
+     const attr=inner.slice(0,eq),val=inner.slice(eq+1).replace(/^"|"$/g,'');
+     if(attr.startsWith('data-')){const key=attr.slice(5).replace(/-([a-z])/g,(_m,c)=>c.toUpperCase());return this.dataset[key]!==undefined&&String(this.dataset[key])===val;}
+     return this.getAttribute(attr)===val;
+    }
+    return this.tagName===tok.toUpperCase();
+   });
+  }
+  querySelectorAll(sel){const out=[];for(const c of this.children){if(typeof c!=='object')continue;if(c.matches(sel))out.push(c);out.push(...c.querySelectorAll(sel));}return out;}
+  querySelector(sel){return this.querySelectorAll(sel)[0]||null;}
+  closest(sel){let c=this;while(c){if(c.matches&&c.matches(sel))return c;c=c.parentNode;}return null;}
+  focus(){this.ownerDocument.activeElement=this;}
+  getClientRects(){return [{}];}
+  getBoundingClientRect(){return {top:0,bottom:20,left:0,right:300,width:300,height:20};}
+  showModal(){this.open=true;this.setAttribute('open','');}
+  close(){this.open=false;this.removeAttribute('open');}
+  showPopover(){}
+  hidePopover(){}
+ }
+
+ const docListeners=new Map(),winListeners=new Map(),dispatchedEvents=[],sources=[],fetchCalls=[];
+ const doc={
+  hidden:false,activeElement:null,
+  createElement:t=>new MockNode(t,doc),
+  createElementNS:(_ns,t)=>new MockNode(t,doc),
+  createTextNode:text=>({textContent:text}),
+  addEventListener:(t,f,c=false)=>{const k=t+':'+Boolean(c);if(!docListeners.has(k))docListeners.set(k,[]);docListeners.get(k).push(f);},
+  removeEventListener:(t,f,c=false)=>{const k=t+':'+Boolean(c);const l=docListeners.get(k);if(l){const i=l.indexOf(f);if(i>=0)l.splice(i,1);}},
+  dispatchEvent:ev=>{dispatchedEvents.push(ev);(docListeners.get(ev.type+':true')||[]).slice().forEach(f=>f(ev));(docListeners.get(ev.type+':false')||[]).slice().forEach(f=>f(ev));},
+  querySelector:s=>doc.body.querySelector(s),
+  querySelectorAll:s=>doc.body.querySelectorAll(s)
+ };
+ doc.documentElement=new MockNode('html',doc);
+ doc.body=new MockNode('body',doc);
+ doc.body.dataset.npRole='admin';
+ doc.documentElement.append(doc.body);
+
+ const topbar=new MockNode('header',doc);topbar.className='np-routed-top';
+ const shell=new MockNode('div',doc);shell.dataset.npOperationsShell='';shell.dataset.npOperationsScope='';shell.dataset.npOperationsCursor='10';
+ const unreadBadge=new MockNode('span',doc);unreadBadge.dataset.npOpCount='unread';
+ const activeBadge=new MockNode('span',doc);activeBadge.dataset.npOpCount='active_tasks';
+ const quickTasks=new MockNode('div',doc);quickTasks.dataset.npOpQuickTasks='';
+ const resultSurface=new MockNode('section',doc);resultSurface.dataset.npOpResults='';resultSurface.hidden=true;
+ const resultList=new MockNode('div',doc);resultList.dataset.npOpResultList='';
+ resultSurface.append(resultList);
+ shell.append(unreadBadge,activeBadge,quickTasks,resultSurface);
+ topbar.append(shell);
+
+ const main=new MockNode('main',doc);main.id='main-content';
+ const opsPanel=new MockNode('section',doc);opsPanel.dataset.npOperations='';opsPanel.dataset.npOperationsView='tasks';opsPanel.dataset.npOpNext='25';
+ const opRows=new MockNode('div',doc);opRows.dataset.npOpRows='';
+ const moreBtn=new MockNode('button',doc);moreBtn.dataset.npOpMore='';
+ opsPanel.append(opRows,moreBtn);main.append(opsPanel);
+
+ const dialog=new MockNode('dialog',doc);dialog.id='np-operation-detail';
+ const detailTitle=new MockNode('h2',doc);detailTitle.id='np-op-detail-title';
+ const detailBody=new MockNode('div',doc);detailBody.dataset.npOpDetailBody='';
+ const detailStatus=new MockNode('p',doc);detailStatus.dataset.npOpDetailStatus='';
+ const detailClose=new MockNode('button',doc);detailClose.dataset.npOpClose='';
+ dialog.append(detailTitle,detailBody,detailStatus,detailClose);
+ doc.body.append(topbar,main,dialog);
+
+ class MockEventSource{
+  constructor(url){this.url=url;this.listeners=new Map();this.closed=false;sources.push(this);}
+  addEventListener(t,fn){if(!this.listeners.has(t))this.listeners.set(t,[]);this.listeners.get(t).push(fn);}
+  emit(t,data){(this.listeners.get(t)||[]).forEach(fn=>fn({data:JSON.stringify(data)}));}
+  close(){this.closed=true;}
+ }
+ class MockCustomEvent{constructor(type,init){this.type=type;this.detail=init?.detail;}}
+
+ let releasePaginate;
+ const lifecycle=createLifecycle();
+ const timers=new Map();let timerSeq=0;
+ const mockSetTimeout=(fn,ms)=>{const id=++timerSeq;timers.set(id,fn);return id;};
+ const mockClearTimeout=id=>{timers.delete(id);};
+ const win={
+  document:doc,
+  location:{pathname:'/activity',search:'?tab=tasks',href:'https://panel.example/activity?tab=tasks',origin:'https://panel.example',assign(){}},
+  EventSource:MockEventSource,
+  CustomEvent:MockCustomEvent,
+  setTimeout:mockSetTimeout,clearTimeout:mockClearTimeout,
+  addEventListener:(t,f)=>{if(!winListeners.has(t))winListeners.set(t,[]);winListeners.get(t).push(f);},
+  removeEventListener:(t,f)=>{const l=winListeners.get(t);if(l){const i=l.indexOf(f);if(i>=0)l.splice(i,1);}},
+  NakpanelUI:{
+   lifecycle,
+   dialogs:{open(d){d.showModal();},close(d){d.close();}},
+   async fetch(path,opts){
+    fetchCalls.push({path,signal:opts?.signal});
+    if(path.includes('before='))return new Promise(r=>releasePaginate={resolve:r,signal:opts.signal});
+    if(path.includes('/tasks/41'))return {ok:true,status:200,headers:new Headers({'Content-Type':'application/json'}),json:async()=>({operation:{id:41,title:'Create backup',state:'running',target:'alpha.example'},attempts:[{number:1,state:'running',started_at:'2026-11-30T10:00:00Z'}]})};
+    return {ok:true,status:200,headers:new Headers({'Content-Type':'application/json'}),json:async()=>({})};
+   }
+  }
+ };
+ win.window=win;
+
+ const ctx=vm.createContext({
+  window:win,document:doc,URL,URLSearchParams,Headers,AbortController,DOMException,CustomEvent:MockCustomEvent,EventSource:MockEventSource,setTimeout,clearTimeout,console
+ });
+ vm.runInContext(fs.readFileSync(require.resolve('./toast.js'),'utf8'),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('./notifications.js'),'utf8'),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('./operations.js'),'utf8'),ctx);
+
+ assert.equal(sources.length,1);
+ assert.equal(sources[0].url,'/api/workspace/stream?after=10');
+
+ // Snapshot updates counts, taskDock, quick-tasks, and dispatches nakpanel:operations-update
+ sources[0].emit('snapshot',{
+  cursor:14,
+  counts:{unread:4,active_tasks:1,open_issues:0},
+  tasks:[{id:41,title:'Create backup',target:'alpha.example',state:'running',stage:'Uploading',updated_at:'2026-11-30T10:01:00Z'}]
+ });
+ assert.equal(unreadBadge.textContent,'4');
+ assert.equal(activeBadge.textContent,'1');
+ assert.equal(quickTasks.querySelectorAll('.np-op-row').length,1);
+ const dock=doc.body.querySelector('.np-task-dock');
+ assert.ok(dock);
+ assert.equal(dock.hidden,false);
+ assert.equal(dock.querySelector('.np-task-dock-count').textContent,'1 active task');
+ assert.equal(dispatchedEvents.at(-1).type,'nakpanel:operations-update');
+ assert.equal(dispatchedEvents.at(-1).detail.cursor,14);
+
+ // operation_event suppresses redundant result box when toastManager is active, and raises toast with "View task" action opening #np-operation-detail
+ sources[0].emit('operation_event',{id:201,cursor:15,kind:'task.succeeded',trigger:'manual',operation_kind:'create_backup',operation_id:41,summary:'Backup finished for alpha.example'});
+ assert.equal(resultList.querySelectorAll('[data-np-op-result-id="201"]').length,0);
+ assert.equal(resultSurface.hidden,true);
+ const toast=doc.body.querySelector('.np-toast-stack .np-toast');
+ assert.ok(toast);
+ const viewBtn=toast.querySelector('.np-toast-action');
+ assert.equal(viewBtn.textContent,'View task');
+ viewBtn.dispatchEvent({type:'click'});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(dialog.open,true);
+ assert.equal(detailTitle.textContent,'Create backup');
+
+ // Matching operation_event while modal is open live-refreshes detail modal
+ const beforeModalFetch=fetchCalls.length;
+ sources[0].emit('operation_event',{id:202,cursor:16,kind:'task.failed',trigger:'manual',operation_kind:'create_backup',operation_id:41,summary:'Post-check failed'});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(fetchCalls.length,beforeModalFetch+1);
+ // Close modal so queued toast flushes
+ dialog.close();
+ doc.dispatchEvent({type:'close',target:dialog});
+ await Promise.resolve();
+ assert.ok(doc.body.querySelector('[data-np-toast-id="op-event-202"]'));
+
+ // Start pagination in #main-content, then unmount #main-content while .np-routed-top stays mounted
+ moreBtn.dispatchEvent({type:'click'});
+ assert.ok(releasePaginate);
+ lifecycle.unmount(main);
+ assert.equal(releasePaginate.signal.aborted,true,'pagination must abort when #main-content unmounts');
+ assert.equal(sources[0].closed,false,'SSE must remain alive when only #main-content unmounts');
+ assert.equal(sources.length,1);
+
+ // Remount #main-content on new URL without reconnecting SSE
+ win.location.pathname='/sites/51';
+ win.location.search='';
+ lifecycle.mount(main);
+ assert.equal(sources.length,1);
+ assert.equal(sources[0].closed,false);
+
+ // Unmounting .np-routed-top stops SSE stream
+ lifecycle.unmount(topbar);
+ assert.equal(sources[0].closed,true,'SSE must close when .np-routed-top unmounts');
+
+ // Remount and verify pagehide destroys toastManager & taskDock
+ lifecycle.mount(topbar);
+ assert.equal(sources.length,2);
+ (winListeners.get('pagehide')||[]).forEach(fn=>fn());
+ assert.equal(sources[1].closed,true);
+ assert.equal(doc.body.querySelector('.np-toast-stack'),null);
+ assert.equal(doc.body.querySelector('.np-task-dock'),null);
+});
+
+test('SSE refreshes quick-inbox and activity rows on count changes and operation_event, and falls back to [data-np-op-results] without NakpanelToasts',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const {createLifecycle}=require('./navigation.js');
+
+ class MockClassList{
+  constructor(){this.set=new Set();}
+  add(...n){n.forEach(x=>this.set.add(x));}
+  remove(...n){n.forEach(x=>this.set.delete(x));}
+  toggle(n,f){if(f===undefined)f=!this.set.has(n);if(f)this.set.add(n);else this.set.delete(n);return f;}
+  contains(n){return this.set.has(n);}
+ }
+ class MockNode{
+  constructor(tag,doc){
+   this.tagName=tag.toUpperCase();this.ownerDocument=doc;this.children=[];this.parentNode=null;
+   this.dataset={};this.attrs={};this.style={};this.classList=new MockClassList();this._className='';
+   this.hidden=false;this.textContent='';this.listeners=new Map();this.disabled=false;this.open=false;
+  }
+  set className(v){this._className=String(v||'');this.classList.set=new Set(this._className.split(/\s+/).filter(Boolean));}
+  get className(){return this._className;}
+  set id(v){this.attrs.id=String(v);}
+  get id(){return this.attrs.id||'';}
+  get firstChild(){return this.children[0]||null;}
+  get nextSibling(){if(!this.parentNode)return null;const i=this.parentNode.children.indexOf(this);return i>=0&&i+1<this.parentNode.children.length?this.parentNode.children[i+1]:null;}
+  get isConnected(){let c=this;while(c){if(c===this.ownerDocument.body||c===this.ownerDocument.documentElement)return true;c=c.parentNode;}return false;}
+  insertBefore(n,ref){if(!n)return n;if(n.remove)n.remove();n.parentNode=this;if(!ref){this.children.push(n);return n;}const i=this.children.indexOf(ref);if(i<0)this.children.push(n);else this.children.splice(i,0,n);return n;}
+  append(...nodes){for(const n of nodes){if(!n)continue;if(typeof n==='object'&&n.remove)n.remove();this.children.push(n);if(typeof n==='object')n.parentNode=this;}}
+  prepend(...nodes){for(let i=nodes.length-1;i>=0;i--){const n=nodes[i];if(!n)continue;if(n.remove)n.remove();this.children.unshift(n);n.parentNode=this;}}
+  remove(){if(this.parentNode){const i=this.parentNode.children.indexOf(this);if(i>=0)this.parentNode.children.splice(i,1);this.parentNode=null;}}
+  replaceChildren(...nodes){this.children.slice().forEach(n=>n.remove());this.append(...nodes);}
+  setAttribute(k,v){this.attrs[k]=String(v);if(k==='class')this.className=v;}
+  removeAttribute(k){delete this.attrs[k];}
+  getAttribute(k){return Object.prototype.hasOwnProperty.call(this.attrs,k)?this.attrs[k]:null;}
+  hasAttribute(k){return Object.prototype.hasOwnProperty.call(this.attrs,k);}
+  toggleAttribute(k,f){if(f)this.setAttribute(k,'');else this.removeAttribute(k);}
+  addEventListener(t,fn,c=false){const k=t+':'+Boolean(c);if(!this.listeners.has(k))this.listeners.set(k,[]);this.listeners.get(k).push(fn);}
+  removeEventListener(t,fn,c=false){const k=t+':'+Boolean(c);const l=this.listeners.get(k);if(l){const i=l.indexOf(fn);if(i>=0)l.splice(i,1);}}
+  dispatchEvent(ev){if(!ev.target)ev.target=this;if(!ev.preventDefault)ev.preventDefault=()=>{};if(!ev.stopImmediatePropagation)ev.stopImmediatePropagation=()=>{};(this.listeners.get(ev.type+':true')||[]).slice().forEach(f=>f(ev));(this.listeners.get(ev.type+':false')||[]).slice().forEach(f=>f(ev));if(this.parentNode)this.parentNode.dispatchEvent(ev);}
+  contains(n){return n===this||this.children.some(c=>typeof c==='object'&&c.contains(n));}
+  matches(sel){
+   const toks=sel.match(/(#[a-zA-Z0-9_-]+|\[[^\]]+\]|\.[^.\[\s]+|[a-zA-Z0-9_-]+)/g)||[sel];
+   return toks.every(tok=>{
+    if(tok.startsWith('#'))return this.id===tok.slice(1);
+    if(tok.startsWith('.'))return this.classList.contains(tok.slice(1));
+    if(tok.startsWith('[')){
+     const inner=tok.slice(1,-1),eq=inner.indexOf('=');
+     if(eq<0){if(inner.startsWith('data-')){const key=inner.slice(5).replace(/-([a-z])/g,(_m,c)=>c.toUpperCase());return this.dataset[key]!==undefined;}return inner==='open'?this.open||this.hasAttribute('open'):this.hasAttribute(inner);}
+     const attr=inner.slice(0,eq),val=inner.slice(eq+1).replace(/^"|"$/g,'');
+     if(attr.startsWith('data-')){const key=attr.slice(5).replace(/-([a-z])/g,(_m,c)=>c.toUpperCase());return this.dataset[key]!==undefined&&String(this.dataset[key])===val;}
+     return this.getAttribute(attr)===val;
+    }
+    return this.tagName===tok.toUpperCase();
+   });
+  }
+  querySelectorAll(sel){const out=[];for(const c of this.children){if(typeof c!=='object')continue;if(c.matches(sel))out.push(c);out.push(...c.querySelectorAll(sel));}return out;}
+  querySelector(sel){return this.querySelectorAll(sel)[0]||null;}
+  closest(sel){let c=this;while(c){if(c.matches&&c.matches(sel))return c;c=c.parentNode;}return null;}
+ }
+
+ const docListeners=new Map(),sources=[],fetchPaths=[];
+ const doc={
+  hidden:false,activeElement:null,
+  createElement:t=>new MockNode(t,doc),
+  createElementNS:(_ns,t)=>new MockNode(t,doc),
+  createTextNode:text=>({textContent:text}),
+  addEventListener:(t,f,c=false)=>{const k=t+':'+Boolean(c);if(!docListeners.has(k))docListeners.set(k,[]);docListeners.get(k).push(f);},
+  removeEventListener(){},
+  dispatchEvent(){},
+  querySelector:s=>doc.body.querySelector(s),
+  querySelectorAll:s=>doc.body.querySelectorAll(s)
+ };
+ doc.documentElement=new MockNode('html',doc);
+ doc.body=new MockNode('body',doc);
+ doc.body.dataset.npRole='admin';
+ doc.documentElement.append(doc.body);
+
+ const topbar=new MockNode('header',doc);topbar.className='np-routed-top';
+ const shell=new MockNode('div',doc);shell.dataset.npOperationsShell='';shell.dataset.npOperationsScope='';shell.dataset.npOperationsCursor='1';
+ const unreadBadge=new MockNode('span',doc);unreadBadge.dataset.npOpCount='unread';unreadBadge.textContent='0';
+ const issuesBadge=new MockNode('span',doc);issuesBadge.dataset.npOpCount='open_issues';issuesBadge.textContent='0';
+ const inboxPanel=new MockNode('section',doc);inboxPanel.id='np-op-inbox';inboxPanel.hidden=true;
+ const quickInbox=new MockNode('div',doc);quickInbox.dataset.npOpQuickInbox='';quickInbox.dataset.npNotificationList='';quickInbox.dataset.npNotificationDensity='compact';
+ inboxPanel.append(quickInbox);
+ const shellStatus=new MockNode('span',doc);shellStatus.dataset.npOpShellStatus='';
+ const resultSurface=new MockNode('section',doc);resultSurface.dataset.npOpResults='';resultSurface.hidden=true;
+ const resultList=new MockNode('div',doc);resultList.dataset.npOpResultList='';
+ resultSurface.append(resultList);
+ shell.append(unreadBadge,issuesBadge,inboxPanel,shellStatus,resultSurface);
+ topbar.append(shell);
+
+ const main=new MockNode('main',doc);main.id='main-content';
+ const opsPanel=new MockNode('section',doc);opsPanel.dataset.npOperations='';opsPanel.dataset.npOperationsView='issues';
+ const opRows=new MockNode('div',doc);opRows.dataset.npOpRows='';
+ opsPanel.append(opRows);main.append(opsPanel);
+ doc.body.append(topbar,main);
+
+ class MockEventSource{
+  constructor(url){this.url=url;this.listeners=new Map();this.closed=false;sources.push(this);}
+  addEventListener(t,fn){if(!this.listeners.has(t))this.listeners.set(t,[]);this.listeners.get(t).push(fn);}
+  emit(t,data){(this.listeners.get(t)||[]).forEach(fn=>fn({data:JSON.stringify(data)}));}
+  close(){this.closed=true;}
+ }
+ const win={
+  document:doc,
+  location:{pathname:'/activity',search:'',href:'https://panel.example/activity',origin:'https://panel.example'},
+  EventSource:MockEventSource,
+  setTimeout,clearTimeout,
+  addEventListener(){},removeEventListener(){},
+  NakpanelUI:{
+   lifecycle:createLifecycle(),
+   async fetch(path){
+    fetchPaths.push(path);
+    if(path.includes('view=inbox'))return {ok:true,status:200,headers:new Headers({'Content-Type':'application/json'}),json:async()=>({notifications:[{id:99,title:'New alert',summary:'Disk 90%',created_at:'2026-11-30T10:00:00Z'}],counts:{unread:2,open_issues:1}})};
+    return {ok:true,status:200,headers:new Headers({'Content-Type':'application/json'}),json:async()=>({issues:[{id:55,title:'Disk high',target:'node1',severity:'warning',state:'open',observed_at:'2026-11-30T10:00:00Z'}],counts:{unread:2,open_issues:1},checked_at:'2026-11-30T10:00:00Z'})};
+   }
+  }
+ };
+ win.window=win;
+
+ // Note: toast.js is NOT loaded here, so NakpanelToasts is unavailable.
+ const ctx=vm.createContext({window:win,document:doc,URL,URLSearchParams,Headers,AbortController,DOMException,EventSource:MockEventSource,setTimeout,clearTimeout,console});
+ vm.runInContext(fs.readFileSync(require.resolve('./notifications.js'),'utf8'),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('./operations.js'),'utf8'),ctx);
+
+ // Unread count change refreshes both quick-inbox and /activity rows
+ sources[0].emit('snapshot',{cursor:2,counts:{unread:2,active_tasks:0,open_issues:1},tasks:[]});
+ await new Promise(r=>setImmediate(r));
+ assert.ok(fetchPaths.some(p=>p.includes('view=inbox')));
+ assert.ok(fetchPaths.some(p=>p.includes('view=issues')));
+ assert.equal(opRows.querySelectorAll('[data-np-op-row-id="55"]').length,1);
+
+ // Without NakpanelToasts, terminal operation_event falls back to [data-np-op-results]
+ inboxPanel.hidden=false;
+ const beforeEventFetches=fetchPaths.length;
+ sources[0].emit('operation_event',{id:301,cursor:3,kind:'task.failed',trigger:'manual',operation_id:77,summary:'Restore failed'});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(resultList.querySelectorAll('[data-np-op-result-id="301"]').length,1);
+ assert.equal(resultSurface.hidden,false);
+ assert.ok(fetchPaths.slice(beforeEventFetches).some(p=>p.includes('view=inbox')));
+ assert.ok(fetchPaths.slice(beforeEventFetches).some(p=>p.includes('view=issues')));
+
+ // auth_expired closes EventSource and sets stale 401 session expired message
+ sources[0].emit('auth_expired',{});
+ assert.equal(sources[0].closed,true);
+ assert.match(shellStatus.textContent,/session expired/i);
+ assert.equal(doc.documentElement.hasAttribute('data-np-operations-stale'),true);
+});

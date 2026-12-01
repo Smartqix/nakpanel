@@ -231,7 +231,7 @@ const requiredPHPIntentQuery = `WITH active_php_plans AS (
  SELECT DISTINCT btrim(version) AS version FROM (
   SELECT php_version AS version FROM sites
   UNION SELECT desired_php_version FROM sites
-  UNION SELECT php_version FROM php_applications
+  UNION SELECT php_version FROM php_applications WHERE hosting_mode='managed'
  ) execution_intent WHERE btrim(version) <> ''
 ), offered_php AS (
  SELECT btrim(version) AS version FROM (

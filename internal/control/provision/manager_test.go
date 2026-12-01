@@ -2,6 +2,7 @@ package provision
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -45,7 +46,7 @@ func (s *fakeDomainSettingsStore) UpdateSiteSettings(_ context.Context, req type
 	return nil
 }
 func (s *fakeDomainSettingsStore) UpdateSitePHPSettings(_ context.Context, req types.UpdateSitePHPSettingsReq) error {
-	s.req = types.UpdateSiteSettingsReq{SiteID: req.SiteID, Section: "php", DesiredStatus: req.DesiredStatus, DesiredPHPVersion: req.DesiredPHPVersion, DesiredHTTPSRedirect: req.DesiredHTTPSRedirect}
+	s.req = types.UpdateSiteSettingsReq{SiteID: req.SiteID, Section: "php", DesiredPHPVersion: req.DesiredPHPVersion}
 	return nil
 }
 
@@ -646,11 +647,19 @@ func TestManagerEnforcesDomainSettingCapabilities(t *testing.T) {
 	if !errors.Is(err, ErrForbidden) {
 		t.Fatalf("PHP settings error = %v, want ErrForbidden", err)
 	}
-	err = manager.UpdateSiteSettings(context.Background(), client, types.UpdateSiteSettingsReq{SiteID: 7, Section: "hosting", DesiredStatus: "active", DesiredPHPVersion: "8.3", DesiredHTTPSRedirect: true})
+	err = manager.UpdateSiteSettings(context.Background(), client, types.UpdateSiteSettingsReq{SiteID: 7, Section: "hosting", PreserveStatus: true, DesiredHTTPSRedirect: true})
 	if !errors.Is(err, ErrForbidden) {
 		t.Fatalf("HTTPS redirect error = %v, want ErrForbidden", err)
 	}
-	err = manager.UpdateSiteSettings(context.Background(), client, types.UpdateSiteSettingsReq{SiteID: 7, Section: "hosting", DesiredStatus: "suspended", DesiredPHPVersion: "8.3"})
+	err = manager.UpdateSiteSettings(context.Background(), client, types.UpdateSiteSettingsReq{SiteID: 7, Section: "hosting", PreserveStatus: true, DesiredHTTPSRedirect: false})
+	if !errors.Is(err, ErrForbidden) {
+		t.Fatalf("disabling HTTPS without permission: %v", err)
+	}
+	err = manager.UpdateSiteSettings(context.Background(), client, types.UpdateSiteSettingsReq{SiteID: 7, Section: "hosting", DesiredStatus: "active", PreserveHTTPSRedirect: true, DesiredPHPVersion: "8.3"})
+	if !errors.Is(err, ErrForbidden) {
+		t.Fatalf("hosting form changed PHP without permission: %v", err)
+	}
+	err = manager.UpdateSiteSettings(context.Background(), client, types.UpdateSiteSettingsReq{SiteID: 7, Section: "hosting", DesiredStatus: "suspended", PreserveHTTPSRedirect: true})
 	if err != nil {
 		t.Fatalf("hosting status update error = %v", err)
 	}
@@ -668,19 +677,68 @@ func TestManagerValidatesCombinedPHPSettingsBeforeStore(t *testing.T) {
 	)
 	client := auth.SessionUser{ID: 2, Role: auth.RoleClient}
 	err := manager.UpdateSitePHPSettings(context.Background(), client, types.UpdateSitePHPSettingsReq{
-		SiteID: 7, DesiredStatus: "active", DesiredPHPVersion: "8.2",
+		SiteID: 7, DesiredPHPVersion: "8.2",
 	})
 	if err == nil || store.req.SiteID != 0 {
 		t.Fatalf("uninstalled PHP reached store: err=%v req=%#v", err, store.req)
 	}
 	err = manager.UpdateSitePHPSettings(context.Background(), client, types.UpdateSitePHPSettingsReq{
-		SiteID: 7, DesiredStatus: "active", DesiredPHPVersion: "8.3",
+		SiteID: 7, DesiredPHPVersion: "8.3",
 	})
 	if err != nil {
 		t.Fatalf("installed PHP rejected: %v", err)
 	}
 	if store.req.SiteID != 7 || store.req.DesiredPHPVersion != "8.3" {
 		t.Fatalf("stored request = %#v", store.req)
+	}
+}
+
+type resetSitePolicyStore struct {
+	fakeDomainSettingsStore
+	controlquota.AccountServiceStore
+	scope string
+}
+
+func (s *resetSitePolicyStore) ResetSitePolicy(_ context.Context, _, _ int64, scope string) error {
+	s.scope = scope
+	return nil
+}
+
+func (s *resetSitePolicyStore) SetSitePolicy(_ context.Context, _, _ int64, patch json.RawMessage) error {
+	s.scope = string(patch)
+	return nil
+}
+
+func TestManagerRequiresPHPPermissionForGenericPHPPatches(t *testing.T) {
+	store := &resetSitePolicyStore{fakeDomainSettingsStore: fakeDomainSettingsStore{domain: "owned.test"}}
+	client := auth.SessionUser{ID: 2, Role: auth.RoleClient}
+	manager := NewManager(nil, WithQuotaStore(store), WithAccessPolicy(capabilityAccessPolicy{fakeAccessPolicy: fakeAccessPolicy{allow: true}}))
+	for _, patch := range []string{`{"php":{"memory_limit_mb":32}}`, `{"web":{},"php":{}}`} {
+		err := manager.SetSitePolicy(context.Background(), client, 7, json.RawMessage(patch))
+		if !errors.Is(err, ErrForbidden) || store.scope != "" {
+			t.Fatalf("unauthorized PHP patch reached the store: scope=%q err=%v", store.scope, err)
+		}
+	}
+	if err := manager.SetSitePolicy(context.Background(), client, 7, json.RawMessage(`{"web":{}}`)); err != nil || store.scope != `{"web":{}}` {
+		t.Fatalf("web-only edit was refused: scope=%q err=%v", store.scope, err)
+	}
+}
+
+func TestManagerRequiresPHPPermissionForPHPReset(t *testing.T) {
+	store := &resetSitePolicyStore{fakeDomainSettingsStore: fakeDomainSettingsStore{domain: "owned.test"}}
+	client := auth.SessionUser{ID: 2, Role: auth.RoleClient}
+	for _, permitted := range []bool{false, true} {
+		manager := NewManager(nil, WithQuotaStore(store), WithAccessPolicy(capabilityAccessPolicy{fakeAccessPolicy: fakeAccessPolicy{allow: true}, php: permitted}))
+		for _, scope := range []string{"php", "all"} {
+			store.scope = ""
+			err := manager.ResetSitePolicy(context.Background(), client, 7, scope)
+			if permitted && (err != nil || store.scope != scope) {
+				t.Fatalf("authorized %s reset: scope=%q err=%v", scope, store.scope, err)
+			}
+			if !permitted && (!errors.Is(err, ErrForbidden) || store.scope != "") {
+				t.Fatalf("unauthorized %s reset: scope=%q err=%v", scope, store.scope, err)
+			}
+		}
 	}
 }
 

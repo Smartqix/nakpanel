@@ -109,3 +109,15 @@ and surface colors resolve through `--np-*` tokens; status tints remain literal.
   (`--np-ink:#1f2733`, table td 13px, page-head p 13px). All verifier-grepped
   class names and the `content:attr(data-label)` responsive-table pattern are
   unchanged.
+
+---
+
+## Nakroteck Brand & Shell Unification (Active Design Truth)
+
+The August 2026 cobalt/graphite ERP restyle above is superseded by the unified
+Nakroteck-branded design system (`#a6389e` magenta-orchid, `#6503a6` deep
+violet, `#1a1a2e` / `#140e20` plum chrome, Tailwind CSS `v4.3.5` cascade
+layers, unified Light & Dark themes, and single `RoutedDashboardPage` shell).
+
+- Authoritative specification: [docs/UI_UX_DESIGN_SYSTEM.md](docs/UI_UX_DESIGN_SYSTEM.md)
+- Brand research & WCAG 2.2 AA audit: [docs/UI_UX_RESEARCH.md](docs/UI_UX_RESEARCH.md)

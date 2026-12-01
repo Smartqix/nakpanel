@@ -47,7 +47,7 @@ func (s *Server) handleSubscriptionPolicy(w http.ResponseWriter, r *http.Request
 	}
 	patch := json.RawMessage(strings.TrimSpace(r.Form.Get("policy_patch")))
 	if len(patch) == 0 || (string(patch) == "{}" && hasTypedSitePolicyFields(r)) {
-		patch, err = typedSitePolicyPatch(r)
+		patch, err = typedSitePolicyPatch(r, false)
 		if err != nil {
 			http.Error(w, "Invalid domain policy", http.StatusBadRequest)
 			return
@@ -70,7 +70,7 @@ func hasTypedSitePolicyFields(r *http.Request) bool {
 	return false
 }
 
-func typedSitePolicyPatch(r *http.Request) (json.RawMessage, error) {
+func typedSitePolicyPatch(r *http.Request, phpOnly bool) (json.RawMessage, error) {
 	number := func(name string) (int, error) {
 		value := strings.TrimSpace(r.Form.Get(name))
 		if value == "" {
@@ -84,7 +84,7 @@ func typedSitePolicyPatch(r *http.Request) (json.RawMessage, error) {
 	}
 	boolValue := func(name string) bool { return formBoolDefault(r, name, false) }
 	patch := make(map[string]any)
-	if _, exists := r.Form["site_preferred_domain"]; exists {
+	if _, exists := r.Form["site_preferred_domain"]; !phpOnly && exists {
 		numericNames := []string{
 			"site_body_limit", "site_cache_ttl", "site_request_rate", "site_request_burst",
 			"site_max_connections", "site_connect_timeout", "site_read_timeout",
@@ -122,38 +122,36 @@ func typedSitePolicyPatch(r *http.Request) (json.RawMessage, error) {
 			"fastcgi_microcache":      boolValue("site_fastcgi_microcache"),
 		}
 	}
-	if _, exists := r.Form["site_fpm_mode"]; exists {
-		numericNames := []string{
-			"site_fpm_children", "site_fpm_requests", "site_fpm_idle", "site_fpm_terminate",
-			"site_php_memory", "site_php_execution", "site_php_input", "site_php_post",
-			"site_php_upload", "site_php_opcache_memory",
-		}
-		numbers := make(map[string]int, len(numericNames))
-		for _, name := range numericNames {
-			value, err := number(name)
+	php := make(map[string]any)
+	if r.Form.Has("site_fpm_mode") {
+		php["fpm_mode"] = strings.TrimSpace(r.Form.Get("site_fpm_mode"))
+	}
+	for field, key := range map[string]string{
+		"site_fpm_children": "fpm_max_children", "site_fpm_requests": "fpm_max_requests",
+		"site_fpm_idle": "fpm_idle_timeout_seconds", "site_fpm_terminate": "request_terminate_timeout_seconds",
+		"site_php_memory": "memory_limit_mb", "site_php_execution": "max_execution_seconds",
+		"site_php_input": "max_input_seconds", "site_php_post": "post_max_mb",
+		"site_php_upload": "upload_max_mb", "site_php_opcache_memory": "opcache_memory_mb",
+	} {
+		if r.Form.Has(field) {
+			value, err := number(field)
 			if err != nil {
 				return nil, err
 			}
-			numbers[name] = value
+			php[key] = value
 		}
-		patch["php"] = map[string]any{
-			"fpm_mode":                          strings.TrimSpace(r.Form.Get("site_fpm_mode")),
-			"fpm_max_children":                  numbers["site_fpm_children"],
-			"fpm_max_requests":                  numbers["site_fpm_requests"],
-			"fpm_idle_timeout_seconds":          numbers["site_fpm_idle"],
-			"request_terminate_timeout_seconds": numbers["site_fpm_terminate"],
-			"memory_limit_mb":                   numbers["site_php_memory"],
-			"max_execution_seconds":             numbers["site_php_execution"],
-			"max_input_seconds":                 numbers["site_php_input"],
-			"post_max_mb":                       numbers["site_php_post"],
-			"upload_max_mb":                     numbers["site_php_upload"],
-			"log_errors":                        boolValue("site_php_log_errors"),
-			"display_errors":                    boolValue("site_php_display_errors"),
-			"allow_url_fopen":                   boolValue("site_php_url_fopen"),
-			"opcache_enabled":                   boolValue("site_php_opcache"),
-			"opcache_memory_mb":                 numbers["site_php_opcache_memory"],
-			"exec_enabled":                      boolValue("site_php_exec"),
+	}
+	for field, key := range map[string]string{
+		"site_php_log_errors": "log_errors", "site_php_display_errors": "display_errors",
+		"site_php_url_fopen": "allow_url_fopen", "site_php_opcache": "opcache_enabled",
+		"site_php_exec": "exec_enabled",
+	} {
+		if r.Form.Has(field) {
+			php[key] = boolValue(field)
 		}
+	}
+	if len(php) > 0 {
+		patch["php"] = php
 	}
 	encoded, err := json.Marshal(patch)
 	return json.RawMessage(encoded), err
@@ -185,7 +183,7 @@ func (s *Server) handleSitePolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	patch := json.RawMessage(strings.TrimSpace(r.Form.Get("policy_patch")))
 	if len(patch) == 0 || (string(patch) == "{}" && hasTypedSitePolicyFields(r)) {
-		patch, err = typedSitePolicyPatch(r)
+		patch, err = typedSitePolicyPatch(r, false)
 		if err != nil {
 			http.Error(w, "Invalid domain policy", http.StatusBadRequest)
 			return
@@ -200,16 +198,25 @@ func (s *Server) handleSitePolicy(w http.ResponseWriter, r *http.Request) {
 }
 
 func redirectSitePolicy(w http.ResponseWriter, r *http.Request, user auth.SessionUser, id int64) {
-	tab := strings.TrimSpace(r.Form.Get("policy_return_tab"))
-	if tab == "web-server" {
-		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(id, 10)+"/web-server?notice=policy-saved"), http.StatusSeeOther)
+	target := "/sites/" + strconv.FormatInt(id, 10)
+	switch r.Form.Get("policy_return_tab") {
+	case "web-server":
+		target += "/web-server?notice=policy-saved"
+	case "php":
+		target += "?tab=php&notice=policy-saved"
+	default:
+		target += "?tab=hosting&notice=policy-saved"
+	}
+	sitePolicyResult(w, r, user, target)
+}
+
+func sitePolicyResult(w http.ResponseWriter, r *http.Request, user auth.SessionUser, target string) {
+	location := supportRedirectPath(r, user, target)
+	if wantsSPAJSON(r) {
+		writeSPAJSON(w, http.StatusAccepted, map[string]any{"ok": true, "location": location})
 		return
 	}
-	if tab == "php" {
-		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(id, 10)+"?tab=php&notice=policy-saved"), http.StatusSeeOther)
-		return
-	}
-	http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(id, 10)+"?tab=hosting&notice=policy-saved"), http.StatusSeeOther)
+	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 
 func (s *Server) handleSFTPIdentity(w http.ResponseWriter, r *http.Request) {

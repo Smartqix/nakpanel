@@ -26,6 +26,9 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		t.Skip("set NAKPANEL_DOMAIN_UI_PREVIEW=1 for browser QA")
 	}
 	data, actions := domainDesignFixture()
+	data.Sites[0].LastSuccessfulWebsiteCheck = dashboard.NullableTime{
+		Time: time.Date(2026, 11, 22, 18, 45, 16, 0, time.UTC), Valid: true,
+	}
 	actions.CanCreateDatabase, actions.CanIssueCertificate = true, true
 	expiry := dashboard.NullableTime{Time: time.Now().Add(90 * 24 * time.Hour), Valid: true}
 	data.Sites[0].TLSExpiresAt, data.Sites[0].TLSAutoRenew = expiry, true

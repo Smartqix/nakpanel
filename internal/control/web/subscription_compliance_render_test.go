@@ -43,7 +43,7 @@ func TestServicePlanMobileCardsKeepCellLabels(t *testing.T) {
 	if !strings.Contains(css, selector) {
 		t.Fatalf("service-plan mobile cards must expose their data-label values")
 	}
-	if !strings.Contains(css, ".np-bulk-bar input,.np-select-cell input{accent-color:var(--np-primary);height:18px;min-width:18px;width:18px}") {
+	if !strings.Contains(css, ".np-select-cell input,.np-bulk-bar input{width:18px;min-width:18px;height:18px;accent-color:var(--np-primary)}") {
 		t.Fatalf("bulk-selection checkboxes must not inherit the form input minimum width")
 	}
 }
