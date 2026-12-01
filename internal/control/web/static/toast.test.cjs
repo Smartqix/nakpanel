@@ -295,8 +295,8 @@ test('toast accessibility uses ariaNotify when available and live-region fallbac
   mgr1.show({ title: 'Backup finished', message: 'Archive ready', tone: 'success', actionLabel: 'View task', onAction: () => {} });
   mgr1.show({ title: 'SSL failed', message: 'Certificate invalid', tone: 'error' });
   assert.deepEqual(calls, [
-    { text: 'Backup finished. Archive ready. Actions available', opts: { priority: 'polite' } },
-    { text: 'SSL failed. Certificate invalid', opts: { priority: 'assertive' } }
+    { text: 'Backup finished. Archive ready. Actions available', opts: { priority: 'normal' } },
+    { text: 'SSL failed. Certificate invalid', opts: { priority: 'high' } }
   ]);
   mgr1.destroy();
 
@@ -311,6 +311,14 @@ test('toast accessibility uses ariaNotify when available and live-region fallbac
   assert.equal(assertive.className, 'np-sr-only');
   assert.equal(assertive.textContent, 'Deploy failed');
   mgr2.destroy();
+});
+
+test('subscription feedback stays available if the browser rejects a native announcement', () => {
+  const { doc, env } = createEnv({ ariaNotify() { throw new TypeError('Announcement rejected'); } });
+  const manager = createToastManager(env);
+  manager.show({ message: 'Subscription created.', tone: 'success' });
+  assert.equal(doc.body.querySelector('[aria-live="polite"]').textContent, 'Subscription created.');
+  manager.destroy();
 });
 
 test('error toasts persist and hover/focus pause auto-dismiss timers', () => {

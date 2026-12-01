@@ -67,12 +67,16 @@
     function announce(text, tone, hasAction) {
       if (!text && !hasAction) return;
       const announcement = hasAction ? (text ? text + '. Actions available' : 'Actions available') : text;
-      const priority = tone === 'error' ? 'assertive' : 'polite';
+      const urgent = tone === 'error';
       if (typeof doc.ariaNotify === 'function') {
-        doc.ariaNotify(announcement, { priority });
-        return;
+        try {
+          doc.ariaNotify(announcement, { priority: urgent ? 'high' : 'normal' });
+          return;
+        } catch {
+          // Use the live region if the browser rejects the announcement.
+        }
       }
-      const target = priority === 'assertive' ? assertiveLive : politeLive;
+      const target = urgent ? assertiveLive : politeLive;
       target.textContent = '';
       target.textContent = announcement;
     }
