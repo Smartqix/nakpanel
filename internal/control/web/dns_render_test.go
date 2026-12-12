@@ -118,7 +118,7 @@ func TestDomainDNSRendersParentZoneOriginsAndAllRecordTypes(t *testing.T) {
 	body := renderDNSPage(t, data, view)
 	for _, want := range []string{
 		"Parent zone", "Records are served from <strong>example.test</strong>",
-		"Apply DNS Template", "local override", "system", "10 5 5060 sip.example.test",
+		"Preview DNS changes", "local override", "system", "10 5 5060 sip.example.test",
 		"Use separate zone", "Reset zone", "Advanced zone settings",
 		`data-np-dns-record-form`, "System-managed record", "Changing placement moves",
 		"Authorize zone changes", `aria-label="Search DNS records"`,

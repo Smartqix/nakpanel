@@ -160,3 +160,15 @@ func TestClassifyAgentErrorMapsMissingAndEditorLimit(t *testing.T) {
 		t.Fatalf("editor limit error=%v", err)
 	}
 }
+
+func TestFileManagerOnlyForHostedFiles(t *testing.T) {
+	for _, mode := range []string{"", "static", "spa", "dns", "mail", "alias", "forward"} {
+		store := &fakeStore{site: Site{ID: 7, Delivery: types.WebDelivery{Mode: mode}}}
+		manager := &Manager{store: store}
+		_, err := manager.Site(context.Background(), auth.SessionUser{Role: auth.RoleAdmin}, 7)
+		allowed := mode == "" || mode == "static" || mode == "spa"
+		if (allowed && err != nil) || (!allowed && !errors.Is(err, ErrNotFound)) {
+			t.Errorf("%q: %v", mode, err)
+		}
+	}
+}

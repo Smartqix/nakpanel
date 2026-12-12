@@ -121,7 +121,7 @@ release upgrade as an ordinary application update.
 
 ## Quick start
 
-For local development, install Go **1.26.9**, PostgreSQL, Git and
+For local development, install Go **1.26.12**, PostgreSQL, Git and
 [Task](https://taskfile.dev/). Create an empty development database and configure
 your local role/DSN first; see [Local development](docs/DEVELOPMENT.md).
 

@@ -21,7 +21,7 @@ type serverBackupService interface {
 	DeleteBackupDestination(context.Context, string, int64, string) error
 	TestBackupDestinationByName(context.Context, string) (types.TestBackupDestinationResult, error)
 	InitBackupKey(context.Context, int64, string, bool) (string, string, error)
-	BackupKeyFingerprint(context.Context) (string, bool)
+	BackupKeyFingerprint(context.Context) (string, bool, error)
 	QueueServerBackup(context.Context, string, int64, string, bool) (int64, error)
 	ListServerBackups(context.Context, int) ([]serveradmin.ServerBackup, error)
 }
@@ -62,10 +62,16 @@ func (s *Server) handleServerBackupStatus(w http.ResponseWriter, r *http.Request
 		writeSPAError(w, http.StatusBadGateway, "Server backups could not be listed")
 		return
 	}
-	fingerprint, keyPresent := service.BackupKeyFingerprint(r.Context())
+	fingerprint, keyPresent, err := service.BackupKeyFingerprint(r.Context())
+	if err != nil {
+		writeSPAError(w, http.StatusServiceUnavailable, "Cannot read the archive key. Check the server secret store and keyring.")
+		return
+	}
+	state, guidance := serveradmin.RecoveryStatus(destinations, keyPresent, time.Now())
+	w.Header().Set("Cache-Control", "no-store")
 	writeSPAJSON(w, http.StatusOK, map[string]any{
-		"ok":              true,
-		"key_present":     keyPresent,
+		"ok":          true,
+		"key_present": keyPresent, "recovery_status": state, "recovery_guidance": guidance,
 		"key_fingerprint": fingerprint,
 		"destinations":    destinations,
 		"backups":         backups,
@@ -74,6 +80,7 @@ func (s *Server) handleServerBackupStatus(w http.ResponseWriter, r *http.Request
 }
 
 type serverBackupDestinationInput struct {
+	CreateOnly      bool            `json:"create_only"`
 	Name            string          `json:"name"`
 	Kind            string          `json:"kind"`
 	Enabled         *bool           `json:"enabled,omitempty"`
@@ -111,6 +118,7 @@ func (s *Server) handleServerBackupSaveDestination(w http.ResponseWriter, r *htt
 		return
 	}
 	params := serveradmin.SaveBackupDestinationParams{
+		CreateOnly:      input.CreateOnly,
 		Name:            input.Name,
 		Kind:            input.Kind,
 		Enabled:         true,
@@ -193,6 +201,10 @@ func (s *Server) handleServerBackupTestDestination(w http.ResponseWriter, r *htt
 		writeSPAError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	if !result.OK {
+		writeSPAError(w, http.StatusBadGateway, "Destination probe failed. Check the endpoint, credentials and read, write and delete permissions.")
+		return
+	}
 	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "result": result})
 }
 
@@ -244,6 +256,7 @@ func (s *Server) handleServerBackupKeyInit(w http.ResponseWriter, r *http.Reques
 		writeSPAError(w, http.StatusBadRequest, "Invalid payload")
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	encoded, fingerprint, err := service.InitBackupKey(r.Context(), user.ID, "", input.Force)
 	if err != nil {
 		writeSPAError(w, http.StatusBadRequest, err.Error())

@@ -84,6 +84,7 @@ func ValidateSFTPRelativeRoot(value string) error {
 
 func NormalizeCreateSiteRequest(req types.CreateSiteReq) types.CreateSiteReq {
 	return types.CreateSiteReq{
+		IncludeWWW:        req.IncludeWWW,
 		SecureWithSSL:     req.SecureWithSSL,
 		RequestedByUserID: req.RequestedByUserID,
 		SiteID:            req.SiteID,
@@ -126,6 +127,9 @@ func validateCreateSiteRequest(req types.CreateSiteReq, validateUsername bool) e
 	}
 	if req.Docroot != "" {
 		return errors.New("docroot must be empty because it is derived by the agent")
+	}
+	if err := ValidateDelivery(req.Domain, req.Limits.Delivery, req.SecureWithSSL); err != nil {
+		return err
 	}
 	if err := validateRuntimeLimits(req.Limits); err != nil {
 		return err
@@ -200,6 +204,24 @@ func ValidateDomain(domain string) error {
 		if !labelRE.MatchString(label) {
 			return fmt.Errorf("domain label %q is invalid", label)
 		}
+	}
+	return nil
+}
+
+// ValidateDelivery runs both before reserving a name and at the agent boundary.
+// Redirect targets are bare hostnames. The renderer supplies scheme and path.
+func ValidateDelivery(domain string, d types.WebDelivery, ssl bool) error {
+	switch d.Mode {
+	case "", "dns", "mail", "static", "spa":
+		if d.Target != "" || (ssl && d.NoWebsite()) {
+			return errors.New("unexpected web destination or certificate")
+		}
+	case "forward", "alias":
+		if ValidateDomain(d.Target) != nil || d.Target != NormalizeDomain(d.Target) || strings.TrimPrefix(d.Target, "www.") == strings.TrimPrefix(domain, "www.") || net.ParseIP(d.Target) != nil {
+			return errors.New("choose a different destination hostname")
+		}
+	default:
+		return errors.New("unknown hosting type")
 	}
 	return nil
 }

@@ -103,7 +103,7 @@ func (s *SQLStore) SiteIdentity(ctx context.Context, siteID int64) (SiteIdentity
 account.username,site.domain,site.php_version,application.hosting_mode
 FROM sites site JOIN subscriptions subscription ON subscription.id=site.subscription_id
 JOIN subscription_system_accounts account ON account.subscription_id=subscription.id
-JOIN php_applications application ON application.site_id=site.id WHERE site.id=$1`, siteID).Scan(
+JOIN php_applications application ON application.site_id=site.id WHERE site.id=$1 AND site.web_mode=''`, siteID).Scan(
 		&item.SiteID, &item.SubscriptionID, &item.CustomerID, &item.Username,
 		&item.Domain, &item.PHPVersion, &item.HostingMode,
 	)
@@ -180,7 +180,7 @@ CASE WHEN customer.reseller_id IS NULL THEN TRUE ELSE EXISTS (
  WHERE reseller.id=customer.reseller_id AND reseller.status='active') END
 FROM sites site JOIN subscriptions subscription ON subscription.id=site.subscription_id
 JOIN customers customer ON customer.id=subscription.customer_id
-JOIN php_applications application ON application.site_id=site.id WHERE site.id=$1`
+JOIN php_applications application ON application.site_id=site.id WHERE site.id=$1 AND site.web_mode=''`
 
 func (s *SQLStore) lockAndValidateSite(ctx context.Context, tx *sql.Tx, identity SiteIdentity) (types.HostingPolicy, error) {
 	if err := controlquota.LockSubscriptionMutationTx(ctx, tx, identity.SubscriptionID); err != nil {

@@ -69,6 +69,7 @@ func TestWordPressWebsiteCreatesSiteThenQueuesInstall(t *testing.T) {
 		t.Fatalf("site=%#v wordpress=%#v", creator.requests[0], wordpress.install)
 	}
 	var body struct {
+		StatusURL   string `json:"status_url"`
 		Redirect    string `json:"redirect"`
 		WebsiteType string `json:"website_type"`
 		OperationID int64  `json:"operation_id"`
@@ -76,7 +77,7 @@ func TestWordPressWebsiteCreatesSiteThenQueuesInstall(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Redirect != "/sites/7/wordpress" || body.WebsiteType != "wordpress" || body.OperationID != 41 {
+	if body.StatusURL != "/sites/7/setup/status?next=wordpress" || body.Redirect != "/sites/7/wordpress" || body.WebsiteType != "wordpress" || body.OperationID != 41 {
 		t.Fatalf("response = %#v", body)
 	}
 	if strings.Contains(rec.Body.String(), "a-strong-test-password") {
@@ -367,5 +368,43 @@ func TestWordPressWebsiteFragmentSupportViewPopulatesCustomerNameAndClientAction
 	body := rec.Body.String()
 	if rec.Code != http.StatusAccepted || !strings.Contains(body, `data-np-fragment="main"`) || !strings.Contains(body, "Managing Owned customer as administrator") || strings.Contains(body, `href="/tools-settings"`) {
 		t.Fatalf("support fragment status=%d body=%s", rec.Code, body)
+	}
+}
+
+func TestDomainHostingChoices(t *testing.T) {
+	creator := &fakeSiteCreator{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{SiteCreator: creator})
+	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
+	for _, kind := range []string{"php", "static", "alias", "forward", "dns", "mail", "laravel", "git"} {
+		form := url.Values{"subscription_id": {"20"}, "website_type": {kind}, "domain": {"demo.test"}}
+		mode := kind
+		switch kind {
+		case "php", "laravel", "git":
+			mode = ""
+			form.Set("php_version", "8.5")
+		case "static":
+			mode = "spa"
+			form.Set("spa", "true")
+			form.Set("include_www", "true")
+		case "alias", "forward":
+			form.Set("destination", "Example.test.")
+		}
+		rec := postWebsiteForTest(t, handler, cookie, form)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: %d %s", kind, rec.Code, rec.Body.String())
+		}
+		got := creator.requests[len(creator.requests)-1]
+		if got.Limits.Delivery.Mode != mode || got.PHPVersion != form.Get("php_version") || got.IncludeWWW != (mode == "spa") || (got.Limits.Delivery.Redirect() && got.Limits.Delivery.Target != "example.test") {
+			t.Fatalf("%s: %+v", kind, got)
+		}
+		if next := setupNext(kind); next != "" && !strings.Contains(rec.Body.String(), "/setup/status?next="+next) {
+			t.Fatal(rec.Body.String())
+		}
+	}
+	for _, bad := range []string{"demo.test", "www.demo.test", "https://example.test/path", "localhost", ""} {
+		rec := postWebsiteForTest(t, handler, cookie, url.Values{"subscription_id": {"20"}, "website_type": {"forward"}, "domain": {"demo.test"}, "destination": {bad}})
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("invalid destination %q: %d", bad, rec.Code)
+		}
 	}
 }

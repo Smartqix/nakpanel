@@ -473,34 +473,57 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				</form>
 				<p class="np-notice" data-np-security-action-state hidden></p>
 			case "backups":
-				<div class="np-settings-focus-head"><div><span class="np-kicker">Security</span><h1 id="settings-focus-title">Server Backups &amp; Disaster Recovery</h1><p>Whole-server archives (panel database, configuration, tenant data, mail, DNS, certificates) encrypted with AES-256-GCM and shipped to local, SFTP, or S3-compatible destinations on a schedule.</p></div><span class="np-pill np-pill-susp" data-np-backup-state>checking</span></div>
-				<p class="np-notice" data-np-backup-smtp-warning hidden>SMTP delivery is not configured (NAKPANEL_SMTP_HOST / NAKPANEL_SMTP_FROM), so backup failure alerts will stay in the panel only.</p>
-				<dl class="np-settings-facts">
-					<div><dt>Archive key</dt><dd data-np-backup-key>Unknown</dd></div>
-					<div><dt>Destinations</dt><dd data-np-backup-destination-count>Unknown</dd></div>
-					<div><dt>Latest backup</dt><dd data-np-backup-latest>Unknown</dd></div>
-				</dl>
-				<div class="np-settings-guardrail"><strong>Key custody</strong><p>The archive key is shown exactly once when generated. Store it offline: a destroyed server can only be rebuilt from an archive together with this key (<code>panelctl restore-server</code>).</p></div>
-				<div class="np-settings-actions">
-					<button type="button" class="np-secondary-button" data-np-backup-key-init data-np-confirm="Generate the backup archive key now? It is displayed exactly once.">Generate archive key</button>
+				<div class="np-settings-focus-head">
+					<div><span class="np-kicker">Security</span><h1 id="settings-focus-title">Server Backups &amp; Disaster Recovery</h1><p>Schedule encrypted backups of websites, databases, mail, DNS and certificates. Verify a remote copy before relying on it for recovery.</p></div>
+					<button type="button" class="np-secondary-button" data-np-backup-refresh>@icon("refresh-cw") Refresh status</button>
 				</div>
-				<pre class="np-notice" data-np-backup-key-output hidden></pre>
-				<h3>Destinations</h3>
-				<div class="np-table-wrap">
-					<table class="np-table">
-						<thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Schedule</th><th scope="col">Retention</th><th scope="col">Last success</th><th scope="col">Actions</th></tr></thead>
-						<tbody data-np-backup-destinations><tr><td colspan="6">Loading destinations...</td></tr></tbody>
-					</table>
+				<div class="np-recovery-summary">
+					<div class="np-recovery-state" role="status" aria-atomic="true"><span class="np-pill np-pill-susp" data-np-backup-state>Checking</span><span data-np-recovery-guidance>Checking the latest remote copy…</span></div>
+					<dl class="np-settings-facts">
+						<div><dt>Archive key</dt><dd data-np-backup-key>Checking…</dd></div>
+						<div><dt>Destinations</dt><dd data-np-backup-destination-count>Checking…</dd></div>
+						<div><dt>Latest backup</dt><dd data-np-backup-latest>Checking…</dd></div>
+					</dl>
 				</div>
-				<p class="np-empty">Add or edit destinations with <code>panelctl backup-server destination add</code>; credentials are sealed in the encrypted service-secret store.</p>
-				<h3>Recent archives</h3>
-				<div class="np-table-wrap">
-					<table class="np-table">
-						<thead><tr><th scope="col">ID</th><th scope="col">Destination</th><th scope="col">Status</th><th scope="col">Archive</th><th scope="col">Size</th><th scope="col">Verified</th></tr></thead>
-						<tbody data-np-backup-rows><tr><td colspan="6">Loading server backups...</td></tr></tbody>
-					</table>
+				<p class="np-notice" data-np-backup-smtp-warning hidden>Backup alerts appear only in the panel until an operator configures notification email.</p>
+				<div class="np-recovery-controls">
+					<button type="button" data-np-backup-key-init hidden disabled>Generate archive key</button>
+					<details class="np-backup-auth" data-np-backup-auth>
+						<summary>Confirm administrator password</summary>
+						<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
+							@csrfInput(view)
+							<label><span>Administrator password</span><input type="password" name="password" autocomplete="current-password" required/></label>
+							<button type="submit" class="np-secondary-button">Authorize for 10 minutes</button>
+							<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
+						</form>
+					</details>
 				</div>
-				<p class="np-notice" data-np-backup-error hidden></p>
+				<section class="np-recovery-key" data-np-key-reveal hidden aria-label="One-time recovery key">
+					<strong>Save your archive key offline now</strong>
+					<p>You need this key to restore the server. You cannot view it again after leaving this page.</p>
+					<pre data-np-backup-key-output tabindex="0" hidden></pre>
+					<button class="np-secondary-button" type="button" data-np-key-hide>I saved the key. Hide it</button>
+				</section>
+				<p class="np-notice" data-np-backup-error role="status" hidden></p>
+				<section class="np-recovery-section">
+					<h2>Destinations</h2>
+					@remoteDestinationForm(view)
+					<div class="np-table-wrap">
+						<table class="np-table" aria-label="Backup destinations">
+							<thead><tr><th scope="col">Name</th><th scope="col">Storage</th><th scope="col">Schedule</th><th scope="col">Retention</th><th scope="col">Last verification</th><th scope="col">Actions</th></tr></thead>
+							<tbody data-np-backup-destinations><tr><td colspan="6">Loading destinations…</td></tr></tbody>
+						</table>
+					</div>
+				</section>
+				<section class="np-recovery-section">
+					<h2>Recent archives</h2>
+					<div class="np-table-wrap">
+						<table class="np-table" aria-label="Recent archives">
+							<thead><tr><th scope="col">ID</th><th scope="col">Destination</th><th scope="col">Status</th><th scope="col">Archive</th><th scope="col">Size</th><th scope="col">Verification</th></tr></thead>
+							<tbody data-np-backup-rows><tr><td colspan="6">Loading server backups…</td></tr></tbody>
+						</table>
+					</div>
+				</section>
 			case "logs":
 				<div class="np-settings-focus-head"><div><span class="np-kicker">Monitoring &amp; Logs</span><h1 id="settings-focus-title">Diagnostics &amp; Activity</h1><p>Journal reads are source-allowlisted, capped at 1,000 entries, and limited to a 30-day window.</p></div><span class="np-pill np-pill-ok">bounded</span></div>
 				<form class="np-settings-log-toolbar" data-np-journal-filter>
@@ -782,4 +805,48 @@ templ plansTable(plans []controlquota.Plan) {
 			</table>
 		</div>
 	}
+}
+
+templ remoteDestinationForm(view WorkspaceView) {
+ <details class="np-storage-setup">
+ <summary>@icon("plus") Add remote storage</summary>
+ <p class="np-muted">Use a unique name for each destination. Credentials are encrypted. Use panelctl for local storage or SSH private keys.</p>
+ <form class="np-form np-settings-form" method="post" action="/tools-settings/backups/destinations" data-np-remote-storage autocomplete="off">
+ @csrfInput(view)
+ <label>Destination name<input title="Start with a lowercase letter. Use lowercase letters, digits and hyphens only." name="name" pattern="[a-z][a-z0-9\-]{0,63}" placeholder="nightly-backup" required/></label>
+ <label>Storage type<select name="kind"><option value="s3">S3 compatible</option><option value="sftp">SFTP</option></select></label>
+ <fieldset data-storage="s3"><legend>S3 connection</legend>
+ <label>HTTPS endpoint<input name="endpoint" type="url" pattern="https://.+" placeholder="https://storage.example.com" required/></label>
+ <label>Bucket<input name="bucket" required/></label>
+ <label>Region<input name="region" value="us-east-1" required/></label>
+ <label>Folder prefix<input name="prefix" placeholder="server-1"/></label>
+ <label>Access key<input name="access_key" required/></label>
+ <label>Secret key<input type="password" autocomplete="new-password" name="secret_key" required/></label>
+ </fieldset>
+ <fieldset data-storage="sftp" hidden disabled><legend>SFTP connection</legend>
+ <label>Server hostname<input name="host" required/></label>
+ <label>Port<input name="port" type="number" min="1" max="65535" value="22" required/></label>
+ <label>Absolute directory<input name="path" pattern="/.*" placeholder="/backups" required/></label>
+ <label>Username<input name="username" required/></label>
+ <label>SSH host fingerprint<input name="host_key" pattern="SHA256:[A-Za-z0-9+\/]{43}" title="Use the full SHA256 fingerprint supplied by your storage provider" placeholder="SHA256:…" required/></label>
+ <p class="np-muted">Confirm the fingerprint with the storage provider before adding credentials.</p>
+ <label>Password<input type="password" name="password" autocomplete="new-password" required/></label>
+ </fieldset>
+ <fieldset data-storage-policy>
+ <legend>Schedule and retention</legend>
+ <label>Frequency (server time)<select name="frequency">
+ <option value="0 2 * * *">Daily at 02:00</option>
+ <option value="0 */6 * * *">Every 6 hours</option>
+ <option value="0 2 * * 0">Sundays at 02:00</option>
+ <option value="custom">Custom cron expression</option>
+ </select></label>
+ <label data-custom-cron hidden>Custom cron expression<input name="schedule_cron" value="0 2 * * *" required disabled/></label>
+ <label>Maximum archives<input name="retention_count" type="number" min="1" value="7" required/></label>
+ <label>Maximum age in days (0 disables age expiry)<input name="retention_days" type="number" min="0" value="30" required/></label>
+ </fieldset>
+ <label class="np-check"><input type="checkbox" name="include_mail_data" checked/>Include mail data. Mail pauses briefly during the local copy.</label>
+ <button type="submit">Save schedule</button>
+ <p class="np-muted" role="status" data-storage-status></p>
+ </form>
+ </details>
 }

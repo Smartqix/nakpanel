@@ -3,6 +3,7 @@ package mailimport
 import (
 	"bytes"
 	"context"
+	"net/netip"
 	"os"
 	"testing"
 	"time"
@@ -21,7 +22,11 @@ func TestStalwartCompatibility(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	c, err := DialIMAP(ctx, IMAPConfig{Host: host, Username: os.Getenv("NAKPANEL_TEST_IMAP_USER"), Password: string(password)})
+	cfg := IMAPConfig{Host: host, Username: os.Getenv("NAKPANEL_TEST_IMAP_USER"), Password: string(password)}
+	if host == "127.0.0.1" {
+		cfg.AllowNetworks = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+	}
+	c, err := DialIMAP(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +70,7 @@ func TestStalwartCompatibility(t *testing.T) {
 		t.Logf("message %d: content, attachment, date, flags and persistent receipt verified", i+1)
 	}
 	c.Close()
-	reopened, err := DialIMAP(ctx, IMAPConfig{Host: host, Username: os.Getenv("NAKPANEL_TEST_IMAP_USER"), Password: string(password)})
+	reopened, err := DialIMAP(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

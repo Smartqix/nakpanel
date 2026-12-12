@@ -17,7 +17,7 @@ type SweepPHPApplicationsWorker struct {
 
 const sweepApplicationCandidatesSQL = `SELECT application.id,application.desired_revision
 FROM php_applications application
-JOIN sites site ON site.id=application.site_id
+JOIN sites site ON site.id=application.site_id AND site.web_mode=''
 JOIN subscriptions subscription ON subscription.id=application.subscription_id
 JOIN customers customer ON customer.id=subscription.customer_id
 WHERE (application.convergence_status<>'in_sync' OR application.applied_revision<application.desired_revision
@@ -112,7 +112,7 @@ func NewSweepPHPRuntimesWorker(store *SQLStore, capabilities CapabilityReader) *
 }
 
 const runtimeSweepTargetsSQL = `SELECT DISTINCT application.subscription_id,subscription.customer_id,` + applicationPHPVersionSQL + ` AS runtime_version
-FROM php_applications application JOIN sites site ON site.id=application.site_id
+FROM php_applications application JOIN sites site ON site.id=application.site_id AND site.web_mode=''
 JOIN subscriptions subscription ON subscription.id=application.subscription_id
 ORDER BY application.subscription_id,runtime_version`
 

@@ -19,6 +19,7 @@ import (
 )
 
 type fakeACMEProtocolClient struct {
+	names      []string
 	registered bool
 	accepted   bool
 	csrDomain  string
@@ -31,18 +32,27 @@ func (c *fakeACMEProtocolClient) Register(ctx context.Context) error {
 	return nil
 }
 
-func (c *fakeACMEProtocolClient) AuthorizeOrder(ctx context.Context, domain string) (*acme.Order, error) {
+func (c *fakeACMEProtocolClient) AuthorizeOrder(ctx context.Context, domains []string) (*acme.Order, error) {
+	c.names = domains
+	urls := []string{"authz-url"}
+	if len(domains) > 1 {
+		urls = append(urls, "www-url")
+	}
 	return &acme.Order{
 		URI:         "order-url",
 		Status:      acme.StatusPending,
-		AuthzURLs:   []string{"authz-url"},
+		AuthzURLs:   urls,
 		FinalizeURL: "finalize-url",
 	}, nil
 }
 
 func (c *fakeACMEProtocolClient) GetAuthorization(ctx context.Context, url string) (*acme.Authorization, error) {
+	name := c.names[0]
+	if url == "www-url" {
+		name = c.names[1]
+	}
 	return &acme.Authorization{
-		URI:    url,
+		Identifier: acme.AuthzID{Type: "dns", Value: name}, URI: url,
 		Status: acme.StatusPending,
 		Challenges: []*acme.Challenge{
 			{Type: "dns-01", Token: "dns-token", URI: "dns-challenge-url"},
@@ -157,7 +167,7 @@ func TestACMEHTTP01IssuerCompletesChallengeAndWritesCertificate(t *testing.T) {
 	}
 }
 
-func testCertificateDER(t *testing.T, domain string, expiresAt time.Time) []byte {
+func testCertificateDER(t *testing.T, domain string, expiresAt time.Time, extra ...string) []byte {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -171,7 +181,7 @@ func testCertificateDER(t *testing.T, domain string, expiresAt time.Time) []byte
 	certDER, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
 		SerialNumber: serial,
 		Subject:      pkix.Name{CommonName: domain},
-		DNSNames:     []string{domain},
+		DNSNames:     append([]string{domain}, extra...),
 		NotBefore:    expiresAt.Add(-90 * 24 * time.Hour),
 		NotAfter:     expiresAt,
 		KeyUsage:     x509.KeyUsageDigitalSignature,
@@ -179,7 +189,7 @@ func testCertificateDER(t *testing.T, domain string, expiresAt time.Time) []byte
 	}, &x509.Certificate{
 		SerialNumber: serial,
 		Subject:      pkix.Name{CommonName: domain},
-		DNSNames:     []string{domain},
+		DNSNames:     append([]string{domain}, extra...),
 		NotBefore:    expiresAt.Add(-90 * 24 * time.Hour),
 		NotAfter:     expiresAt,
 		KeyUsage:     x509.KeyUsageDigitalSignature,
@@ -189,4 +199,34 @@ func testCertificateDER(t *testing.T, domain string, expiresAt time.Time) []byte
 		t.Fatalf("create certificate: %v", err)
 	}
 	return certDER
+}
+
+func TestCertificateForPreferredHost(t *testing.T) {
+	for _, preferred := range []string{"root", "www", "none"} {
+		plan := SitePlan{Domain: "example.test"}
+		plan.Limits.PreferredDomain = preferred
+		names := certificateNames(plan)
+		both := preferred != "none"
+		if both != (len(names) == 2) {
+			t.Fatal(names)
+		}
+		dir := t.TempDir()
+		c := &fakeACMEProtocolClient{certDER: testCertificateDER(t, plan.Domain, time.Now().Add(time.Hour))}
+		checked := map[string]bool{}
+		issuer := NewACMEHTTP01Issuer(ACMEHTTP01IssuerOptions{Client: c, ChallengeChecker: func(_ context.Context, name, _, _ string) error { checked[name] = true; return nil }})
+		req := ACMEIssueRequest{Domain: plan.Domain, IncludeWWW: both, Docroot: dir, CertPath: filepath.Join(dir, "cert"), KeyPath: filepath.Join(dir, "key")}
+		_, err := issuer.Issue(context.Background(), req)
+		if (err != nil) != both || !slices.Equal(c.names, names) || checked["www.example.test"] != both {
+			t.Fatalf("%s %v %v %v", preferred, c.names, checked, err)
+		}
+		if both {
+			if _, err := os.Stat(req.CertPath); !os.IsNotExist(err) {
+				t.Fatal("incomplete certificate written")
+			}
+			c.certDER = testCertificateDER(t, plan.Domain, time.Now().Add(time.Hour), names[1])
+			if _, err := issuer.Issue(context.Background(), req); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 }

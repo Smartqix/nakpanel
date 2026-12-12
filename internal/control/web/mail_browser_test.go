@@ -19,6 +19,7 @@ func TestMailWorkspaceBrowserPreview(t *testing.T) {
 		t.Skip("opt-in loopback mail preview")
 	}
 	data, actions := domainDesignFixture()
+	data.VerifiedWebmail = "webmail.example.test"
 	data.Sites[0].Status = "active"
 	data.Subscriptions[0].Status = "active"
 	data.Subscriptions[0].MaxMailboxes = 5

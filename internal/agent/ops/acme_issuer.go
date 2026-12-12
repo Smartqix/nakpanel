@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,7 +30,7 @@ const (
 
 type ACMEProtocolClient interface {
 	Register(ctx context.Context) error
-	AuthorizeOrder(ctx context.Context, domain string) (*acme.Order, error)
+	AuthorizeOrder(ctx context.Context, domains []string) (*acme.Order, error)
 	GetAuthorization(ctx context.Context, url string) (*acme.Authorization, error)
 	HTTP01ChallengePath(token string) string
 	HTTP01ChallengeResponse(token string) (string, error)
@@ -84,6 +85,10 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 	if req.CertPath == "" || req.KeyPath == "" {
 		return ACMEIssueResult{}, errors.New("certificate and key paths are required")
 	}
+	names := []string{req.Domain}
+	if req.IncludeWWW {
+		names = append(names, "www."+req.Domain)
+	}
 	proof := make([]byte, 16)
 	if _, err := rand.Read(proof); err != nil {
 		return ACMEIssueResult{}, err
@@ -96,7 +101,11 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 	if err = writeFileAtomic(probeFile, proof, 0o644); err != nil {
 		return ACMEIssueResult{}, err
 	}
-	err = i.challengeChecker(ctx, req.Domain, path, string(proof))
+	for _, name := range names {
+		if err = i.challengeChecker(ctx, name, path, string(proof)); err != nil {
+			break
+		}
+	}
 	_ = os.Remove(probeFile)
 	if err != nil {
 		return ACMEIssueResult{}, fmt.Errorf("%w: %v", types.ErrACMEChallengePending, err)
@@ -114,12 +123,12 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 		return ACMEIssueResult{}, fmt.Errorf("register acme account: %w", err)
 	}
 
-	order, err := client.AuthorizeOrder(ctx, req.Domain)
+	order, err := client.AuthorizeOrder(ctx, names)
 	if err != nil {
 		return ACMEIssueResult{}, fmt.Errorf("authorize acme order: %w", err)
 	}
 	for _, authzURL := range order.AuthzURLs {
-		if err := i.completeHTTP01Authorization(ctx, client, req.Domain, req.Docroot, authzURL); err != nil {
+		if err := i.completeHTTP01Authorization(ctx, client, names, req.Docroot, authzURL); err != nil {
 			return ACMEIssueResult{}, err
 		}
 	}
@@ -139,7 +148,7 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 	}
 	csrDER, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
 		Subject:  pkix.Name{CommonName: req.Domain},
-		DNSNames: []string{req.Domain},
+		DNSNames: names,
 	}, certKey)
 	if err != nil {
 		return ACMEIssueResult{}, fmt.Errorf("create certificate request: %w", err)
@@ -148,7 +157,7 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 	if err != nil {
 		return ACMEIssueResult{}, fmt.Errorf("create acme certificate: %w", err)
 	}
-	certPEM, expiresAt, err := encodeCertificateChain(certsDER, req.Domain)
+	certPEM, expiresAt, err := encodeCertificateChain(certsDER, names)
 	if err != nil {
 		return ACMEIssueResult{}, err
 	}
@@ -162,10 +171,14 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 	return ACMEIssueResult{CertPath: req.CertPath, KeyPath: req.KeyPath, ExpiresAt: expiresAt}, nil
 }
 
-func (i *ACMEHTTP01Issuer) completeHTTP01Authorization(ctx context.Context, client ACMEProtocolClient, domain, docroot, authzURL string) error {
+func (i *ACMEHTTP01Issuer) completeHTTP01Authorization(ctx context.Context, client ACMEProtocolClient, names []string, docroot, authzURL string) error {
 	authz, err := client.GetAuthorization(ctx, authzURL)
 	if err != nil {
 		return fmt.Errorf("get acme authorization: %w", err)
+	}
+	domain := authz.Identifier.Value
+	if authz.Identifier.Type != "dns" || !slices.Contains(names, domain) || authz.Wildcard {
+		return errors.New("unexpected ACME authorization identifier")
 	}
 	if authz.Status == acme.StatusValid {
 		return nil
@@ -243,7 +256,7 @@ func generateCertificateKey() (crypto.Signer, []byte, error) {
 	return privateKey, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), nil
 }
 
-func encodeCertificateChain(certsDER [][]byte, domain string) ([]byte, time.Time, error) {
+func encodeCertificateChain(certsDER [][]byte, names []string) ([]byte, time.Time, error) {
 	if len(certsDER) == 0 {
 		return nil, time.Time{}, errors.New("acme response did not include a certificate")
 	}
@@ -251,8 +264,8 @@ func encodeCertificateChain(certsDER [][]byte, domain string) ([]byte, time.Time
 	if err != nil {
 		return nil, time.Time{}, fmt.Errorf("parse acme leaf certificate: %w", err)
 	}
-	if err := leaf.VerifyHostname(domain); err != nil {
-		return nil, time.Time{}, fmt.Errorf("acme certificate does not match domain %q: %w", domain, err)
+	if !coversNames(leaf, names) {
+		return nil, time.Time{}, errors.New("acme certificate does not match domain names")
 	}
 
 	var certPEM []byte
@@ -333,8 +346,8 @@ func (c *realACMEProtocolClient) Register(ctx context.Context) error {
 	return err
 }
 
-func (c *realACMEProtocolClient) AuthorizeOrder(ctx context.Context, domain string) (*acme.Order, error) {
-	return c.client.AuthorizeOrder(ctx, acme.DomainIDs(domain))
+func (c *realACMEProtocolClient) AuthorizeOrder(ctx context.Context, domains []string) (*acme.Order, error) {
+	return c.client.AuthorizeOrder(ctx, acme.DomainIDs(domains...))
 }
 
 func (c *realACMEProtocolClient) GetAuthorization(ctx context.Context, url string) (*acme.Authorization, error) {

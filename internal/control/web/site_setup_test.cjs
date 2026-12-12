@@ -158,3 +158,47 @@ for(const instantNav of [true,false])test('pending setup resumes on reopen with 
  h.dialog.open=true;h.init();h.init(); // Repeated mounts must only start one run.
  await h.tick();assert.equal(h.requests.length,2);assert.equal(h.navigations.length,1);assert.equal(h.panel.dataset.npSetupState,'ready');
 });
+
+test('changing subscription resets an unavailable PHP version and gates DNS, mail and aliases', () => {
+  const start = source.indexOf('  function updateV2CreateGate(');
+  const end = source.indexOf('  function submitWebsiteV2(', start);
+  const context = vm.createContext({updateCreationSSLChoice() {}});
+  vm.runInContext(source.slice(start, end), context);
+  const selected = {value: '12', dataset: {phpVersions: '8.5', defaultVersion: '8.5', allowDns: 'false', allowMail: 'false', aliasFull: 'true'}};
+  const php = {value: '8.4', options: [{value: ''}, {value: '8.4'}, {value: '8.5'}]};
+  const gate = {}, submit = {}, kind = {value: 'php'};
+  const fields = {'[data-np-v2-subscription]': selected, '[name="website_type"]': kind, '[data-np-creation-php]': php,
+    '[data-np-v2-create-submit]': submit, '[data-np-v2-create-gate]': gate};
+  const form = {dataset: {}, querySelector: key => fields[key]};
+  context.updateV2CreateGate(form);
+  assert.equal(php.value, '');
+  assert.equal(php.options[1].disabled, true);
+  assert.equal(php.options[2].hidden, false);
+  assert.equal(submit.disabled, false);
+  for (const [type, message] of [['dns', /DNS/], ['mail', /Mailboxes/], ['alias', /alias slots/]]) {
+    kind.value = type;
+    if (type === 'alias') fields['[data-np-alias-target]'] = {options: [{value: 'demo.test', dataset: {subscription: '12'}}]};
+    context.updateV2CreateGate(form);
+    assert.equal(submit.disabled, true);
+    assert.match(gate.textContent, message);
+  }
+});
+
+test('remote backups isolate credentials, omit inactive fields and preserve mail choice', () => {
+  const begin = source.indexOf('  function remoteBackupPayload(');
+  const end = source.indexOf('  function loadServerBackups(', begin);
+  assert(begin > 0 && end > begin);
+  const payload = vm.runInNewContext(source.slice(begin, end) + '\nremoteBackupPayload');
+  const fields = {name:'offsite',host:'storage.test',port:'22',username:'operator',host_key:'SHA256:abc',password:'ssh',access_key:'access',secret_key:'secret',bucket:'daily',retention_days:'0',retention_count:'3'};
+  const ssh = payload({...fields,kind:'sftp'});
+  assert.equal(ssh.settings.port,22);
+  assert.equal(ssh.credential.password,'ssh');
+  assert.equal(ssh.retention_days,0);
+  assert.equal(ssh.include_mail_data,false);
+  assert.doesNotMatch(JSON.stringify(ssh), /secret|daily|access/);
+  const s3 = payload({...fields,kind:'s3',include_mail_data:'on'});
+  assert.equal(s3.include_mail_data,true);
+  assert.equal(s3.credential.secret_key,'secret');
+  assert.doesNotMatch(JSON.stringify(s3.settings), /secret|access|ssh|operator/);
+  assert.doesNotMatch(JSON.stringify(s3.credential), /password/);
+});

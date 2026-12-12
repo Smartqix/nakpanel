@@ -45,6 +45,14 @@
     if (!inventory || !inventory.querySelectorAll) return;
     var cardsPanel = inventory.querySelector('[data-np-domain-cards-panel]');
     if (!cardsPanel) return;
+    var filter = inventory.querySelector('[data-np-list-filter="subscription"]');
+    var add = filter && inventory.ownerDocument.querySelector('[data-np-add-domain]');
+    if (filter && add && add.href) {
+      var url = new URL(add.href);
+      if (filter.value) url.searchParams.set('subscription_id', filter.value);
+      else url.searchParams.delete('subscription_id');
+      add.href = url.href;
+    }
     var rows = Array.prototype.slice.call(inventory.querySelectorAll('[data-np-list-row]'));
     var cards = Array.prototype.slice.call(cardsPanel.querySelectorAll('[data-np-domain-card]'));
     if (!cards.length) return;

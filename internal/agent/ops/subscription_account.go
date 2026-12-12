@@ -670,9 +670,11 @@ func (p *SubscriptionAccountProvisioner) EnsureSubscriptionAccount(ctx context.C
 				}
 				continue
 			}
+			limits := siteLimitsFromPolicy(domain.Policy)
+			limits.Delivery = domain.Delivery
 			if err := p.sites.createSiteRuntime(ctx, types.CreateSiteReq{
 				SiteID: domain.SiteID, SubscriptionID: req.SubscriptionID, Username: req.Username, Domain: domain.Domain,
-				PHPVersion: phpVersion, SharedAccount: true, Limits: siteLimitsFromPolicy(domain.Policy),
+				PHPVersion: phpVersion, SharedAccount: true, Limits: limits,
 			}, domain.TLSCertPath, domain.TLSKeyPath, domain.HTTPSRedirect, state); err != nil {
 				return types.EnsureSubscriptionAccountResult{}, fmt.Errorf("converge domain %q: %w", domain.Domain, err)
 			}

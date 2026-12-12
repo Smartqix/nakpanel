@@ -177,3 +177,37 @@ func TestSubdomainMailRejectsRetargetedDomainID(t *testing.T) {
 		})
 	}
 }
+
+func TestNamedMailDomainBindsHostedSiteForDashboardEdits(t *testing.T) {
+	f := newSubdomainMailFixture(t)
+	ctx := context.Background()
+	for _, name := range []string{"foreign.test", "unknown.test"} {
+		_, err := f.store.UpsertMailDomain(ctx, 1, 1, types.MailDomainInput{
+			Domain: name, Enabled: true, DMARCPolicy: "none",
+		})
+		if err == nil {
+			t.Errorf("subscription claimed %s without a matching hosted site", name)
+		}
+	}
+	id, err := f.store.UpsertMailDomain(ctx, 1, 1, types.MailDomainInput{
+		Domain: "SHOP.Example.Test", Enabled: true, DMARCPolicy: "none",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var siteID int64
+	if err := f.db.QueryRow("SELECT site_id FROM mail_domains WHERE id=$1", id).Scan(&siteID); err != nil || siteID != f.child {
+		t.Fatalf("named mail domain linked to site %d, want %d: %v", siteID, f.child, err)
+	}
+	mailbox := f.mailbox(t, 1, id)
+	got, err := f.store.UpsertMailDomain(ctx, 1, 1, types.MailDomainInput{
+		ID: id, SiteID: f.child, Enabled: true, DKIM: true, DMARCPolicy: "quarantine",
+	})
+	if err != nil || got != id {
+		t.Fatalf("dashboard could not edit the named mail domain: %d %v", got, err)
+	}
+	var owner int64
+	if err := f.db.QueryRow("SELECT mail_domain_id FROM mailboxes WHERE id=$1", mailbox).Scan(&owner); err != nil || owner != id {
+		t.Fatalf("mailbox ownership changed: %d %v", owner, err)
+	}
+}

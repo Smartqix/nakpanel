@@ -26,6 +26,66 @@ VM_IP="$(vm_ip)"
 base="https://${VM_IP}:7443"
 tmpdir="$(mktemp -d)"
 trap 'status=$?; printf "internal-tools exit=%s stage=%s\n" "${status}" "${internal_tools_stage}" || :; rm -rf "${tmpdir}"; exit "${status}"' EXIT
+# The canonical disposable installation starts without service certificates.
+# Only replace the installer's original self-signed pair on this owned .test VM.
+prepare_webmail_fixture() {
+  [[ "$domain" == current-bootstrap.test && "$VM_NAME" == "nakpanel-"* &&
+     "$VM_NAME" == *"${NAKPANEL_RUN_TOKEN:?}"* && "$IMAGE" == 26.04 ]] || return 1
+  assert_current_vm_identity
+  multipass exec "$VM_NAME" -- sudo bash -se -- "$VM_NAME" "$NAKPANEL_RUN_TOKEN" "$VM_IP" <<'TLS'
+set -euo pipefail
+umask 077
+. /etc/os-release
+[[ "$ID:$VERSION_ID:$VERSION_CODENAME" == ubuntu:26.04:resolute ]]
+[[ "$(hostname)" == "$1" && "$(cat /etc/nakpanel-qualification-owner)" == "$2" ]]
+[[ "$1" =~ ^nakpanel-[a-zA-Z0-9-]+$ && "$3" =~ ^[0-9.]+$ ]]
+cd /etc/stalwart/tls
+[[ "$(openssl x509 -in cert.pem -noout -subject -nameopt RFC2253)" == "subject=CN=$1" ]]
+[[ "$(openssl x509 -in cert.pem -noout -issuer -nameopt RFC2253)" == "issuer=CN=$1" ]]
+for file in /etc/nakpanel/{agent,panel}.env; do
+  if [[ -e "$file" ]]; then
+    [[ -f "$file" && ! -L "$file" ]]
+    if grep -qE '^NAKPANEL_(MAIL|WEBMAIL)_TLS_' "$file"; then exit 1; fi
+  fi
+done
+ca=/usr/local/share/ca-certificates/nakpanel-mail-qa.crt
+[[ ! -e "$ca" && ! -L "$ca" && ! -L cert.pem && ! -L key.pem ]]
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=Nakpanel-mail-QA \
+  -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+  -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -subj /CN=mail.current-bootstrap.test \
+  -keyout "$work/key" -out "$work/request" 2>/dev/null
+cat >"$work/extensions" <<SAN
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:mail.current-bootstrap.test,DNS:webmail.current-bootstrap.test,DNS:$1,IP:$3
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid
+SAN
+openssl x509 -req -in "$work/request" -CA "$work/ca.crt" -CAkey "$work/ca.key" -CAcreateserial \
+  -days 1 -extfile "$work/extensions" -out "$work/leaf"
+openssl verify -CAfile "$work/ca.crt" -verify_hostname webmail.current-bootstrap.test "$work/leaf"
+install -m644 "$work/ca.crt" "$ca"
+update-ca-certificates >/dev/null
+install -m600 "$work/key" key.pem
+install -m644 "$work/leaf" cert.pem
+printf '\n127.0.0.1 webmail.current-bootstrap.test mail.current-bootstrap.test\n' >>/etc/hosts
+for file in /etc/nakpanel/{agent,panel}.env; do
+  printf '\nNAKPANEL_MAIL_TLS_HOSTNAME=mail.current-bootstrap.test\nNAKPANEL_WEBMAIL_TLS_HOSTNAME=webmail.current-bootstrap.test\n' >>"$file"
+done
+printf 'NAKPANEL_WEBMAIL_TLS_CERT=/etc/stalwart/tls/cert.pem\nNAKPANEL_WEBMAIL_TLS_KEY=/etc/stalwart/tls/key.pem\n' >>/etc/nakpanel/agent.env
+systemctl restart stalwart-mail nakpanel-agent nakpanel
+TLS
+  for _ in $(seq 1 30); do
+    if curl -skf --connect-timeout 2 --max-time 4 "$base/healthz" >/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
 verify_roundcube_send_read() {
   internal_tools_stage=roundcube-runtime-before
   echo 'internal-tools stage=roundcube-runtime-before' || :
@@ -39,11 +99,11 @@ verify_roundcube_send_read() {
   workflow_dir="$(mktemp -d "${receipt_parent}/.roundcube-flow.XXXXXXXX")"
   assert_current_vm_identity
   (umask 077; assert_qualification_installed_release >"${workflow_dir}/installed-before.txt")
-  multipass_exec_short "${VM_NAME}" -- sudo cat /etc/stalwart/tls/cert.pem >"${tmpdir}/stalwart-ca.pem"
+  multipass_exec_short "${VM_NAME}" -- sudo cat /usr/local/share/ca-certificates/nakpanel-mail-qa.crt >"${tmpdir}/stalwart-ca.pem"
   (umask 077; printf '%s' "${NAKPANEL_INTERNAL_TOOLS_PASSWORD:-Phase29Mail!2026}" >"${tmpdir}/roundcube-password")
   internal_tools_stage=roundcube-flow
   echo 'internal-tools stage=roundcube-flow' || :
-  python3 "${SCRIPT_DIR}/roundcube-send-read.py" --base-url "http://${VM_IP}" --host "webmail.${domain}" \
+  python3 "${SCRIPT_DIR}/roundcube-send-read.py" --base-url "https://${VM_IP}" --host "webmail.${domain}" \
     --mailbox "${mailbox}" --password-file "${tmpdir}/roundcube-password" \
     --imap-ca-file "${tmpdir}/stalwart-ca.pem" --receipt-dir "${workflow_dir}"
   internal_tools_stage=roundcube-runtime-after
@@ -66,6 +126,10 @@ if [[ "${1:-}" == --roundcube-only ]]; then
   internal_tools_stage=complete
   echo 'internal-tools stage=complete' || :
   exit 0
+fi
+if [[ "$domain" == current-bootstrap.test ]]; then
+  internal_tools_stage=webmail-tls
+  prepare_webmail_fixture
 fi
 internal_tools_stage=admin-login
 echo 'internal-tools stage=admin-login' || :

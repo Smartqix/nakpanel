@@ -152,6 +152,41 @@ nakpanel_preflight_host() {
   python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/host_preflight.py" "${NAKPANEL_PLATFORM_ID}"
 }
 
+# Only an initial Surý enrollment may bootstrap PCRE2. Keep the preference
+# private to these APT calls and prove ordinary PHP resolution again afterwards.
+nakpanel_resolve_packages() (
+  set -euo pipefail
+  export LC_ALL=C
+  local work policy candidate plan validator
+  work="$(mktemp -d)" || return 1
+  trap 'rm -rf "$work"' EXIT
+  if apt-get --simulate install --no-install-recommends "$@" >/dev/null 2>"$work/error"; then
+    return 0
+  fi
+  cat "$work/error" >&2
+  [[ "${MODE:-}" == fresh && "${have_binaries:-1}" == 0 && -z "${installed_version:-}" &&
+     "${NAKPANEL_PLATFORM_ID:-}" == ubuntu-26.04-sury &&
+     ! -e /etc/nakpanel/platform.json && ! -L /etc/nakpanel/platform.json ]] || return 1
+  # Do not override a host's custom main policy. preferences.d remains active.
+  [[ ! -s /etc/apt/preferences ]] || { echo 'platform: custom APT preferences require review' >&2; return 1; }
+  cat >"$work/preferences" <<'PREF' || return 1
+Package: libpcre2-8-0
+Pin: release o=deb.sury.org,n=resolute
+Pin-Priority: 500
+PREF
+  local opts=(-o "Dir::Etc::preferences=$work/preferences")
+  validator="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/package_policy.py" || return 1
+  policy="$(apt-cache "${opts[@]}" policy libpcre2-8-0)" || return 1
+  candidate="$(python3 "$validator" --fresh-pcre <<<"$policy")" || return 1
+  local args=(--no-remove --no-install-recommends install "libpcre2-8-0=$candidate")
+  apt-get "${opts[@]}" --simulate install --no-install-recommends --no-remove "$@" >/dev/null || return 1
+  plan="$(apt-get "${opts[@]}" --simulate "${args[@]}")" || return 1
+  python3 "$validator" --pcre-plan "$candidate" <<<"$plan" || return 1
+  printf 'platform: bootstrapping signed Surý Resolute libpcre2-8-0=%s for hosting PHP\n' "$candidate"
+  apt-get "${opts[@]}" -y "${args[@]}" || return 1
+  apt-get --simulate install --no-install-recommends "$@" >/dev/null
+)
+
 nakpanel_preflight_packages() {
   local package candidate policy
   local required=("${NAKPANEL_POSTGRES_PACKAGES[@]}" mariadb-server nginx bind9 adminer ufw
@@ -172,7 +207,7 @@ nakpanel_preflight_packages() {
       return 1
     fi
   done
-  apt-get --simulate install --no-install-recommends "${required[@]}" >/dev/null
+  nakpanel_resolve_packages "${required[@]}" || return 1
   printf 'platform: package transaction resolved for %s/%s\n' "${NAKPANEL_PLATFORM_ID}" "${NAKPANEL_PLATFORM_ARCH}"
 }
 

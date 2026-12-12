@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nakroteck/nakpanel/internal/control/operations"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
+	"github.com/nakroteck/nakpanel/internal/control/operations"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"github.com/riverqueue/river"
@@ -203,6 +204,13 @@ func NewDeployPHPReleaseWorker(store *SQLStore, agent PHPApplicationAgent, capab
 	return &DeployPHPReleaseWorker{store: store, agent: agent, capabilities: capabilities}
 }
 
+// The default one-minute River timeout can expire during the second scan.
+// Budget four 15-minute Composer steps, two five-minute scans, one five-minute
+// migration and five minutes for export, health checks and activation.
+func (*DeployPHPReleaseWorker) Timeout(*river.Job[DeployPHPReleaseArgs]) time.Duration {
+	return 80 * time.Minute
+}
+
 func (w *DeployPHPReleaseWorker) Work(ctx context.Context, job *river.Job[DeployPHPReleaseArgs]) error {
 	unlock := lockPHPApplicationWorker(job.Args.ApplicationID)
 	defer unlock()
@@ -242,7 +250,13 @@ func (w *DeployPHPReleaseWorker) Work(ctx context.Context, job *river.Job[Deploy
 	if !claimed {
 		return nil
 	}
-	result, err := w.agent.DeployPHPRelease(ctx, types.DeployPHPReleaseReq{Application: loaded.record.spec, Deployment: deployment, Environment: loaded.environment})
+	if job.Args.MigrationBackupID > 0 {
+		if err = w.store.claimMigration(ctx, job.Args, loaded.record.spec); err != nil {
+			return w.fail(ctx, job.Args, loaded.environment, err, true)
+		}
+		finalAttempt = true
+	}
+	result, err := w.agent.DeployPHPRelease(ctx, types.DeployPHPReleaseReq{MigrationBackupID: job.Args.MigrationBackupID, Application: loaded.record.spec, Deployment: deployment, Environment: loaded.environment})
 	if err != nil {
 		return w.fail(ctx, job.Args, loaded.environment, err, finalAttempt)
 	}

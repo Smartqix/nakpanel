@@ -12,10 +12,19 @@ func TestMailWebmailURLRequiresOwnedActiveHTTPSHostname(t *testing.T) {
 	sub.ServicePresets.Mail.WebmailEnabled = true
 	domain := dashboard.MailDomain{ID: 3, SiteID: 1, SubscriptionID: 2, Enabled: true, EffectiveEnabled: true, Status: "in_sync"}
 	data := dashboard.Data{SubscriptionServices: dashboard.SubscriptionServicesData{WebmailHosts: []dashboard.WebmailHost{{SiteID: 1, SubscriptionID: 2, Hostname: "webmail.example.test", Status: "active"}}}}
-	if got := mailWebmailURL(site, sub, domain, data); got != "https://webmail.example.test/" {
+	if mailWebmailURL(site, sub, domain, data) != "" {
+		t.Fatal("no trusted endpoint")
+	}
+	data.VerifiedWebmail = "webmail.provider.test"
+	other := domain
+	other.SubscriptionID = 20
+	if mailWebmailURL(site, sub, other, data) != "" {
+		t.Fatal("wrong subscription")
+	}
+	if got := mailWebmailURL(site, sub, domain, data); got != "https://webmail.provider.test/" {
 		t.Fatalf("url=%q", got)
 	}
-	for _, host := range []string{"https://evil.test", "evil.test/path", "user@evil.test", "evil.test:443", "127.0.0.1", ""} {
+	for _, host := range []string{"evil.test", "https://evil.test", "evil.test/path", "user@evil.test", "evil.test:443", "127.0.0.1", ""} {
 		data.SubscriptionServices.WebmailHosts[0].Hostname = host
 		if mailWebmailURL(site, sub, domain, data) != "" {
 			t.Fatalf("accepted hostname %q", host)

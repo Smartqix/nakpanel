@@ -398,3 +398,35 @@ func renderPhase30Page(t *testing.T, data dashboard.Data, view WorkspaceView) st
 	}
 	return body.String()
 }
+
+func TestLaravelManagedActions(t *testing.T) {
+	w := phase30ManagedWorkspace()
+	w.ActiveDeploymentID = 41
+	w.Workers = []types.PHPWorker{{Script: "artisan", Arguments: []string{"schedule:work"}}}
+	data := phase30ApplicationData()
+	gate := phpApplicationMutationGate(w)
+	var buf bytes.Buffer
+	view := WorkspaceView{CSRFToken: "token"}
+	if err := phpApplicationWorkers(data.Sites[0], w, gate, view).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "Start scheduler") || !strings.Contains(buf.String(), "Start queue worker") {
+		t.Fatal("unexpected worker shortcuts")
+	}
+	if err := phpApplicationDialogs(data.Sites[0], data, w, gate, view).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `name="run_migrations" value="confirmed"`) {
+		t.Fatal("missing explicit migration consent")
+	}
+	buf.Reset()
+	w.Workers[0].DesiredState = "running"
+	w.Workers[0].Processes = 1
+	w.Policy.Resources.MaxPHPWorkers = 1
+	if err := phpApplicationWorkers(data.Sites[0], w, gate, view).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "Start queue worker") || !strings.Contains(buf.String(), "All worker processes are allocated") {
+		t.Fatal("full allocation offers another worker")
+	}
+}

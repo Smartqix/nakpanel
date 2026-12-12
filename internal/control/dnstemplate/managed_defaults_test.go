@@ -232,3 +232,48 @@ func TestServiceAdoptionCountsDistinctRecords(t *testing.T) {
 		t.Fatalf("preview double counted one record: %+v", plan)
 	}
 }
+
+func TestSitePreviewIsBoundToActorAndZoneAndCannotBeReplayed(t *testing.T) {
+	db, manager := dnsFixture(t)
+	ctx := context.Background()
+	parent := removaldb.Site(t, db, 1, "scope.test", nil)
+	child := removaldb.Site(t, db, 1, "sub.scope.test", parent)
+	if _, err := db.Exec("UPDATE sites SET dns_zone_mode='parent' WHERE id=$1", child); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO dns_zones(owner_user_id,site_id,domain,address,serial,status,template_revision) VALUES(1,$1,'scope.test','192.0.2.1',1,'active',1)", parent); err != nil {
+		t.Fatal(err)
+	}
+	p, err := manager.ApplyZone(ctx, 1, child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const confirm = "APPLY DNS TEMPLATE"
+	if run, err := manager.SitePreview(ctx, 1, child, p.ID); err != nil || run.PreviewToken != p.PreviewToken {
+		t.Fatalf("valid preview: %v", err)
+	}
+	for _, ids := range [][2]int64{{2, child}, {1, parent}} {
+		if run, err := manager.SitePreview(ctx, ids[0], ids[1], p.ID); err == nil || run.PreviewToken != "" || len(run.Items) > 0 {
+			t.Fatal("preview not scoped")
+		}
+	}
+	if err = manager.ApplySitePreview(ctx, 2, child, p.ID, p.PreviewToken, confirm); err == nil {
+		t.Fatal("accepted another actor")
+	}
+	if err = manager.ApplySitePreview(ctx, 1, parent, p.ID, p.PreviewToken, confirm); err == nil {
+		t.Fatal("accepted wrong site in shared zone")
+	}
+	if err = manager.ApplySitePreview(ctx, 1, child, p.ID, "wrong", confirm); err == nil {
+		t.Fatal("accepted invalid confirmation token")
+	}
+	if err = manager.ApplySitePreview(ctx, 1, child, p.ID, p.PreviewToken, confirm); err != nil {
+		t.Fatal(err)
+	}
+	if err = manager.ApplySitePreview(ctx, 1, child, p.ID, p.PreviewToken, confirm); err == nil {
+		t.Fatal("accepted duplicate submission")
+	}
+	run, err := manager.loadRun(ctx, p.ID)
+	if err != nil || run.Status != "pending" {
+		t.Fatalf("duplicate changed queued task: %s %v", run.Status, err)
+	}
+}

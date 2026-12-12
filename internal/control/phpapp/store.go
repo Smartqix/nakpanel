@@ -56,7 +56,7 @@ func (s *SQLStore) ReconcileSiteApplication(ctx context.Context, siteID int64) e
 	var args ReconcilePHPApplicationArgs
 	var siteUpdatedAt time.Time
 	err = tx.QueryRowContext(ctx, `SELECT application.id,application.desired_revision,site.updated_at
-FROM php_applications application JOIN sites site ON site.id=application.site_id WHERE site.id=$1 FOR UPDATE OF application`, siteID).
+FROM php_applications application JOIN sites site ON site.id=application.site_id AND site.web_mode='' WHERE site.id=$1 FOR UPDATE OF application`, siteID).
 		Scan(&args.ApplicationID, &args.DesiredRevision, &siteUpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tx.Commit()
@@ -78,7 +78,7 @@ func (s *SQLStore) SiteIdentity(ctx context.Context, siteID int64) (SiteIdentity
 	var identity SiteIdentity
 	err := s.db.QueryRowContext(ctx, `SELECT site.id,application.id,site.subscription_id,subscription.customer_id,site.domain,`+applicationPHPVersionSQL+`
 FROM sites site JOIN subscriptions subscription ON subscription.id=site.subscription_id
-JOIN php_applications application ON application.site_id=site.id WHERE site.id=$1`, siteID).Scan(
+JOIN php_applications application ON application.site_id=site.id WHERE site.id=$1 AND site.web_mode=''`, siteID).Scan(
 		&identity.ID, &identity.ApplicationID, &identity.SubscriptionID, &identity.CustomerID, &identity.Domain, &identity.PHPVersion,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -155,7 +155,7 @@ CASE WHEN customer.reseller_id IS NULL THEN TRUE ELSE EXISTS (
  ON allocation.reseller_id=reseller.id AND allocation.status='active'
  WHERE reseller.id=customer.reseller_id AND reseller.status='active') END,site.desired_https_redirect,site.updated_at
 FROM php_applications application
-JOIN sites site ON site.id=application.site_id
+JOIN sites site ON site.id=application.site_id AND site.web_mode=''
 JOIN subscriptions subscription ON subscription.id=application.subscription_id
 JOIN customers customer ON customer.id=subscription.customer_id
 JOIN subscription_system_accounts account ON account.subscription_id=application.subscription_id `
@@ -387,6 +387,13 @@ func (s *SQLStore) QueueDeployment(ctx context.Context, actorID, siteID int64, i
 		return types.PHPDeployment{}, err
 	}
 	input.RequestedRevision = strings.TrimSpace(input.RequestedRevision)
+	var backupID int64
+	if input.RunMigrations {
+		backupID, err = migrationBackup(ctx, tx, record.spec, input.RequestedRevision, 0)
+		if err != nil {
+			return types.PHPDeployment{}, invalidInput(err)
+		}
+	}
 	if input.RequestedRevision == "" {
 		input.RequestedRevision = record.spec.RepositoryRef
 	}
@@ -407,12 +414,17 @@ RETURNING id,release_number`, record.spec.SubscriptionID, record.spec.Applicatio
 	if err != nil {
 		return types.PHPDeployment{}, err
 	}
-	args := DeployPHPReleaseArgs{ApplicationID: record.spec.ApplicationID, DeploymentID: deploymentID, DesiredRevision: revision}
+	if backupID > 0 {
+		if _, err = tx.ExecContext(ctx, `UPDATE php_deployments SET migration_backup_id=$1 WHERE id=$2`, backupID, deploymentID); err != nil {
+			return types.PHPDeployment{}, err
+		}
+	}
+	args := DeployPHPReleaseArgs{MigrationBackupID: backupID, ApplicationID: record.spec.ApplicationID, DeploymentID: deploymentID, DesiredRevision: revision}
 	if err = s.enqueueTx(ctx, tx, args); err != nil {
 		return types.PHPDeployment{}, err
 	}
 	if err = auditTx(ctx, tx, actorID, record.customerID, record.spec.SubscriptionID, "php.deployment.queued", "php_deployment", deploymentID,
-		map[string]any{"application_id": record.spec.ApplicationID, "release_number": releaseNumber, "revision": revision}); err != nil {
+		map[string]any{"migration_backup_id": backupID, "application_id": record.spec.ApplicationID, "release_number": releaseNumber, "revision": revision}); err != nil {
 		return types.PHPDeployment{}, err
 	}
 	if err = tx.Commit(); err != nil {

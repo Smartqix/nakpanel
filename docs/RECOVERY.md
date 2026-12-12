@@ -443,6 +443,14 @@ keyring and password hashes. `backup-server key status` shows the fingerprint.
 
 ### Destinations and schedules
 
+Use **Tools & Settings → Server Backups & Disaster Recovery → Add remote
+storage** for S3 or password-based SFTP. Obtain the SSH SHA256 fingerprint
+independently before saving SFTP credentials. S3 requires HTTPS outside
+loopback tests. Use a new destination name when changing storage location.
+Test access, run a backup and refresh the status to confirm readback.
+Archive key rotation clears the previous verification status. Retain the
+old key offline for existing archives.
+
 ```bash
 sudo -u nakpanel panelctl backup-server destination add --name offsite --kind sftp \
   --settings-file sftp.json --credential-file sftp-cred.json \
@@ -523,6 +531,13 @@ units, `/etc/nakpanel`, `pg_dump`), and rolls back automatically:
 Version state lives in `/etc/nakpanel/version` and `panelctl version`;
 same-version reruns are no-ops and downgrades are refused without
 `--allow-downgrade`.
+
+Automatic rollback on the default local PostgreSQL connection now restores
+the dump into a temporary database before switching names in one transaction.
+Reserve enough free space for both copies. If restoration fails, the migrated
+database remains and the installer keeps the new binaries. Use the backup
+set for operator recovery. A custom database connection requires manual
+rollback. Test both the database and service health after recovery.
 
 ### Administrator recovery (Phase 29)
 

@@ -123,3 +123,65 @@ test('a completed database action cannot refresh or notify a different domain',a
   finish({ok:true,json:async()=>({ok:true,notice:'Prior domain database queued'})});await submission;
   assert.equal(refreshes,0);assert.equal(feedback.hidden,true);assert.equal(feedback.textContent,'');
 });
+
+test('archive key generation waits for confirmation and ignores cancelled or detached dialogs', async()=>{
+  let answer, listener, calls=0;
+  const key={hidden:false,disabled:false,addEventListener(_,fn){listener=fn}};
+  const root={querySelector:s=>s==='[data-np-backup-key-init]'?key:null,contains:n=>n===key};
+  const context=vm.createContext({AbortController,window:{setTimeout,clearTimeout},
+    askConfirmation:()=>new Promise(resolve=>{answer=resolve}),
+    backupAction:()=>calls++});
+  const lifecycle=installLifecycle(context);
+  const start=source.indexOf('  function bindBackupControls(');
+  vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),context);
+  context.bindBackupControls(root);
+  let pending=listener();
+  assert.equal(calls,0);
+  answer(false);await pending;
+  assert.equal(calls,0);
+  pending=listener();answer(true);await pending;
+  assert.equal(calls,1);
+  pending=listener();lifecycle.unmount(root);answer(true);await pending;
+  assert.equal(calls,1);
+});
+
+test('server backup actions cannot submit twice while waiting for the server',async()=>{
+  let complete,calls=0;
+  const trigger={disabled:false},status={closest:()=>null,hidden:true,dataset:{},setAttribute(){}};
+  const context=vm.createContext({AbortController,JSON,window:{setTimeout,clearTimeout},
+    document:{querySelector:()=>status},csrfToken:()=>'',loadServerBackups(){},
+    fetch:()=>{calls++;return new Promise(resolve=>{complete=resolve})}});
+  installLifecycle(context);
+  const start=source.indexOf('  function backupAction(');
+  vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),context);
+  const send=()=>context.backupAction('/tools-settings/backups/run',{destination:'test'},'Queued',trigger);
+  const pending=send();
+  send();
+  assert.equal(calls,1);
+  assert.equal(trigger.disabled,true);
+  complete({ok:true,status:200,json:async()=>({ok:true,backup_id:45})});
+  await pending;
+  assert.equal(status.dataset.job,'45');
+  assert.equal(trigger.disabled,false);
+});
+
+test('expired backup authorization opens the password prompt without replaying the action',async()=>{
+  let focused=false, calls=0;
+  const trigger={disabled:false}, status={closest:()=>null,dataset:{},setAttribute(){}};
+  const notice={hidden:true,setAttribute(){}};
+  const auth={open:false,querySelector:s=>s==='[data-np-reauth-status]'?notice:{focus(){focused=true}}};
+  const context=vm.createContext({AbortController,JSON,window:{setTimeout,clearTimeout},
+    document:{querySelector:s=>s==='[data-np-backup-auth]'?auth:status},csrfToken:()=>'',
+    fetch:async()=>{calls++;throw Object.assign(new Error('Authentication required'),{status:428})}});
+  installLifecycle(context);
+  const start=source.indexOf('  function requestBackupAuthorization(');
+  vm.runInContext(source.slice(start,source.indexOf('  function bindBackupControls(',start)),context);
+  await context.backupAction('/tools-settings/backups/key/init',{},'Generated',trigger);
+  assert.equal(calls,1);
+  assert.equal(auth.open,true);
+  assert.equal(notice.hidden,false);
+  assert.match(notice.textContent,/retry/);
+  assert.equal(focused,true);
+  assert.equal(trigger.disabled,false);
+  assert.match(status.textContent,/Confirm your administrator password/);
+});

@@ -88,6 +88,25 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
    await page.goto(new URL('/activity?tab=inbox',base).href);await page.locator('[data-np-notification-open="17"]').filter({visible:true}).first().click();
    await page.getByRole('button',{name:'Close activity details',exact:true}).click();release();await page.waitForTimeout(150);assert.deepEqual(posts,[]);
   });
+  await run('support header keeps search and the subscription selector usable',async page=>{
+   await fixture(page)
+   await page.goto(new URL('/support/customers/10/activity',base).href)
+   const header=page.locator('.np-routed-top')
+   const subscriptions=header.getByRole('combobox',{name:'Subscription'})
+   await subscriptions.evaluate(select=>{select.options[0].text='Example Customer with a long subscription name'})
+   for(const width of [1440,1024,768,390,320]){
+    await page.setViewportSize({width,height:900})
+    const search=header.getByRole('searchbox',{name:'Search Nakpanel'})
+    await search.fill('studio')
+    await search.press('Escape')
+    await subscriptions.focus()
+    assert.ok(await subscriptions.evaluate(el=>el===document.activeElement))
+    const [field,selector]=await Promise.all([search.boundingBox(),subscriptions.boundingBox()])
+    assert.ok(field.width>=100 && selector.width>=120, 'Search or subscription too narrow at '+width)
+    assert.ok(field.x+field.width<=selector.x && selector.x+selector.width<=width, 'Header collision at '+width)
+    assert.ok(await header.evaluate(el=>el.scrollWidth<=el.clientWidth), 'Header overflow at '+width)
+   }
+  })
   await run('issue settings link preserves customer support context',async page=>{
    await fixture(page);await page.goto(new URL('/support/customers/10/activity',base).href);
    await page.getByRole('button',{name:'Scheduled backup failed',exact:true}).click();await page.getByRole('button',{name:'Acknowledge',exact:true}).waitFor();

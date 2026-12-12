@@ -151,7 +151,7 @@ func (q *Queries) GetSiteByDomain(ctx context.Context, domain string) (GetSiteBy
 
 const listSites = `-- name: ListSites :many
 SELECT id, owner_user_id, username, domain, php_version, status, last_error, created_at, updated_at, tls_status, tls_issuer, tls_cert_path, tls_key_path, tls_expires_at, tls_last_error, subscription_id, customer_id, desired_status, desired_php_version, https_redirect, desired_https_redirect, settings_status, settings_error, tls_auto_renew, system_account_id, document_root, parent_site_id, dns_zone_mode, removal_state,
-    (SELECT last_successful_at FROM site_website_checks WHERE site_id = sites.id AND domain = sites.domain) AS last_successful_website_check
+    (SELECT last_successful_at FROM site_website_checks WHERE site_id = sites.id AND domain = sites.domain) AS last_successful_website_check, web_mode, web_target
 FROM sites
 ORDER BY id
 `
@@ -187,6 +187,8 @@ type ListSitesRow struct {
 	DnsZoneMode                string
 	RemovalState               string
 	LastSuccessfulWebsiteCheck sql.NullTime
+	WebMode                    string
+	WebTarget                  string
 }
 
 func (q *Queries) ListSites(ctx context.Context) ([]ListSitesRow, error) {
@@ -229,6 +231,8 @@ func (q *Queries) ListSites(ctx context.Context) ([]ListSitesRow, error) {
 			&i.DnsZoneMode,
 			&i.RemovalState,
 			&i.LastSuccessfulWebsiteCheck,
+			&i.WebMode,
+			&i.WebTarget,
 		); err != nil {
 			return nil, err
 		}

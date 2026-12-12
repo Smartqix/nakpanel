@@ -217,7 +217,9 @@ type ConvergeSubscriptionWorker struct {
 
 func (w *ConvergeSubscriptionWorker) SetDNSServiceReconciler(reconciler interface {
 	ReconcileSubscriptionDNS(context.Context, int64) error
-}) { w.dnsServiceReconciler = reconciler }
+}) {
+	w.dnsServiceReconciler = reconciler
+}
 
 func (w *ConvergeSubscriptionWorker) SetRiverClient(client *river.Client[*sql.Tx]) { w.river = client }
 
@@ -1121,7 +1123,7 @@ COALESCE(o.policy_patch,'{}'::jsonb),
 CASE WHEN site.tls_status='active' THEN site.tls_cert_path ELSE '' END,
 CASE WHEN site.tls_status='active' THEN site.tls_key_path ELSE '' END,
 (site.tls_status='active' AND site.desired_https_redirect),site.php_version,site.desired_php_version,
-COALESCE(application.hosting_mode,'classic'),COALESCE(application.active_deployment_id,0)
+COALESCE(application.hosting_mode,'classic'),COALESCE(application.active_deployment_id,0),site.web_mode,site.web_target
 FROM sites site LEFT JOIN site_policy_overrides o ON o.site_id=site.id
 LEFT JOIN php_applications application ON application.site_id=site.id AND application.subscription_id=site.subscription_id
 WHERE site.subscription_id=$1 AND site.removal_state='none' ORDER BY site.id`, subscriptionID, desiredState)
@@ -1131,7 +1133,7 @@ WHERE site.subscription_id=$1 AND site.removal_state='none' ORDER BY site.id`, s
 	for rows.Next() {
 		var domain types.SubscriptionDomain
 		var sitePatch []byte
-		if err := rows.Scan(&domain.SiteID, &domain.Domain, &domain.DocumentRoot, &domain.State, &sitePatch, &domain.TLSCertPath, &domain.TLSKeyPath, &domain.HTTPSRedirect, &domain.CurrentPHPVersion, &domain.DesiredPHPVersion, &domain.HostingMode, &domain.ActiveDeploymentID); err != nil {
+		if err := rows.Scan(&domain.SiteID, &domain.Domain, &domain.DocumentRoot, &domain.State, &sitePatch, &domain.TLSCertPath, &domain.TLSKeyPath, &domain.HTTPSRedirect, &domain.CurrentPHPVersion, &domain.DesiredPHPVersion, &domain.HostingMode, &domain.ActiveDeploymentID, &domain.Delivery.Mode, &domain.Delivery.Target); err != nil {
 			rows.Close()
 			return convergenceSnapshot{}, err
 		}

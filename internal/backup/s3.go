@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -66,6 +67,9 @@ func newS3Destination(settings json.RawMessage, credential []byte) (Destination,
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return nil, errors.New("backup: s3 endpoint must be an http(s) URL")
 	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Scheme != "https" && !net.ParseIP(parsed.Hostname()).IsLoopback()) {
+		return nil, errors.New("backup: use an HTTPS S3 endpoint without credentials, query or fragment")
+	}
 	if strings.TrimSpace(cfg.Bucket) == "" {
 		return nil, errors.New("backup: s3 bucket is required")
 	}
@@ -97,7 +101,7 @@ func newS3Destination(settings json.RawMessage, credential []byte) (Destination,
 		prefix:    prefix,
 		pathStyle: pathStyle,
 		creds:     creds,
-		client:    &http.Client{Timeout: 0},
+		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		now:       time.Now,
 	}, nil
 }

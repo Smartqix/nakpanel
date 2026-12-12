@@ -132,3 +132,51 @@ func domainCustomerName(subscription types.SubscriptionSummary) string {
 	}
 	return "Not configured"
 }
+
+func deliveryLabel(d types.WebDelivery) string {
+	switch d.Mode {
+	case "static":
+		return "Static HTML"
+	case "spa":
+		return "Single-page app"
+	case "alias":
+		return "Domain alias"
+	case "forward":
+		return "Forwarding"
+	case "dns":
+		return "DNS only"
+	case "mail":
+		return "Mail only"
+	}
+	return "PHP website"
+}
+func deliverySortLabel(item dashboard.Site) string {
+	if item.Delivery.Mode == "" {
+		return item.PHPVersion
+	}
+	return deliveryLabel(item.Delivery)
+}
+
+func deliveryIcon(tab string) string {
+	return map[string]string{"overview": "home", "hosting": "server", "ssl": "shield-check", "files": "folder", "git": "git-branch", "logs": "activity", "backups": "archive", "dns": "network", "mail": "mail"}[tab]
+}
+func deliveryToolTitle(tab string) string {
+	return map[string]string{"overview": "Overview", "hosting": "Hosting", "ssl": "SSL/TLS", "files": "Files", "git": "Git", "logs": "Logs", "backups": "Backups", "dns": "DNS", "mail": "Mail"}[tab]
+}
+
+func certificateDomains(sites []dashboard.Site) []dashboard.Site {
+	var eligible []dashboard.Site
+	for _, site := range sites {
+		if !site.Delivery.NoWebsite() {
+			eligible = append(eligible, site)
+		}
+	}
+	return eligible
+}
+
+func inventoryCreatePath(view WorkspaceView) string {
+	if view.SelectedSubscription > 0 {
+		return siteCreateChoicePath(view, "php")
+	}
+	return siteCreateBasePath(view)
+}

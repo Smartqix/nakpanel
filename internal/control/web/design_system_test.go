@@ -524,6 +524,12 @@ func TestComponentSystemCascadeAndTypographyGuardrails(t *testing.T) {
 		if !strings.Contains(line, ":not(.np-btn-sm)") {
 			t.Errorf("unlayered button rule must exclude .np-btn-sm: %s", line)
 		}
+		if !strings.Contains(line, ":not([data-np-list-sort])") {
+			t.Errorf("unlayered button rule must exclude [data-np-list-sort]: %s", line)
+		}
+		if !strings.Contains(line, ":not([data-np-domain-view])") {
+			t.Errorf("unlayered button rule must exclude [data-np-domain-view]: %s", line)
+		}
 	}
 
 	if n9 := strings.Count(css, "font-size: 9px;"); n9 != 0 {
@@ -590,5 +596,183 @@ func TestPHPRuntimeInventoryUsesUnifiedPrimitives(t *testing.T) {
 		if !strings.Contains(html, want) {
 			t.Errorf("PHP Runtime Inventory HTML missing %q", want)
 		}
+	}
+}
+
+func TestSiblingInventoryEmptyStatesAvoidOrphanTables(t *testing.T) {
+	admin := auth.SessionUser{Role: auth.RoleAdmin, Email: "admin@nakpanel.test"}
+
+	render := func(fn func(*bytes.Buffer) error) string {
+		var buf bytes.Buffer
+		if err := fn(&buf); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+
+	customersHTML := render(func(b *bytes.Buffer) error {
+		return routedCustomers(dashboard.Data{}, WorkspaceView{Route: "customers"}).Render(context.Background(), b)
+	})
+	if !strings.Contains(customersHTML, "np-empty-state") || !strings.Contains(customersHTML, "No customers yet") {
+		t.Error("empty routedCustomers must render unified empty state")
+	}
+	if strings.Contains(customersHTML, "np-bulk-bar") || strings.Contains(customersHTML, "<table") {
+		t.Error("empty routedCustomers must not render orphan bulk bar or table header")
+	}
+
+	subsHTML := render(func(b *bytes.Buffer) error {
+		return routedSubscriptions(admin, dashboard.Data{}, WorkspaceView{Route: "subscriptions"}).Render(context.Background(), b)
+	})
+	for _, want := range []string{"np-empty-state", "No subscriptions yet", "Add subscription"} {
+		if !strings.Contains(subsHTML, want) {
+			t.Errorf("empty routedSubscriptions missing %q", want)
+		}
+	}
+	if strings.Contains(subsHTML, "np-subscription-table") || strings.Contains(subsHTML, "np-subscription-bulk-meta") {
+		t.Error("empty routedSubscriptions must not render orphan table or bulk meta")
+	}
+
+	resellersHTML := render(func(b *bytes.Buffer) error {
+		return routedResellers(dashboard.Data{}, WorkspaceView{Route: "resellers"}).Render(context.Background(), b)
+	})
+	if !strings.Contains(resellersHTML, "np-empty-state") || !strings.Contains(resellersHTML, "No resellers yet") {
+		t.Error("empty routedResellers must render unified empty state")
+	}
+	if strings.Contains(resellersHTML, "np-bulk-bar") || strings.Contains(resellersHTML, "<table") {
+		t.Error("empty routedResellers must not render orphan bulk bar or table header")
+	}
+
+	for _, tc := range []struct {
+		tab     string
+		wantCTA string
+	}{
+		{"hosting", "Create plan"},
+		{"addon", "Add an Add-on"},
+		{"reseller", "Add Reseller Plan"},
+	} {
+		plansHTML := render(func(b *bytes.Buffer) error {
+			return routedPlans(dashboard.Data{}, admin, WorkspaceView{Route: "plans", PlanType: tc.tab}).Render(context.Background(), b)
+		})
+		if !strings.Contains(plansHTML, "np-empty-state") || !strings.Contains(plansHTML, tc.wantCTA) {
+			t.Errorf("empty routedPlans tab %q missing empty state or CTA %q", tc.tab, tc.wantCTA)
+		}
+		if strings.Contains(plansHTML, "np-plan-table") || strings.Contains(plansHTML, "np-bulk-bar") {
+			t.Errorf("empty routedPlans tab %q must not render orphan plan table or bulk bar", tc.tab)
+		}
+	}
+
+	resellerDetailHTML := render(func(b *bytes.Buffer) error {
+		return routedResellerDetail(dashboard.Data{
+			Resellers: []types.Reseller{{ID: 9, DisplayName: "Partner Co", Email: "partner@example.test", Status: "active"}},
+		}, WorkspaceView{Route: "reseller-detail", DetailID: 9}).Render(context.Background(), b)
+	})
+	if !strings.Contains(resellerDetailHTML, `class="np-back-link"`) {
+		t.Error("routedResellerDetail must use @backLink (class=\"np-back-link\")")
+	}
+}
+
+func TestSubscriptionTableLayoutPreventsStatusCollisionAndDuplicateEmail(t *testing.T) {
+	admin := auth.SessionUser{Role: auth.RoleAdmin, Email: "admin@nakpanel.test"}
+	data := dashboard.Data{
+		Subscriptions: []types.SubscriptionSummary{
+			{
+				ID:               1,
+				SubscriptionName: "Legacy Unlimited subscription",
+				PlanName:         "Legacy Unlimited",
+				CustomerName:     "admin@nakpanel.test",
+				CustomerEmail:    "admin@nakpanel.test",
+				Status:           "active",
+				ComplianceStatus: "compliant",
+			},
+		},
+	}
+	var buf bytes.Buffer
+	if err := routedSubscriptions(admin, data, WorkspaceView{Route: "subscriptions"}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	if !strings.Contains(html, `class="np-subscription-status-stack"`) {
+		t.Error("subscription status cell must wrap pills inside .np-subscription-status-stack")
+	}
+	subStart := strings.Index(html, `class="np-subscription-subscriber"`)
+	if subStart < 0 {
+		t.Fatal("missing .np-subscription-subscriber")
+	}
+	subEnd := strings.Index(html[subStart:], "</span>")
+	subSnippet := html[subStart : subStart+subEnd]
+	if got := strings.Count(subSnippet, "admin@nakpanel.test"); got != 1 {
+		t.Errorf("expected admin@nakpanel.test once in .np-subscription-subscriber when CustomerName == CustomerEmail, found %d in %q", got, subSnippet)
+	}
+
+	cssBytes, err := os.ReadFile("assets/input.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssBytes)
+	for _, want := range []string{
+		".np-subscription-status-stack",
+		"width: 180px;",
+		"width: 116px;",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("assets/input.css missing %q", want)
+		}
+	}
+}
+
+func TestSubscriptionDetailSubpagesUseUnifiedPrimitivesAndCleanEmptyStates(t *testing.T) {
+	admin := auth.SessionUser{Role: auth.RoleAdmin, Email: "admin@nakpanel.test"}
+	zeroData := dashboard.Data{
+		Subscriptions: []types.SubscriptionSummary{{
+			ID: 1, CustomerID: 10, CustomerName: "admin@nakpanel.test", CustomerEmail: "admin@nakpanel.test",
+			PlanID: 1, PlanName: "Legacy Unlimited", SubscriptionName: "Legacy Unlimited subscription",
+			Status: "active", ComplianceStatus: types.SubscriptionComplianceCompliant,
+			MaxSites: -1, MaxDatabases: -1, MaxBackups: -1, MaxMailboxes: 0,
+		}},
+		SubscriptionServices: dashboard.SubscriptionServicesData{
+			Accounts: []types.SubscriptionSystemAccount{{
+				ID: 1, SubscriptionID: 1, Username: "nps1d0f27e3d",
+				EffectivePolicy: types.HostingPolicy{
+					Permissions: types.HostingPermissionPolicy{SFTP: true, FTPS: true, ScheduledTasks: true},
+				},
+			}},
+		},
+	}
+	renderTab := func(tab string) string {
+		var buf bytes.Buffer
+		if err := routedSubscriptionDetail(admin, zeroData, DashboardActions{CanCreateSite: true}, WorkspaceView{Route: "subscription-detail", DetailID: 1, Tab: tab}).Render(context.Background(), &buf); err != nil {
+			t.Fatalf("render tab %q: %v", tab, err)
+		}
+		return buf.String()
+	}
+
+	overviewHTML := renderTab("overview")
+	for _, want := range []string{`class="np-subpage-bar"`, `class="np-back-link"`, `All subscriptions`, `np-empty-block`} {
+		if !strings.Contains(overviewHTML, want) {
+			t.Errorf("subscription overview missing %q", want)
+		}
+	}
+
+	backupsHTML := renderTab("backups")
+	if !strings.Contains(backupsHTML, "No backups yet") {
+		t.Error("empty Backups tab missing No backups yet")
+	}
+	if strings.Contains(backupsHTML, "np-backup-toolbar") || strings.Contains(backupsHTML, "Remove selected") {
+		t.Error("empty Backups tab (BackupsUsed == 0) must hide orphan backup search/remove toolbar")
+	}
+
+	mailHTML := renderTab("mail")
+	if !strings.Contains(mailHTML, "np-empty-block") || strings.Contains(mailHTML, `<p class="np-empty">No domains are hosted by this subscription.</p>`) {
+		t.Error("empty Mail tab must render .np-empty-block instead of bare .np-empty paragraph")
+	}
+
+	accessHTML := renderTab("access")
+	if !strings.Contains(accessHTML, `<div class="np-panel-actions"><a class="np-primary-link"`) {
+		t.Error("Account Access tab must wrap primary dialog actions in .np-panel-actions")
+	}
+
+	tasksHTML := renderTab("tasks")
+	if strings.Contains(tasksHTML, `<p class="np-empty">Add a hosted domain before creating a scheduled task.</p>`) {
+		t.Error("empty Scheduled Tasks tab must not emit duplicate bare .np-empty paragraph outside .np-empty-block")
 	}
 }

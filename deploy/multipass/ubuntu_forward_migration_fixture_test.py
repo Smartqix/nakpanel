@@ -35,10 +35,12 @@ class ForwardFixtureTests(unittest.TestCase):
         root=Path(directory)/'release';root.mkdir()
         elf=struct.pack('<16sHHIQQQIHHHHHH',b'\x7fELF\x02\x01\x01'+b'\0'*9,2,183,1,0,64,0,0,64,56,1,0,0,0)+struct.pack('<IIQQQQQQ',1,5,0,0,0,120,120,4096)
         files={'VERSION':b'29.0.0\n','go.mod':b'module example\n','go.sum':b'checksums\n','Makefile':b'build:\n','migrations/00001.sql':b'-- migration\n','deploy/install/install.sh':b'#!/bin/sh\nexit 0\n'}
+        pin = (Path(__file__).resolve().parents[1]/'release/GO_VERSION').read_bytes()
+        files['deploy/release/GO_VERSION'] = pin
         files.update({'bin/'+name:elf for name in ('panel','agent','panelctl')})
         for name,data in files.items():
             path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
-        manifest=dict(schema_version=1,version='29.0.0',commit='a'*40,go_toolchain='go1.26.9',cgo_enabled=False,os='linux',architecture='arm64',cpu_baseline='v8.0',development=development,files={name:hashlib.sha256(data).hexdigest() for name,data in files.items()})
+        manifest=dict(schema_version=1,version='29.0.0',commit='a'*40,go_toolchain='go'+pin.decode().strip(),cgo_enabled=False,os='linux',architecture='arm64',cpu_baseline='v8.0',development=development,files={name:hashlib.sha256(data).hexdigest() for name,data in files.items()})
         (root/'manifest.json').write_text(json.dumps(manifest))
         subprocess.run(['openssl','dgst','-sha256','-sign',str(self.private),'-out',str(root/'manifest.sig'),str(root/'manifest.json')],check=True,capture_output=True)
         return root

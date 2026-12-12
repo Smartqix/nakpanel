@@ -40,13 +40,15 @@ class QualificationArtifacts(unittest.TestCase):
         ident = b'\x7fELF\x02\x01\x01' + b'\0' * 9
         elf = struct.pack('<16sHHIQQQIHHHHHH', ident, 2, 62, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0) + struct.pack('<IIQQQQQQ', 1, 5, 0, 0, 0, 120, 120, 4096)
         files = {'VERSION': b'1.2.3\n', 'go.mod': b'module example\n', 'go.sum': b'fixture\n', 'Makefile': b'goose-up:\n', 'migrations/00001.sql': b'-- fixture\n', 'deploy/install/install.sh': b'#!/bin/sh\n'}
+        pin = (Path(__file__).resolve().parents[1]/'release/GO_VERSION').read_bytes()
+        files['deploy/release/GO_VERSION'] = pin
         files.update({'bin/' + name: elf for name in ['panel', 'agent', 'panelctl']})
         for name, data in files.items():
             path = self.bundle / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
             path.chmod(0o755 if name.startswith('bin/') else 0o644)
-        manifest = dict(schema_version=1,version='1.2.3',commit='a'*40,go_toolchain='go1.26.9',cgo_enabled=False,os='linux',architecture='amd64',cpu_baseline='v1',files={name:hashlib.sha256(data).hexdigest() for name,data in files.items()})
+        manifest = dict(schema_version=1,version='1.2.3',commit='a'*40,go_toolchain='go'+pin.decode().strip(), development=False,cgo_enabled=False,os='linux',architecture='amd64',cpu_baseline='v1',files={name:hashlib.sha256(data).hexdigest() for name,data in files.items()})
         (self.bundle/'manifest.json').write_text(json.dumps(manifest))
         subprocess.run(['openssl','dgst','-sha256','-sign',str(self.private),'-out',str(self.bundle/'manifest.sig'),str(self.bundle/'manifest.json')],check=True,capture_output=True)
         self.archive = self.volatile/'release.tar'

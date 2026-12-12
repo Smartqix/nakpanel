@@ -154,10 +154,10 @@ templ domainMail(user auth.SessionUser, site dashboard.Site, subscription types.
 
 templ mailDomainCard(subscription types.SubscriptionSummary, domain dashboard.MailDomain, data dashboard.Data, view WorkspaceView, returnTo string, returnSiteID int64) {
 	if site, siteFound := siteForMailDomain(data.Sites, domain); true {
-		if webmail, webmailFound := webmailForSite(data.SubscriptionServices.WebmailHosts, site.ID); true {
+		if _, webmailFound := webmailForSite(data.SubscriptionServices.WebmailHosts, site.ID); true {
 			<article class="np-mail-domain-card">
 				<header><div><span class="np-object-icon">@icon("mail")</span><span><strong>{ domain.Domain }</strong><small>{ subscription.SubscriptionName }</small></span></div>@statusPill(mailDomainState(domain))</header>
-				<dl class="np-mail-service-strip"><div><dt>Mail service</dt><dd>@statusPill(mailDomainState(domain))</dd></div><div><dt>DKIM</dt><dd>{ formatEnabled(domain.DKIM) }</dd></div><div><dt>DMARC</dt><dd>{ mailDMARCLabel(domain.DMARCPolicy) }</dd></div><div><dt>Webmail</dt><dd>{ mailWebmailStatus(webmail, webmailFound) }</dd></div></dl>
+				<dl class="np-mail-service-strip"><div><dt>Mail service</dt><dd>@statusPill(mailDomainState(domain))</dd></div><div><dt>DKIM</dt><dd>{ formatEnabled(domain.DKIM) }</dd></div><div><dt>DMARC</dt><dd>{ mailDMARCLabel(domain.DMARCPolicy) }</dd></div><div><dt>Webmail</dt><dd>{ mailWebmailReadiness(site,subscription,domain,data).Label }</dd></div></dl>
 				if domain.LastError != "" {
 					<p class="np-inline-error" role="alert">{ domain.LastError }</p>
 				}

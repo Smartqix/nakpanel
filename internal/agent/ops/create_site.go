@@ -328,7 +328,9 @@ func renderNginxServerControls(plan SitePlan) string {
 	lines := []string{`    if ($uri ~ "^/(?![.]well-known/acme-challenge/[A-Za-z0-9_-]+$)(?:[^/]+/)*[.]") { return 403; }`}
 	if plan.SiteID > 0 {
 		lines = append(lines, "    include "+plan.NginxProtectedConfig+";")
-		lines = append(lines, "    include "+plan.NginxApplicationConfig+";")
+		if plan.Limits.Delivery.Mode == "" {
+			lines = append(lines, "    include "+plan.NginxApplicationConfig+";")
+		}
 	}
 	preferred := strings.ToLower(strings.TrimSpace(plan.Limits.PreferredDomain))
 	redirectHost, targetHost := "", ""
@@ -427,6 +429,9 @@ func renderSuspendedNginxRuntimeVHost(plan SitePlan, certPath, keyPath string) s
 }
 
 func RenderNginxRuntimeVHost(plan SitePlan, certPath, keyPath string, redirectHTTPS bool) string {
+	if plan.Limits.Delivery.Mode != "" {
+		return renderWebDelivery(plan, certPath, keyPath, redirectHTTPS)
+	}
 	if certPath == "" || keyPath == "" {
 		return RenderNginxVHost(plan)
 	}
@@ -471,6 +476,9 @@ server {
 }
 
 func (p *SiteProvisioner) ApplySiteRuntime(ctx context.Context, req types.ApplySiteRuntimeReq) (err error) {
+	if req.Limits.Delivery.Mode != "" {
+		return p.createSiteRuntime(ctx, types.CreateSiteReq{SiteID: req.SiteID, Username: req.Username, Domain: req.Domain, PHPVersion: req.DesiredPHPVersion, SharedAccount: req.SharedAccount, Limits: req.Limits}, req.TLSCertPath, req.TLSKeyPath, req.HTTPSRedirect, req.State)
+	}
 	siteConfigMutationMu.Lock()
 	defer siteConfigMutationMu.Unlock()
 
@@ -655,6 +663,10 @@ func (p *SiteProvisioner) SiteRuntimeDrift(ctx context.Context, req types.ApplyS
 	}
 	if zoneErr != nil {
 		return false, zoneErr
+	}
+	if desired.Limits.Delivery.Mode != "" {
+		target, err := os.Readlink(desired.NginxEnabled)
+		return err != nil || target != desired.NginxConfig || !bytes.Equal(nginxCurrent, nginx) || !bytes.Equal(currentZones, desiredZones) || !noPHPRuntime(desired), nil
 	}
 	phpCurrent, err := os.ReadFile(phpPath)
 	if os.IsNotExist(err) {
@@ -860,7 +872,7 @@ func (p *SiteProvisioner) SetHostingState(ctx context.Context, req types.SetHost
 			return err
 		}
 	}
-	if err := p.validateSiteConfig(ctx, plan, state == "active"); err != nil {
+	if err := p.validateSiteConfig(ctx, plan, state == "active" && plan.Limits.Delivery.Mode == ""); err != nil {
 		return err
 	}
 	if err := p.reloader.ReloadService(ctx, plan.PHPServiceName); err != nil {
@@ -1175,15 +1187,21 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 			return
 		}
 		_ = restoreSnapshots(snapshots)
-		_ = p.reloader.ReloadService(context.Background(), plan.PHPServiceName)
+		if plan.Limits.Delivery.Mode == "" {
+			_ = p.reloader.ReloadService(context.Background(), plan.PHPServiceName)
+		}
 		_ = p.reloader.ReloadService(context.Background(), "nginx")
 	}()
 
-	indexPath := filepath.Join(plan.Docroot, "index.php")
-	if _, statErr := os.Stat(indexPath); os.IsNotExist(statErr) {
-		if err := writeFileAtomic(indexPath, []byte(renderPlaceholderIndex(plan)), plan.FileMode); err != nil {
-			return fmt.Errorf("write placeholder index: %w", err)
+	if plan.Limits.Delivery.Mode == "" {
+		indexPath := filepath.Join(plan.Docroot, "index.php")
+		if _, statErr := os.Stat(indexPath); os.IsNotExist(statErr) {
+			if err := writeFileAtomic(indexPath, []byte(renderPlaceholderIndex(plan)), plan.FileMode); err != nil {
+				return fmt.Errorf("write placeholder index: %w", err)
+			}
 		}
+	} else if !noPHPRuntime(plan) {
+		return errors.New("unexpected PHP runtime for non-PHP domain")
 	}
 	nginxConfig := RenderNginxRuntimeVHost(plan, certPath, keyPath, redirectHTTPS)
 	if state == "suspended" {
@@ -1203,26 +1221,28 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 	if err := ensureSymlink(plan.NginxConfig, plan.NginxEnabled); err != nil {
 		return fmt.Errorf("enable nginx site: %w", err)
 	}
-	phpConfigPath := plan.PHPFPMConfig
-	if state == "suspended" {
-		phpConfigPath += ".suspended"
-	}
-	if err := writeFileAtomic(phpConfigPath, []byte(RenderPHPFPMPool(plan)), sitePrivateRuntimeFileMode); err != nil {
-		return fmt.Errorf("write php-fpm pool config: %w", err)
-	}
-	if state == "suspended" {
-		if err := os.Remove(plan.PHPFPMConfig); err != nil && !os.IsNotExist(err) {
+	if plan.Limits.Delivery.Mode == "" {
+		phpConfigPath := plan.PHPFPMConfig
+		if state == "suspended" {
+			phpConfigPath += ".suspended"
+		}
+		if err := writeFileAtomic(phpConfigPath, []byte(RenderPHPFPMPool(plan)), sitePrivateRuntimeFileMode); err != nil {
+			return fmt.Errorf("write php-fpm pool config: %w", err)
+		}
+		if state == "suspended" {
+			if err := os.Remove(plan.PHPFPMConfig); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		} else if err := os.Remove(plan.PHPFPMConfig + ".suspended"); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-	} else if err := os.Remove(plan.PHPFPMConfig + ".suspended"); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	if plan.PHPServiceUnit != "" {
-		if err := writeFileAtomic(plan.PHPServiceUnit, []byte(RenderPHPFPMUnit(plan)), 0o644); err != nil {
-			return fmt.Errorf("write dedicated php-fpm unit: %w", err)
+		if plan.PHPServiceUnit != "" {
+			if err := writeFileAtomic(plan.PHPServiceUnit, []byte(RenderPHPFPMUnit(plan)), 0o644); err != nil {
+				return fmt.Errorf("write dedicated php-fpm unit: %w", err)
+			}
 		}
 	}
-	if err := p.validateSiteConfig(ctx, plan, state == "active"); err != nil {
+	if err := p.validateSiteConfig(ctx, plan, state == "active" && plan.Limits.Delivery.Mode == ""); err != nil {
 		return err
 	}
 	if p.ownership != nil {
@@ -1249,6 +1269,9 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 		}
 	}
 
+	if plan.Limits.Delivery.Mode != "" {
+		return p.reloader.ReloadService(ctx, "nginx")
+	}
 	if state == "suspended" {
 		if err := p.reloader.ReloadService(ctx, "nginx"); err != nil {
 			return err
@@ -1273,6 +1296,9 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 }
 
 func (p *SiteProvisioner) stopSitePHP(ctx context.Context, plan SitePlan) error {
+	if plan.Limits.Delivery.Mode != "" && noPHPRuntime(plan) {
+		return nil
+	}
 	if plan.SiteID <= 0 {
 		return p.reloader.ReloadService(ctx, plan.PHPServiceName)
 	}

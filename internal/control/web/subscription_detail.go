@@ -126,10 +126,11 @@ func percentOf(used, allowed int) int {
 
 // subscriptionLimitRows is every limit the plan carries, in reading order.
 func subscriptionLimitRows(subscription types.SubscriptionSummary, data dashboard.Data) []limitRow {
+	aliasCount := subscriptionAliasCount(subscription, data.Sites)
 	return []limitRow{
 		countLimitRow("Hosting", "Domains", "max_sites", subscription.DomainsUsed, subscription.MaxSites, "domain"),
 		countLimitRow("Hosting", "Subdomains", "max_subdomains", subscription.SubdomainsUsed, subscription.MaxSubdomains, "subdomain"),
-		countLimitRow("Hosting", "Domain aliases", "max_domain_aliases", 0, subscription.MaxDomainAliases, "alias"),
+		countLimitRow("Hosting", "Domain aliases", "max_domain_aliases", aliasCount, subscription.MaxDomainAliases, "alias"),
 		countLimitRow("Hosting", "Databases", "max_databases", subscription.DatabasesUsed, subscription.MaxDatabases, "database"),
 		subscriptionMeasuredLimitRow(subscription, data, false),
 		subscriptionMeasuredLimitRow(subscription, data, true),
@@ -822,4 +823,14 @@ func subscriptionMeasuredLimitRow(subscription types.SubscriptionSummary, data d
 		row.Tone, row.Severity = "", 0
 	}
 	return row
+}
+
+func subscriptionAliasCount(subscription types.SubscriptionSummary, sites []dashboard.Site) int {
+	aliasCount := 0
+	for _, item := range sites {
+		if item.SubscriptionID == subscription.ID && item.Delivery.Mode == "alias" {
+			aliasCount++
+		}
+	}
+	return aliasCount
 }

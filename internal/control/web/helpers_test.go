@@ -273,7 +273,7 @@ func TestSitePolicyScopeCustomized(t *testing.T) {
 }
 
 func TestSiteCreationRouteTitle(t *testing.T) {
-	if got := routeTitle("site-new"); got != "Add Website" {
+	if got := routeTitle("site-new"); got != "Add domain" {
 		t.Fatalf("site-new title = %q", got)
 	}
 }

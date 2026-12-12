@@ -427,13 +427,13 @@ func TestSupportCustomerFilterIncludesOnlyOwnedMailResources(t *testing.T) {
 }
 
 func TestDomainMailFigmaMailboxActions(t *testing.T) {
-	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: &fakeDashboardReader{data: mailWorkspaceData(true)}, Phase6Manager: &fakePhase6Manager{}})
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{WebmailEndpoint: func() string { return "webmail.provider.test" }, DashboardReader: &fakeDashboardReader{data: mailWorkspaceData(true)}, Phase6Manager: &fakePhase6Manager{}})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 	req := httptest.NewRequest(http.MethodGet, "https://panel.test/sites/31?tab=mail", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	for _, want := range []string{"Create email address", "Open webmail", "Connect a mail app", "https://webmail.mail-owned.test", "mailbox_id=51", "data-np-mail-search", "/assets/mail.css", "/assets/mail.js"} {
+	for _, want := range []string{"Create email address", "Open webmail", "Connect a mail app", "https://webmail.provider.test", "mailbox_id=51", "data-np-mail-search", "/assets/mail.css", "/assets/mail.js"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("domain Mail missing %q", want)
 		}

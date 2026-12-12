@@ -320,6 +320,10 @@ run_id,zone_id,owner_site_id,expected_zone_revision,outcome,added_count,updated_
 }
 
 func (m *Manager) ApplyPreview(ctx context.Context, actorID, runID int64, token, confirmation string) error {
+	return m.applyPreview(ctx, actorID, 0, runID, token, confirmation)
+}
+
+func (m *Manager) applyPreview(ctx context.Context, actorID, siteID, runID int64, token, confirmation string) error {
 	if m.river == nil {
 		return errors.New("DNS synchronization queue is not configured")
 	}
@@ -338,11 +342,23 @@ FROM dns_template_sync_runs WHERE id=$1 FOR UPDATE`, runID).Scan(&status, &store
 	if err != nil {
 		return err
 	}
+	// A retry or an incorrect token must not invalidate another pending operation.
+	if status != "preview" || storedToken != token {
+		return ErrStalePreview
+	}
+	if siteID > 0 {
+		if err := checkSitePreview(ctx, tx, actorID, siteID, runID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrStalePreview
+			}
+			return err
+		}
+	}
 	var current int64
 	if err := tx.QueryRowContext(ctx, `SELECT optimistic_revision FROM dns_template_state WHERE singleton`).Scan(&current); err != nil {
 		return err
 	}
-	if status != "preview" || storedToken != token || expected != current {
+	if expected != current {
 		_, _ = tx.ExecContext(ctx, `UPDATE dns_template_sync_runs SET status='stale',last_error=$2,completed_at=now() WHERE id=$1`, runID, ErrStalePreview.Error())
 		_ = tx.Commit()
 		return ErrStalePreview
@@ -458,24 +474,39 @@ run_id,zone_id,owner_site_id,expected_zone_revision,outcome,added_count,updated_
 	return run, tx.Commit()
 }
 
-func (m *Manager) ApplySitePreview(ctx context.Context, actorID, siteID, runID int64, token, confirmation string) error {
-	zone, err := m.zoneForSite(ctx, siteID)
+// A customer preview belongs to one actor, one site and its current zone.
+// Child sites can share the same zone, so matching only target_zone_id is insufficient.
+func checkSitePreview(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, actorID, siteID, runID int64) error {
+	var id int64
+	return db.QueryRowContext(ctx, `SELECT r.id FROM dns_template_sync_runs r
+ JOIN dns_template_sync_items i ON i.run_id=r.id AND i.zone_id=r.target_zone_id
+ JOIN sites s ON s.id=i.owner_site_id
+ JOIN dns_zones z ON z.id=i.zone_id AND z.site_id=CASE WHEN s.dns_zone_mode='parent' THEN COALESCE(s.parent_site_id,s.id) ELSE s.id END
+ WHERE r.id=$1 AND r.actor_user_id=$2 AND s.id=$3 AND r.scope='zone' AND r.status='preview'
+ AND r.total_zones=1 AND (SELECT count(*) FROM dns_template_sync_items WHERE run_id=r.id)=1`, runID, actorID, siteID).Scan(&id)
+}
+
+func (m *Manager) SitePreview(ctx context.Context, actorID, siteID, runID int64) (types.DNSSyncRun, error) {
+	if err := checkSitePreview(ctx, m.db, actorID, siteID, runID); err != nil {
+		return types.DNSSyncRun{}, err
+	}
+	run, err := m.loadRun(ctx, runID)
 	if err != nil {
-		return err
+		return types.DNSSyncRun{}, err
 	}
-	var targetZoneID sql.NullInt64
-	var scope string
-	var ownerSiteID int64
-	if err := m.db.QueryRowContext(ctx, `SELECT run.scope,run.target_zone_id,
-COALESCE((SELECT owner_site_id FROM dns_template_sync_items WHERE run_id=run.id LIMIT 1),zone.site_id)
-FROM dns_template_sync_runs run LEFT JOIN dns_zones zone ON zone.id=run.target_zone_id WHERE run.id=$1`, runID).
-		Scan(&scope, &targetZoneID, &ownerSiteID); err != nil {
-		return err
+	if run.Status != "preview" || len(run.Items) != 1 || run.Items[0].OwnerSiteID != siteID {
+		return types.DNSSyncRun{}, ErrStalePreview
 	}
-	if scope != "zone" || !targetZoneID.Valid || targetZoneID.Int64 != zone.ID || ownerSiteID != siteID {
-		return errors.New("DNS synchronization preview does not belong to this site")
+	return run, nil
+}
+
+func (m *Manager) ApplySitePreview(ctx context.Context, actorID, siteID, runID int64, token, confirmation string) error {
+	if siteID <= 0 {
+		return ErrStalePreview
 	}
-	return m.ApplyPreview(ctx, actorID, runID, token, confirmation)
+	return m.applyPreview(ctx, actorID, siteID, runID, token, confirmation)
 }
 
 func (m *Manager) RestoreRecord(ctx context.Context, siteID, recordID int64) error {

@@ -153,7 +153,7 @@ templ dnsSettingsFocus(view WorkspaceView) {
 							<form class="np-dns-apply-panel" method="post" action={ templ.SafeURL("/tools-settings/dns/sync/"+formatJobID(preview.ID)+"/apply") }>
 								@csrfInput(view)<input type="hidden" name="preview_token" value={ preview.PreviewToken }/>
 								<span class="np-dns-apply-copy"><strong>Apply exactly this preview</strong><small>A newer DNS change will make it stale.</small></span>
-								<label>Typed confirmation<input name="confirmation" placeholder="APPLY DNS TEMPLATE" required autocomplete="off"/></label>
+								@dnsApplyConfirmation()
 								<button type="submit">Apply preview</button>
 							</form>
 						}
@@ -276,4 +276,11 @@ templ dnsTemplateEditDialog(view WorkspaceView, template types.DNSTemplateRevisi
 			<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Create revision</button></div>
 		</form>
 	</dialog>
+}
+
+templ dnsApplyConfirmation() {
+	<label>
+		<span>Type <code>APPLY DNS TEMPLATE</code> to confirm</span>
+		<input name="confirmation" pattern="APPLY DNS TEMPLATE" title="Type APPLY DNS TEMPLATE exactly" required autocomplete="off" spellcheck="false"/>
+	</label>
 }

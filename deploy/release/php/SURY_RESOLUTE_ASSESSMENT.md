@@ -80,6 +80,13 @@ requires the exact HTTPS URI `/php`, selected candidate block and PHP package na
 The source is atomically activated last; no global trust or package install occurs
 inside the helper.
 
+**12 December 2026 update.** In the local ARM64 guest, the current PHP packages
+required PCRE2 >= 10.47 and Ubuntu offered 10.46. The
+[fresh install exception](../../../docs/PHP_SECURITY_MAINTENANCE.md#fresh-install-exception-approved-12-december-2026)
+permits a temporary preference for the single signed Resolute package
+`libpcre2-8-0` during enrollment. The helper and installed preferences remain
+PHP-only.
+
 Fresh native APT validation caught a real policy parser bug: a selected PHP
 version can show priority 500 while its underlying repository line shows -1.
 The parent's red/green fix accepts signed priority syntax only within the selected

@@ -47,7 +47,7 @@ func TestPhase30VerifierCoversProductionPHPAcceptance(t *testing.T) {
 			"/php-application/environment", "secret_value", "/php-application/deployments",
 			"/php-application/workers", "php_deployments", "active_deployment_id",
 			"unhealthy", "php_workers", "systemctl", "desired_status=suspended",
-			"desired_status=active", "reboot", "/php-application/reconcile",
+			"desired_status=active", "reboot", "/php-application/reconcile", "-X POST",
 		},
 		"secret_hygiene": {
 			"DB_PASSWORD", "APP_SECRET", "WP_ADMIN_PASSWORD", "unset DB_PASSWORD APP_SECRET WP_ADMIN_PASSWORD",

@@ -1,8 +1,7 @@
 # Portable application bundles
 
-`GO_VERSION` pins Go **1.26.9**, a maintained release including the 2026-10-08
-security fixes. Module minimum remains 1.23.0; CI, release builder and source
-installer consume this pin. Refresh it when Go publishes security fixes.
+`GO_VERSION` pins Go **1.26.12**. The module requires Go 1.26.0 or later.
+CI, the release builder and the source installer use the exact pin. Refresh it when Go publishes security fixes.
 Official policy/history: https://go.dev/doc/devel/release and checksums:
 https://go.dev/dl/?mode=json&include=all . Never install an unchecked Go archive.
 
@@ -27,7 +26,9 @@ assets are preserved. Every ELF must have the expected machine and no
 `PT_INTERP` or `PT_DYNAMIC`; its Go build information is included in the bundle.
 
 The versioned directory/tarball includes binaries, matching deployment/config
-assets, VERSION, Makefile, go.mod/go.sum and SQL migrations. `manifest.json`
+assets, VERSION, Makefile, go.mod/go.sum and SQL migrations. The writer
+excludes test sources, macOS metadata and Python caches. It rejects symbolic
+links in packaged assets. `manifest.json`
 schema 1 records full Git commit, application version, exact Go version, CGO,
 architecture/CPU baseline, development state and SHA256 for **every** asset.
 `manifest.sig` is the detached OpenSSL RSA/SHA256 signature of the exact JSON
@@ -43,7 +44,8 @@ python3 deploy/release/verify.py --bundle /staging/nakpanel-29.0.0-linux-arm64 \
 ```
 
 The verifier accepts only amd64/v1 or arm64/v8.0, the requested exact version,
-valid signed manifests, regular files, a complete digest inventory and static
+valid signed manifests, an explicit development flag, matching signed Go toolchain
+metadata, regular files, a complete digest inventory and static
 ELFs. It rejects extra/missing/tampered files, symlinks and unsafe paths.
 Extract archives into a fresh private staging directory using a safe extraction
 routine; never extract an unverified archive over the installed filesystem.
@@ -52,9 +54,13 @@ bundle-supplied verifier or public key cannot establish trust by itself: invoke
 the verifier from your trusted checkout/installer and use an existing trust key.
 The installer retains its version/no-op/downgrade/backup/rollback decisions.
 
+For a clean candidate with a temporary test key, set
+`NAKPANEL_RELEASE_DEVELOPMENT=1`. This retains the clean checkout and generated
+asset checks and marks the signed manifests as development builds.
+
 For local qualification only, `NAKPANEL_RELEASE_ALLOW_DIRTY=1` allows an
 uncommitted checkout and marks its manifest `development:true`. Such bundles
-are rejected unless `--allow-development` is explicitly passed. Development
+are rejected unless `--allow-development` is explicitly passed. Dirty development
 snapshots still run generation, but include its results without requiring a
 comparison to committed generated files; production builds enforce that gate. CI uses an
 ephemeral key to exercise signing and discards it; CI does not publish a release.

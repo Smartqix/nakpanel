@@ -2,7 +2,9 @@ package wordpress
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,12 +84,12 @@ CASE WHEN customer.reseller_id IS NULL THEN TRUE ELSE EXISTS (
 CASE WHEN site.ssl_setup_requested THEN site.tls_status ELSE '' END
 FROM wordpress_instances instance
 JOIN wordpress_operations operation ON operation.instance_id=instance.id
-JOIN sites site ON site.id=instance.site_id
+JOIN sites site ON site.id=instance.site_id AND site.subscription_id=instance.subscription_id AND site.web_mode=''
 JOIN subscriptions subscription ON subscription.id=instance.subscription_id
 JOIN customers customer ON customer.id=subscription.customer_id
 JOIN subscription_system_accounts account ON account.subscription_id=subscription.id
 JOIN php_applications application ON application.site_id=site.id
-LEFT JOIN databases database ON database.id=instance.database_id
+LEFT JOIN databases database ON database.id=instance.database_id AND database.subscription_id=instance.subscription_id
 LEFT JOIN backups backup ON backup.id=operation.backup_id
 WHERE instance.id=$1 AND operation.id=$2 AND site.removal_state='none'`, args.InstanceID, args.OperationID).Scan(
 		&loaded.instance.ID, &loaded.instance.SubscriptionID, &loaded.instance.SiteID, &loaded.instance.DatabaseID,
@@ -143,6 +145,16 @@ WHERE instance.id=$1 AND operation.id=$2 AND site.removal_state='none'`, args.In
 	return loaded, false, nil
 }
 
+func (loaded loadedOperation) hasSafetyBackup() bool {
+	if loaded.operation.BackupID <= 0 || loaded.backupSiteID != loaded.instance.SiteID ||
+		loaded.backupSubscriptionID != loaded.instance.SubscriptionID || strings.TrimSpace(loaded.backupArchive) == "" ||
+		len(loaded.backupChecksum) != sha256.Size*2 || loaded.backupSize <= 0 {
+		return false
+	}
+	_, err := hex.DecodeString(loaded.backupChecksum)
+	return err == nil
+}
+
 func (loaded loadedOperation) validate() error {
 	if loaded.identity.HostingMode != types.PHPHostingModeClassic {
 		return ErrNotClassic
@@ -156,9 +168,7 @@ func (loaded loadedOperation) validate() error {
 			default:
 				return errDependencyPending
 			}
-			if loaded.operation.BackupID <= 0 || loaded.backupSiteID != loaded.instance.SiteID ||
-				loaded.backupSubscriptionID != loaded.instance.SubscriptionID || loaded.backupArchive == "" ||
-				loaded.backupChecksum == "" || loaded.backupSize <= 0 {
+			if !loaded.hasSafetyBackup() {
 				return errors.New("WordPress safety backup is incomplete or belongs to another site")
 			}
 		}
@@ -201,6 +211,12 @@ func (loaded loadedOperation) validate() error {
 	if loaded.operation.Kind == types.WordPressActionUpdate {
 		switch loaded.backupStatus {
 		case "active":
+			if !loaded.hasSafetyBackup() {
+				return errors.New("WordPress safety backup is incomplete or belongs to another site")
+			}
+			if loaded.instance.DatabaseID <= 0 || loaded.databaseStatus != "active" || loaded.databaseName == "" || !stringSliceContains(loaded.backupDatabases, loaded.databaseName) {
+				return errors.New("WordPress update needs a backup covering its tracked database")
+			}
 		case "failed":
 			return errors.New("WordPress safety backup failed")
 		default:

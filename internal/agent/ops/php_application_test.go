@@ -136,6 +136,12 @@ func TestValidatePHPEnvironmentIsBounded(t *testing.T) {
 
 func TestComposerAuditBlocksHighCriticalMalwareAndMalformed(t *testing.T) {
 	for _, raw := range []string{
+		`{"advisories":null}`,
+		`{"advisories":[{"severity":"low"}]}`,
+		`{"advisories":{"pkg":null}}`,
+		`{"advisories":{"pkg":[]}}`,
+		`{"advisories":{"pkg":[{}]}}`,
+		`{"advisories":{"pkg":[null]}}`,
 		`{"advisories":{"pkg":[{"severity":"high","title":"RCE"}]}}`,
 		`{"advisories":{"pkg":[{"severity":"critical","title":"RCE"}]}}`,
 		`{"advisories":{"pkg":[{"severity":"low","title":"malware package"}]}}`,
@@ -165,6 +171,8 @@ func TestComposerAuditExecutionStatusFailsClosed(t *testing.T) {
 	}{
 		{name: "clean", output: `{"advisories":{},"abandoned":[]}`, ok: true},
 		{name: "clean empty lock output", output: ``, ok: true},
+		{name: "clean Composer 2.10 lock", output: `{"advisories": [], "abandoned": [], "filter": []}`, ok: true},
+		{name: "empty list with unexplained failure", output: `{"advisories": [ ], "abandoned": []}`, err: composerAuditExitError(1)},
 		{name: "clean no packages notice", output: "Composer warning\nNo packages - skipping audit.", ok: true},
 		{name: "clean no locked packages notice", output: "No locked packages - skipping audit.", ok: true},
 		{name: "unexpected successful output", output: "No packages were scanned"},
@@ -488,8 +496,8 @@ func TestDeployPHPReleaseHealthGatesActivationAndRedactsSecrets(t *testing.T) {
 	if scans := strings.Count(joinedCalls, "/usr/bin/clamscan"); scans != 2 {
 		t.Fatalf("release must be malware-scanned before and after dependency installation, scans=%d:\n%s", scans, joinedCalls)
 	}
-	if scans := strings.Count(joinedCalls, "MemoryMax=1G"); scans != 2 {
-		t.Fatalf("release malware scans must have the Ubuntu-tested 1 GiB memory bound, scans=%d:\n%s", scans, joinedCalls)
+	if scans := strings.Count(joinedCalls, "MemoryMax=1536M"); scans != 2 {
+		t.Fatalf("release malware scans must have the 1536 MiB memory bound, scans=%d:\n%s", scans, joinedCalls)
 	}
 	if scans := strings.Count(joinedCalls, "MemorySwapMax=0"); scans != 2 {
 		t.Fatalf("release malware scans must not spill secrets or release data to swap, scans=%d:\n%s", scans, joinedCalls)
@@ -1304,5 +1312,73 @@ func TestExportGitRevisionUsesExactImmutableRevisionAndRejectsSymlinks(t *testin
 	}
 	if err := extractPHPReleaseTar(badTar, filepath.Join(root, "bad")); err == nil {
 		t.Fatal("symlink archive accepted")
+	}
+}
+
+func TestLaravelReleaseMigration(t *testing.T) {
+	for _, version := range []string{"8.3", "8.4", "8.5"} {
+		t.Run(version, func(t *testing.T) {
+			runner := &scriptedPHPAppRunner{fail: "artisan migrate"}
+			p, spec := newPHPApplicationTestProvisioner(t, runner, nil)
+			spec.PHPVersion = version
+			spec.Policy.PHP.AllowedVersions = []string{version}
+			req := types.DeployPHPReleaseReq{MigrationBackupID: 32, Application: spec, Deployment: types.PHPDeployment{ID: 22, SubscriptionID: spec.SubscriptionID, ApplicationID: spec.ApplicationID, RequestedRevision: "main"}, Environment: []types.PHPEnvironmentPayload{{Name: "DB_PASSWORD", Secret: "secret-value"}}}
+			if _, err := p.DeployPHPRelease(context.Background(), req); err == nil || !strings.Contains(err.Error(), "pinned") {
+				t.Fatalf("unpinned release: %v", err)
+			}
+			req.Application.RepositoryRef = strings.Repeat("a", 40)
+			req.Deployment.RequestedRevision = req.Application.RepositoryRef
+			_, err := p.DeployPHPRelease(context.Background(), req)
+			if err == nil || !strings.Contains(err.Error(), "migration failed") || strings.Contains(err.Error(), "secret-value") {
+				t.Fatalf("migration error: %v", err)
+			}
+			calls := strings.Join(runner.calls, "\n")
+			for _, part := range []string{"--uid=" + spec.Username, "EnvironmentFile=", "--working-directory=", "artisan migrate --force --no-interaction", "framework/sessions"} {
+				if !strings.Contains(calls, part) {
+					t.Errorf("missing %s", part)
+				}
+			}
+			if strings.Contains(calls, "secret-value") || strings.Contains(calls, "reload nginx") {
+				t.Fatal("exposed credentials or activated failed release")
+			}
+			if _, err := p.readMarker(spec.ApplicationID); err == nil {
+				t.Fatal("bad migration activated")
+			}
+		})
+	}
+}
+
+func TestLaravelComposerCacheIsScopedToApprovedInstall(t *testing.T) {
+	for _, approved := range []bool{false, true} {
+		runner := &scriptedPHPAppRunner{}
+		p, spec := newPHPApplicationTestProvisioner(t, runner, nil)
+		spec.Composer.AllowScripts = true
+		spec.Composer.AllowPlugins = true
+		spec.Policy.Permissions.ComposerCodeExecution = approved
+		root := t.TempDir()
+		release := filepath.Join(root, ".nakpanel", "releases", ".42.candidate")
+		if err := os.MkdirAll(release, 0750); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"composer.json", "composer.lock"} {
+			if err := os.WriteFile(filepath.Join(release, name), []byte("{}"), 0640); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := p.runComposer(context.Background(), spec, release, root, nil); err != nil {
+			t.Fatal(err)
+		}
+		cache := filepath.Join(root, ".nakpanel", "shared", "bootstrap", "cache", ".42.candidate")
+		seen := false
+		for _, call := range runner.calls {
+			install := strings.Contains(call, " install --no-dev")
+			seen = seen || install
+			if strings.Contains(call, cache) != (approved && install) {
+				t.Fatalf("unexpected cache access: %s", call)
+			}
+		}
+		if !seen {
+			t.Fatal("missing Composer install")
+		}
 	}
 }

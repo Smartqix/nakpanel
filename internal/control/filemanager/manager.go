@@ -36,6 +36,7 @@ const (
 )
 
 type Site struct {
+	Delivery       types.WebDelivery
 	ID             int64
 	Username       string
 	Domain         string
@@ -101,6 +102,9 @@ func (m *Manager) Site(ctx context.Context, actor auth.SessionUser, id int64) (S
 	}
 	if err != nil {
 		return Site{}, err
+	}
+	if site.Delivery.NoWebsite() || site.Delivery.Redirect() {
+		return Site{}, ErrNotFound
 	}
 	if actor.Role != auth.RoleAdmin {
 		if m.access == nil {
@@ -416,8 +420,8 @@ func NewSQLStore(db *sql.DB) *SQLStore { return &SQLStore{db: db} }
 
 func (s *SQLStore) GetSite(ctx context.Context, id int64) (Site, error) {
 	var site Site
-	err := s.db.QueryRowContext(ctx, `SELECT id,username,domain,status,COALESCE(customer_id,0),COALESCE(subscription_id,0) FROM sites WHERE id=$1 AND removal_state='none'`, id).Scan(
-		&site.ID, &site.Username, &site.Domain, &site.Status, &site.CustomerID, &site.SubscriptionID,
+	err := s.db.QueryRowContext(ctx, `SELECT id,username,domain,status,COALESCE(customer_id,0),COALESCE(subscription_id,0),web_mode FROM sites WHERE id=$1 AND removal_state='none'`, id).Scan(
+		&site.ID, &site.Username, &site.Domain, &site.Status, &site.CustomerID, &site.SubscriptionID, &site.Delivery.Mode,
 	)
 	return site, err
 }

@@ -34,7 +34,12 @@ func TestNginxACMEHTTPBoundary(t *testing.T) {
 	}
 	for _, mode := range []string{"plain", "tls", "redirect", "managed", "suspended", "preferred-www", "restricted", "protected", "application"} {
 		t.Run(mode, func(t *testing.T) {
-			root := t.TempDir()
+			// nginx rejects symlinks in every component of the challenge path.
+			// Use the real fixture root even when TMPDIR goes through /var or /tmp.
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
 			paths := SitePathConfig{HomeRoot: filepath.Join(root, "home"), NginxAvailableDir: filepath.Join(root, "available"), NginxLogDir: root, NginxSnippet: filepath.Join(root, "fastcgi.conf"), ACMEChallengeRoot: filepath.Join(root, "acme")}
 			plan, err := NewSitePlan(types.CreateSiteReq{Username: "npdemo", Domain: "example.test", PHPVersion: "8.4", SharedAccount: true}, paths)
 			if err != nil {

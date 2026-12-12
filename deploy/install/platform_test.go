@@ -97,6 +97,28 @@ func TestPackagePolicyRejectsWrongCandidateOriginAndRelease(t *testing.T) {
 		name, codename, policy string
 		reject                 bool
 	}{
+		{"installed phased update", "resolute", `gnupg:
+  Installed: 2.4.8-4ubuntu3.2
+  Candidate: 2.4.8-4ubuntu3.2
+  Version table:
+ *** 2.4.8-4ubuntu3.2 500 (phased 80%)
+        500 http://archive.ubuntu.com/ubuntu resolute-updates/main arm64 Packages
+        100 /var/lib/dpkg/status
+`, false},
+		{"other phased version cannot grant trust", "resolute", `pkg:
+  Candidate: 2
+  Version table:
+     2 500
+        500 https://unknown.example/repo resolute/main arm64 Packages
+     1 500 (phased 10%)
+        500 http://archive.ubuntu.com/ubuntu resolute/main arm64 Packages
+`, true},
+		{"invalid phased percentage", "resolute", `pkg:
+  Candidate: 2
+  Version table:
+     2 500 (phased 101%)
+        500 http://archive.ubuntu.com/ubuntu resolute/main arm64 Packages
+`, true},
 		{"native", "resolute", "php8.5-cli:\n  Installed: (none)\n  Candidate: 8.5.4\n  Version table:\n     8.5.4 500\n        500 http://archive.ubuntu.com/ubuntu resolute-updates/universe arm64 Packages\n", false},
 		{"noble ppa", "noble", "php8.4-cli:\n  Installed: (none)\n  Candidate: 8.4.26\n  Version table:\n     8.4.26 500\n        500 https://ppa.launchpadcontent.net/ondrej/php/ubuntu noble/main amd64 Packages\n", true},
 		{"wrong suite", "resolute", "pkg:\n  Candidate: 1\n  Version table:\n     1 500\n        500 http://archive.ubuntu.com/ubuntu noble/main arm64 Packages\n", true},

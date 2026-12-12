@@ -68,7 +68,7 @@ func TestWebsiteSSLDefaultAndSubscriptionRootUsage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
 			view := WorkspaceView{SiteCreateSSL: tc.choice}
-			if err := siteCreatePage([]types.SubscriptionSummary{{ID: 20, AllowTLS: tc.allow, MaxSites: 5, DomainsUsed: 1, SitesUsed: 6}}, types.RuntimeCapabilities{ACMEAvailable: tc.available}, DashboardActions{}, view).Render(context.Background(), &out); err != nil {
+			if err := siteCreatePage([]types.SubscriptionSummary{{ID: 20, AllowTLS: tc.allow, MaxSites: 5, DomainsUsed: 1, SitesUsed: 6}}, types.RuntimeCapabilities{ACMEAvailable: tc.available}, dashboard.SubscriptionServicesData{}, DashboardActions{}, view).Render(context.Background(), &out); err != nil {
 				t.Fatal(err)
 			}
 			body := out.String()

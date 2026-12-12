@@ -20,7 +20,7 @@ type lifecycleRiverInserter struct {
 func TestPostgresSiteEditQueuesFollowupWhileEarlierManagedReconcileRuns(t *testing.T) {
 	ctx := context.Background()
 	db := phpApplicationPostgres(t)
-	if _, err := db.Exec(`CREATE TABLE sites(id bigint PRIMARY KEY,updated_at timestamptz NOT NULL);
+	if _, err := db.Exec(`CREATE TABLE sites(id bigint PRIMARY KEY,updated_at timestamptz NOT NULL,web_mode text default '');
 CREATE TABLE php_applications(id bigint PRIMARY KEY,site_id bigint,desired_revision bigint);
 INSERT INTO sites VALUES(3,now());
 INSERT INTO php_applications VALUES(7,3,2);`); err != nil {

@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/certificates"
@@ -41,10 +42,11 @@ type CertificateProvisioner struct {
 }
 
 type ACMEIssueRequest struct {
-	Domain   string
-	Docroot  string
-	CertPath string
-	KeyPath  string
+	IncludeWWW bool
+	Domain     string
+	Docroot    string
+	CertPath   string
+	KeyPath    string
 }
 
 type ACMEIssueResult struct {
@@ -133,6 +135,9 @@ func (p *CertificateProvisioner) IssueCert(ctx context.Context, req types.IssueC
 	if err != nil {
 		return types.IssueCertResult{}, err
 	}
+	if plan.Limits.Delivery.NoWebsite() {
+		return types.IssueCertResult{}, errors.New("no website to secure")
+	}
 	plan, previousCert, previousKey, redirect, suspended, err := existingCertificateRuntime(plan)
 	if err != nil {
 		return types.IssueCertResult{}, fmt.Errorf("resolve certificate hosting runtime: %w", err)
@@ -156,7 +161,7 @@ func (p *CertificateProvisioner) IssueCert(ctx context.Context, req types.IssueC
 	expiresAt := time.Time{}
 	switch req.Issuer {
 	case types.CertIssuerLocalSelfSigned:
-		expiresAt, err = p.writeSelfSignedCertificate(req.Domain, certPath, keyPath)
+		expiresAt, err = p.writeSelfSignedCertificate(req.Domain, certPath, keyPath, certificateNames(plan)...)
 		if err != nil {
 			return types.IssueCertResult{}, err
 		}
@@ -165,7 +170,7 @@ func (p *CertificateProvisioner) IssueCert(ctx context.Context, req types.IssueC
 			certificate, certErr := os.ReadFile(certPath)
 			key, keyErr := os.ReadFile(keyPath)
 			if certErr == nil && keyErr == nil {
-				if validated, validationErr := p.validator.Validate(req.Domain, certificates.Bundle{CertificatePEM: certificate, PrivateKeyPEM: key}); validationErr == nil {
+				if validated, validationErr := p.validator.Validate(req.Domain, certificates.Bundle{CertificatePEM: certificate, PrivateKeyPEM: key}); validationErr == nil && coversNames(validated.Leaf, certificateNames(plan)) {
 					expiresAt = validated.Leaf.NotAfter
 				}
 			}
@@ -192,7 +197,7 @@ func (p *CertificateProvisioner) IssueCert(ctx context.Context, req types.IssueC
 			return types.IssueCertResult{}, err
 		}
 		result, err := p.acmeIssuer.Issue(ctx, ACMEIssueRequest{
-			Domain:   req.Domain,
+			Domain: req.Domain, IncludeWWW: len(certificateNames(plan)) > 1,
 			Docroot:  plan.ACMEWebroot,
 			CertPath: certPath,
 			KeyPath:  keyPath,
@@ -263,6 +268,12 @@ func (p *CertificateProvisioner) InstallCustomCert(ctx context.Context, req type
 	}, p.paths)
 	if err != nil {
 		return types.InstallCustomCertResult{}, err
+	}
+	if plan.Limits.Delivery.NoWebsite() {
+		return types.InstallCustomCertResult{}, errors.New("no website to secure")
+	}
+	if !coversNames(validated.Leaf, certificateNames(plan)) {
+		return types.InstallCustomCertResult{}, errors.New("certificate must cover every served hostname including www")
 	}
 	plan, _, _, redirect, suspended, err := existingCertificateRuntime(plan)
 	if err != nil {
@@ -400,7 +411,10 @@ server {
 `, nginxServerNames(plan), plan.Docroot, plan.NginxAccessLog, plan.NginxErrorLog, plan.NginxSnippet, plan.PHPFPMSocket, certPath, keyPath, renderNginxLocationControls(plan), nginxIndexFiles(plan), renderNginxServerControls(plan), renderNginxPHPControls(plan), renderNginxACMEChallenge(plan))
 }
 
-func (p *CertificateProvisioner) writeSelfSignedCertificate(domain, certPath, keyPath string) (time.Time, error) {
+func (p *CertificateProvisioner) writeSelfSignedCertificate(domain, certPath, keyPath string, names ...string) (time.Time, error) {
+	if len(names) == 0 {
+		names = []string{domain}
+	}
 	if err := os.MkdirAll(filepath.Dir(certPath), 0o700); err != nil {
 		return time.Time{}, fmt.Errorf("create certificate directory: %w", err)
 	}
@@ -425,7 +439,7 @@ func (p *CertificateProvisioner) writeSelfSignedCertificate(domain, certPath, ke
 		Subject: pkix.Name{
 			CommonName: domain,
 		},
-		DNSNames:              []string{domain},
+		DNSNames:              names,
 		NotBefore:             now.Add(-time.Minute),
 		NotAfter:              expiresAt,
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
@@ -451,4 +465,18 @@ func (p *CertificateProvisioner) writeSelfSignedCertificate(domain, certPath, ke
 		return time.Time{}, fmt.Errorf("write certificate key: %w", err)
 	}
 	return expiresAt, nil
+}
+
+func certificateNames(plan SitePlan) []string { return strings.Fields(nginxServerNames(plan)) }
+
+func coversNames(leaf *x509.Certificate, names []string) bool {
+	if leaf == nil || len(names) == 0 {
+		return false
+	}
+	for _, name := range names {
+		if leaf.VerifyHostname(name) != nil {
+			return false
+		}
+	}
+	return true
 }

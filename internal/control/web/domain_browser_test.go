@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -37,13 +38,66 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 	data.Sites = append(data.Sites, dashboard.Site{ID: 9, Domain: "example.net", SubscriptionID: 20, Status: "active", DesiredStatus: "active", PHPVersion: "8.5", TLSStatus: "active", TLSExpiresAt: expiry})
 	data.Subscriptions[0].DiskMB, data.Subscriptions[0].DomainsUsed = 8192, 2
 	data.Subscriptions[0].AllowBackups = true
+	data.Subscriptions[0].MaxDomainAliases = 2
+	data.Subscriptions[0].MaxMailboxes = 10
 	data.SubscriptionUsage = []types.SubscriptionUsage{{SubscriptionID: 20, DiskBytes: 1932735283, Complete: true, CollectedAt: time.Now()}}
-	data.Phase6.DNSZones = []dashboard.DNSZone{{ID: 1, SiteID: 1, Domain: "example.test", Mode: "primary", Status: "active", Address: "192.0.2.1"}}
-	data.Phase6.DNSRecords = []types.DNSRecord{{ZoneID: 1, Host: "blog", Type: "A", Value: "192.0.2.1"}}
+	data.Phase6.DNSZones = []dashboard.DNSZone{{ID: 1, SiteID: 1, Domain: "example.test", Mode: "primary", Status: "active", Address: "192.0.2.1", Serial: 2026121201, TemplateRevision: 4, CurrentTemplateRevision: 4, DesiredRevision: 1, AppliedRevision: 1}}
+	data.Phase6.DNSRecords = []types.DNSRecord{{ZoneID: 1, Host: "blog", Type: "A", Value: "192.0.2.1", TTL: 3600}}
 	data.Sites[1].DNSZoneMode = "parent"
 	stopped := make(chan struct{})
 	var once sync.Once
 	mux := http.NewServeMux()
+	// Stateful local preview. No credentials are stored or forwarded.
+	var backupMu sync.Mutex
+	var hasKey, verified bool
+	mux.HandleFunc("/tools-settings/backups/", func(w http.ResponseWriter, r *http.Request) {
+		backupMu.Lock()
+		defer backupMu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		payload := map[string]any{"ok": true}
+		switch r.URL.Path {
+		case "/tools-settings/backups/status":
+			payload["smtp_configured"] = true
+			payload["key_present"] = hasKey
+			payload["recovery_status"] = "Key required"
+			payload["recovery_guidance"] = "Generate an archive key and save it offline before starting a backup."
+			destination := map[string]any{"name": "nightly", "kind": "s3", "enabled": true, "schedule_cron": "0 2 * * *", "include_mail_data": true, "retention_count": 7, "retention_days": 30}
+			if hasKey {
+				payload["key_fingerprint"] = "fixture"
+				payload["recovery_status"] = "Verification needed"
+				payload["recovery_guidance"] = "Test the destination and run a backup."
+			}
+			if verified {
+				at := "2026-12-12T02:00:00Z"
+				destination["last_succeeded_at"] = at
+				payload["recovery_status"] = "Remote copy verified"
+				payload["recovery_guidance"] = "Readback passed for nightly. Keep the key separately and rehearse a fresh-host restore."
+				payload["backups"] = []map[string]any{{"id": 1, "destination_name": "nightly", "status": "active", "archive_name": "nakpanel-fixture.nkbk", "size_bytes": 67108864, "verified_at": at, "created_at": at, "manifest": map[string]any{"mail_included": true, "stalwart_paused_ms": 210}}}
+			}
+			payload["destinations"] = []map[string]any{destination}
+		case "/tools-settings/backups/key/init":
+			if hasKey || r.Method != "POST" {
+				w.WriteHeader(http.StatusConflict)
+				payload["ok"] = false
+				payload["error"] = "Key already generated."
+			} else {
+				hasKey = true
+				payload["key"] = "fixture-key-for-local-browser-testing"
+			}
+		case "/tools-settings/backups/run":
+			verified = hasKey && r.Method == "POST"
+			payload["backup_id"] = 1
+		case "/tools-settings/backups/destinations/test":
+		case "/tools-settings/backups/destinations":
+			w.WriteHeader(http.StatusPreconditionRequired)
+			payload["ok"] = false
+			payload["error"] = "Recent authentication required."
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		json.NewEncoder(w).Encode(payload)
+	})
 	mux.Handle("/assets/", http.StripPrefix("/assets", StaticHandler()))
 	mux.HandleFunc("/__stop", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
@@ -53,7 +107,7 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		once.Do(func() { close(stopped) })
 		w.WriteHeader(204)
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	renderPage := func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/removal/preview") {
 			p := types.SiteRemovalPreview{SiteID: 9, SubscriptionID: 20, Domain: "example.net", Kind: "website", Allowed: true, RequiresHostnameConfirmation: true, Snapshot: types.SiteRemovalSnapshot{Sites: []types.SiteRemovalSite{{SiteID: 9, Domain: "example.net"}, {SiteID: 10, Domain: "blog.example.net"}}, Databases: []types.SiteRemovalDatabase{{ID: 5, Name: "example_data", DeletionEligible: true}}, Backups: []types.SiteRemovalResource{{ID: 6}}}}
 			var html bytes.Buffer
@@ -69,17 +123,113 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			view.Tab = "overview"
 		}
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-		if len(parts) >= 2 && parts[0] == "sites" {
+		if r.URL.Path == "/tools-settings/backups" {
+			view.Route = "tools-settings"
+			view.SettingsFocus = "backups"
+		} else if r.URL.Path == "/sites/new" {
+			view.Route = "site-new"
+			view.SiteCreateKind = r.URL.Query().Get("type")
+		} else if len(parts) >= 2 && parts[0] == "sites" {
 			view.DetailID, _ = strconv.ParseInt(parts[1], 10, 64)
 			view.Route = "site-detail"
 			if len(parts) > 2 {
 				view.Tab = parts[2]
 			}
 		}
-		if err := RoutedDashboardPage("Domains", auth.SessionUser{Email: "admin@example.test", Role: auth.RoleAdmin}, data, actions, view).Render(r.Context(), w); err != nil {
-			t.Error(err)
+		actor := auth.SessionUser{Email: "admin@example.test", Role: auth.RoleAdmin}
+		switch r.URL.Query().Get("role") {
+		case "client":
+			actor.Role = auth.RoleClient
+		case "reseller":
+			actor.Role = auth.RoleReseller
 		}
-	})
+		pageData := data
+		if view.Tab == "mail" {
+			view.MailView = r.URL.Query().Get("mail_view")
+			pageData.Phase6.DNSZones = append([]dashboard.DNSZone(nil), data.Phase6.DNSZones...)
+			pageData.Phase6.DNSZones[0].AppliedRevision = 0
+			if r.URL.Query().Get("ready") == "1" {
+				pageData.VerifiedWebmail = "webmail.provider.test"
+				pageData.Phase6.DNSZones[0].AppliedRevision = 1
+				view.DNSReplication = "Primary and secondary agree on serial 2026121201."
+				view.DNSInSync = true
+			}
+			policy := types.HostingPolicy{}
+			policy.Permissions.Mail = true
+			policy.Mail.Enabled = true
+			policy.Mail.Webmail = true
+			policy.Resources.MaxMailboxes = 5
+			pageData.SubscriptionServices.Accounts = []types.SubscriptionSystemAccount{{SubscriptionID: 20, EffectivePolicy: policy}}
+			pageData.SubscriptionServices.MailDomains = []dashboard.MailDomain{{ID: 41, SubscriptionID: 20, SiteID: 1, Domain: "example.test", Enabled: true, EffectiveEnabled: true, DKIM: true, DMARCPolicy: "none", Status: "in_sync"}}
+			pageData.SubscriptionServices.Mailboxes = []dashboard.Mailbox{{ID: 51, SubscriptionID: 20, MailDomainID: 41, Address: "admin@example.test", QuotaMB: 1024, Enabled: true}, {ID: 52, SubscriptionID: 20, MailDomainID: 41, Address: "notifications@example.test", QuotaMB: 1024, Enabled: true}}
+			pageData.SubscriptionServices.MailAliases = []dashboard.MailAlias{{ID: 61, SubscriptionID: 20, MailDomainID: 41, Address: "sales@example.test", Destinations: "admin@example.test"}}
+			pageData.SubscriptionServices.WebmailHosts = []dashboard.WebmailHost{{ID: 71, SubscriptionID: 20, SiteID: 1, Hostname: "webmail.example.test", Status: "active"}}
+		}
+		if view.Tab == "dns" {
+			if id := r.URL.Query().Get("dns_run"); id != "" {
+				if id == "12" && view.DetailID == 1 {
+					view.DNSPreview = &types.DNSSyncRun{ID: 12, Scope: "zone", Status: "preview", PreviewToken: "fixture", TotalZones: 1, Items: []types.DNSSyncItem{{ZoneID: 1, OwnerSiteID: 1, Domain: "example.test", Outcome: "updated", UpdatedCount: 2, Detail: "Two address records will change."}}}
+				} else {
+					view.DNSPreviewUnavailable = true
+				}
+			}
+			view.DNSInSync = true
+			view.DNSReplication = "Primary and secondary agree on serial 2026121201."
+			if r.URL.Query().Get("verify") == "public" {
+				for _, resolver := range []string{"1.1.1.1", "8.8.8.8"} {
+					view.DNSAnswers = append(view.DNSAnswers, DNSAnswer{Name: "example.test", Resolver: resolver, State: "Addresses match", Addresses: "192.0.2.1", Nameservers: "ns1.example.test, ns2.example.test", MX: "10 mail.example.test", MailPolicy: "SPF matches zone · DKIM (nak1) matches zone · DMARC matches zone"})
+				}
+			}
+		}
+		if _, err := r.Cookie("multi"); err == nil {
+			other := data.Subscriptions[0]
+			other.ID, other.SubscriptionName, other.AllowDNS, other.AllowTLS, other.MaxDomainAliases = 21, "Other plan", false, false, 0
+			other.PHPAllowlist, other.DefaultPHPVersion = "8.5", "8.5"
+			pageData.Capabilities.PHPVersions = []string{"8.4", "8.5"}
+			pageData.Subscriptions = []types.SubscriptionSummary{data.Subscriptions[0], other}
+			pageData.Sites = append([]dashboard.Site(nil), data.Sites...)
+			pageData.Sites[2].SubscriptionID = 21
+		}
+		if view.Tab == "applications" && view.DetailID == 7 {
+			pageData = phase30ApplicationData()
+			workspace := phase30ManagedWorkspace()
+			workspace.ActiveDeploymentID = 41
+			workspace.ConvergenceStatus = "in_sync"
+			pageData.Sites[0].Status, pageData.Sites[0].DesiredStatus, pageData.Sites[0].PHPVersion = "active", "active", workspace.Application.PHPVersion
+			view.PHPApplication = &workspace
+			view.ApplicationTab = r.URL.Query().Get("app_tab")
+		}
+		if r.URL.Path == "/sites/9/files" {
+			view.Route = "site-files"
+			view.FileDelivery = types.WebDelivery{Mode: "static"}
+			view.FileManager = &FileManagerView{SiteID: 9, Domain: "example.net", Entries: []types.FileEntry{{Name: "index.html", Path: "index.html", Kind: types.FileKindFile, Editable: true}}}
+		}
+		if mode := r.URL.Query().Get("mode"); mode != "" {
+			pageData.Sites = append([]dashboard.Site(nil), data.Sites...)
+			pageData.Sites[2].Delivery = types.WebDelivery{Mode: mode, Target: "example.test"}
+		}
+		render := RoutedDashboardPage
+		if r.Header.Get("X-Nakpanel-Fragment") == "main" {
+			render = RoutedFragment
+			view.KeepShell = r.Header.Get("X-Nakpanel-Keep-Shell") == "true"
+			view.Target = r.Header.Get("X-Nakpanel-Target")
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// Finish rendering before writing. Chrome can cancel speculative requests
+		// during navigation, independently of the template render result.
+		var body bytes.Buffer
+		if err := render("Domains", actor, pageData, actions, view).Render(r.Context(), &body); err != nil {
+			if errors.Is(err, context.Canceled) && r.Context().Err() == context.Canceled {
+				return
+			}
+			t.Error(err)
+			http.Error(w, "Render failed", http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(body.Bytes())
+	}
+	mux.HandleFunc("/", renderPage)
+	mux.HandleFunc("/tools-settings/backups", renderPage)
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	fmt.Println("DOMAIN_PREVIEW_URL=" + server.URL)

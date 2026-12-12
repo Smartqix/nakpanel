@@ -73,7 +73,7 @@ func (a *statisticsAgent) WebStatisticsStatus(context.Context) (types.WebStatist
 }
 
 func expectStatisticsPolicy(mock sqlmock.Sqlmock) {
-	mock.ExpectQuery("SELECT site.subscription_id").WithArgs(int64(7)).WillReturnRows(sqlmock.NewRows([]string{"subscription_id", "patch"}).AddRow(9, `{}`))
+	mock.ExpectQuery("SELECT site.subscription_id").WithArgs(int64(7)).WillReturnRows(sqlmock.NewRows([]string{"subscription_id", "patch", "web_mode", "web_target"}).AddRow(9, `{}`, "", ""))
 	policy := controlpolicy.DefaultFromEntitlements(types.SubscriptionEntitlements{})
 	policy.Logs = types.LogsPreset{StatisticsEngine: "goaccess", StatisticsEnabled: true}
 	raw, _ := json.Marshal(policy)

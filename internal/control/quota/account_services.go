@@ -54,6 +54,10 @@ func (s *SQLStore) EffectiveSubscriptionPolicy(ctx context.Context, subscription
 		return types.HostingPolicy{}, err
 	}
 	defer tx.Rollback()
+	return EffectiveSubscriptionPolicyTx(ctx, tx, subscriptionID)
+}
+
+func EffectiveSubscriptionPolicyTx(ctx context.Context, tx *sql.Tx, subscriptionID int64) (types.HostingPolicy, error) {
 	base, patch, err := effectiveSubscriptionPolicyTx(ctx, tx, subscriptionID)
 	if err != nil {
 		return types.HostingPolicy{}, err
@@ -345,9 +349,10 @@ WHERE e.subscription_id=$1`, subscriptionID).Scan(&stored, &patch); err != nil {
 func EffectiveSitePolicyTx(ctx context.Context, tx *sql.Tx, siteID int64) (types.HostingPolicy, error) {
 	var subscriptionID int64
 	var sitePatch []byte
-	if err := tx.QueryRowContext(ctx, `SELECT site.subscription_id,COALESCE(override.policy_patch,'{}'::jsonb)
+	var delivery types.WebDelivery
+	if err := tx.QueryRowContext(ctx, `SELECT site.subscription_id,COALESCE(override.policy_patch,'{}'::jsonb),site.web_mode,site.web_target
 FROM sites site LEFT JOIN site_policy_overrides override ON override.site_id=site.id
-WHERE site.id=$1`, siteID).Scan(&subscriptionID, &sitePatch); err != nil {
+WHERE site.id=$1`, siteID).Scan(&subscriptionID, &sitePatch, &delivery.Mode, &delivery.Target); err != nil {
 		return types.HostingPolicy{}, err
 	}
 	base, subscriptionPatch, err := effectiveSubscriptionPolicyTx(ctx, tx, subscriptionID)
@@ -358,6 +363,7 @@ WHERE site.id=$1`, siteID).Scan(&subscriptionID, &sitePatch); err != nil {
 	if err != nil {
 		return types.HostingPolicy{}, err
 	}
+	effective.Delivery = delivery
 	return effective, nil
 }
 
@@ -366,7 +372,7 @@ func EffectiveSiteResourceLimitsTx(ctx context.Context, tx *sql.Tx, siteID int64
 	if err != nil {
 		return types.SiteResourceLimits{}, err
 	}
-	return siteResourceLimitsFromPolicy(effective), nil
+	return SiteResourceLimitsFromPolicy(effective), nil
 }
 
 func IsSharedSiteDocumentRoot(username, domain, documentRoot string) bool {
@@ -374,9 +380,9 @@ func IsSharedSiteDocumentRoot(username, domain, documentRoot string) bool {
 	return filepath.Clean(documentRoot) == want
 }
 
-func siteResourceLimitsFromPolicy(value types.HostingPolicy) types.SiteResourceLimits {
+func SiteResourceLimitsFromPolicy(value types.HostingPolicy) types.SiteResourceLimits {
 	return types.SiteResourceLimits{
-		DiskQuotaMB: value.Resources.DiskMB, PHPFPMMaxChildren: value.PHP.FPMMaxChildren,
+		Delivery: value.Delivery, DiskQuotaMB: value.Resources.DiskMB, PHPFPMMaxChildren: value.PHP.FPMMaxChildren,
 		PHPMemoryMB: value.PHP.MemoryLimitMB, PHPFPMMaxRequests: value.PHP.FPMMaxRequests,
 		PHPMaxExecutionSeconds: value.PHP.MaxExecutionSeconds, PHPMaxInputSeconds: value.PHP.MaxInputSeconds,
 		PHPPostMaxMB: value.PHP.PostMaxMB, PHPUploadMaxMB: value.PHP.UploadMaxMB,
@@ -544,15 +550,16 @@ func (s *SQLStore) UpsertMailDomain(ctx context.Context, subscriptionID, actorID
 		if !policy.Permissions.Mail || !policy.Mail.Enabled {
 			return 0, errors.New("mail is disabled by the subscription policy")
 		}
-		if input.SiteID > 0 {
-			if err := tx.QueryRowContext(ctx, `SELECT site.domain FROM sites site WHERE site.id=$1 AND site.subscription_id=$2 AND site.removal_state='none'
-AND (site.status='active' OR EXISTS(SELECT 1 FROM mail_domains domain WHERE domain.site_id=site.id AND domain.subscription_id=site.subscription_id))`, input.SiteID, subscriptionID).Scan(&input.Domain); err != nil {
-				if errors.Is(err, sql.ErrNoRows) {
-					return 0, errors.New("active domain does not belong to the subscription")
-				}
-				return 0, err
+		// Both panelctl (name) and the dashboard (ID) must bind the same
+		// hosted site. An explicit subscription never grants a domain by name.
+		if err := tx.QueryRowContext(ctx, `SELECT site.id,site.domain FROM sites site
+WHERE site.subscription_id=$1 AND site.removal_state='none'
+AND (site.id=$2 OR ($2::bigint=0 AND lower(site.domain)=$3))
+AND (site.status='active' OR EXISTS(SELECT 1 FROM mail_domains domain WHERE domain.site_id=site.id AND domain.subscription_id=site.subscription_id))
+FOR SHARE OF site`, subscriptionID, input.SiteID, input.Domain).Scan(&input.SiteID, &input.Domain); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return 0, errors.New("active domain does not belong to the subscription")
 			}
-		} else if err := ensureSiteBelongsTx(ctx, tx, subscriptionID, input.SiteID); err != nil {
 			return 0, err
 		}
 		// A repeated enable uses the same mail identity. An explicit edit may
@@ -578,7 +585,7 @@ FOR UPDATE`, subscriptionID, input.ID, input.Domain).Scan(&existingID, &existing
 		}
 		var id int64
 		err = tx.QueryRowContext(ctx, `INSERT INTO mail_domains(id,subscription_id,site_id,domain,enabled,dkim_enabled,dmarc_policy,catch_all)
-VALUES(CASE WHEN $1=0 THEN nextval('mail_domains_id_seq') ELSE $1 END,$2,NULLIF($3,0),$4,$5,$6,$7,$8)
+VALUES(CASE WHEN $1=0 THEN nextval('mail_domains_id_seq') ELSE $1 END,$2,$3,$4,$5,$6,$7,$8)
 ON CONFLICT(id) DO UPDATE SET site_id=EXCLUDED.site_id,domain=EXCLUDED.domain,enabled=EXCLUDED.enabled,effective_enabled=CASE WHEN NOT EXCLUDED.enabled THEN false ELSE mail_domains.effective_enabled END,dkim_enabled=EXCLUDED.dkim_enabled,dmarc_policy=EXCLUDED.dmarc_policy,catch_all=EXCLUDED.catch_all,delete_requested=false,convergence_status='pending',last_error='',updated_at=now()
 WHERE mail_domains.subscription_id=EXCLUDED.subscription_id RETURNING id`, input.ID, subscriptionID, input.SiteID, input.Domain, input.Enabled, input.DKIM, input.DMARCPolicy, strings.TrimSpace(input.CatchAll)).Scan(&id)
 		return id, err

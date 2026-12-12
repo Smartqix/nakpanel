@@ -91,7 +91,10 @@ WHERE site.id=$1 AND site.removal_state='none' FOR UPDATE OF site,app`, req.Site
 	if err != nil {
 		return err
 	}
-	limits := siteResourceLimitsFromPolicy(effective)
+	if effective.Delivery.Mode != "" && req.DesiredPHPVersion != "" && req.DesiredPHPVersion != desiredPHP {
+		return errors.New("this domain does not use PHP")
+	}
+	limits := SiteResourceLimitsFromPolicy(effective)
 	if req.DesiredPHPVersion == "" {
 		req.DesiredPHPVersion = desiredPHP
 	} else {
@@ -161,7 +164,7 @@ FROM sites WHERE id=$1 AND subscription_id=$2 FOR UPDATE`, siteID, subscriptionI
 	if _, err = tx.ExecContext(ctx, `UPDATE sites SET desired_https_redirect=true,tls_auto_renew=true,settings_status='pending',settings_error='',updated_at=now() WHERE id=$1`, siteID); err != nil {
 		return err
 	}
-	_, err = s.river.InsertTx(ctx, tx, SetHostingStateArgs{SiteID: siteID, SettingsKey: siteSettingsKey(status, desiredPHP, true, siteResourceLimitsFromPolicy(policy)), Username: username, Domain: domain, PHPVersion: currentPHP, State: status}, nil)
+	_, err = s.river.InsertTx(ctx, tx, SetHostingStateArgs{SiteID: siteID, SettingsKey: siteSettingsKey(status, desiredPHP, true, SiteResourceLimitsFromPolicy(policy)), Username: username, Domain: domain, PHPVersion: currentPHP, State: status}, nil)
 	if err != nil {
 		return err
 	}
@@ -203,7 +206,7 @@ func (s *SQLStore) changeSitePHPSettings(ctx context.Context, req types.UpdateSi
 	err = tx.QueryRowContext(ctx, `SELECT site.id,site.username,site.domain,site.php_version,site.desired_status,
 site.desired_https_redirect,site.desired_php_version,app.hosting_mode,app.php_version
 FROM sites site JOIN php_applications app ON app.site_id=site.id AND app.subscription_id=site.subscription_id
-WHERE site.id=$1 AND site.subscription_id=$2 AND site.removal_state='none' FOR UPDATE OF site,app`,
+WHERE site.id=$1 AND site.subscription_id=$2 AND site.removal_state='none' AND site.web_mode='' FOR UPDATE OF site,app`,
 		req.SiteID, subscriptionID).Scan(&job.SiteID, &job.Username, &job.Domain, &job.PHPVersion, &job.State,
 		&desiredRedirect, &desiredPHP, &hostingMode, &applicationPHP)
 	if err != nil {
@@ -262,7 +265,7 @@ VALUES($1,$2,$3) ON CONFLICT(site_id) DO UPDATE SET policy_patch=EXCLUDED.policy
 	if _, err = tx.ExecContext(ctx, `UPDATE sites SET desired_php_version=$2,settings_status='pending',settings_error='',updated_at=now() WHERE id=$1`, req.SiteID, req.DesiredPHPVersion); err != nil {
 		return err
 	}
-	job.SettingsKey = siteSettingsKey(job.State, req.DesiredPHPVersion, desiredRedirect, siteResourceLimitsFromPolicy(effective))
+	job.SettingsKey = siteSettingsKey(job.State, req.DesiredPHPVersion, desiredRedirect, SiteResourceLimitsFromPolicy(effective))
 	if _, err = s.river.InsertTx(ctx, tx, job, nil); err != nil {
 		return fmt.Errorf("enqueue PHP settings: %w", err)
 	}

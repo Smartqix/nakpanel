@@ -15,6 +15,9 @@ templ gitWorkspace(item dashboard.Site, subscription types.SubscriptionSummary, 
   } else if !policy.Permissions.Git {
    <p class="np-gate">Git deployment is disabled by this subscription policy.</p>
   } else {
+   if item.Delivery.Mode=="" && policy.Permissions.ManagedPHPDeployments {
+   <p class="np-callout"><strong>Deploying Laravel?</strong> Choose No deployment in Git settings and pull the reviewed commit. Open <a href={templ.SafeURL(domainToolURL(item.ID,"applications",view))}>PHP applications</a> to select the Laravel profile, add secrets and deploy. Keep the project root outside public_html.</p>
+   }
    <p class="np-git-message" data-git-message role="status" aria-live="polite"></p><button type="button" class="np-secondary-button" data-git-refresh>Refresh status</button>
    <nav class="np-git-tabs" aria-label="Git workspace" data-git-tabs><a href="#git-overview">Overview</a><a href="#git-deployments">Deployments</a><a href="#git-history">Commit History</a><a href="#git-settings">Settings</a></nav>
    if repository, found := gitForSite(data.SubscriptionServices.Git,item.ID); found && gitConnectionVisible(repository) {

@@ -53,15 +53,17 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 				</select></label><button type="submit" class="np-primary-link">Create backup</button></form>
 			</details>
 		</noscript>
-		<form id="np-backup-selection" method="get" action={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(subscription.ID)+"/backups/remove")) } data-np-backup-selection>
-			<div class="np-backup-toolbar"><label class="np-backup-search"><span class="np-sr-only">Search backups</span><input type="search" placeholder="Search backups" data-np-backup-search/></label><label><span class="np-sr-only">Filter backup domain</span><select aria-label="Filter backup domain" data-np-backup-domain><option value="">All domains</option>
-				for _,domain:=range backupDomains(backups) {
-					<option value={ domain }>{ domain }</option>
-				}
-			</select></label><button type="submit" class="np-secondary-button" data-np-backup-remove-selected>@icon("trash")<span>Remove selected</span></button><span class="np-muted" data-np-backup-selection-count>0 selected</span></div>
-		</form>
+		if len(backups) > 0 || subscription.BackupsUsed > 0 {
+			<form id="np-backup-selection" method="get" action={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(subscription.ID)+"/backups/remove")) } data-np-backup-selection>
+				<div class="np-backup-toolbar"><label class="np-backup-search"><span class="np-sr-only">Search backups</span><input type="search" placeholder="Search backups" data-np-backup-search/></label><label><span class="np-sr-only">Filter backup domain</span><select aria-label="Filter backup domain" data-np-backup-domain><option value="">All domains</option>
+					for _,domain:=range backupDomains(backups) {
+						<option value={ domain }>{ domain }</option>
+					}
+				</select></label><button type="submit" class="np-secondary-button" data-np-backup-remove-selected>@icon("trash")<span>Remove selected</span></button><span class="np-muted" data-np-backup-selection-count>0 selected</span></div>
+			</form>
+		}
 		if len(backups)==0 {
-			<div class="np-empty-block"><span class="np-empty-icon">@icon("archive")</span><strong>No backups yet</strong><p>Create a recovery point before making changes to a website.</p></div>
+			<div class="np-empty-block"><span class="np-empty-icon">@icon("archive")</span><strong>No backups yet</strong><p>Create a recovery point before making changes to a website.</p><button class="np-primary-link" type="button" data-np-dialog-open="np-backup-create-dialog">@icon("plus")<span>Back Up Now</span></button></div>
 		} else {
 			<div class="np-table-wrap"><table class="np-table np-backup-table"><thead><tr><th scope="col"><label class="np-backup-check-target"><input type="checkbox" aria-label="Select visible backups" data-np-backup-select-all/></label></th><th scope="col">Recovery point</th><th scope="col">Size</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
 				for _,item:=range backups {

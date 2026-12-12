@@ -144,9 +144,10 @@ type PHPWorker struct {
 }
 
 type DeployPHPApplicationReq struct {
-	Application PHPApplicationSpec      `json:"application"`
-	Deployment  PHPDeployment           `json:"deployment"`
-	Environment []PHPEnvironmentPayload `json:"environment,omitempty"`
+	MigrationBackupID int64                   `json:"migration_backup_id,omitempty"`
+	Application       PHPApplicationSpec      `json:"application"`
+	Deployment        PHPDeployment           `json:"deployment"`
+	Environment       []PHPEnvironmentPayload `json:"environment,omitempty"`
 }
 
 type DeployPHPApplicationResult struct {

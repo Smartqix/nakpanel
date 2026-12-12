@@ -45,7 +45,7 @@ func (s *Service) EnableMailDomain(ctx context.Context, domain string, subscript
 	if subscriptionID == 0 {
 		if err := s.db.QueryRowContext(ctx, `SELECT subscription_id FROM sites WHERE lower(domain)=lower($1)`, domain).Scan(&subscriptionID); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return 0, fmt.Errorf("no site hosts %q; pass --subscription explicitly", domain)
+				return 0, fmt.Errorf("no site hosts %q", domain)
 			}
 			return 0, err
 		}

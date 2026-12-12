@@ -110,7 +110,8 @@ post_as(){
   local label="$1" endpoint="$2"
   shift 2
   local status
-  status="$(curl --connect-timeout 5 --max-time 30 -sk -o "${tmpdir}/${label}.out" -w '%{http_code}' \
+  # Reconciliation has no form fields. Select POST explicitly for every action.
+  status="$(curl --connect-timeout 5 --max-time 30 -sk -X POST -o "${tmpdir}/${label}.out" -w '%{http_code}' \
     -b "${tmpdir}/admin.cookies" -c "${tmpdir}/admin.cookies" \
     -H "X-Nakpanel-CSRF: $(csrf_token "${tmpdir}/admin.cookies")" \
     "$@" "https://${VM_IP}:7443/${endpoint}")"

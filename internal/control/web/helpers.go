@@ -53,68 +53,81 @@ type DashboardActions struct {
 	CanUseFileManager   bool
 }
 
+type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPolicy string }
+
 type WorkspaceView struct {
-	Operations           operations.Page
-	OperationsQuick      operations.Page
-	OperationsInbox      operations.Page
-	OperationsError      string
-	OperationsTab        string
-	InstantNavDisabled   bool
-	Fragment             bool
-	SiteRemoval          *SiteRemovalView
-	BackupRemoval        *BackupRemovalView
-	BackupPage           int
-	BackupHasMore        bool
-	Route                string
-	Title                string
-	SiteCreateError      string
-	SiteCreateDomain     string
-	SiteCreateKind       string
-	SiteCreateTitle      string
-	SiteCreateEmail      string
-	SiteCreated          *SiteCreationResult
-	SiteCreateSSL        *bool
-	SiteSetup            *types.SiteSetupStatus
-	SiteSetupTimedOut    bool
-	DetailID             int64
-	ContainerID          int64
-	SelectedSubscription int64
-	SelectedMailDomain   int64
-	CSRFToken            string
-	TwoFactor            *TwoFactorView
-	SupportCustomerID    int64
-	SupportCustomerName  string
-	PlanType             string
-	PlanTab              string
-	SearchQuery          string
-	StatusFilter         string
-	ProviderFilter       string
-	CloneFrom            int64
-	Tab                  string
-	Drawer               string
-	FileManager          *FileManagerView
-	FileEditor           *FileEditorView
-	MailSettings         types.MailSettingsView
-	MailSettingsError    string
-	MailView             string
-	MailEditID           int64
-	MailClient           types.MailClientProfile
-	MailClientError      string
-	MailClientAddress    string
-	MailClientSiteID     int64
-	DNSSettings          types.DNSTemplateView
-	DNSSettingsError     string
-	DNSPreview           *types.DNSSyncRun
-	SettingsFocus        string
-	LogSource            string
-	ApplicationTab       string
-	WordPressTab         string
-	PHPApplication       *controlphpapp.Workspace
-	WordPress            *controlwordpress.Workspace
-	MailImports          *types.MailImportWorkspace
-	WebStatistics        *webstatistics.Workspace
-	StatisticsSettings   *webstatistics.Settings
-	PHPRuntimeInventory  *types.RuntimeCapabilities
+	DNSAnswers            []DNSAnswer
+	DNSReplication        string
+	DNSInSync             bool
+	SiteCreateTarget      string
+	SiteCreatePHP         string
+	SiteCreateWWW         bool
+	SiteCreateSPA         bool
+	SiteCreateTargets     []dashboard.Site
+	SiteSetupNext         string
+	FileDelivery          types.WebDelivery
+	Operations            operations.Page
+	OperationsQuick       operations.Page
+	OperationsInbox       operations.Page
+	OperationsError       string
+	OperationsTab         string
+	InstantNavDisabled    bool
+	Fragment              bool
+	SiteRemoval           *SiteRemovalView
+	BackupRemoval         *BackupRemovalView
+	BackupPage            int
+	BackupHasMore         bool
+	Route                 string
+	Title                 string
+	SiteCreateError       string
+	SiteCreateDomain      string
+	SiteCreateKind        string
+	SiteCreateTitle       string
+	SiteCreateEmail       string
+	SiteCreated           *SiteCreationResult
+	SiteCreateSSL         *bool
+	SiteSetup             *types.SiteSetupStatus
+	SiteSetupTimedOut     bool
+	DetailID              int64
+	ContainerID           int64
+	SelectedSubscription  int64
+	SelectedMailDomain    int64
+	CSRFToken             string
+	TwoFactor             *TwoFactorView
+	SupportCustomerID     int64
+	SupportCustomerName   string
+	PlanType              string
+	PlanTab               string
+	SearchQuery           string
+	StatusFilter          string
+	ProviderFilter        string
+	CloneFrom             int64
+	Tab                   string
+	Drawer                string
+	FileManager           *FileManagerView
+	FileEditor            *FileEditorView
+	MailSettings          types.MailSettingsView
+	MailSettingsError     string
+	MailView              string
+	MailEditID            int64
+	MailClient            types.MailClientProfile
+	MailClientError       string
+	MailClientAddress     string
+	MailClientSiteID      int64
+	DNSSettings           types.DNSTemplateView
+	DNSSettingsError      string
+	DNSPreview            *types.DNSSyncRun
+	DNSPreviewUnavailable bool
+	SettingsFocus         string
+	LogSource             string
+	ApplicationTab        string
+	WordPressTab          string
+	PHPApplication        *controlphpapp.Workspace
+	WordPress             *controlwordpress.Workspace
+	MailImports           *types.MailImportWorkspace
+	WebStatistics         *webstatistics.Workspace
+	StatisticsSettings    *webstatistics.Settings
+	PHPRuntimeInventory   *types.RuntimeCapabilities
 
 	DNSPreviewDomains     []types.DNSPreviewDomain
 	DNSDomainPreview      *types.DNSDomainPreview
@@ -129,7 +142,11 @@ func setupStatusURL(status types.SiteSetupStatus, view WorkspaceView) string {
 	if status.SiteID <= 0 {
 		return ""
 	}
-	return workspacePath(view, "/sites/"+formatJobID(status.SiteID)+"/setup/status")
+	path := "/sites/" + formatJobID(status.SiteID) + "/setup/status"
+	if view.SiteSetupNext != "" {
+		path += "?next=" + url.QueryEscape(view.SiteSetupNext)
+	}
+	return workspacePath(view, path)
 }
 
 func setupStepLabel(state string) string {
@@ -969,7 +986,7 @@ func routeTitle(route string) string {
 	case "dashboard":
 		return "Home"
 	case "site-new":
-		return "Add Website"
+		return "Add domain"
 	case "sites", "site-detail", "site-files", "site-file-edit", "site-removal", "site-removal-progress":
 		return "Websites & Domains"
 	case "databases":
@@ -1167,6 +1184,26 @@ func planMatchesFilter(plan controlquota.Plan, view WorkspaceView) bool {
 	}
 	query := strings.ToLower(strings.TrimSpace(view.SearchQuery))
 	return query == "" || strings.Contains(strings.ToLower(plan.Name+" "+plan.Description), query)
+}
+
+func filteredPlans(plans []controlquota.Plan, view WorkspaceView) []controlquota.Plan {
+	out := make([]controlquota.Plan, 0, len(plans))
+	for _, plan := range plans {
+		if planMatchesFilter(plan, view) {
+			out = append(out, plan)
+		}
+	}
+	return out
+}
+
+func filteredAddons(addons []types.AddonPlan, view WorkspaceView) []types.AddonPlan {
+	out := make([]types.AddonPlan, 0, len(addons))
+	for _, addon := range addons {
+		if addonMatchesFilter(addon, view) {
+			out = append(out, addon)
+		}
+	}
+	return out
 }
 
 func planLifecycleStatus(plan controlquota.Plan) string {
@@ -2071,7 +2108,7 @@ func workspacePath(view WorkspaceView, path string) string {
 
 func siteCreateKind(kind string) string {
 	switch kind {
-	case "wordpress", "git":
+	case "wordpress", "git", "static", "laravel", "alias", "forward", "dns", "mail":
 		return kind
 	default:
 		return "php"
@@ -2093,8 +2130,22 @@ func siteCreateBasePath(view WorkspaceView) string {
 	return "/sites/new"
 }
 
+func siteCreateTitle(kind string) string {
+	return map[string]string{"php": "PHP website", "wordpress": "WordPress", "static": "Static HTML", "git": "Deploy from Git", "laravel": "Laravel", "alias": "Domain alias", "forward": "Forwarding", "dns": "DNS only", "mail": "Mail only"}[siteCreateKind(kind)]
+}
+
 func siteCreateSubmitLabel(kind string) string {
 	switch siteCreateKind(kind) {
+	case "static":
+		return "Create HTML site"
+	case "laravel":
+		return "Continue to Git"
+	case "alias":
+		return "Add domain alias"
+	case "forward":
+		return "Create redirect"
+	case "mail", "dns":
+		return "Add domain"
 	case "wordpress":
 		return "Set up WordPress"
 	case "git":
@@ -2928,6 +2979,14 @@ func displayCustomer(customer types.Customer) string {
 	return customer.Email
 }
 
+func showDistinctEmail(name, email string) bool {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return false
+	}
+	return !strings.EqualFold(strings.TrimSpace(name), email)
+}
+
 func customerStatusClass(status string) string {
 	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "active":
@@ -3418,4 +3477,17 @@ func onboardingInitialPHPLabel(plan controlquota.Plan, hasPlan bool, capabilitie
 		return version
 	}
 	return "Unavailable"
+}
+
+func hasArtisanWorker(workers []types.PHPWorker, command string) bool {
+	for _, worker := range workers {
+		if worker.Script == "artisan" {
+			for _, arg := range worker.Arguments {
+				if arg == command {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

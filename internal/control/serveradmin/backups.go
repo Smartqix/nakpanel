@@ -59,6 +59,7 @@ type BackupDestination struct {
 }
 
 type SaveBackupDestinationParams struct {
+	CreateOnly      bool
 	Name            string
 	Kind            string
 	Enabled         bool
@@ -256,17 +257,26 @@ INSERT INTO server_backup_destinations
 VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10)
 ON CONFLICT (name) DO UPDATE SET
     kind=EXCLUDED.kind, enabled=EXCLUDED.enabled, settings=EXCLUDED.settings,
+    last_succeeded_at=CASE WHEN server_backup_destinations.include_mail_data=EXCLUDED.include_mail_data THEN server_backup_destinations.last_succeeded_at END,
     credential_secret_name=EXCLUDED.credential_secret_name,
     schedule_cron=EXCLUDED.schedule_cron, retention_count=EXCLUDED.retention_count,
     retention_days=EXCLUDED.retention_days, include_mail_data=EXCLUDED.include_mail_data,
     notify_email=EXCLUDED.notify_email, updated_at=now()
+WHERE NOT $11::boolean AND server_backup_destinations.kind=EXCLUDED.kind AND server_backup_destinations.settings=EXCLUDED.settings
+ AND NOT EXISTS (SELECT 1 FROM server_backups b WHERE b.destination_id=server_backup_destinations.id AND b.status IN ('pending','running','uploading','verifying','deleting'))
 RETURNING id,name,kind,enabled,settings,credential_secret_name,schedule_cron,
           retention_count,retention_days,include_mail_data,notify_email,
           last_started_at,last_succeeded_at,last_error,created_at,updated_at`,
 		name, params.Kind, params.Enabled, string(settings), credentialSecretName,
 		schedule, params.RetentionCount, params.RetentionDays, params.IncludeMailData,
-		strings.TrimSpace(params.NotifyEmail))
+		strings.TrimSpace(params.NotifyEmail), params.CreateOnly)
 	item, err := scanBackupDestination(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		if params.CreateOnly {
+			return BackupDestination{}, errors.New("a destination already uses this name. Choose a unique name")
+		}
+		return BackupDestination{}, errors.New("use a new name for a different storage location, or wait for the current backup to finish")
+	}
 	if err != nil {
 		return BackupDestination{}, err
 	}
@@ -301,12 +311,16 @@ func (m *Manager) DeleteBackupDestination(ctx context.Context, name string, acto
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, `DELETE FROM server_backup_destinations WHERE name=$1`, name)
+	var destinationID int64
+	if err := tx.QueryRowContext(ctx, "SELECT id FROM server_backup_destinations WHERE name=$1 FOR UPDATE", name).Scan(&destinationID); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM server_backup_destinations WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM server_backups WHERE destination_id=$1 AND status IN ('pending','running','uploading','verifying','deleting'))`, destinationID)
 	if err != nil {
 		return fmt.Errorf("delete backup destination: %w", err)
 	}
 	if affected, _ := result.RowsAffected(); affected == 0 {
-		return fmt.Errorf("backup destination %q does not exist", name)
+		return fmt.Errorf("backup destination %q is busy", name)
 	}
 	if backupDestinationNameRE.MatchString(name) {
 		if err := m.store.DeleteSecretTx(ctx, tx, backupDestinationSecretScope, name); err != nil {
@@ -358,9 +372,6 @@ func (m *Manager) InitBackupKey(ctx context.Context, actorUserID int64, actorLab
 	if m == nil || m.store == nil {
 		return "", "", errors.New("server backup manager is not configured")
 	}
-	if _, _, err := m.store.GetSecret(ctx, backupSecretScope, backupArchiveKeyName); err == nil && !force {
-		return "", "", errors.New("a backup archive key already exists; pass force to replace it (existing archives stay readable only with the old key)")
-	}
 	key, err := backup.GenerateKey()
 	if err != nil {
 		return "", "", err
@@ -375,6 +386,29 @@ func (m *Manager) InitBackupKey(ctx context.Context, actorUserID int64, actorLab
 		return "", "", err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Serialize even the first initialization, where no secret row exists yet.
+	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext('nakpanel:backup-key'))"); err != nil {
+		return "", "", err
+	}
+	var exists bool
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM service_secrets WHERE scope=$1 AND name=$2)", backupSecretScope, backupArchiveKeyName).Scan(&exists); err != nil {
+		return "", "", err
+	}
+	if exists && !force {
+		return "", "", errors.New("a backup archive key already exists. Keep the previous key offline before explicit rotation")
+	}
+	// QueueServerBackup locks each destination before reserving work. Reset
+	// readback evidence whenever the operator replaces the archive key.
+	if _, err = tx.ExecContext(ctx, "UPDATE server_backup_destinations SET last_succeeded_at=NULL"); err != nil {
+		return "", "", err
+	}
+	var busy bool
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM server_backups WHERE status IN ('pending','running','uploading','verifying','deleting'))").Scan(&busy); err != nil {
+		return "", "", err
+	}
+	if busy {
+		return "", "", errors.New("wait for current backups to finish before changing keys")
+	}
 	if _, err := m.store.PutSecretTx(ctx, tx, PutSecretParams{
 		Scope:       backupSecretScope,
 		Name:        backupArchiveKeyName,
@@ -394,22 +428,28 @@ func (m *Manager) InitBackupKey(ctx context.Context, actorUserID int64, actorLab
 	return encoded, fingerprint, nil
 }
 
-// BackupKeyFingerprint reports whether an archive key exists.
-func (m *Manager) BackupKeyFingerprint(ctx context.Context) (string, bool) {
+// BackupKeyFingerprint reports absence only when the key has never been stored.
+func (m *Manager) BackupKeyFingerprint(ctx context.Context) (string, bool, error) {
 	if m == nil || m.store == nil {
-		return "", false
+		return "", false, errors.New("server backup manager is not configured")
 	}
-	key, _, err := m.store.GetSecret(ctx, backupSecretScope, backupArchiveKeyName)
+	key, err := m.archiveKey(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
-	return backup.Fingerprint(key), true
+	return backup.Fingerprint(key), true, nil
 }
 
 func (m *Manager) archiveKey(ctx context.Context) ([]byte, error) {
 	key, _, err := m.store.GetSecret(ctx, backupSecretScope, backupArchiveKeyName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("backup archive key is not initialized: %w", sql.ErrNoRows)
+	}
 	if err != nil {
-		return nil, errors.New("backup archive key is not initialized; run backup-server key init")
+		return nil, errors.New("cannot read the backup archive key. Check the secret store and keyring")
 	}
 	if len(key) != backup.KeySize {
 		return nil, errors.New("stored backup archive key is malformed")
@@ -437,6 +477,14 @@ func (m *Manager) QueueServerBackup(ctx context.Context, destinationName string,
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Serialize the last-slot check with both manual and scheduled runs.
+	var enabled bool
+	if err := tx.QueryRowContext(ctx, "SELECT enabled FROM server_backup_destinations WHERE id=$1 FOR UPDATE", dest.ID).Scan(&enabled); err != nil {
+		return 0, err
+	}
+	if scheduled && !enabled {
+		return 0, errors.New("schedule is disabled")
+	}
 	var inFlight int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM server_backups
 		WHERE destination_id=$1 AND status IN ('pending','running','uploading','verifying')`, dest.ID).Scan(&inFlight); err != nil {

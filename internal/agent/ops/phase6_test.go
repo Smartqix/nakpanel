@@ -275,10 +275,10 @@ func TestWebmailProvisionerWritesNginxConfigAndReloads(t *testing.T) {
 		NginxAvailableDir:   filepath.Join(root, "available"),
 		NginxEnabledDir:     filepath.Join(root, "enabled"),
 		RoundcubeRoot:       "/usr/share/roundcube",
-		RoundcubeConfigPath: roundcubeConfig,
-		DESKeyPath:          filepath.Join(root, "roundcube-des-key"),
-		PHPGroup:            "nakpanel-test-missing-group", // chown is root-only; skip it in tests
-		Reloader:            reloader,
+		RoundcubeConfigPath: roundcubeConfig, TLSHostname: "webmail.provider.test", MailTLSHostname: "mail.provider.test",
+		DESKeyPath: filepath.Join(root, "roundcube-des-key"),
+		PHPGroup:   "nakpanel-test-missing-group", // chown is root-only; skip it in tests
+		Reloader:   reloader,
 	})
 
 	result, err := provisioner.ConfigureWebmail(context.Background(), types.ConfigureWebmailReq{
@@ -292,7 +292,7 @@ func TestWebmailProvisionerWritesNginxConfigAndReloads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile config returned error: %v", err)
 	}
-	if !strings.Contains(string(config), "server_name webmail.example.test;") || !strings.Contains(string(config), "root /usr/share/roundcube;") {
+	if !strings.Contains(string(config), "server_name webmail.example.test;") || !strings.Contains(string(config), "return 302 https://webmail.provider.test/;") {
 		t.Fatalf("webmail config missing expected content:\n%s", config)
 	}
 	if len(reloader.services) != 1 || reloader.services[0] != "nginx" {
@@ -305,7 +305,7 @@ func TestWebmailProvisionerWritesNginxConfigAndReloads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("roundcube config missing: %v", err)
 	}
-	for _, want := range []string{"tls://127.0.0.1:143", "tls://127.0.0.1:587", "$config['des_key']", "debian-db-roundcube.php"} {
+	for _, want := range []string{"ssl://127.0.0.1:993", "tls://127.0.0.1:587", "$config['des_key']", "debian-db-roundcube.php"} {
 		if !strings.Contains(string(rendered), want) {
 			t.Fatalf("roundcube config missing %q:\n%s", want, rendered)
 		}
@@ -706,4 +706,15 @@ func (r *recordingCommandRunner) sawCommand(name string) bool {
 		}
 	}
 	return false
+}
+
+func TestDNSSecondaryPersistenceAndNotifyTargets(t *testing.T) {
+	secondary := RenderDNSZoneIncludeRequest(types.ConfigureDNSZoneReq{Domain: "example.test", Mode: "secondary", UpstreamPrimaries: []string{"192.0.2.1"}}, "")
+	if !strings.Contains(secondary, `file "/var/cache/bind/nakpanel-secondary-example.test";`) || !strings.Contains(secondary, "allow-transfer { none; };") {
+		t.Fatal(secondary)
+	}
+	primary := RenderDNSZoneIncludeRequest(types.ConfigureDNSZoneReq{Domain: "example.test", Mode: "primary", TransferCIDRs: []string{"192.0.2.2/32", "2001:db8::2/128", "198.51.100.0/24"}}, "zone")
+	if !strings.Contains(primary, "also-notify { 192.0.2.2; 2001:db8::2; };") {
+		t.Fatal(primary)
+	}
 }

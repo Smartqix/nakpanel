@@ -21,7 +21,7 @@ func (p *SiteProvisioner) InspectSiteReadiness(ctx context.Context, req types.In
 	if req.SiteID <= 0 || req.SubscriptionID <= 0 || req.Domain != site.NormalizeDomain(req.Domain) {
 		return result, errors.New("invalid site readiness identity")
 	}
-	plan, err := NewSitePlan(types.CreateSiteReq{SiteID: req.SiteID, SubscriptionID: req.SubscriptionID, Username: req.Username, Domain: req.Domain, PHPVersion: req.PHPVersion, SharedAccount: true}, p.paths)
+	plan, err := NewSitePlan(types.CreateSiteReq{SiteID: req.SiteID, SubscriptionID: req.SubscriptionID, Username: req.Username, Domain: req.Domain, PHPVersion: req.PHPVersion, SharedAccount: true, Limits: types.SiteResourceLimits{Delivery: req.Delivery}}, p.paths)
 	if err != nil {
 		return result, errors.New("site runtime identity could not be validated")
 	}
@@ -53,6 +53,11 @@ func (p *SiteProvisioner) InspectSiteReadiness(ctx context.Context, req types.In
 		for _, name := range strings.Fields(match[1]) {
 			ownName = ownName || name == req.Domain
 		}
+	}
+	if req.Delivery.Mode != "" {
+		add("managed_vhost", nginxOK && err == nil && filepath.Clean(link) == plan.NginxConfig && ownName && strings.Contains(nginx, "# delivery "+req.Delivery.Mode+"\n") && !strings.Contains(nginx, "fastcgi_pass"))
+		add("no_php_runtime", noPHPRuntime(plan))
+		return result, nil
 	}
 	add("managed_vhost", nginxOK && err == nil && filepath.Clean(link) == plan.NginxConfig && ownName && strings.Contains(nginx, "fastcgi_pass unix:"+plan.PHPFPMSocket+";"))
 	pool, poolOK := read(plan.PHPFPMConfig)

@@ -120,8 +120,12 @@ sudo -u postgres psql -qc "DO \$\$BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHER
 sudo -u postgres psql -qc 'DROP DATABASE IF EXISTS nakpanel_phase18_test'
 sudo -u postgres psql -qc 'CREATE DATABASE nakpanel_phase18_test OWNER ubuntu'
 DB_DSN='postgres:///nakpanel_phase18_test?host=/var/run/postgresql&sslmode=disable' make goose-up >/dev/null
-NAKPANEL_TEST_DATABASE_URL='postgres:///nakpanel_phase18_test?host=/var/run/postgresql&sslmode=disable' \
-  go test ./internal/control/quota -run TestMailTenantIsolationTwoTenants -count=1 -v | tail -3
+# The mail fixture owns its schema and applies the current migrations itself.
+if ! sudo -u postgres psql -Atqc "SELECT 1 FROM pg_database WHERE datname='nakpanel_removal_test'" | grep -qx 1; then
+  sudo -u postgres createdb -O ubuntu nakpanel_removal_test
+fi
+NAKPANEL_REMOVAL_TEST_DSN='postgres:///nakpanel_removal_test?host=/var/run/postgresql&sslmode=disable' \
+  go test ./internal/control/quota -run '^TestMailTenantIsolationTwoTenants$' -count=1 -v | grep '^--- PASS: TestMailTenantIsolationTwoTenants '
 REMOTE
 
 # --- Part A: domain enablement, DKIM, DNS records through the panel zone ---

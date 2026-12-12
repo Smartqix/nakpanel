@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -159,6 +160,8 @@ type DomainManager interface {
 }
 
 type DNSTemplateManager interface {
+	SitePreview(context.Context, int64, int64, int64) (types.DNSSyncRun, error)
+	ApplySitePreview(context.Context, int64, int64, int64, string, string) error
 	View(context.Context, int64) (types.DNSTemplateView, error)
 	SaveSettings(context.Context, int64, types.DNSTemplateSettingsInput) (int64, error)
 	SaveProviderDefaults(context.Context, int64, int64, types.DNSProviderDefaults) (int64, error)
@@ -255,6 +258,8 @@ type FileManagerService interface {
 }
 
 type ServerOptions struct {
+	WebmailEndpoint            func() string
+	DNSReplication             func(string, int64) (string, bool)
 	DisableInstantNav          bool
 	SiteCreator                SiteCreator
 	DatabaseCreator            DatabaseCreator
@@ -288,6 +293,8 @@ type ServerOptions struct {
 }
 
 type Server struct {
+	WebmailEndpoint    func() string
+	DNSReplication     func(string, int64) (string, bool)
 	disableInstantNav  bool
 	users              UserStore
 	sessions           *auth.SessionManager
@@ -326,8 +333,8 @@ func NewServer(users UserStore, sessions *auth.SessionManager, options ...Server
 		opts = options[0]
 	}
 	return &Server{
-		disableInstantNav:  opts.DisableInstantNav,
-		users:              users,
+		disableInstantNav: opts.DisableInstantNav,
+		users:             users, WebmailEndpoint: opts.WebmailEndpoint, DNSReplication: opts.DNSReplication,
 		sessions:           sessions,
 		sites:              opts.SiteCreator,
 		databases:          opts.DatabaseCreator,
@@ -629,7 +636,7 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 			tab = "overview"
 		}
 		_, keepShell := workspaceFragmentTarget(r)
-		data, err := s.loadDashboardSections(workspaceServiceContext(r.Context(), route, r.PathValue("id")), user, sectionsForRoute(route, tab, 0, !keepShell))
+		data, err := s.loadDashboardSections(workspaceServiceContext(r.Context(), route, r.PathValue("id")), user, workspaceSections(r, route, tab, 0, !keepShell))
 		if err != nil {
 			http.Error(w, "Could not load workspace", http.StatusInternalServerError)
 			return
@@ -676,7 +683,7 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		if view.Tab == "" {
 			view.Tab = "overview"
 		}
-		if !validWorkspaceTab(route, view.Tab) {
+		if !validWorkspaceTab(route, view.Tab) || (route == "site-detail" && !deliveryTabAllowed(data, view.DetailID, view.Tab)) {
 			view.Tab = "overview"
 		}
 		if !s.loadBackupManager(w, r, user, &data, &view) {
@@ -711,18 +718,11 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 				}
 			}
 		}
-		if route == "site-detail" && view.Tab == "dns" && s.dnsTemplates != nil {
-			if runID := parseQueryInt64(r, "dns_run"); runID > 0 {
-				dnsView, loadErr := s.dnsTemplates.View(r.Context(), runID)
-				if loadErr == nil {
-					view.DNSPreview = dnsView.Preview
-				}
-			}
-		}
 		if !workspaceDetailVisible(route, view.DetailID, data) {
 			http.NotFound(w, r)
 			return
 		}
+		s.loadDNSCheck(r, user.ID, data, &view)
 		applyCertificateQueuedNotice(r, route, view.DetailID, &data)
 		if route == "site-detail" && view.Tab == "mail" && !s.loadMailClientWorkspace(w, r, user, data, &view) {
 			return
@@ -936,7 +936,7 @@ func (s *Server) handleSupportWorkspace(w http.ResponseWriter, r *http.Request) 
 		tab = "overview"
 	}
 	_, keepShell := workspaceFragmentTarget(r)
-	data, err := s.loadDashboardSections(workspaceServiceContext(r.Context(), page, strconv.FormatInt(detailID, 10)), user, sectionsForRoute(page, tab, customerID, !keepShell))
+	data, err := s.loadDashboardSections(workspaceServiceContext(r.Context(), page, strconv.FormatInt(detailID, 10)), user, workspaceSections(r, page, tab, customerID, !keepShell))
 	if err != nil {
 		http.Error(w, "Could not load support workspace", http.StatusInternalServerError)
 		return
@@ -962,6 +962,9 @@ func (s *Server) handleSupportWorkspace(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
+	if page == "site-detail" && !deliveryTabAllowed(data, detailID, tab) {
+		tab = "overview"
+	}
 	applyCertificateQueuedNotice(r, page, detailID, &data)
 	view := web.WorkspaceView{Route: page, Title: "Support view", DetailID: detailID, Tab: tab, Drawer: workspaceDrawerID(r.URL.Query().Get("drawer")), ApplicationTab: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("app_tab"))), WordPressTab: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("wp_tab"))), LogSource: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source"))), CSRFToken: csrfToken(r), SupportCustomerID: customerID, SupportCustomerName: name}
 	if !s.loadBackupManager(w, r, user, &data, &view) {
@@ -981,6 +984,7 @@ func (s *Server) handleSupportWorkspace(w http.ResponseWriter, r *http.Request) 
 			view.SiteCreateKind = "php"
 		}
 	}
+	s.loadDNSCheck(r, user.ID, data, &view)
 	if page == "site-detail" && tab == "applications" {
 		if !s.loadPHPApplicationWorkspace(w, r, user, detailID, &view) {
 			return
@@ -1019,6 +1023,20 @@ func workspaceDrawerID(raw string) string {
 		}
 	}
 	return raw
+}
+
+// Keep bookmarked domain tools consistent with the current delivery mode.
+func deliveryTabAllowed(data dashboard.Data, id int64, tab string) bool {
+	for _, item := range data.Sites {
+		if item.ID != id || item.Delivery.Mode == "" {
+			continue
+		}
+		if tab == "mail-imports" {
+			tab = "mail"
+		}
+		return slices.Contains(item.Delivery.DomainTools(true), tab)
+	}
+	return true
 }
 
 func validWorkspaceTab(route, tab string) bool {
@@ -1323,7 +1341,12 @@ func (s *Server) loadDashboard(ctx context.Context, user auth.SessionUser) (dash
 	return s.loadDashboardSections(ctx, user, dashboard.LoadAll)
 }
 
-func (s *Server) loadDashboardSections(ctx context.Context, user auth.SessionUser, sections dashboard.LoadSection) (dashboard.Data, error) {
+func (s *Server) loadDashboardSections(ctx context.Context, user auth.SessionUser, sections dashboard.LoadSection) (data dashboard.Data, err error) {
+	defer func() {
+		if err == nil && s.WebmailEndpoint != nil {
+			data.VerifiedWebmail = s.WebmailEndpoint()
+		}
+	}()
 	started := time.Now()
 	defer func() { servertiming.Record(ctx, "load", time.Since(started)) }()
 	servertiming.Record(ctx, "caps", 0)
@@ -1334,6 +1357,17 @@ func (s *Server) loadDashboardSections(ctx context.Context, user auth.SessionUse
 		return reader.GetDashboardSections(ctx, user, sections)
 	}
 	return s.dashboard.GetDashboard(ctx, user)
+}
+
+func workspaceSections(r *http.Request, route, tab string, supportID int64, includeShell bool) dashboard.LoadSection {
+	sections := sectionsForRoute(route, tab, supportID, includeShell)
+	if route == "site-detail" && tab == "dns" && r.URL.Query().Get("verify") == "public" && !isPrefetchRequest(r) {
+		sections |= dashboard.LoadServices
+	}
+	if route == "site-new" && strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("type")), "mail") {
+		sections |= dashboard.LoadServices
+	}
+	return sections
 }
 
 func sectionsForRoute(route, tab string, supportID int64, includeShell bool) dashboard.LoadSection {
@@ -1437,7 +1471,7 @@ func workspaceRouteAllowed(role auth.Role, route string) bool {
 }
 
 func routeTitle(route string) string {
-	return map[string]string{"dashboard": "Home", "sites": "Domains", "site-new": "Add Website", "site-detail": "Domain", "site-files": "File Manager", "site-file-edit": "Edit File", "databases": "Databases", "backups": "Backups", "dns": "DNS", "certificates": "SSL/TLS Certificates", "mail": "Mail", "activity": "Activity", "customers": "Customers", "customer-detail": "Customer", "subscriptions": "Subscriptions", "subscription-detail": "Subscription", "subscription-new": "Add Subscription", "service-plans": "Service Plans", "plan-detail": "Service Plan", "plan-new": "Add a Plan", "addon-detail": "Add-on Plan", "addon-new": "Add an Add-on", "reseller-plan-new": "Add Reseller Plan", "reseller-plan-detail": "Reseller Plan", "tools-settings": "Tools & Settings", "tools-utilities": "Tools & Utilities", "resellers": "Resellers", "reseller-detail": "Reseller", "reseller-plans": "Reseller Plans", "my-resources": "My Resources", "account-2fa": "Two-factor authentication"}[route]
+	return map[string]string{"dashboard": "Home", "sites": "Domains", "site-new": "Add domain", "site-detail": "Domain", "site-files": "File Manager", "site-file-edit": "Edit File", "databases": "Databases", "backups": "Backups", "dns": "DNS", "certificates": "SSL/TLS Certificates", "mail": "Mail", "activity": "Activity", "customers": "Customers", "customer-detail": "Customer", "subscriptions": "Subscriptions", "subscription-detail": "Subscription", "subscription-new": "Add Subscription", "service-plans": "Service Plans", "plan-detail": "Service Plan", "plan-new": "Add a Plan", "addon-detail": "Add-on Plan", "addon-new": "Add an Add-on", "reseller-plan-new": "Add Reseller Plan", "reseller-plan-detail": "Reseller Plan", "tools-settings": "Tools & Settings", "tools-utilities": "Tools & Utilities", "resellers": "Resellers", "reseller-detail": "Reseller", "reseller-plans": "Reseller Plans", "my-resources": "My Resources", "account-2fa": "Two-factor authentication"}[route]
 }
 
 func parseQueryInt64(r *http.Request, name string) int64 {

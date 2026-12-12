@@ -1,11 +1,13 @@
 package web
 
 import (
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 	"github.com/nakroteck/nakpanel/internal/types"
+	"strings"
 )
 
-templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities types.RuntimeCapabilities, actions DashboardActions, view WorkspaceView) {
-	@pageHead("Hosting services", "Add website", "Choose what to host. PHP and resource limits come from the subscription.") {
+templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities types.RuntimeCapabilities, services dashboard.SubscriptionServicesData, actions DashboardActions, view WorkspaceView) {
+	@pageHead("Hosting services", "Add domain", "Choose a website or domain service and configure it for your subscription.") {
 		@backLink(workspacePath(view, "/sites"), "Back to websites")
 	}
 	<div class="np-v2-create">
@@ -15,26 +17,74 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 			</div>
 		}
 		if view.SiteCreated == nil {
-			<div class="np-v2-type-list" aria-label="Website type">
+			<div class="np-v2-type-list" role="group" aria-label="Hosting options">
 				@siteCreateType(view, "php", "PHP website", "Upload files or use File Manager", "file-code")
 				if actions.CanUseWordPress {
 					@siteCreateType(view, "wordpress", "WordPress", "Install WordPress with its database", "package-open")
 				}
-				@siteCreateType(view, "git", "Deploy from Git", "Connect a repository after hosting is ready", "copy")
+				@siteCreateType(view, "static", "Static HTML", "Files or a single-page app", "folder")
+				@siteCreateType(view, "git", "Deploy from Git", "Connect a repository after hosting is ready", "git-branch")
+				@siteCreateType(view, "laravel", "Laravel", "Connect Git, then set up managed PHP", "layers")
+				@siteCreateType(view, "alias", "Domain alias", "Point to your HTTPS website", "globe")
+				@siteCreateType(view, "forward", "Forwarding", "Redirect to another host", "external-link")
+				@siteCreateType(view, "dns", "DNS only", "Manage a zone without a site", "network")
+				@siteCreateType(view, "mail", "Mail only", "Set up mail without a site", "mail")
 			</div>
-			if view.SiteCreateError != "" {
-				<p class="np-v2-create-error" role="alert">{ view.SiteCreateError }</p>
-			}
 			if len(subscriptions) == 0 {
-				<section class="np-v2-create-empty"><h2>No active subscription</h2><p>A website needs an active subscription. Ask your provider to assign one before continuing.</p></section>
+				<section class="np-v2-create-empty"><h2>No active subscription</h2><p>A domain needs an active subscription. Ask your provider to assign one before continuing.</p></section>
 			}
 			if len(subscriptions) > 0 {
 				<form class="np-v2-create-form" method="post" action="/websites" data-np-v2-create-site-form>
 					@csrfInput(view)
 					<input type="hidden" name="website_type" value={ siteCreateKind(view.SiteCreateKind) }/>
-					@siteCreateSubscription(subscriptions, view)
-					<label class="np-v2-create-field">Domain name<input type="text" name="domain" value={ view.SiteCreateDomain } placeholder="example.com" autocomplete="off" required/></label>
-					@creationSSLChoice(creationSubscriptionTLS(subscriptions,view.SelectedSubscription),capabilities.ACMEAvailable,view)
+					<h2 class="np-create-heading">{ siteCreateTitle(view.SiteCreateKind) }</h2>
+					if view.SiteCreateError!="" {
+						<p class="np-v2-create-error" role="alert">{ view.SiteCreateError }</p>
+					}
+					@siteCreateSubscription(subscriptions, view, capabilities, services)
+					<label class="np-v2-create-field">Domain name<input type="text" name="domain" autocapitalize="none" spellcheck="false" maxlength="253" value={ view.SiteCreateDomain } placeholder="example.com" autocomplete="off" required/></label>
+					if view.SiteCreateKind=="alias" || view.SiteCreateKind=="forward" {
+						if view.SiteCreateKind=="alias" {
+							<label class="np-v2-create-field">
+								Destination website
+								<select name="destination" data-np-alias-target required>
+									<option value="">Choose an HTTPS website</option>
+									for _,target:=range view.SiteCreateTargets {
+										if target.Status=="active" && target.DesiredStatus=="active" && target.TLSStatus=="active" && !target.Delivery.NoWebsite() && !target.Delivery.Redirect() && (target.RemovalState=="" || target.RemovalState=="none") {
+											<option data-subscription={ formatJobID(target.SubscriptionID) } selected?={ target.Domain==view.SiteCreateTarget } value={ target.Domain }>{ target.Domain }</option>
+										}
+									}
+								</select>
+							</label>
+							<p class="np-form-help">An alias uses one domain slot and one alias slot in this subscription.</p>
+						} else {
+							<label class="np-v2-create-field">Destination hostname<input type="text" name="destination" value={ view.SiteCreateTarget } required placeholder="www.example.com" autocapitalize="none" spellcheck="false"/></label>
+						}
+						<p class="np-form-help">Visitors receive a permanent 301 redirect to HTTPS. Paths and query strings are preserved.</p>
+					} else if view.SiteCreateKind=="static" {
+						<label class="np-check"><input type="checkbox" name="spa" value="true" checked?={ view.SiteCreateSPA }/>Send unmatched routes to index.html</label>
+						<p class="np-form-help">Enable this for a single-page app. Otherwise, missing files return 404.</p>
+					} else if view.SiteCreateKind=="dns" || view.SiteCreateKind=="mail" {
+						<p class="np-callout">No website or PHP pool will be created. Configure the service after reserving this name. Existing public DNS stays unchanged.</p>
+					} else if view.SiteCreateKind!="wordpress" {
+						<label class="np-v2-create-field">
+							PHP version
+							<select name="php_version" data-np-creation-php>
+								<option value="">Subscription default</option>
+								for _,version:=range subscriptionPHPVersions(subscriptions,capabilities) {
+									<option value={ version } selected?={ version==view.SiteCreatePHP }>{ version }</option>
+								}
+							</select>
+						</label>
+					}
+					if view.SiteCreateKind!="dns" && view.SiteCreateKind!="mail" {
+						if view.SiteCreateKind=="laravel" {
+							<p class="np-callout">Connect a repository without publishing it to public_html. Under Applications, choose managed PHP and the Laravel profile. Serve only the public directory.</p>
+						}
+						<label class="np-check"><input type="checkbox" name="include_www" value="true" checked?={ view.SiteCreateWWW }/>Redirect www to this domain</label>
+						<p class="np-form-help">Point both names here before requesting SSL. Leave unchecked to use your plan’s default.</p>
+						@creationSSLChoice(creationSubscriptionTLS(subscriptions, view.SelectedSubscription), capabilities.ACMEAvailable, view)
+					}
 					if siteCreateKind(view.SiteCreateKind) == "wordpress" {
 						<div class="np-v2-create-wordpress">
 							<h2>WordPress details</h2>
@@ -53,18 +103,22 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 					</div>
 				</form>
 				<section class="np-v2-created" data-np-v2-live-result hidden aria-live="polite">
-					<div class="np-v2-created-mark">@icon("globe")</div>
+					<div class="np-v2-created-mark">
+						@icon("globe")
+					</div>
 					<h2 data-np-v2-live-title tabindex="-1">Website setup started</h2>
 					<p data-np-v2-live-message></p>
 					<div class="np-v2-credential" data-np-v2-live-credential hidden>
-						<strong>WordPress login</strong><p>Username: <code data-np-v2-live-user></code></p>
-						<div data-np-v2-live-password hidden><div class="np-password-field"><label>Password<input type="text" readonly data-np-generated-password autocomplete="off"/></label><button type="button" class="np-secondary-button" data-np-copy-password title="Copy password">Copy</button></div>
+						<strong>WordPress login</strong>
+						<p>Username: <code data-np-v2-live-user></code></p>
+						<div data-np-v2-live-password hidden>
+							<div class="np-password-field"><label>Password<input type="text" readonly data-np-generated-password autocomplete="off"/></label><button type="button" class="np-secondary-button" data-np-copy-password title="Copy password">Copy</button></div>
 							<p>Save this password now. It will not be shown again.</p>
 							<button type="button" class="np-secondary-button" data-np-setup-credentials-saved>I saved the WordPress login</button>
 						</div>
 					</div>
-					<div class="np-v2-create-actions"><a class="np-primary-link" href={ templ.SafeURL(workspacePath(view,"/sites")) } data-np-v2-live-redirect>View website setup</a><a href={ templ.SafeURL(workspacePath(view,"/sites")) }>All websites</a></div>
-					@siteSetupProgress(types.SiteSetupStatus{Kind:"website",State:"pending",Message:"Creating website."},view,false)
+					<div class="np-v2-create-actions"><a class="np-primary-link" href={ templ.SafeURL(workspacePath(view, "/sites")) } data-np-v2-live-redirect>View website setup</a><a href={ templ.SafeURL(workspacePath(view, "/sites")) }>All websites</a></div>
+					@siteSetupProgress(types.SiteSetupStatus{Kind: "website", State: "pending", Message: "Creating website."}, view, false)
 				</section>
 			}
 		}
@@ -78,9 +132,9 @@ templ siteCreateType(view WorkspaceView, kind string, title string, description 
 	</a>
 }
 
-templ creationSSLChoice(allowed bool,available bool,view WorkspaceView){
-	<div class="np-creation-ssl" data-np-ssl-choice data-np-ssl-available={formatBool(available)}>
-		<label class="np-check"><input type="checkbox" name="secure_with_ssl" value="true" checked?={creationSSLChecked(allowed,available,view)} disabled?={!allowed||!available} data-np-create-ssl/>Secure with free SSL</label>
+templ creationSSLChoice(allowed bool, available bool, view WorkspaceView) {
+	<div class="np-creation-ssl" data-np-ssl-choice data-np-ssl-available={ formatBool(available) }>
+		<label class="np-check"><input type="checkbox" name="secure_with_ssl" value="true" checked?={ creationSSLChecked(allowed,available,view) } disabled?={ !allowed||!available } data-np-create-ssl/>Secure with free SSL</label>
 		<p class="np-form-help" data-np-ssl-help>
 			if !available {
 				Free SSL is unavailable on this server.
@@ -93,22 +147,27 @@ templ creationSSLChoice(allowed bool,available bool,view WorkspaceView){
 	</div>
 }
 
-templ siteCreateSubscription(subscriptions []types.SubscriptionSummary, view WorkspaceView) {
+templ siteCreateSubscription(subscriptions []types.SubscriptionSummary, view WorkspaceView, capabilities types.RuntimeCapabilities, services dashboard.SubscriptionServicesData) {
 	if len(subscriptions) == 1 {
-		<input type="hidden" name="subscription_id" value={ formatJobID(subscriptions[0].ID) } data-np-v2-subscription data-allow-tls={formatBool(subscriptions[0].AllowTLS)} data-max-sites={ formatPlanLimitFormValue(subscriptions[0].MaxSites) } data-sites-used={ formatPlanLimitFormValue(subscriptions[0].DomainsUsed) }/>
-		<div class="np-v2-create-subscription"><span>Subscription</span><strong>{ subscriptions[0].SubscriptionName }</strong><small>{ subscriptions[0].PlanName } · { formatQuotaCompactCount(subscriptions[0].DomainsUsed, subscriptions[0].MaxSites, true) } websites</small></div>
+		<input type="hidden" name="subscription_id" value={ formatJobID(subscriptions[0].ID) } data-np-v2-subscription data-php-versions={ strings.Join(phpVersionsFromCapabilities(capabilities, subscriptions[0].PHPAllowlist), ",") } data-default-version={ subscriptionDefaultPHPVersion(subscriptions[0], capabilities) } data-allow-mail={ formatBool(subscriptionMailEnabled(subscriptions[0], services)) } data-allow-dns={ formatBool(subscriptions[0].AllowDNS) } data-alias-full={ formatBool(subscriptions[0].MaxDomainAliases >= 0 && subscriptionAliasCount(subscriptions[0], view.SiteCreateTargets) >= subscriptions[0].MaxDomainAliases) } data-allow-tls={ formatBool(subscriptions[0].AllowTLS) } data-max-sites={ formatPlanLimitFormValue(subscriptions[0].MaxSites) } data-sites-used={ formatPlanLimitFormValue(subscriptions[0].DomainsUsed) }/>
+		<div class="np-v2-create-subscription"><span>Subscription</span><strong>{ subscriptions[0].SubscriptionName }</strong><small>{ subscriptions[0].PlanName } · { formatQuotaCompactCount(subscriptions[0].DomainsUsed, subscriptions[0].MaxSites, true) } domains</small></div>
 	} else {
-		<label class="np-v2-create-field">Subscription<select name="subscription_id" data-np-v2-subscription required>
-			for _, subscription := range subscriptions {
-				<option value={ formatJobID(subscription.ID) } selected?={ subscription.ID == view.SelectedSubscription } data-allow-tls={formatBool(subscription.AllowTLS)} data-max-sites={ formatPlanLimitFormValue(subscription.MaxSites) } data-sites-used={ formatPlanLimitFormValue(subscription.DomainsUsed) }>{ subscriptionSelectLabel(subscription) }</option>
-			}
-		</select></label>
+		<label class="np-v2-create-field">
+			Subscription
+			<select name="subscription_id" data-np-v2-subscription required>
+				for _, subscription := range subscriptions {
+					<option value={ formatJobID(subscription.ID) } selected?={ subscription.ID == view.SelectedSubscription } data-php-versions={ strings.Join(phpVersionsFromCapabilities(capabilities, subscription.PHPAllowlist), ",") } data-default-version={ subscriptionDefaultPHPVersion(subscription, capabilities) } data-allow-dns={ formatBool(subscription.AllowDNS) } data-alias-full={ formatBool(subscription.MaxDomainAliases >= 0 && subscriptionAliasCount(subscription, view.SiteCreateTargets) >= subscription.MaxDomainAliases) } data-allow-mail={ formatBool(subscriptionMailEnabled(subscription, services)) } data-allow-tls={ formatBool(subscription.AllowTLS) } data-max-sites={ formatPlanLimitFormValue(subscription.MaxSites) } data-sites-used={ formatPlanLimitFormValue(subscription.DomainsUsed) }>{ subscriptionSelectLabel(subscription) }</option>
+				}
+			</select>
+		</label>
 	}
 }
 
 templ siteCreationResult(result SiteCreationResult, view WorkspaceView) {
 	<section class="np-v2-created" data-np-v2-created>
-		<div class="np-v2-created-mark">@icon("globe")</div>
+		<div class="np-v2-created-mark">
+			@icon("globe")
+		</div>
 		if result.Partial {
 			<h2>Website created; WordPress needs attention</h2>
 		} else if result.Kind == "wordpress" {
@@ -119,13 +178,37 @@ templ siteCreationResult(result SiteCreationResult, view WorkspaceView) {
 		<p>{ result.Message }</p>
 		<dl><div><dt>Domain</dt><dd>{ result.Domain }</dd></div><div><dt>Website type</dt><dd>{ result.Kind }</dd></div></dl>
 		if result.AdminUser != "" {
-			<div class="np-v2-credential"><strong>WordPress login</strong><p>Username: <code>{ result.AdminUser }</code></p>
+			<div class="np-v2-credential">
+				<strong>WordPress login</strong>
+				<p>Username: <code>{ result.AdminUser }</code></p>
 				if result.AdminPassword != "" {
 					<div class="np-password-field"><label>Password<input type="text" readonly value={ result.AdminPassword } data-np-generated-password autocomplete="off"/></label><button type="button" class="np-secondary-button" data-np-copy-password title="Copy password">Copy</button></div>
 					<p>Save this password now. It will not be shown again.</p>
 				}
 			</div>
 		}
-		<div class="np-v2-create-actions"><a class="np-primary-link" href={ templ.SafeURL(result.SetupURL) }>View website setup</a><a href={ templ.SafeURL(workspacePath(view,"/sites")) }>All websites</a></div>
+		<div class="np-v2-create-actions"><a class="np-primary-link" href={ templ.SafeURL(result.SetupURL) }>View website setup</a><a href={ templ.SafeURL(workspacePath(view, "/sites")) }>All websites</a></div>
 	</section>
+}
+
+templ laravelProcesses(siteID int64, workers []types.PHPWorker, view WorkspaceView) {
+	<div class="np-delivery-body">
+		<p><strong>Laravel background tasks</strong></p>
+		<p class="np-muted">The scheduler checks due tasks each minute. A queue worker processes jobs using the active release and its environment. Each uses one process.</p>
+		<div class="np-row-actions">
+			for _,command:=range []string{"schedule:work","queue:work"} {
+				if !hasArtisanWorker(workers,command) {
+					<form method="post" action={ templ.SafeURL("/sites/" + formatJobID(siteID) + "/php-application/workers") }>
+						@csrfInput(view)
+						<input type="hidden" name="name" value={ map[string]string{"schedule:work": "laravel-scheduler", "queue:work": "laravel-queue"}[command] }/>
+						<input type="hidden" name="script" value="artisan"/>
+						<input type="hidden" name="argument" value={ command }/>
+						<input type="hidden" name="processes" value="1"/>
+						<input type="hidden" name="desired_state" value="running"/>
+						<button type="submit" class="np-secondary-button">{ map[string]string{"schedule:work":"Start scheduler","queue:work":"Start queue worker"}[command] }</button>
+					</form>
+				}
+			}
+		</div>
+	</div>
 }

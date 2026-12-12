@@ -124,7 +124,7 @@ desired_php_version='8.3' AND php_version='8.4' AND settings_status='pending' FR
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantKey := siteSettingsKey("suspended", "8.3", true, siteResourceLimitsFromPolicy(effective))
+	wantKey := siteSettingsKey("suspended", "8.3", true, SiteResourceLimitsFromPolicy(effective))
 	if effective.PHP.MaxInputSeconds != 1 || effective.PHP.MemoryLimitMB != 64 || job.SiteID != target || job.PHPVersion != "8.4" || job.State != "suspended" || job.SettingsKey != wantKey {
 		t.Fatalf("incorrect job or settings: job=%+v memory=%d", job, effective.PHP.MemoryLimitMB)
 	}

@@ -14,13 +14,17 @@ var activeJobStates = []rivertype.JobState{
 }
 
 type DeployPHPReleaseArgs struct {
-	ApplicationID   int64 `json:"application_id" river:"unique"`
-	DeploymentID    int64 `json:"deployment_id" river:"unique"`
-	DesiredRevision int64 `json:"desired_revision" river:"unique"`
+	MigrationBackupID int64 `json:"migration_backup_id,omitempty"`
+	ApplicationID     int64 `json:"application_id" river:"unique"`
+	DeploymentID      int64 `json:"deployment_id" river:"unique"`
+	DesiredRevision   int64 `json:"desired_revision" river:"unique"`
 }
 
 func (DeployPHPReleaseArgs) Kind() string { return "deploy_php_release" }
-func (DeployPHPReleaseArgs) InsertOpts() river.InsertOpts {
+func (args DeployPHPReleaseArgs) InsertOpts() river.InsertOpts {
+	if args.MigrationBackupID > 0 {
+		return river.InsertOpts{Queue: "heavy", MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: activeJobStates}}
+	}
 	return river.InsertOpts{Queue: "heavy", MaxAttempts: 5, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: activeJobStates}}
 }
 

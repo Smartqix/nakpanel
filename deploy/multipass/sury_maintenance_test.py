@@ -155,6 +155,9 @@ class MaintenanceTests(unittest.TestCase):
     def test_selected_candidate_requires_exact_sury_https_resolute_and_version(self):
         m=self.module();policy='php8.3-fpm:\n Installed: V\n Candidate: V\n Version table:\n *** V 500\n -1 https://packages.sury.org/php resolute/main arm64 Packages\n 100 /var/lib/dpkg/status\n'
         m.check_candidate(policy,'V')
+        m.check_candidate(policy.replace('*** V 500','*** V 500 (phased 80%)'),'V')
+        with self.assertRaises(ValueError):
+            m.check_candidate(policy.replace('*** V 500','*** V 500\n     OTHER 500 (phased 10%)'),'V')
         for changed in [policy.replace('Candidate: V','Candidate: OTHER'),policy.replace('https://packages.sury.org/php','http://packages.sury.org/php'),policy.replace('resolute/main','noble/main'),policy.replace('packages.sury.org','evil.test')]:
             with self.subTest(policy=changed),self.assertRaises(ValueError):m.check_candidate(changed,'V')
 

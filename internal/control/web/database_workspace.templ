@@ -35,7 +35,7 @@ templ databasesSection(databases []dashboard.Database, quotas []controlquota.Sum
 			<h2 id="databases-title">Databases</h2>
 		</div>
 		if len(databases) == 0 {
-			<p class="np-empty">No databases yet.</p>
+			@emptyState("database", "No databases yet", "Create a MariaDB database under an active subscription to store application data.")
 		} else {
 			<div class="np-table-wrap">
 				<table class="np-table">

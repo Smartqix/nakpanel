@@ -573,6 +573,7 @@ func (m *Manager) CreateSiteForSubscription(ctx context.Context, actor auth.Sess
 		normalized.RequestedByUserID = actor.ID
 	}
 	normalized.SubscriptionID = subscriptionID
+	limits.Delivery = normalized.Limits.Delivery
 	normalized.Limits = limits
 	ownerID := entitlement.UserID
 	if ownerID <= 0 {

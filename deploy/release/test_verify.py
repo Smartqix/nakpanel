@@ -30,11 +30,13 @@ class ReleaseVerification(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.files = {'VERSION': b'1.2.3\n', 'Makefile': b'goose-up:\n', 'go.mod': b'module example\n', 'go.sum': b'checksums\n', 'deploy/install/install.sh': b'#!/bin/sh\n', 'migrations/00001.sql': b'-- migration\n'}
+        pin = (Path(__file__).resolve().parents[1]/'release/GO_VERSION').read_bytes()
+        self.files['deploy/release/GO_VERSION'] = pin
         # A minimal, independently encoded ELF64 executable with a load segment.
         for name in ('panel', 'agent', 'panelctl'):
             self.files['bin/' + name] = self.elf()
         self.manifest = dict(schema_version=1, version='1.2.3', commit='a'*40,
-                             go_toolchain='go1.26.9', cgo_enabled=False, os='linux',
+                             go_toolchain='go'+pin.decode().strip(), development=False, cgo_enabled=False, os='linux',
                              architecture='amd64', cpu_baseline='v1', files={})
 
     def elf(self, machine=62, segment=1):
@@ -58,6 +60,18 @@ class ReleaseVerification(unittest.TestCase):
         self.seal()
         result = self.run_verify()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_requires_explicit_build_class_and_matching_toolchain(self):
+        self.manifest.pop('development', None)
+        self.seal()
+        self.assertNotEqual(self.run_verify().returncode, 0)
+        self.manifest['development'] = 'false'
+        self.seal()
+        self.assertNotEqual(self.run_verify('--allow-development').returncode, 0)
+        self.manifest['development'] = False
+        self.manifest['go_toolchain'] = 'go1.0.1'
+        self.seal()
+        self.assertNotEqual(self.run_verify().returncode, 0)
 
     def test_rejects_tampered_file_before_install(self):
         self.seal()

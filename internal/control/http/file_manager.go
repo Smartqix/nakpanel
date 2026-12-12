@@ -436,7 +436,7 @@ func (s *Server) fileWorkspaceData(w http.ResponseWriter, r *http.Request, reque
 		http.Error(w, "Could not load File Manager", http.StatusInternalServerError)
 		return dashboard.Data{}, web.WorkspaceView{}, false
 	}
-	view := web.WorkspaceView{Route: route, Title: dashboardTitle(request.user.Role), DetailID: request.siteID, CSRFToken: csrfToken(r)}
+	view := web.WorkspaceView{FileDelivery: request.site.Delivery, Route: route, Title: dashboardTitle(request.user.Role), DetailID: request.siteID, CSRFToken: csrfToken(r)}
 	data.Notice, data.NoticeKind = workspaceNotice(w, r)
 	if request.supportID > 0 {
 		name := ""

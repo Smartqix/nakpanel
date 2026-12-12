@@ -152,9 +152,14 @@ def check_candidate(policy, version):
     selected = False
     found = False
     for line in policy.splitlines():
-        match = re.fullmatch(r'\s*(?:\*\*\*\s+)?(\S+)\s+-?\d+\s*', line)
+        # An APT phased rollout annotates the version row, including installed
+        # candidates. Unknown annotations must also end the previous version.
+        match = re.fullmatch(r"\s*(?:\*\*\*\s+)?(\S+)\s+-?\d+(?:\s+(.*))?", line.rstrip())
         if match:
-            selected = match[1] == version
+            annotation = match[2]
+            selected = match[1] == version and (
+                annotation is None or re.fullmatch(r"\(phased (?:100|[1-9]?[0-9])%\)", annotation) is not None
+            )
         if selected and re.fullmatch(r'\s*-?\d+\s+https://packages\.sury\.org/php/?\s+resolute/main\s+(?:arm64|amd64|all)\s+Packages\s*', line):
             found = True
     require(found, 'selected PHP candidate must use exact signed Surý HTTPS Resolute source')

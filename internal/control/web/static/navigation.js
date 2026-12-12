@@ -1046,7 +1046,7 @@
   function cancelIntents() { intents.forEach(function (timer) { window.clearTimeout(timer); }); intents.clear(); }
   function intent(event) {
     var anchor = event.target.closest && event.target.closest('a[href]');
-    if (!anchor || hasAttr(anchor, 'data-np-dialog-open')) return;
+    if (!anchor || hasAttr(anchor, 'data-np-dialog-open') || hasAttr(anchor, 'data-np-no-prefetch')) return;
     if (!linkEligible(anchor, {}, window.location.href) || intents.has(anchor)) return;
     var url = new URL(anchor.href, window.location.href).href;
     var nextSiteScope = siteScopeFromURL(url), curSiteScope = siteScopeFromURL(currentURL);

@@ -6,7 +6,7 @@ native server acceptance.
 
 ## Prerequisites
 
-- Go **1.26.9**, pinned in [GO_VERSION](../deploy/release/GO_VERSION).
+- Go **1.26.12**, pinned in [GO_VERSION](../deploy/release/GO_VERSION).
 - A running local PostgreSQL server and an empty development database.
 - [Task](https://taskfile.dev/), Git and a shell environment.
 - Network access for the pinned Go generation tools and Tailwind CLI.
@@ -34,6 +34,10 @@ database. The example DSN is loopback-only and is not a deployment configuration
 Some integration tests require separately configured disposable databases.
 The [Operations guide](operations-center.md#development-schema-and-release-validation)
 describes `NAKPANEL_OPERATIONS_TEST_DSN`; CI creates its private fixtures.
+For two-tenant mail isolation, set `NAKPANEL_REMOVAL_TEST_DSN` to a disposable
+database named `nakpanel_removal_test`. The test creates its own schema, applies
+the current migrations and removes that schema on completion. Verify the
+explicit pass line with `go test -v -count=1 ./internal/control/quota -run '^TestMailTenantIsolationTwoTenants$'`.
 A local test run with missing optional fixture DSNs is not full database acceptance.
 
 ## Generated assets and common commands

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
@@ -80,8 +81,20 @@ func (r *SQLSiteRepository) CreateSite(ctx context.Context, ownerID int64, req t
 		return 0, fmt.Errorf("begin site transaction: %w", err)
 	}
 	defer tx.Rollback()
+	// Serialize parent, child and www reservations across subscriptions before
+	// querying ancestors. Lock from the shortest shared suffix down.
+	labels := strings.Split(req.Domain, ".")
+	for i := len(labels) - 2; i >= 0; i-- {
+		if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,3241))`, strings.Join(labels[i:], ".")); err != nil {
+			return 0, err
+		}
+	}
 	if err := guardSiteIntentTx(ctx, tx, req.SubscriptionID, req.Domain, req.ParentSiteID); err != nil {
 		return 0, fmt.Errorf("guard site entitlement: %w", err)
+	}
+	aliasID, err := guardDeliveryTx(ctx, tx, req)
+	if err != nil {
+		return 0, err
 	}
 	if req.SecureWithSSL {
 		if err := guardCreationSSLTx(ctx, tx, req.SubscriptionID, req.Domain); err != nil {
@@ -97,6 +110,17 @@ func (r *SQLSiteRepository) CreateSite(ctx context.Context, ownerID int64, req t
 	})
 	if err != nil {
 		return 0, fmt.Errorf("upsert site intent: %w", err)
+	}
+	if req.IncludeWWW {
+		req.Limits.PreferredDomain = "root"
+		if _, err = tx.ExecContext(ctx, `INSERT INTO site_policy_overrides(site_id,policy_patch,updated_by) VALUES($1,'{"web":{"preferred_domain":"root"}}',$2)`, site.ID, ownerID); err != nil {
+			return 0, err
+		}
+	}
+	if d := req.Limits.Delivery; d.Mode != "" {
+		if _, err = tx.ExecContext(ctx, `UPDATE sites SET web_mode=$2,web_target=$3,alias_site_id=NULLIF($4::bigint,0) WHERE id=$1`, site.ID, d.Mode, d.Target, aliasID); err != nil {
+			return 0, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE sites child
 SET parent_site_id=$1
@@ -196,6 +220,9 @@ func (r *SQLSiteRepository) enqueueCertificate(ctx context.Context, ownerID int6
 	if err != nil {
 		return 0, fmt.Errorf("resolve site policy for certificate: %w", err)
 	}
+	if limits.Delivery.NoWebsite() {
+		return 0, ErrProvisionedSSLInactive
+	}
 	if !reuseInstalledCreationCertificate(site, integrated) {
 		if err := r.queries.WithTx(tx).MarkSiteTLSPending(ctx, store.MarkSiteTLSPendingParams{
 			ID:        site.ID,
@@ -250,6 +277,9 @@ func (r *SQLSiteRepository) InstallCustomCertificate(ctx context.Context, ownerI
 	limits, err := controlquota.EffectiveSiteResourceLimitsTx(ctx, tx, siteRow.ID)
 	if err != nil {
 		return 0, err
+	}
+	if limits.Delivery.NoWebsite() {
+		return 0, ErrProvisionedSSLInactive
 	}
 	if err = r.queries.WithTx(tx).MarkSiteTLSPending(ctx, store.MarkSiteTLSPendingParams{ID: siteRow.ID, TlsIssuer: string(types.CertIssuerCustom)}); err != nil {
 		return 0, err

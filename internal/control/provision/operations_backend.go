@@ -173,12 +173,17 @@ func (m *OperationsManager) probeOperation(ctx context.Context, i operations.Iss
 		r.SizeBytes = result.Size
 		r.Summary = "Managed archive checksum and size verified. A restore has not been tested."
 	case "tls":
-		if !in.Policy.Permissions.TLS {
+		if !in.Policy.Permissions.TLS || in.Policy.Delivery.NoWebsite() {
 			return r, errors.New("TLS is disabled by policy")
 		}
 		cert, err := probeLocalTLS(ctx, in.Domain)
 		if err != nil || !cert.NotAfter.After(time.Now().Add(14*24*time.Hour)) {
 			return r, errors.New("a valid trusted local certificate outside the expiry warning window is required")
+		}
+		if preferred := in.Policy.Web.PreferredDomain; preferred != "" && preferred != "none" && !strings.HasPrefix(in.Domain, "www.") {
+			if cert.VerifyHostname("www."+in.Domain) != nil {
+				return r, errors.New("the installed certificate does not cover the www hostname")
+			}
 		}
 		r.Source = "local_tls"
 		r.Summary = "Local HTTPS hostname and trusted certificate verified. Public DNS was not checked."
@@ -201,12 +206,15 @@ func (m *OperationsManager) probeOperation(ctx context.Context, i operations.Iss
 				return r, errors.New("the required hosting PHP runtime profile is not ready")
 			}
 		}
-		result, err := m.agent.InspectSiteReadiness(ctx, types.InspectSiteReadinessReq{SiteID: in.SiteID, SubscriptionID: in.SubscriptionID, Username: in.Username, Domain: in.Domain, PHPVersion: in.PHPVersion})
+		result, err := m.agent.InspectSiteReadiness(ctx, types.InspectSiteReadinessReq{Delivery: in.Policy.Delivery, SiteID: in.SiteID, SubscriptionID: in.SubscriptionID, Username: in.Username, Domain: in.Domain, PHPVersion: in.PHPVersion})
 		if err != nil || !result.Ready || !freshOperationTime(result.CheckedAt) {
 			return r, errors.New("the website's isolated runtime could not be verified")
 		}
 		r.Source = "local_hosting"
 		r.Summary = "Managed vhost, tenant PHP configuration and isolated FPM socket verified."
+		if in.Policy.Delivery.Mode != "" {
+			r.Summary = "Managed domain configuration verified with PHP disabled."
+		}
 	case "mail":
 		if in.Resource.Kind == operations.ResourceSite && (!in.Policy.Permissions.Mail || !in.Policy.Mail.Enabled) {
 			return r, errors.New("mail is disabled by policy")

@@ -11,20 +11,25 @@ import (
 	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 	"github.com/nakroteck/nakpanel/internal/control/provision"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
 	"github.com/nakroteck/nakpanel/internal/control/web"
 	controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
+	"github.com/nakroteck/nakpanel/internal/site"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
 type websiteCreateInput struct {
+	Delivery       types.WebDelivery
+	PHPVersion     string
 	SubscriptionID int64
 	Domain         string
 	Kind           string
 	WordPress      controlwordpress.InstallInput
 	GeneratedPass  bool
 	SecureWithSSL  bool
+	IncludeWWW     bool
 }
 
 func parseWebsiteCreateInput(r *http.Request) (websiteCreateInput, error) {
@@ -42,6 +47,7 @@ func parseWebsiteCreateInput(r *http.Request) (websiteCreateInput, error) {
 		return websiteCreateInput{}, err
 	}
 	input := websiteCreateInput{
+		IncludeWWW:     r.PostForm.Get("include_www") == "true",
 		SecureWithSSL:  r.Form.Get("secure_with_ssl") == "true",
 		SubscriptionID: parseFormInt64Default(r, "subscription_id", 0),
 		Domain:         strings.ToLower(strings.TrimSpace(r.Form.Get("domain"))),
@@ -51,7 +57,14 @@ func parseWebsiteCreateInput(r *http.Request) (websiteCreateInput, error) {
 		return input, errors.New("select a subscription and enter a domain")
 	}
 	switch input.Kind {
-	case "php", "git":
+	case "alias", "forward", "dns", "mail", "static":
+		input.Delivery = types.WebDelivery{Mode: input.Kind, Target: site.NormalizeDomain(r.PostForm.Get("destination"))}
+		if input.Kind == "static" && r.PostForm.Get("spa") == "true" {
+			input.Delivery.Mode = "spa"
+		}
+		return input, site.ValidateDelivery(site.NormalizeDomain(input.Domain), input.Delivery, input.SecureWithSSL)
+	case "php", "git", "laravel":
+		input.PHPVersion = strings.TrimSpace(r.PostForm.Get("php_version"))
 		return input, nil
 	case "wordpress":
 		input.WordPress = controlwordpress.InstallInput{
@@ -127,7 +140,8 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	siteID, err := s.sites.CreateSiteFor(r.Context(), actor, actor.ID, types.CreateSiteReq{
-		SecureWithSSL:  input.SecureWithSSL,
+		Limits: types.SiteResourceLimits{Delivery: input.Delivery}, PHPVersion: input.PHPVersion,
+		IncludeWWW: input.IncludeWWW, SecureWithSSL: input.SecureWithSSL,
 		SubscriptionID: input.SubscriptionID,
 		Domain:         input.Domain,
 	})
@@ -147,7 +161,14 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 	result := web.SiteCreationResult{SiteID: siteID, Domain: input.Domain, Kind: input.Kind, Message: "Website setup is underway."}
 	result.Redirect = "/sites/" + strconv.FormatInt(siteID, 10)
 	switch input.Kind {
-	case "git":
+	case "dns", "mail":
+		result.Redirect += "?tab=" + input.Kind
+		result.Message = "Domain reserved. Configure " + map[string]string{"mail": "mail routing and mailboxes", "dns": "the DNS zone and delegation"}[input.Kind] + " next."
+	case "alias", "forward":
+		result.Message = "Redirect reserved. Point the source domain to this server and verify HTTPS."
+	case "static":
+		result.Message = "Upload index.html and its assets to public_html."
+	case "git", "laravel":
 		result.Redirect += "/git"
 		result.Message = "Hosting is being prepared. Connect the repository when the website is ready."
 	case "wordpress":
@@ -169,12 +190,17 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 	input.WordPress.AdminPassword = ""
 	result.Redirect = supportRedirectPath(r, actor, result.Redirect)
 	result.SetupURL = supportRedirectPath(r, actor, "/sites/"+strconv.FormatInt(siteID, 10)+"/setup")
+	statusURL := result.SetupURL + "/status"
+	if next := setupNext(input.Kind); next != "" {
+		result.SetupURL += "?next=" + next
+		statusURL += "?next=" + next
+	}
 	if wantsSPAJSON(r) {
 		writeSPAJSON(w, http.StatusAccepted, map[string]any{
 			"ok": true, "site_id": siteID, "website_type": input.Kind, "operation_id": result.OperationID,
 			"redirect": result.Redirect, "notice": result.Message, "partial": result.Partial,
 			"admin_user": result.AdminUser, "admin_password": result.AdminPassword,
-			"status_url": result.SetupURL + "/status", "setup_url": result.SetupURL, "kind": "website", "domain": input.Domain, "ssl_requested": input.SecureWithSSL,
+			"status_url": statusURL, "setup_url": result.SetupURL, "kind": "website", "domain": input.Domain, "ssl_requested": input.SecureWithSSL,
 		})
 		return
 	}
@@ -202,6 +228,8 @@ func wordpressPreflightMessage(err error) string {
 
 func websiteCreateMessage(err error) string {
 	switch {
+	case errors.Is(err, provision.ErrAliasTarget), errors.Is(err, provision.ErrDomainReserved), errors.Is(err, provision.ErrSubdomainRequired):
+		return err.Error()
 	case errors.Is(err, controlquota.ErrExceeded):
 		return "This subscription has reached a website or resource limit."
 	case errors.Is(err, controlquota.ErrNoActiveSubscription):
@@ -225,7 +253,11 @@ func (s *Server) renderWebsiteCreatePage(w http.ResponseWriter, r *http.Request,
 	if actor.Role == auth.RoleAdmin {
 		supportID = parseFormInt64Default(r, "support_customer_id", 0)
 	}
-	data, err := s.loadDashboardSections(r.Context(), actor, sectionsForRoute("site-new", "", supportID, true))
+	sections := sectionsForRoute("site-new", "", supportID, true)
+	if input.Kind == "mail" {
+		sections |= dashboard.LoadServices
+	}
+	data, err := s.loadDashboardSections(r.Context(), actor, sections)
 	if err != nil {
 		http.Error(w, "Could not load website setup", http.StatusServiceUnavailable)
 		return
@@ -233,9 +265,9 @@ func (s *Server) renderWebsiteCreatePage(w http.ResponseWriter, r *http.Request,
 	view := web.WorkspaceView{
 		Route: "site-new", Title: dashboardTitle(actor.Role), CSRFToken: csrfToken(r),
 		SelectedSubscription: input.SubscriptionID, SiteCreateError: message, SiteCreateDomain: input.Domain,
-		SiteCreateKind: input.Kind, SiteCreateTitle: input.WordPress.Title, SiteCreateEmail: input.WordPress.AdminEmail,
+		SiteCreateKind: input.Kind, SiteCreateTarget: input.Delivery.Target, SiteCreateTitle: input.WordPress.Title, SiteCreateEmail: input.WordPress.AdminEmail,
 		SiteCreated:   result,
-		SiteCreateSSL: &input.SecureWithSSL,
+		SiteCreateSSL: &input.SecureWithSSL, SiteCreateWWW: input.IncludeWWW, SiteCreateSPA: input.Delivery.Mode == "spa", SiteCreatePHP: input.PHPVersion,
 	}
 	if s.wordpress == nil && view.SiteCreateKind == "wordpress" {
 		view.SiteCreateKind = "php"
@@ -273,7 +305,7 @@ func (s *Server) renderWebsiteCreatePage(w http.ResponseWriter, r *http.Request,
 		s.loadOperationsView(r, actor, &view)
 		view.InstantNavDisabled = s.disableInstantNav
 		var body bytes.Buffer
-		if err := web.RoutedFragment("Add Website", actor, data, actions, view).Render(web.WithPanelHostname(r.Context(), r.Host), &body); err != nil {
+		if err := web.RoutedFragment("Add domain", actor, data, actions, view).Render(web.WithPanelHostname(r.Context(), r.Host), &body); err != nil {
 			http.Error(w, "Could not render website setup", http.StatusInternalServerError)
 			return
 		}
@@ -285,7 +317,7 @@ func (s *Server) renderWebsiteCreatePage(w http.ResponseWriter, r *http.Request,
 	view.InstantNavDisabled = s.disableInstantNav
 	w.Header().Add("Vary", "X-Nakpanel-Fragment")
 	var body bytes.Buffer
-	if err := web.RoutedDashboardPage("Add Website", actor, data, actions, view).Render(web.WithPanelHostname(r.Context(), r.Host), &body); err != nil {
+	if err := web.RoutedDashboardPage("Add domain", actor, data, actions, view).Render(web.WithPanelHostname(r.Context(), r.Host), &body); err != nil {
 		http.Error(w, "Could not render website setup", http.StatusInternalServerError)
 		return
 	}

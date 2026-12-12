@@ -48,6 +48,14 @@
 .np-mail-action-unavailable { color:var(--np-muted); font-size:12px; }
 .np-mail-notice { display:flex; align-items:flex-start; gap:10px; padding:14px; background:var(--np-pend-bg); color:var(--np-pend-ink); border:1px solid var(--np-pend-border); border-radius:var(--np-radius-sm); }
 .np-mail-notice p {margin:0;color:inherit;}
+.np-mail-notice {justify-content:space-between;align-items:center;overflow-wrap:anywhere;}
+.np-mail-notice[data-dns-state="DNS applied locally"] {background:var(--np-surface-2);color:var(--np-ink);border-color:var(--np-border);}
+.np-mail-notice .np-secondary-link {flex-shrink:0;}
+.np-mail-notice + .np-mail-notice {margin-top:10px;}
+@media (max-width:760px) {
+  .np-mail-notice {flex-direction:column;align-items:stretch;gap:6px;}
+  .np-mail-notice .np-secondary-link {min-height:44px;justify-content:center;}
+}
 .np-mail-dialog { width:640px; max-width:calc(100vw - 32px); background:var(--np-surface-elevated,var(--np-surface)); color:var(--np-ink); font-size:14px; }
 .np-dialog.np-mail-dialog .np-dialog-head { padding:24px 76px 20px 24px; }
 .np-dialog.np-mail-dialog .np-dialog-head h2 { font-size:20px; line-height:28px; font-weight:600; margin:0; }

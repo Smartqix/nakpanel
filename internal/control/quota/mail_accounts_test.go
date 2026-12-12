@@ -4,14 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -157,61 +153,16 @@ func TestDeleteMailboxAndAliasScopeToSubscription(t *testing.T) {
 	}
 }
 
-// TestMailTenantIsolationTwoTenants is the real-database two-tenant fixture:
-// it runs only when NAKPANEL_TEST_DATABASE_URL points at a migrated, disposable
-// Postgres (the phase 18 multipass verifier provides one) and proves that
-// mailboxes, aliases, the max_mailboxes gate, and the Stalwart directory views
-// all stay inside the owning subscription.
+// Exercise both subscriptions in the same disposable, fully migrated schema.
 func TestMailTenantIsolationTwoTenants(t *testing.T) {
-	dsn := os.Getenv("NAKPANEL_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("NAKPANEL_TEST_DATABASE_URL is not set")
-	}
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	f := newSubdomainMailFixture(t)
 	ctx := context.Background()
-	store := NewSQLStore(db)
-	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
-
-	createTenant := func(label string, maxMailboxes int) (subscriptionID, mailDomainID int64, domain string) {
-		t.Helper()
-		domain = fmt.Sprintf("%s-%s.test", label, suffix)
-		var userID, customerID, planID int64
-		if err := db.QueryRowContext(ctx, `INSERT INTO users(email,password_hash,role) VALUES($1,'!test','client') RETURNING id`,
-			fmt.Sprintf("%s-%s@nakpanel.test", label, suffix)).Scan(&userID); err != nil {
-			t.Fatalf("create user %s: %v", label, err)
-		}
-		if err := db.QueryRowContext(ctx, `INSERT INTO customers(login_user_id,email,display_name) VALUES($1,$2,$3) RETURNING id`,
-			userID, fmt.Sprintf("%s-%s@nakpanel.test", label, suffix), label).Scan(&customerID); err != nil {
-			t.Fatalf("create customer %s: %v", label, err)
-		}
-		if err := db.QueryRowContext(ctx, `INSERT INTO plans(name,max_mailboxes,php_allowlist) VALUES($1,$2,'8.3') RETURNING id`,
-			fmt.Sprintf("mail-test-%s-%s", label, suffix), maxMailboxes).Scan(&planID); err != nil {
-			t.Fatalf("create plan %s: %v", label, err)
-		}
-		if err := db.QueryRowContext(ctx, `INSERT INTO subscriptions(customer_user_id,customer_id,plan_id,name,status) VALUES($1,$2,$3,$4,'active') RETURNING id`,
-			userID, customerID, planID, label+" subscription").Scan(&subscriptionID); err != nil {
-			t.Fatalf("create subscription %s: %v", label, err)
-		}
-		accountUsername := fmt.Sprintf("npt%d", subscriptionID)
-		if _, err := db.ExecContext(ctx, `INSERT INTO subscription_system_accounts(subscription_id,username,home_path)
-VALUES($1,$2,$3)`, subscriptionID, accountUsername, "/home/"+accountUsername); err != nil {
-			t.Fatalf("create subscription account %s: %v", label, err)
-		}
-		mailDomainID, err = store.UpsertMailDomain(ctx, subscriptionID, userID, types.MailDomainInput{
-			Domain: domain, Enabled: true, DKIM: true, DMARCPolicy: "none",
-		})
-		if err != nil {
-			t.Fatalf("enable mail domain %s: %v", label, err)
-		}
-		return subscriptionID, mailDomainID, domain
-	}
-
-	subA, domainAID, domainA := createTenant("tenant-a", 2)
-	subB, domainBID, domainB := createTenant("tenant-b", 2)
+	store, db := f.store, f.db
+	const subA, subB int64 = 1, 2
+	const domainA = "example.test"
+	domainAID := f.enable(t, subA, f.parent)
+	domainBID := f.enable(t, subB, f.foreign)
+	subdomainMailLimits(t, f, 2, 2, 512)
 
 	alicePassword := "correct-horse-battery"
 	aliceID, err := store.UpsertMailbox(ctx, subA, 0, types.MailboxInput{
@@ -323,5 +274,4 @@ VALUES($1,$2,$3)`, subscriptionID, accountUsername, "/home/"+accountUsername); e
 	if remaining != 0 {
 		t.Fatal("alias to a deleted mailbox still resolves in the directory")
 	}
-	_ = domainB
 }

@@ -97,7 +97,7 @@ test('buildQuickActions returns role-aware actions and current-domain shortcuts'
   assert.ok(!adminSupportActions.some((a) => a.id === 'add-customer'));
   assert.ok(!adminSupportActions.some((a) => a.id === 'tools-settings'));
   assert.ok(!adminSupportActions.some((a) => a.id === 'account-2fa'));
-  assert.equal(adminSupportActions.find((a) => a.id === 'add-website').url, '/support/customers/42/sites/new');
+  assert.equal(adminSupportActions.find((a) => a.id === 'add-website').url, '/support/customers/42/site-new');
   assert.equal(adminSupportActions.find((a) => a.id === 'activity').url, '/support/customers/42/activity');
 });
 
@@ -512,4 +512,14 @@ test('command palette trigger inside sidebar returns focus to visible [data-np-m
   docListeners.click.forEach((fn) => fn({ target: sideSearchBtn, preventDefault() {} }));
   assert.equal(dialog.open, true);
   assert.equal(openTriggers[0], menuBtn);
+});
+
+test('domain jumps and current shortcuts honor the available services', () => {
+  const tools = ['overview', 'hosting', 'dns'];
+  const rows = [{kind: 'site', label: 'records.test', id: 6, tools}];
+  const prefix = '/support/customers/2';
+  assert.deepEqual(buildDomainToolJumps(rows, 'records.test php dns ssl files mail', prefix).map(x => x.url),
+    [prefix + '/sites/6?tab=dns']);
+  const shortcuts = buildQuickActions('admin', '/sites/6', '', tools).filter(x => x.kind === 'tool');
+  assert.deepEqual(shortcuts.map(x => x.id), ['site-overview', 'site-hosting', 'site-dns']);
 });

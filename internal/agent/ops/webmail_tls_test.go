@@ -11,7 +11,7 @@ import (
 
 func TestRoundcubeUsesVerifiedConfiguredMailTLS(t *testing.T) {
 	config := RenderRoundcubeConfig("test-key", "mail.example.test")
-	for _, want := range []string{"'verify_peer' => true", "'verify_peer_name' => true", "'allow_self_signed' => false", "'peer_name' => 'mail.example.test'", "tls://127.0.0.1:143", "tls://127.0.0.1:587"} {
+	for _, want := range []string{"'verify_peer' => true", "'verify_peer_name' => true", "'allow_self_signed' => false", "'peer_name' => 'mail.example.test'", "ssl://127.0.0.1:993", "tls://127.0.0.1:587"} {
 		if !strings.Contains(config, want) {
 			t.Errorf("configured Roundcube missing %q", want)
 		}
@@ -58,7 +58,7 @@ func TestWebmailInvalidTLSRetainsPreviousConfiguration(t *testing.T) {
 	if err := os.WriteFile(previous, []byte("previous valid configuration"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	p := NewWebmailProvisioner(WebmailProvisionerOptions{NginxAvailableDir: available, NginxEnabledDir: filepath.Join(root, "enabled"), TLSHostname: "webmail.example.test", TLSCertPath: cert, TLSKeyPath: key})
+	p := NewWebmailProvisioner(WebmailProvisionerOptions{NginxAvailableDir: available, NginxEnabledDir: filepath.Join(root, "enabled"), MailTLSHostname: "mail.example.test", TLSHostname: "webmail.example.test", TLSCertPath: cert, TLSKeyPath: key})
 	if _, err := p.ConfigureWebmail(context.Background(), types.ConfigureWebmailReq{Domain: "example.test", Hostname: "webmail.example.test"}); err == nil {
 		t.Fatal("invalid TLS accepted")
 	}
@@ -71,21 +71,39 @@ func TestWebmailInvalidTLSRetainsPreviousConfiguration(t *testing.T) {
 	}
 }
 
-func TestWebmailProvisionerUsesSelectedInternalPHPForHTTPAndHTTPS(t *testing.T) {
-	req := types.ConfigureWebmailReq{Domain: "example.test", Hostname: "webmail.example.test", RoundcubeRoot: "/usr/share/roundcube"}
-	for _, tls := range []bool{false, true} {
-		p := NewWebmailProvisioner(WebmailProvisionerOptions{PHPFPMVersion: "8.5"})
-		config, err := p.renderWebmailConfig(req, tls, "/root/cert.pem", "/root/key.pem")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(config, "fastcgi_pass unix:/run/php/php8.5-fpm.sock;") || strings.Contains(config, "php8.3") {
-			t.Fatalf("selected internal runtime missing: %s", config)
+func TestWebmailOnlyRunsPHPOnHTTPS(t *testing.T) {
+	req := types.ConfigureWebmailReq{Domain: "example.test", Hostname: "webmail.example.test"}
+	p := NewWebmailProvisioner(WebmailProvisionerOptions{PHPFPMVersion: "8.5"})
+	for _, tc := range []struct {
+		shared, want string
+		tls          bool
+	}{{"", "return 503;", false}, {"webmail.provider.test", "return 302 https://webmail.provider.test/;", false}, {req.Hostname, "fastcgi_pass unix:/run/php/php8.5-fpm.sock;", true}} {
+		p.tlsHostname = tc.shared
+		config, err := p.renderWebmailConfig(req, tc.tls, "/root/cert.pem", "/root/key.pem")
+		if err != nil || !strings.Contains(config, tc.want) || strings.Contains(config, "fastcgi_pass") != tc.tls || strings.Contains(config, "X-Nakpanel-Webmail") != tc.tls {
+			t.Fatalf("config=%s err=%v", config, err)
 		}
 	}
-	legacy := RenderWebmailNginxConfig(req)
-	if !strings.Contains(legacy, "fastcgi_pass unix:/run/php/php8.5-fpm.sock;") {
-		t.Fatal("legacy wrapper changed")
+	if RenderRoundcubeConfig("key", "") != "" {
+		t.Fatal("unverified mail peer")
+	}
+}
+
+func TestWebmailRollbackOnReloadFailure(t *testing.T) {
+	root := t.TempDir()
+	p := NewWebmailProvisioner(WebmailProvisionerOptions{NginxAvailableDir: root, NginxEnabledDir: filepath.Join(root, "enabled"), Reloader: &recordingPhase6Reloader{err: os.ErrPermission}})
+	path := filepath.Join(root, "webmail.example.test.conf")
+	if err := os.WriteFile(path, []byte("original"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.ConfigureWebmail(context.Background(), types.ConfigureWebmailReq{Domain: "example.test"}); err == nil {
+		t.Fatal("accepted reload failure")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "original" {
+		t.Fatal("lost previous vhost")
+	}
+	if _, err := os.Lstat(filepath.Join(root, "enabled", filepath.Base(path))); !os.IsNotExist(err) {
+		t.Fatal("left symlink")
 	}
 }
 

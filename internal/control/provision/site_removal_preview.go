@@ -109,6 +109,13 @@ func (s *SiteRemovalService) preview(ctx context.Context, q removalQueryer, site
 			return preview, errors.New("website descendants do not match their parent domain")
 		}
 	}
+	var aliases bool
+	if err = q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sites WHERE alias_site_id=ANY($1))`, pq.Array(ids)).Scan(&aliases); err != nil {
+		return preview, err
+	}
+	if aliases {
+		preview.BlockedReasons = append(preview.BlockedReasons, "Remove domain aliases pointing to this website or its children first.")
+	}
 	dependencies := []string{s.options.PanelHostname}
 	if s.options.Dependencies != nil {
 		dependencyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)

@@ -51,7 +51,7 @@ func expectWorkerPolicyLoadBeforeRuntime(t *testing.T, mock sqlmock.Sqlmock, pol
 		7, 4, 9, 5, "nps4", "example.test", "managed", "8.4", 3, "main", "plain", "", "/", "[]", false, false, false, 3,
 		"active", "healthy", 0, 0, 2, 1, "pending", "", "", "active", "active", siteState, true, false, time.Now(),
 	))
-	mock.ExpectQuery(`SELECT site.subscription_id`).WithArgs(int64(9)).WillReturnRows(workerLoadRows(4, "{}"))
+	mock.ExpectQuery(`SELECT site.subscription_id`).WithArgs(int64(9)).WillReturnRows(workerLoadRows(4, "{}", "", ""))
 	mock.ExpectQuery(`SELECT subscription_id,plan_name`).WithArgs(int64(4)).WillReturnRows(workerLoadRows(
 		4, "test", 1024, 2, 2, 1024, 2, false, true, 7, "8.4", 5, 128, 1024, 2, 1024, 1, "warn", 80, 80, 2, 2, 2, 0, true, "8.4", true, true, true, "{}", raw,
 	))
@@ -511,5 +511,16 @@ func TestWorkerReconcileWaitsForFirstHealthyManagedRelease(t *testing.T) {
 	loaded.record.spec.DesiredState = "suspended"
 	if !shouldCallWorkerAgent(loaded) {
 		t.Fatal("suspension skipped the agent cleanup path")
+	}
+}
+
+func TestDeployPHPReleaseTimeoutCoversBoundedDeploymentSteps(t *testing.T) {
+	worker := NewDeployPHPReleaseWorker(nil, nil, nil)
+	// Four Composer steps, two scans, optional migration and health checks.
+	for _, backup := range []int64{0, 7} {
+		job := &river.Job[DeployPHPReleaseArgs]{Args: DeployPHPReleaseArgs{MigrationBackupID: backup}}
+		if got := worker.Timeout(job); got <= 75*time.Minute || got > 90*time.Minute {
+			t.Fatalf("deployment timeout %v must cover the agent work and remain bounded", got)
+		}
 	}
 }

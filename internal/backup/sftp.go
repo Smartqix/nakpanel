@@ -3,6 +3,7 @@ package backup
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,8 +25,7 @@ type sftpSettings struct {
 	Path string `json:"path"`
 	User string `json:"username"`
 	// HostKey pins the server host key as an OpenSSH SHA256 fingerprint
-	// ("SHA256:..."). When empty the first observed key is accepted and
-	// reported so the operator can pin it.
+	// ("SHA256:...") obtained independently before transferring credentials.
 	HostKey string `json:"host_key"`
 }
 
@@ -66,6 +66,11 @@ func newSFTPDestination(settings json.RawMessage, credential []byte) (Destinatio
 		return nil, errors.New("backup: sftp path must be absolute")
 	}
 	cfg.Path = path.Clean(cfg.Path)
+	cfg.HostKey = strings.TrimSpace(cfg.HostKey)
+	digest, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(cfg.HostKey, "SHA256:"))
+	if !strings.HasPrefix(cfg.HostKey, "SHA256:") || err != nil || len(digest) != 32 {
+		return nil, errors.New("backup: pin the SFTP server's SHA256 host key fingerprint")
+	}
 	var creds sftpCredential
 	credDec := json.NewDecoder(bytes.NewReader(credential))
 	credDec.DisallowUnknownFields()
@@ -114,9 +119,6 @@ func (d *sftpDestination) connect(ctx context.Context) (*ssh.Client, *sftp.Clien
 	hostKeyCallback := func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 		fingerprint := ssh.FingerprintSHA256(key)
 		d.observedHostKey = fingerprint
-		if pinned == "" {
-			return nil
-		}
 		if fingerprint != pinned {
 			return fmt.Errorf("backup: sftp host key mismatch: got %s want %s", fingerprint, pinned)
 		}

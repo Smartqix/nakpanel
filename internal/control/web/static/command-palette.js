@@ -72,6 +72,7 @@
       var prefix = supportPrefix || supportPrefixFromPath(item.url || '');
       var base = prefix + '/sites/' + item.id;
       tools.forEach(function (tool) {
+        if (item.tools && !item.tools.includes(tool.key)) return;
         jumps.push({
           label: (item.label || ('Site #' + item.id)) + ' -> ' + tool.label,
           url: base + tool.suffix,
@@ -83,20 +84,23 @@
     return jumps;
   }
 
-  function buildQuickActions(role, pathname, supportPrefix) {
+  function buildQuickActions(role, pathname, supportPrefix, availableTools) {
     var normalizedRole = String(role || '').toLowerCase();
     var prefix = supportPrefix != null ? String(supportPrefix) : supportPrefixFromPath(pathname);
     var actions = [
       {
         id: 'add-website',
         label: 'Add website',
-        detail: 'Create a new domain or subdomain',
+        detail: 'Choose a website or domain service',
         kind: 'action',
-        dialogId: 'site-dialog',
-        url: prefix + '/sites/new',
+        url: prefix ? prefix + '/site-new' : '/sites/new',
         keywords: 'add website domain create new site'
       }
     ];
+    if (!prefix && pathname !== '/sites/new') {
+      actions.push({id:'quick-php', label:'Quick PHP setup', detail:'Create a PHP website', kind:'action',
+        dialogId:'site-dialog', url:'/sites/new?type=php', keywords:'quick php website'});
+    }
     if (!prefix && (normalizedRole === 'admin' || normalizedRole === 'reseller')) {
       actions.push({
         id: 'add-customer',
@@ -181,6 +185,7 @@
         { key: 'logs', label: 'Current domain -> Logs', suffix: '/logs' }
       ];
       shortcuts.forEach(function (shortcut) {
+        if (availableTools && !availableTools.includes(shortcut.key)) return;
         actions.push({
           id: 'site-' + shortcut.key,
           label: shortcut.label,
@@ -470,7 +475,9 @@
     var role = (document.body && document.body.dataset && document.body.dataset.npRole) || '';
     var pathname = window.location ? window.location.pathname : '/';
     var prefix = supportPrefixFromPath(pathname);
-    var quickActions = buildQuickActions(role, pathname, prefix);
+    var domain = document.querySelector('[data-np-delivery-tools]');
+    var tools = domain && domain.dataset.npDeliveryTools;
+    var quickActions = buildQuickActions(role, pathname, prefix, tools && tools.split(' '));
 
     if (!raw.trim()) {
       var recents = readRecents();

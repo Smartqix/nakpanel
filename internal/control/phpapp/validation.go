@@ -160,6 +160,13 @@ func validateWorker(input WorkerInput, policy types.HostingPolicy, otherProcesse
 	if !workerNamePattern.MatchString(input.Name) || validateRelativePath(input.Script, false) != nil {
 		return input, errors.New("worker name or script is invalid")
 	}
+	if input.Script == "artisan" && input.Processes != 1 {
+		for _, arg := range input.Arguments {
+			if arg == "schedule:work" {
+				return input, errors.New("the Laravel scheduler needs exactly one process")
+			}
+		}
+	}
 	if input.Processes < 1 || input.Processes > 64 {
 		return input, errors.New("worker processes must be between 1 and 64")
 	}

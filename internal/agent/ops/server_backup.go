@@ -77,6 +77,7 @@ var serverBackupTrees = []string{
 	"/var/lib/nakpanel-agent",
 	"/etc/nakpanel",
 	"/etc/stalwart",
+	"/etc/letsencrypt",
 	"/etc/nginx/conf.d",
 	"/etc/nginx/sites-available",
 	"/etc/nginx/sites-enabled",
@@ -250,7 +251,7 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 		TenantDatabases:     dumpFiles,
 		Trees:               serverBackupTrees,
 		SystemdUnits:        units,
-		IncludeMailData:     req.IncludeMailData,
+		IncludeMailData:     stalwartCopy != "",
 		StalwartPausedMS:    stalwartPaused.Milliseconds(),
 		Excluded:            serverBackupExcluded,
 	}
@@ -371,6 +372,7 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 		SHA256:           hex.EncodeToString(hasher.Sum(nil)),
 		KeyFingerprint:   manifest.KeyFingerprint,
 		Entries:          writer.Entries(),
+		MailIncluded:     manifest.IncludeMailData,
 		StalwartPausedMS: stalwartPaused.Milliseconds(),
 		DurationMS:       time.Since(started).Milliseconds(),
 	}
@@ -414,8 +416,12 @@ func (p *ServerBackupProvisioner) dumpMariaDB(ctx context.Context, database, tar
 }
 
 func (p *ServerBackupProvisioner) copyStalwartData(ctx context.Context, workDir string) (string, time.Duration, error) {
-	if _, err := os.Stat(stalwartDataDir); errors.Is(err, os.ErrNotExist) {
-		return "", 0, nil
+	info, err := os.Lstat(stalwartDataDir)
+	if err != nil || !info.IsDir() {
+		return "", 0, errors.New("requested mail backup requires the Stalwart data directory")
+	}
+	if err = backup.CheckMailStore(stalwartDataDir); err != nil {
+		return "", 0, err
 	}
 	copyDir := filepath.Join(workDir, "stalwart-data")
 	wasActive := serviceIsActive(ctx, "stalwart-mail.service")
@@ -659,6 +665,8 @@ func (p *ServerBackupProvisioner) VerifyServerBackup(ctx context.Context, req ty
 	}()
 
 	entries := 0
+	var coverage backup.ArchiveCoverage
+	var manifest backup.Manifest
 	sawManifest := false
 	sawPGDump := false
 	for {
@@ -670,10 +678,13 @@ func (p *ServerBackupProvisioner) VerifyServerBackup(ctx context.Context, req ty
 			return result, fmt.Errorf("archive is corrupt: %w", err)
 		}
 		entries++
+		coverage.Observe(header)
 		switch header.Name {
 		case backup.ManifestName:
+			if sawManifest {
+				return result, errors.New("duplicate manifest")
+			}
 			sawManifest = true
-			var manifest backup.Manifest
 			if err := json.NewDecoder(io.LimitReader(reader, 1<<20)).Decode(&manifest); err != nil {
 				return result, fmt.Errorf("manifest is corrupt: %w", err)
 			}
@@ -705,6 +716,9 @@ func (p *ServerBackupProvisioner) VerifyServerBackup(ctx context.Context, req ty
 	}
 	if !sawManifest {
 		return result, errors.New("archive has no manifest entry")
+	}
+	if err := coverage.Validate(manifest); err != nil {
+		return result, err
 	}
 	if !sawPGDump {
 		return result, errors.New("archive has no postgres dump entry")

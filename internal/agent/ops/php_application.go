@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -318,13 +319,27 @@ func parseComposerAuditReport(data []byte) (composerAuditReport, error) {
 		return composerAuditReport{}, errors.New("Composer audit response is incomplete")
 	}
 	var advisories map[string][]map[string]any
-	if err := json.Unmarshal(raw, &advisories); err != nil {
-		return composerAuditReport{}, errors.New("Composer audit advisories are malformed")
+	// Composer serializes an empty PHP array as [] and a populated one
+	// as an object keyed by package name. Only an empty list is valid.
+	malformed := errors.New("Composer audit advisories are malformed")
+	if len(raw) > 0 && raw[0] == '[' {
+		var list []json.RawMessage
+		if err := json.Unmarshal(raw, &list); err != nil || len(list) != 0 {
+			return composerAuditReport{}, malformed
+		}
+	} else if err := json.Unmarshal(raw, &advisories); err != nil || advisories == nil {
+		return composerAuditReport{}, malformed
 	}
 	counts := make(map[string]int)
 	totalAdvisories := 0
 	for _, packageAdvisories := range advisories {
+		if len(packageAdvisories) == 0 {
+			return composerAuditReport{}, malformed
+		}
 		for _, advisory := range packageAdvisories {
+			if len(advisory) == 0 {
+				return composerAuditReport{}, malformed
+			}
 			totalAdvisories++
 			severity, _ := advisory["severity"].(string)
 			severity = strings.ToLower(strings.TrimSpace(severity))
@@ -676,6 +691,9 @@ func (p *PHPApplicationProvisioner) DeployPHPRelease(ctx context.Context, req ty
 	if err != nil {
 		return result, err
 	}
+	if req.MigrationBackupID != 0 && (req.MigrationBackupID < 0 || spec.FrameworkProfile != types.PHPFrameworkLaravel || spec.PublicPath != "public" || spec.RepositoryRef != resolved || req.Deployment.RequestedRevision != resolved) {
+		return result, errors.New("migrations require a pinned Laravel release and a backup")
+	}
 	if err := p.resetCandidateArtifacts(ctx, spec, req.Deployment.ID, req.Environment); err != nil {
 		return result, err
 	}
@@ -752,6 +770,11 @@ func (p *PHPApplicationProvisioner) DeployPHPRelease(ctx context.Context, req ty
 		return result, err
 	}
 	defer releasePort()
+	if req.MigrationBackupID > 0 {
+		if err = p.migrateLaravel(ctx, spec, paths, environmentPath); err != nil {
+			return result, err
+		}
+	}
 	if err := p.startCandidate(ctx, spec, req.Deployment.ID, resolved, paths.candidateRelease, environmentPath, port, req.Environment); err != nil {
 		return result, err
 	}
@@ -910,6 +933,11 @@ func (p *PHPApplicationProvisioner) prepareSharedPaths(ctx context.Context, spec
 	}
 	for _, relative := range spec.SharedPaths {
 		shared := filepath.Join(sharedRoot, filepath.FromSlash(relative))
+		// Storage survives a switch, compiled service and package lists belong
+		// to the immutable release that generated them, including on rollback.
+		if spec.FrameworkProfile == types.PHPFrameworkLaravel && relative == "bootstrap/cache" {
+			shared = filepath.Join(shared, filepath.Base(release))
+		}
 		releasePath := filepath.Join(release, filepath.FromSlash(relative))
 		if !site.PathWithinDir(sharedRoot, shared) || !site.PathWithinDir(release, releasePath) {
 			return errors.New("shared path escaped its managed root")
@@ -933,11 +961,30 @@ func (p *PHPApplicationProvisioner) prepareSharedPaths(ctx context.Context, spec
 			return err
 		}
 	}
+	if err := p.ownSharedPaths(ctx, spec, sharedRoot, environment); err != nil {
+		return err
+	}
+	if spec.FrameworkProfile == types.PHPFrameworkLaravel {
+		for _, relative := range spec.SharedPaths {
+			if relative != "storage" {
+				continue
+			}
+			for _, dir := range []string{"app/public", "framework/cache/data", "framework/sessions", "framework/views", "logs"} {
+				// Run as the account because storage is writable by the application.
+				if _, err := p.runner.Run(ctx, "runuser", "-u", spec.Username, "--", "mkdir", "-p", filepath.Join(sharedRoot, relative, dir)); err != nil {
+					return errors.New("prepare shared Laravel storage")
+				}
+			}
+		}
+	}
+	return p.grantSharedWebAccess(ctx, spec, sharedRoot, environment)
+}
+func (p *PHPApplicationProvisioner) ownSharedPaths(ctx context.Context, spec types.PHPApplicationSpec, sharedRoot string, environment []types.PHPEnvironmentPayload) error {
 	output, err := p.runner.Run(ctx, "chown", "-h", "-R", spec.Username+":"+spec.Username, sharedRoot)
 	if err != nil {
 		return redactPHPError(fmt.Errorf("set shared path ownership: %w: %s", err, strings.TrimSpace(string(output))), environment)
 	}
-	return p.grantSharedWebAccess(ctx, spec, sharedRoot, environment)
+	return nil
 }
 
 func (p *PHPApplicationProvisioner) grantSharedWebAccess(ctx context.Context, spec types.PHPApplicationSpec, sharedRoot string, environment []types.PHPEnvironmentPayload) error {
@@ -1052,9 +1099,11 @@ func (p *PHPApplicationProvisioner) prepareCandidateOwnership(ctx context.Contex
 }
 
 func (p *PHPApplicationProvisioner) scanReleaseForMalware(ctx context.Context, spec types.PHPApplicationSpec, release string, environment []types.PHPEnvironmentPayload) error {
+	// The installed Laravel dependency tree exceeds 1 GiB with the Resolute
+	// signature set. Keep both scans bounded and disable swap for each.
 	args := []string{"--quiet", "--wait", "--collect", "--pipe", "--uid=" + spec.Username, "--gid=" + spec.Username,
 		"--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes", "--property=ProtectSystem=strict",
-		"--property=ProtectHome=read-only", "--property=MemoryMax=1G", "--property=MemorySwapMax=0", "--property=TasksMax=32", "--property=RuntimeMaxSec=300",
+		"--property=ProtectHome=read-only", "--property=MemoryMax=1536M", "--property=MemorySwapMax=0", "--property=TasksMax=32", "--property=RuntimeMaxSec=300",
 		p.malwareScanner, "--recursive", "--infected", "--no-summary", "--", release}
 	output, err := p.runner.Run(ctx, "systemd-run", args...)
 	if err != nil {
@@ -1096,10 +1145,16 @@ func (p *PHPApplicationProvisioner) runComposer(ctx context.Context, spec types.
 	}
 	commands := phpComposerCommands(spec, release)
 	for index, command := range commands {
+		writable := release + " " + cache + " " + tmp
+		// Laravel package discovery writes through the bootstrap/cache symlink.
+		// Only the approved install step can write this candidate's own cache.
+		if command[0] == "install" && spec.FrameworkProfile == types.PHPFrameworkLaravel && slices.Contains(spec.SharedPaths, "bootstrap/cache") && !slices.Contains(command, "--no-scripts") {
+			writable += " " + filepath.Join(domainRoot, ".nakpanel", "shared", "bootstrap", "cache", filepath.Base(release))
+		}
 		args := []string{"--quiet", "--wait", "--collect", "--pipe", "--uid=" + spec.Username, "--gid=" + spec.Username,
 			"--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes", "--property=ProtectSystem=strict",
 			"--property=ProtectHome=read-only", "--property=MemoryMax=1G", "--property=TasksMax=128", "--property=RuntimeMaxSec=900",
-			"--property=ReadWritePaths=" + release + " " + cache + " " + tmp,
+			"--property=ReadWritePaths=" + writable,
 			"--setenv=HOME=" + filepath.Join(p.homeRoot, spec.Username), "--setenv=COMPOSER_CACHE_DIR=" + cache, "--setenv=TMPDIR=" + tmp,
 			"--working-directory=" + release, phpExecutable}
 		args = append(args, phpArgs...)

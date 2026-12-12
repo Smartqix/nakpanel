@@ -74,12 +74,30 @@ func setupPath(supportID, siteID int64, suffix string) string {
 	return path
 }
 
+func setupNext(kind string) string {
+	switch kind {
+	case "git", "laravel":
+		return "git"
+	case "mail", "dns", "wordpress":
+		return kind
+	}
+	return ""
+}
+
+func setupDestination(r *http.Request, supportID int64, setup types.SiteSetupStatus) string {
+	tab := setupNext(r.URL.Query().Get("next"))
+	if tab == "" {
+		tab = "overview"
+	}
+	return setupPath(supportID, setup.SiteID, "?tab="+tab+"&notice="+setupNotice(setup))
+}
+
 func (s *Server) handleSiteSetupStatus(w http.ResponseWriter, r *http.Request) {
 	_, setup, supportID, ok := s.siteSetupTarget(w, r)
 	if !ok {
 		return
 	}
-	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "site_id": setup.SiteID, "kind": setup.Kind, "ssl_requested": setup.SSLRequested, "can_retry_ssl": setup.CanRetrySSL, "domain": setup.Domain, "state": setup.State, "message": setup.Message, "steps": setup.Steps, "redirect": setupPath(supportID, setup.SiteID, "?tab=overview&notice="+setupNotice(setup))})
+	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "site_id": setup.SiteID, "kind": setup.Kind, "ssl_requested": setup.SSLRequested, "can_retry_ssl": setup.CanRetrySSL, "domain": setup.Domain, "state": setup.State, "message": setup.Message, "steps": setup.Steps, "redirect": setupDestination(r, supportID, setup)})
 }
 
 func setupNotice(setup types.SiteSetupStatus) string {
@@ -136,7 +154,7 @@ func (s *Server) handleSiteSetupPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if setup.State == "ready" {
-		http.Redirect(w, r, setupPath(supportID, setup.SiteID, "?tab=overview&notice="+setupNotice(setup)), http.StatusSeeOther)
+		http.Redirect(w, r, setupDestination(r, supportID, setup), http.StatusSeeOther)
 		return
 	}
 	data, err := s.loadDashboard(dashboard.WithServiceScope(r.Context(), 0, setup.SiteID), user)
@@ -145,7 +163,7 @@ func (s *Server) handleSiteSetupPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Notice, data.NoticeKind = workspaceNotice(w, r)
-	view := web.WorkspaceView{Route: "site-setup", Title: "Website setup", DetailID: setup.SiteID, CSRFToken: csrfToken(r), SiteSetup: &setup, SupportCustomerID: supportID, SiteSetupTimedOut: !setup.StartedAt.IsZero() && time.Since(setup.StartedAt) >= 5*time.Minute}
+	view := web.WorkspaceView{Route: "site-setup", Title: "Website setup", DetailID: setup.SiteID, CSRFToken: csrfToken(r), SiteSetup: &setup, SiteSetupNext: setupNext(r.URL.Query().Get("next")), SupportCustomerID: supportID, SiteSetupTimedOut: !setup.StartedAt.IsZero() && time.Since(setup.StartedAt) >= 5*time.Minute}
 	if supportID > 0 {
 		data = filterDashboardForCustomer(data, supportID)
 		for _, customer := range data.Customers {

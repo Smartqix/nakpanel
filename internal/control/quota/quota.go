@@ -231,26 +231,6 @@ func siteLimitsForSubscription(ctx context.Context, store Store, subscriptionID 
 	return resourceLimits, limits, nil
 }
 
-func SiteResourceLimitsFromPolicy(p types.HostingPolicy) types.SiteResourceLimits {
-	return types.SiteResourceLimits{
-		DiskQuotaMB: p.Resources.DiskMB, PHPFPMMaxChildren: p.PHP.FPMMaxChildren,
-		PHPMemoryMB: p.PHP.MemoryLimitMB, PHPFPMMaxRequests: p.PHP.FPMMaxRequests,
-		PHPMaxExecutionSeconds: p.PHP.MaxExecutionSeconds, PHPMaxInputSeconds: p.PHP.MaxInputSeconds,
-		PHPPostMaxMB: p.PHP.PostMaxMB, PHPUploadMaxMB: p.PHP.UploadMaxMB,
-		PHPDisplayErrors: p.PHP.DisplayErrors, PHPLogErrors: p.PHP.LogErrors,
-		PHPAllowURLFOpen: p.PHP.AllowURLFOpen, PHPExecEnabled: p.PHP.ExecEnabled,
-		RequestRatePerSecond: p.Web.RequestRatePerSecond, RequestBurst: p.Web.RequestBurst,
-		MaxConnections: p.Web.MaxConnections, StaticCache: p.Web.StaticCache,
-		FastCGIMicrocache: p.Web.FastCGIMicrocache, RequestBodyLimitMB: p.Web.RequestBodyLimitMB,
-		Compression: p.Web.Compression, CacheTTLSeconds: p.Web.CacheTTLSeconds,
-		ConnectTimeoutSeconds: p.Web.ConnectTimeoutSecs, ReadTimeoutSeconds: p.Web.ReadTimeoutSecs,
-		SecurityHeaderPreset: p.Web.SecurityHeaderPreset, IndexFiles: p.Web.IndexFiles,
-		PHPFPMMode: p.PHP.FPMMode, PHPFPMIdleTimeoutSecs: p.PHP.FPMIdleTimeoutSecs,
-		PHPRequestTerminateSecs: p.PHP.RequestTerminateSecs, PHPOPcacheEnabled: p.PHP.OPcacheEnabled,
-		PHPOPcacheMemoryMB: p.PHP.OPcacheMemoryMB,
-	}
-}
-
 func CheckDatabase(ctx context.Context, store Store, userID int64) error {
 	if store == nil {
 		return nil

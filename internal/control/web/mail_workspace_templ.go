@@ -1084,7 +1084,7 @@ func mailDomainCard(subscription types.SubscriptionSummary, domain dashboard.Mai
 		}
 		ctx = templ.ClearChildren(ctx)
 		if site, siteFound := siteForMailDomain(data.Sites, domain); true {
-			if webmail, webmailFound := webmailForSite(data.SubscriptionServices.WebmailHosts, site.ID); true {
+			if _, webmailFound := webmailForSite(data.SubscriptionServices.WebmailHosts, site.ID); true {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "<article class=\"np-mail-domain-card\"><header><div><span class=\"np-object-icon\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -1166,9 +1166,9 @@ func mailDomainCard(subscription types.SubscriptionSummary, domain dashboard.Mai
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var50 string
-				templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(mailWebmailStatus(webmail, webmailFound))
+				templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(mailWebmailReadiness(site, subscription, domain, data).Label)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_workspace.templ`, Line: 160, Col: 317}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_workspace.templ`, Line: 160, Col: 334}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
 				if templ_7745c5c3_Err != nil {

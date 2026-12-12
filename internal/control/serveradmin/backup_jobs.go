@@ -87,12 +87,14 @@ func (w *ServerBackupSweepWorker) Work(ctx context.Context, job *river.Job[Serve
 	if err != nil {
 		return err
 	}
-	if len(destinations) == 0 {
-		return nil
+	_, keyPresent, keyErr := m.BackupKeyFingerprint(ctx)
+	if err := monitorRecovery(ctx, m.store.db, destinations, keyPresent, m.now()); err != nil {
+		log.Printf("server recovery monitor: %v", err)
 	}
-	if _, ok := m.BackupKeyFingerprint(ctx); !ok {
-		// Nothing can run without the archive key; stay quiet rather than
-		// filling the log every minute.
+	if keyErr != nil {
+		return keyErr
+	}
+	if len(destinations) == 0 || !keyPresent {
 		return nil
 	}
 	// Reset rows abandoned in a non-terminal state (panel killed mid-backup,
@@ -176,7 +178,7 @@ func (w *ServerBackupWorker) Work(ctx context.Context, job *river.Job[ServerBack
 	if err != nil {
 		return err
 	}
-	if status != "pending" && status != "running" {
+	if status != "pending" && status != "running" && status != "verifying" {
 		return nil
 	}
 	if !destinationID.Valid {
@@ -276,18 +278,29 @@ FROM server_backup_destinations WHERE id=$1`, destinationID.Int64)
 	if err != nil {
 		return w.fail(ctx, backupID, dest, fmt.Errorf("verify archive: %w", err), finalAttempt)
 	}
+	if err := validateReadback(created, verified, dest.IncludeMailData); err != nil {
+		return w.fail(ctx, backupID, dest, err, finalAttempt)
+	}
 	verifyDetail, _ := json.Marshal(verified)
-	if _, err := m.store.db.ExecContext(ctx, `UPDATE server_backups
+	tx, err := m.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE server_backups
 		SET status='active', verified_at=now(), verify_detail=$2::jsonb,
 		    completed_at=now(), last_error='', updated_at=now()
 		WHERE id=$1`, backupID, string(verifyDetail)); err != nil {
 		return err
 	}
-	if _, err := m.store.db.ExecContext(ctx, `UPDATE server_backup_destinations
+	if _, err := tx.ExecContext(ctx, `UPDATE server_backup_destinations
 		SET last_succeeded_at=now(), last_error='', updated_at=now() WHERE id=$1`, dest.ID); err != nil {
 		return err
 	}
-	if err := resolveBackupFailureNotification(ctx, m.store.db, dest.Name); err != nil {
+	if err := resolveBackupFailureNotification(ctx, tx, dest.Name); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
 		return err
 	}
 	if err := func() error {
@@ -380,7 +393,7 @@ func recordBackupFailureNotification(ctx context.Context, db *sql.DB, dest Backu
 	return tx.Commit()
 }
 
-func resolveBackupFailureNotification(ctx context.Context, db *sql.DB, destName string) error {
+func resolveBackupFailureNotification(ctx context.Context, db *sql.Tx, destName string) error {
 	_, err := db.ExecContext(ctx, `UPDATE notifications SET resolved_at=now(), updated_at=now()
 		WHERE dedupe_key=$1 AND resolved_at IS NULL`, "server-backup:"+destName)
 	return err
@@ -423,11 +436,11 @@ FROM server_backup_destinations WHERE id=$1`, job.Args.DestinationID)
 	rows, err := m.store.db.QueryContext(ctx, `
 WITH ranked AS (
     SELECT id, archive_name, created_at,
-           row_number() OVER (ORDER BY created_at DESC) AS position
-    FROM server_backups WHERE destination_id=$1 AND status='active'
+           row_number() OVER (ORDER BY created_at DESC, id DESC) AS position
+    FROM server_backups WHERE destination_id=$1 AND status IN ('active','delete_failed') AND verified_at IS NOT NULL
 )
 SELECT id, archive_name FROM ranked
-WHERE position > $2 OR ($3 > 0 AND created_at < now() - make_interval(days => $3))`,
+WHERE position > 1 AND (position > $2 OR ($3 > 0 AND created_at < now() - make_interval(days => $3)))`,
 		dest.ID, dest.RetentionCount, dest.RetentionDays)
 	if err != nil {
 		return err

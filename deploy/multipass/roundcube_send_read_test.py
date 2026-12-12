@@ -546,6 +546,25 @@ fi
             self.assertEqual(state["send_attempts"], 1)
             self.assertEqual(len(server.sends), 1)
 
+    def test_webmail_guest_requires_verified_https_and_local_routing(self):
+        helper = load_helper()
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(helper.QualificationError, "invalid-local-fixture"):
+                helper.qualify("http://192.0.2.10", "webmail.example.test", MAILBOX, PASSWORD, folder)
+        context = helper.ssl.create_default_context()
+        with mock.patch.object(helper.ssl, "create_default_context", return_value=context) as factory:
+            handler = helper.FixtureHTTPS("192.0.2.10", Path("owned-ca.crt"))
+        factory.assert_called_once_with(cafile="owned-ca.crt")
+        self.assertTrue(context.check_hostname)
+        self.assertEqual(context.verify_mode, helper.ssl.CERT_REQUIRED)
+        with mock.patch.object(handler, "do_open", side_effect=lambda create, req, **kw: create(req.host, **kw)):
+            connection = handler.https_open(helper.urllib.request.Request("https://webmail.example.test/"))
+        self.assertEqual(connection.host, "webmail.example.test")
+        with mock.patch.object(helper.socket, "create_connection") as dial, mock.patch.object(context, "wrap_socket") as wrap:
+            connection.connect()
+        self.assertEqual(dial.call_args.args[0], ("192.0.2.10", 443))
+        self.assertEqual(wrap.call_args.kwargs["server_hostname"], "webmail.example.test")
+
     def test_imap_oracle_is_readonly_and_pins_server_identity(self):
         helper = load_helper()
 
@@ -582,7 +601,7 @@ fi
             self.assertEqual(inbox.find("own-subject"), {"uid": "41", "subject": "own-subject", "message_id": "<server41@example.test>", "self_recipient_verified": True})
             inbox.close()
         ssl_factory.assert_called_once_with(cafile="owned-stalwart.pem")
-        self.assertFalse(context.check_hostname)
+        self.assertTrue(context.check_hostname)
         self.assertEqual(context.verify_mode, helper.ssl.CERT_REQUIRED)
         self.assertIs(factory.call_args.kwargs["ssl_context"], context)
         self.assertIn(("select", "INBOX", True), client.commands)

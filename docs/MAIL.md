@@ -9,7 +9,9 @@ nginx and BIND: intent lives in PostgreSQL, the agent renders
 ## How provisioning works
 
 - **Domains** — enabling mail on a domain (`panelctl mail enable <domain>` or
-  the subscription's Mail tab) inserts a `mail_domains` row. The
+  the subscription's Mail tab) links the `mail_domains` row to the hosted
+  site. An explicit `--subscription` must own that site. Either interface
+  can then change the same mail settings without moving mailboxes. The
   `configure_mail` job then generates an RSA-2048 DKIM keypair (selector
   `nak1`, private key root-only under `/var/lib/nakpanel/dkim/<domain>/`),
   renders the Stalwart config, and reconciles `MX`, `SPF`, `DKIM`, and `DMARC`
@@ -26,10 +28,10 @@ nginx and BIND: intent lives in PostgreSQL, the agent renders
   reload. Passwords are stored as argon2id hashes which Stalwart verifies
   natively. Deleting the row removes the account from the directory
   immediately (directory cache TTL is 30 s).
-- **Webmail** — `configure_webmail` renders Roundcube's `config.inc.php`
-  against the local Stalwart IMAP (`tls://127.0.0.1:143`) and submission
-  (`tls://127.0.0.1:587`) listeners, so `https://webmail.<domain>` logs in
-  with the full mailbox address.
+- **Webmail** — Roundcube uses the operator's shared HTTPS address. Its local
+  IMAPS connection on 993 and SMTP STARTTLS connection on 587 verify the
+  configured mail hostname. Users sign in with their full mailbox address.
+  Follow the [service TLS procedure](SERVICE_TLS.md#domain-webmail-setup).
 - **Routing** — inbound recipient domains are looked up live from
   `stalwart_domains` (an expression in `queue.outbound.next-hop`), so a
   disabled or deleted domain stops receiving mail as soon as the row changes.
@@ -151,10 +153,10 @@ review its listed dependencies before confirming it.
 - Forwarders to external addresses (aliases currently resolve only to
   mailboxes of the same subscription), catch-all policies, Sieve filters,
   per-user autoresponders, and JMAP client features.
-- ACME certificates for the mail hostname (Stalwart currently serves the
-  self-signed certificate generated at install; clients on the LAN/loopback —
-  Roundcube — skip verification).
-- Smarthost TLS certificate verification/pinning (v1 requires STARTTLS to the
-  relay but accepts its certificate unverified, so private-CA relays work).
+- Fully automatic issuance of service certificates. Configure trusted mail
+  and webmail certificates and renewal as described in [Service TLS](SERVICE_TLS.md).
+- Per-relay certificate pinning. The renderer sets
+  `tls.allow-invalid-certs = false` for the smarthost. Verify the actual
+  connection, TLS policy and delivery before sending customer mail.
 - Running Stalwart as a dedicated system user with `CAP_NET_BIND_SERVICE`
   instead of root.

@@ -12,6 +12,7 @@ import (
 // Limits use Nakpanel semantics: -1 is unlimited, 0 is disabled, and positive
 // values are finite.
 type HostingPolicy struct {
+	Delivery      WebDelivery              `json:"-"` // Site metadata, never set by a plan or override.
 	SchemaVersion int                      `json:"schema_version"`
 	Resources     HostingResourcePolicy    `json:"resources"`
 	Permissions   HostingPermissionPolicy  `json:"permissions"`
@@ -205,6 +206,7 @@ type EnsureSubscriptionAccountReq struct {
 }
 
 type SubscriptionDomain struct {
+	Delivery           WebDelivery    `json:"delivery"`
 	HostingMode        PHPHostingMode `json:"hosting_mode,omitempty"`
 	ActiveDeploymentID int64          `json:"active_deployment_id,omitempty"`
 	CurrentPHPVersion  string         `json:"current_php_version,omitempty"`

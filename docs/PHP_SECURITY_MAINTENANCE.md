@@ -36,8 +36,22 @@ A missed target must remain visible in the tracking issue.
 Ubuntu 26.04 is the sole server OS. Its default Surý profile requires hosting
 PHP 8.3/8.4/8.5; native PHP 8.5-only is a diagnostic configuration. Never install Noble packages on
 Resolute, add an unrelated repository to obtain a missing version, switch an
-installed provider implicitly, or broaden PHP-only repository preferences.
+installed provider implicitly, or broaden the persistent PHP-only repository preferences.
 A PHP patch operation must not become an unreviewed operating-system upgrade.
+
+### Fresh install exception approved 12 December 2026
+
+If the normal hosting transaction cannot resolve, a new Surý installation may
+obtain **only `libpcre2-8-0`** from the signed Resolute PHP repository. The
+installer checks the selected origin, simulates the full transaction and
+requires a separate exact-version plan with one package change and no removals.
+The temporary preference is scoped to the bootstrap commands. The installer
+rechecks the normal transaction with the original preferences before continuing.
+
+This exception excludes upgrades, reinstalls, PHP maintenance and other PCRE2
+libraries. Record the installed version in the host inventory. Track PCRE2
+advisories separately because the permanent PHP allowlist excludes Surý PCRE2
+updates. Escalate any required provider update for explicit review and testing.
 
 Surý profile enrollment requires internal PHP 8.5 as well as its declared tenant
 runtimes. Removing that provider would remove an in-use internal dependency.

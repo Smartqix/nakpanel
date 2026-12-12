@@ -282,6 +282,7 @@ type FileMutationResult struct {
 }
 
 type CreateSiteReq struct {
+	IncludeWWW        bool               `json:"include_www,omitempty"`
 	SecureWithSSL     bool               `json:"secure_with_ssl,omitempty"`
 	RequestedByUserID int64              `json:"-"`
 	SiteID            int64              `json:"site_id,omitempty"`
@@ -295,40 +296,72 @@ type CreateSiteReq struct {
 	Limits            SiteResourceLimits `json:"limits"`
 }
 
+// WebDelivery is fixed when the site is created. The zero value uses the PHP application.
+type WebDelivery struct {
+	Mode   string `json:"mode,omitempty"`
+	Target string `json:"target,omitempty"`
+}
+
+// DomainTools restricts the workspaces for names with no PHP application.
+// PHP sites have the full workspace, with individual plan and role checks.
+func (d WebDelivery) DomainTools(files bool) []string {
+	if d.Mode == "" {
+		return nil
+	}
+	tools := []string{"overview", "hosting"}
+	if !d.NoWebsite() {
+		tools = append(tools, "ssl")
+		if !d.Redirect() {
+			if files {
+				tools = append(tools, "files")
+			}
+			tools = append(tools, "git", "logs", "backups")
+		}
+	}
+	tools = append(tools, "dns")
+	if d.Mode != "dns" && !d.Redirect() {
+		tools = append(tools, "mail")
+	}
+	return tools
+}
+func (d WebDelivery) NoWebsite() bool { return d.Mode == "dns" || d.Mode == "mail" }
+func (d WebDelivery) Redirect() bool  { return d.Mode == "alias" || d.Mode == "forward" }
+
 type SiteResourceLimits struct {
-	DiskQuotaMB             int    `json:"disk_quota_mb"`
-	PHPFPMMaxChildren       int    `json:"php_max_children"`
-	PHPMemoryMB             int    `json:"php_memory_mb"`
-	PHPFPMMaxRequests       int    `json:"php_fpm_max_requests,omitempty"`
-	PHPMaxExecutionSeconds  int    `json:"php_max_execution_seconds,omitempty"`
-	PHPMaxInputSeconds      int    `json:"php_max_input_seconds,omitempty"`
-	PHPPostMaxMB            int    `json:"php_post_max_mb,omitempty"`
-	PHPUploadMaxMB          int    `json:"php_upload_max_mb,omitempty"`
-	PHPDisplayErrors        bool   `json:"php_display_errors,omitempty"`
-	PHPLogErrors            bool   `json:"php_log_errors,omitempty"`
-	PHPAllowURLFOpen        bool   `json:"php_allow_url_fopen,omitempty"`
-	PHPExecEnabled          bool   `json:"php_exec_enabled,omitempty"`
-	RequestRatePerSecond    int    `json:"request_rate_per_second,omitempty"`
-	RequestBurst            int    `json:"request_burst,omitempty"`
-	MaxConnections          int    `json:"max_connections,omitempty"`
-	StaticCache             bool   `json:"static_cache,omitempty"`
-	FastCGIMicrocache       bool   `json:"fastcgi_microcache,omitempty"`
-	RequestBodyLimitMB      int    `json:"request_body_limit_mb,omitempty"`
-	Compression             bool   `json:"compression,omitempty"`
-	CacheTTLSeconds         int    `json:"cache_ttl_seconds,omitempty"`
-	ConnectTimeoutSeconds   int    `json:"connect_timeout_seconds,omitempty"`
-	ReadTimeoutSeconds      int    `json:"read_timeout_seconds,omitempty"`
-	SecurityHeaderPreset    string `json:"security_header_preset,omitempty"`
-	IndexFiles              string `json:"index_files,omitempty"`
-	PreferredDomain         string `json:"preferred_domain,omitempty"`
-	AllowedCIDRs            string `json:"allowed_cidrs,omitempty"`
-	ErrorDocument404        string `json:"error_document_404,omitempty"`
-	ErrorDocument50X        string `json:"error_document_50x,omitempty"`
-	PHPFPMMode              string `json:"php_fpm_mode,omitempty"`
-	PHPFPMIdleTimeoutSecs   int    `json:"php_fpm_idle_timeout_seconds,omitempty"`
-	PHPRequestTerminateSecs int    `json:"php_request_terminate_timeout_seconds,omitempty"`
-	PHPOPcacheEnabled       bool   `json:"php_opcache_enabled,omitempty"`
-	PHPOPcacheMemoryMB      int    `json:"php_opcache_memory_mb,omitempty"`
+	Delivery                WebDelivery `json:"delivery"`
+	DiskQuotaMB             int         `json:"disk_quota_mb"`
+	PHPFPMMaxChildren       int         `json:"php_max_children"`
+	PHPMemoryMB             int         `json:"php_memory_mb"`
+	PHPFPMMaxRequests       int         `json:"php_fpm_max_requests,omitempty"`
+	PHPMaxExecutionSeconds  int         `json:"php_max_execution_seconds,omitempty"`
+	PHPMaxInputSeconds      int         `json:"php_max_input_seconds,omitempty"`
+	PHPPostMaxMB            int         `json:"php_post_max_mb,omitempty"`
+	PHPUploadMaxMB          int         `json:"php_upload_max_mb,omitempty"`
+	PHPDisplayErrors        bool        `json:"php_display_errors,omitempty"`
+	PHPLogErrors            bool        `json:"php_log_errors,omitempty"`
+	PHPAllowURLFOpen        bool        `json:"php_allow_url_fopen,omitempty"`
+	PHPExecEnabled          bool        `json:"php_exec_enabled,omitempty"`
+	RequestRatePerSecond    int         `json:"request_rate_per_second,omitempty"`
+	RequestBurst            int         `json:"request_burst,omitempty"`
+	MaxConnections          int         `json:"max_connections,omitempty"`
+	StaticCache             bool        `json:"static_cache,omitempty"`
+	FastCGIMicrocache       bool        `json:"fastcgi_microcache,omitempty"`
+	RequestBodyLimitMB      int         `json:"request_body_limit_mb,omitempty"`
+	Compression             bool        `json:"compression,omitempty"`
+	CacheTTLSeconds         int         `json:"cache_ttl_seconds,omitempty"`
+	ConnectTimeoutSeconds   int         `json:"connect_timeout_seconds,omitempty"`
+	ReadTimeoutSeconds      int         `json:"read_timeout_seconds,omitempty"`
+	SecurityHeaderPreset    string      `json:"security_header_preset,omitempty"`
+	IndexFiles              string      `json:"index_files,omitempty"`
+	PreferredDomain         string      `json:"preferred_domain,omitempty"`
+	AllowedCIDRs            string      `json:"allowed_cidrs,omitempty"`
+	ErrorDocument404        string      `json:"error_document_404,omitempty"`
+	ErrorDocument50X        string      `json:"error_document_50x,omitempty"`
+	PHPFPMMode              string      `json:"php_fpm_mode,omitempty"`
+	PHPFPMIdleTimeoutSecs   int         `json:"php_fpm_idle_timeout_seconds,omitempty"`
+	PHPRequestTerminateSecs int         `json:"php_request_terminate_timeout_seconds,omitempty"`
+	PHPOPcacheEnabled       bool        `json:"php_opcache_enabled,omitempty"`
+	PHPOPcacheMemoryMB      int         `json:"php_opcache_memory_mb,omitempty"`
 }
 
 type ReloadServiceReq struct {
@@ -908,11 +941,12 @@ type OnboardSubscriptionReq struct {
 }
 
 type SearchResult struct {
-	Kind   string `json:"kind"`
-	ID     int64  `json:"id"`
-	Label  string `json:"label"`
-	Detail string `json:"detail"`
-	URL    string `json:"url"`
+	Tools  []string `json:"tools,omitempty"`
+	Kind   string   `json:"kind"`
+	ID     int64    `json:"id"`
+	Label  string   `json:"label"`
+	Detail string   `json:"detail"`
+	URL    string   `json:"url"`
 }
 
 type MailWorkspaceSummary struct {

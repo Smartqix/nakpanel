@@ -848,6 +848,8 @@ type PhpDeployment struct {
 	ActivatedAt          sql.NullTime
 	FinishedAt           sql.NullTime
 	CreatedAt            time.Time
+	MigrationBackupID    sql.NullInt64
+	MigrationClaimedAt   sql.NullTime
 }
 
 type PhpEnvironmentBinding struct {
@@ -1252,6 +1254,9 @@ type Site struct {
 	SslSetupRequested            bool
 	RemovalState                 string
 	RemovalRevision              int64
+	WebMode                      string
+	WebTarget                    string
+	AliasSiteID                  sql.NullInt64
 }
 
 type SitePolicyOverride struct {

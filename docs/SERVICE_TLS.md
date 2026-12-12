@@ -60,11 +60,13 @@ Roundcube is installed by Nakpanel, but an administrator must allow webmail in
 the subscription's service plan or policy. Enabling a mail domain or creating a
 mailbox does not configure its webmail host.
 
-Before selecting **Enable webmail** in the domain's Mail settings, publish
-`webmail.<domain>` to this server and obtain a trusted certificate for that exact
-hostname. Configure the webmail TLS settings below and restart `nakpanel-agent`.
-Then enable webmail for the domain. Use the full mailbox address and its mailbox
-password to sign in; the panel password does not authenticate to Roundcube.
+Use a single operator-owned site such as `example.com` for the shared
+login. Reserve and publish `webmail.example.com`, obtain its trusted
+certificate and configure the settings below. Enable webmail on that site
+first to create the TLS virtual host. Keep the provider site active and
+under operator control. Enable webmail on each entitled customer domain
+to offer the same shared login. Users sign in with their full email
+address and mailbox password.
 
 For Certbot's nginx authenticator, retain an enabled renewal timer and a
 deployment hook that runs `nginx -t` before reloading nginx. Test renewal with
@@ -85,15 +87,27 @@ NAKPANEL_WEBMAIL_TLS_CERT=/etc/letsencrypt/live/nakpanel-webmail/fullchain.pem
 NAKPANEL_WEBMAIL_TLS_KEY=/etc/letsencrypt/live/nakpanel-webmail/privkey.pem
 ```
 
-The mail TLS hostname enables system-trust and hostname verification for
-Roundcube's loopback IMAP/SMTP connections. Without it, the development bootstrap
-configuration still accepts the local self-signed certificate.
-The optional webmail TLS settings apply to that exact webmail hostname: the
-agent validates its certificate chain/key/domain before generating HTTPS and an
-HTTP redirect. Other hosted webmail hostnames retain their existing behavior.
-Obtain this separate certificate with Certbot's nginx authenticator and a
-validated nginx reload deployment hook; test its renewal as well. Include
-`/etc/letsencrypt` in operator recovery backups.
+Set the **same two hostnames** in `/etc/nakpanel/panel.env`. Certificate
+and private key paths belong in the agent configuration only.
+
+```ini
+NAKPANEL_MAIL_TLS_HOSTNAME=mail.example.com
+NAKPANEL_WEBMAIL_TLS_HOSTNAME=webmail.example.com
+```
+
+Restart `nakpanel-agent` and `nakpanel` after updating their environments.
+Reconfigure webmail for existing domains so the generated Nginx files
+and Roundcube settings are current. The exact shared hostname serves
+HTTPS. Other managed HTTP webmail hosts redirect to the shared root.
+Without a shared host the generated HTTP endpoint returns 503.
+Roundcube requires trusted peers on local IMAPS 993 and SMTP STARTTLS 587.
+
+Every five minutes the panel checks the shared HTTPS login and both
+mail endpoints. Failed checks remove the link and trigger a maintenance
+incident. Success expires after ten minutes. This check sends no mailbox
+password. Verify a real mailbox login, send and receive separately.
+Preserve `/etc/letsencrypt` and service TLS material during recovery.
+The whole-server backup includes these paths when present.
 
 FTPS requires its plan permission, `ftps_enabled`, and an account allowance.
 Create a primary subscription account or domain-scoped account through the

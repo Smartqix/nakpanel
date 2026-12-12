@@ -39,6 +39,7 @@ type CreateServerBackupResult struct {
 	SHA256           string `json:"sha256"`
 	KeyFingerprint   string `json:"key_fingerprint"`
 	Entries          int    `json:"entries"`
+	MailIncluded     bool   `json:"mail_included"`
 	StalwartPausedMS int64  `json:"stalwart_paused_ms"`
 	DurationMS       int64  `json:"duration_ms"`
 }

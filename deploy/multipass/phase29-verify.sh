@@ -624,9 +624,25 @@ grep -q 'data:image/png;base64,' "${tmpdir}/setup.html" || fail "TOTP setup page
 activation_code="$(totp_code "${totp_secret}")"
 curl -sk --fail -b "${tmpdir}/admin.cookies" -H "X-Nakpanel-CSRF: ${admin_csrf}" \
   -d "code=${activation_code}" "${BASE_URL}/account/2fa/activate" -o "${tmpdir}/activated.html"
-grep -q 'Two-factor authentication is active' "${tmpdir}/activated.html" || fail "TOTP activation failed"
-recovery_code="$(python3 -c "import re; m=re.findall(r'[A-Z0-9]{5}-[A-Z0-9]{5}', open('${tmpdir}/activated.html').read()); print(m[0] if m else '')")"
-[[ -n "${recovery_code}" ]] || fail "activation did not show recovery codes"
+# The routed account page exposes these actions only after enrollment.
+# Scope recovery codes to the one-time display, excluding unrelated page text.
+assert_admin_workspace "${tmpdir}/activated.html" "TOTP activation"
+for marker in 'action="/account/2fa/recovery-codes"' 'action="/account/2fa/disable"'; do
+  grep -Fq "${marker}" "${tmpdir}/activated.html" || fail "TOTP activation did not reach enrolled state"
+done
+recovery_code="$(python3 - "${tmpdir}/activated.html" <<'PY'
+import re, sys
+from pathlib import Path
+blocks = re.findall(r'<pre>([^<]+)</pre>', Path(sys.argv[1]).read_text())
+for block in blocks:
+    codes = block.split()
+    if len(codes) == len(set(codes)) == 10 and all(re.fullmatch(r'[A-Z0-9]{5}-[A-Z0-9]{5}', code) for code in codes):
+        print(codes[0])
+        break
+else:
+    sys.exit("activation did not show ten unique recovery codes")
+PY
+)" || fail "TOTP recovery code check failed"
 
 # Activation consumes the current TOTP counter. Waiting for the next window is
 # required before login because replay protection correctly rejects reuse of

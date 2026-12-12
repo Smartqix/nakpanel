@@ -27,16 +27,18 @@
   function announce(message){var root=manager(),node=root&&root.querySelector('[data-np-backup-progress]');if(node){node.textContent=message;node.hidden=false;}}
   function filter(){
     var root=manager();if(!root)return;
-    var q=root.querySelector('[data-np-backup-search]').value,domain=root.querySelector('[data-np-backup-domain]').value,count=0,selected=0,available=0;
-    root.querySelectorAll('[data-np-backup-row]').forEach(function(row){
+    var searchEl=root.querySelector('[data-np-backup-search]'),domainEl=root.querySelector('[data-np-backup-domain]');
+    var q=searchEl?searchEl.value:'',domain=domainEl?domainEl.value:'',count=0,selected=0,available=0;
+    var rows=root.querySelectorAll('[data-np-backup-row]');
+    rows.forEach(function(row){
       row.hidden=!matchesBackup(row.dataset.backupDomain,row.textContent,q,domain);
-      var box=row.querySelector('[data-np-backup-check]');if(row.hidden)box.checked=false;
-      if(!row.hidden){count++;if(!box.disabled)available++;if(box.checked)selected++;}
+      var box=row.querySelector('[data-np-backup-check]');if(row.hidden&&box)box.checked=false;
+      if(!row.hidden){count++;if(box&&!box.disabled)available++;if(box&&box.checked)selected++;}
     });
-    root.querySelector('[data-np-backup-remove-selected]').disabled=selected===0;
-    root.querySelector('[data-np-backup-selection-count]').textContent=selected+' selected';
+    var removeBtn=root.querySelector('[data-np-backup-remove-selected]');if(removeBtn)removeBtn.disabled=selected===0;
+    var countEl=root.querySelector('[data-np-backup-selection-count]');if(countEl)countEl.textContent=selected+' selected';
     var all=root.querySelector('[data-np-backup-select-all]');if(all){all.checked=selected>0&&selected===available;all.indeterminate=selected>0&&selected<available;}
-    var empty=root.querySelector('[data-np-backup-no-results]');if(empty)empty.hidden=count>0;
+    var empty=root.querySelector('[data-np-backup-no-results]');if(empty)empty.hidden=rows.length===0||count>0;
   }
   async function request(url,options){
     var controller=new AbortController(),timeout=setTimeout(function(){controller.abort();},15000);
@@ -48,13 +50,15 @@
   }
   async function refresh(){
     var root=manager();if(!root||document.querySelector('dialog[open]')||root.contains(document.activeElement)&&document.activeElement.matches('input,select,summary'))return;
-    var url=managerURL(),query=root.querySelector('[data-np-backup-search]').value,domain=root.querySelector('[data-np-backup-domain]').value;
+    var searchEl=root.querySelector('[data-np-backup-search]'),domainEl=root.querySelector('[data-np-backup-domain]');
+    var url=managerURL(),query=searchEl?searchEl.value:'',domain=domainEl?domainEl.value:'';
     var selected=Array.from(root.querySelectorAll('[data-np-backup-check]:checked')).map(function(b){return b.value;});
     var response=await window.fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'}});if(!response.ok)throw new Error('Unable to refresh backups.');
     var parsed=new DOMParser().parseFromString(await response.text(),'text/html'),next=parsed.querySelector('[data-np-backup-manager]');if(!root.isConnected||new URL(window.location.href).pathname!==url.pathname)return;if(!next)throw new Error('Sign in again to check backup progress.');
     root.replaceWith(next);
     var oldDialog=document.getElementById('np-backup-create-dialog'),nextDialog=parsed.querySelector('#np-backup-create-dialog');if(oldDialog&&nextDialog)oldDialog.replaceWith(nextDialog);
-    next.querySelector('[data-np-backup-search]').value=query;next.querySelector('[data-np-backup-domain]').value=domain;
+    var nextSearch=next.querySelector('[data-np-backup-search]'),nextDomain=next.querySelector('[data-np-backup-domain]');
+    if(nextSearch)nextSearch.value=query;if(nextDomain)nextDomain.value=domain;
     next.querySelectorAll('[data-np-backup-check]').forEach(function(b){b.checked=selected.includes(b.value)&&!b.disabled;});filter();
     var currentTab=document.querySelector('.np-subscription-tabs a.is-active'),newTab=parsed.querySelector('.np-subscription-tabs a.is-active');if(currentTab&&newTab)currentTab.replaceWith(newTab);
   }

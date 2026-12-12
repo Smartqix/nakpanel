@@ -771,33 +771,44 @@ restore_previous_files() {
 
 rollback_database_from_dump() {
   local dump="${backup_dir}/nakpanel-before-upgrade.dump"
-  # Never drop a live database before proving the replacement is restorable:
-  # if this check fails there is nothing to roll back to, and the running
-  # database (already migrated, but intact) is the better of the two states.
-  if [[ "${dump_taken}" != "1" || ! -s "${dump}" ]]; then
-    echo "install.sh: no usable pre-upgrade dump; leaving the database untouched" >&2
+  # Automatic recovery owns only the managed cluster. Never substitute the
+  # default database for an operator-supplied external connection.
+  if [[ "${DB_DSN}" != "postgres:///nakpanel?host=/var/run/postgresql&sslmode=disable" ]]; then
+    echo "install.sh: custom database connection requires manual rollback" >&2
     return 1
   fi
-  if ! sudo -u nakpanel pg_restore --list "${dump}" >/dev/null 2>&1; then
-    echo "install.sh: pre-upgrade dump is unreadable; leaving the database untouched" >&2
+  if [[ "${dump_taken}" != "1" || ! -s "${dump}" ]] ||
+     ! sudo -u nakpanel pg_restore --list "${dump}" >/dev/null 2>&1; then
+    echo "install.sh: missing or unreadable pre-upgrade dump; leaving the database untouched" >&2
+    return 1
+  fi
+  # The catalog can be readable even when the data blocks are damaged.
+  # Restore everything first. Only exchange names in a single transaction.
+  local staged="nakpanel_restore_$$" previous="nakpanel_migrated_$$"
+  if ! sudo -u postgres createdb -O nakpanel "${staged}"; then
+    return 1
+  fi
+  if ! sudo -u nakpanel pg_restore --exit-on-error --single-transaction -d "${staged}" "${dump}"; then
+    sudo -u postgres dropdb --force "${staged}" || true
+    echo "install.sh: staged restore failed; current database retained" >&2
     return 1
   fi
   systemctl stop nakpanel.service 2>/dev/null || true
   systemctl stop nakpanel-agent.service 2>/dev/null || true
-  # Give lingering connections a moment to drain; dropdb --force terminates
-  # whatever remains (Stalwart's read-only directory connections included).
-  for _ in $(seq 1 5); do
-    remaining="$(sudo -u postgres psql -tAc "SELECT count(*) FROM pg_stat_activity WHERE datname='nakpanel'" 2>/dev/null || echo 0)"
-    [[ "${remaining}" == "0" ]] && break
-    sleep 2
-  done
-  sudo -u postgres dropdb --force --if-exists nakpanel
-  sudo -u postgres createdb -O nakpanel nakpanel
-  if ! sudo -u nakpanel pg_restore --exit-on-error -d "${DB_DSN}" "${dump}"; then
-    echo "install.sh: CRITICAL: pre-upgrade database restore FAILED." >&2
-    echo "install.sh: the database is empty; restore manually from ${dump}" >&2
+  if ! sudo -u postgres psql -X -d postgres -v ON_ERROR_STOP=1 <<SQL
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='nakpanel';
+BEGIN;
+SET LOCAL lock_timeout = '10s';
+ALTER DATABASE nakpanel RENAME TO ${previous};
+ALTER DATABASE ${staged} RENAME TO nakpanel;
+COMMIT;
+SQL
+  then
+    sudo -u postgres dropdb --force "${staged}" || true
+    echo "install.sh: rollback swap failed; inspect the managed database before retrying" >&2
     return 1
   fi
+  sudo -u postgres dropdb --force "${previous}" || echo "install.sh: remove inactive database ${previous} after verification" >&2
 }
 
 cleanup_upgrade() {

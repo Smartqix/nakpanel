@@ -138,7 +138,10 @@ func mailWebmailURL(hostedSite dashboard.Site, subscription types.SubscriptionSu
 	if !found || host.SubscriptionID != subscription.ID || host.Status != "active" || host.LastError != "" || site.ValidateDomain(host.Hostname) != nil || net.ParseIP(host.Hostname) != nil {
 		return ""
 	}
-	return "https://" + host.Hostname + "/"
+	if hostedSite.SubscriptionID != subscription.ID || domain.SubscriptionID != subscription.ID || (domain.SiteID != hostedSite.ID && !(domain.SiteID == 0 && domain.Domain == hostedSite.Domain)) || (domain.Domain != "" && domain.Domain != hostedSite.Domain) || !strings.HasSuffix(host.Hostname, "."+hostedSite.Domain) || site.ValidateDomain(data.VerifiedWebmail) != nil || net.ParseIP(data.VerifiedWebmail) != nil {
+		return ""
+	}
+	return "https://" + data.VerifiedWebmail + "/"
 }
 
 func mailWorkspaceURL(view WorkspaceView, siteID int64, section string) string {
@@ -175,6 +178,17 @@ func mailDomainState(domain dashboard.MailDomain) string {
 
 type mailDNSFeedback struct{ Label, Message string }
 
+func mailDNSStatus(site dashboard.Site, domain dashboard.MailDomain, data dashboard.Data, view WorkspaceView) mailDNSFeedback {
+	result := mailDNSReadiness(site, domain, data)
+	if result.Label == "DNS applied locally" && view.DNSReplication != "" {
+		if !view.DNSInSync {
+			return mailDNSFeedback{"Check DNS replication", view.DNSReplication}
+		}
+		return mailDNSFeedback{"DNS applied locally", "Both nameservers report the expected serial. Check public DNS before switching mail delivery."}
+	}
+	return result
+}
+
 func mailDNSReadiness(site dashboard.Site, domain dashboard.MailDomain, data dashboard.Data) mailDNSFeedback {
 	if !domain.Enabled {
 		return mailDNSFeedback{"Mail disabled", "Enable mail service before configuring delivery."}
@@ -194,13 +208,21 @@ func mailDNSReadiness(site dashboard.Site, domain dashboard.MailDomain, data das
 	}
 	zone, found := dnsZoneForSite(data.Phase6.DNSZones, zoneSiteID)
 	if !found || zone.Mode != "primary" {
-		return mailDNSFeedback{"External DNS action required", "Publish MX " + domain.Domain + " → 10 mail." + domain.Domain + "; A mail." + domain.Domain + " → your mail server's public IPv4 address; TXT " + domain.Domain + " → v=spf1 mx ~all; TXT nak1._domainkey." + domain.Domain + " → the generated DKIM public key; TXT _dmarc." + domain.Domain + " → v=DMARC1; p=" + domain.DMARCPolicy + ". Preserve existing external routing unless you explicitly move mail here."}
+		dkim := ""
+		if domain.DKIM {
+			dkim = " Publish the generated DKIM key at nak1._domainkey." + domain.Domain + "."
+		}
+		policy := domain.DMARCPolicy
+		if policy == "" {
+			policy = "none"
+		}
+		return mailDNSFeedback{"External DNS action required", "To move mail here, point MX to 10 mail." + domain.Domain + " and point that host to the mail server’s public IP. Review SPF (v=spf1 mx ~all) and DMARC at _dmarc." + domain.Domain + " (v=DMARC1; p=" + policy + ")." + dkim + " Keep existing routing until you are ready to switch."}
 	}
 	if zone.Status == "failed" || zone.LastError != "" {
 		return mailDNSFeedback{"DNS update failed", zone.LastError}
 	}
 	if domain.LastError != "" {
-		return mailDNSFeedback{"DNS action required", "Review the DNS requirements below. Existing custom records and delegation are preserved."}
+		return mailDNSFeedback{"DNS action required", "Review the domain’s DNS records. Existing custom records and delegation are preserved."}
 	}
 	if zone.Status != "active" || zone.AppliedRevision < zone.DesiredRevision || zone.AppliedRevision == 0 {
 		return mailDNSFeedback{"DNS pending", "Mail records are waiting for the authoritative DNS zone to apply."}
@@ -247,7 +269,7 @@ func mailWebmailReadiness(hostedSite dashboard.Site, subscription types.Subscrip
 	}
 	host, found := webmailForSite(data.SubscriptionServices.WebmailHosts, hostedSite.ID)
 	if !found || host.SubscriptionID != subscription.ID {
-		return mailWebmailState{"Not configured", "Enable Roundcube for this domain. Its webmail DNS name and trusted HTTPS certificate must be configured first."}
+		return mailWebmailState{"Not configured", "Enable Roundcube for this domain. Access uses the server’s verified HTTPS login."}
 	}
 	if host.LastError != "" {
 		return mailWebmailState{"Setup failed", host.LastError}
@@ -257,6 +279,9 @@ func mailWebmailReadiness(hostedSite dashboard.Site, subscription types.Subscrip
 	}
 	if host.Status == "pending" || host.Status == "" {
 		return mailWebmailState{"Setting up", "Webmail setup is queued. Open Tasks to check its progress."}
+	}
+	if host.Status == "active" && data.VerifiedWebmail == "" {
+		return mailWebmailState{"Verification pending", "The shared webmail login will appear after HTTPS, IMAP and SMTP pass verification. You can still use a mail app."}
 	}
 	return mailWebmailState{"Unavailable", "Webmail is unavailable under the current account state or hostname configuration."}
 }
@@ -374,16 +399,6 @@ func mailFailureCardClass(failures int) string {
 		return "np-mail-summary-alert"
 	}
 	return ""
-}
-
-func mailWebmailStatus(host dashboard.WebmailHost, found bool) string {
-	if !found {
-		return "Not configured"
-	}
-	if host.Status == "" {
-		return "Pending"
-	}
-	return host.Status
 }
 
 func mailWebmailAction(found bool) string {

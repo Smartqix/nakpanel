@@ -354,7 +354,7 @@ func TestPleskSubscriptionOnboardingRenderAndDrawer(t *testing.T) {
 			{
 				ID: 10, Name: "Starter", IsActive: true,
 				PriceCents: sql.NullInt64{Int64: 1900, Valid: true},
-				DiskMB: 10240, MaxSites: 3, MaxDatabases: 5, MaxMailboxes: 10, MaxBackups: 7, BandwidthMB: 102400,
+				DiskMB:     10240, MaxSites: 3, MaxDatabases: 5, MaxMailboxes: 10, MaxBackups: 7, BandwidthMB: 102400,
 				AllowTLS: true, AllowDNS: true, AllowSSH: false, AllowBackups: true,
 				PHPAllowlist: "8.4,8.3", DefaultPHPVersion: "8.4",
 			},
@@ -557,5 +557,69 @@ func TestSubscriptionOnboardingEdgeCasesAndSupportViewLinks(t *testing.T) {
 	if strings.Count(normalCustHTML, `data-np-dialog-open="subscription-onboarding-dialog"`) != 2 ||
 		strings.Count(normalCustHTML, `data-np-dialog-prefill="{&#34;customer_id&#34;:88}"`) != 2 {
 		t.Fatalf("customer detail header and empty state must both wire onboarding drawer + customer_id prefill")
+	}
+}
+
+func TestDomainInventoryEmptyStateShowsSingleCardWithoutOrphanTable(t *testing.T) {
+	_, actions := domainDesignFixture()
+	var out bytes.Buffer
+	if err := routedSites(auth.SessionUser{Role: auth.RoleAdmin}, nil, nil, actions, WorkspaceView{Route: "sites"}).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	html := out.String()
+	for _, want := range []string{
+		`np-domain-empty-card`,
+		`np-empty-state`,
+		`No domains yet`,
+		`Add domain`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("empty domain inventory missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{
+		`np-domain-inventory-table`,
+		`No domains match these filters.`,
+	} {
+		if strings.Contains(html, forbidden) {
+			t.Errorf("empty domain inventory must not render %q", forbidden)
+		}
+	}
+}
+
+func TestServiceToolsAcrossDomainEntryPoints(t *testing.T) {
+	for _, mode := range []string{"static", "spa", "alias", "forward", "mail", "dns"} {
+		t.Run(mode, func(t *testing.T) {
+			data, actions := domainDesignFixture()
+			data.Sites = data.Sites[:1]
+			data.Sites[0].Delivery = types.WebDelivery{Mode: mode}
+			item, sub := data.Sites[0], data.Subscriptions[0]
+			view := WorkspaceView{DetailID: item.ID, Tab: "hosting"}
+			for name, c := range map[string]templ.Component{
+				"dashboard":    siteRows(data.Sites, view),
+				"subscription": subscriptionDomainBlock(item, data, view),
+				"expanded":     domainCardToolsFragment(item, sub, data, actions, view),
+				"settings":     routedSiteDetail(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, view),
+			} {
+				var out bytes.Buffer
+				if err := c.Render(context.Background(), &out); err != nil {
+					t.Fatal(err)
+				}
+				html := out.String()
+				if strings.Contains(html, "?tab=php") || strings.Contains(html, "?tab=databases") || strings.Contains(html, "PHP 8.4") || !strings.Contains(html, "?tab=dns") {
+					t.Errorf("%s has incorrect tools for %s", name, mode)
+				}
+				if item.Delivery.NoWebsite() && (strings.Contains(html, "?tab=ssl") || strings.Contains(html, "Issue certificate") || strings.Contains(html, "Save HTTPS redirect")) {
+					t.Errorf("%s offers SSL for %s", name, mode)
+				}
+			}
+			var out bytes.Buffer
+			if err := routedCertificates(data.Sites, DashboardActions{CanIssueCertificate: true}, view).Render(context.Background(), &out); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(out.String(), item.Domain) == item.Delivery.NoWebsite() {
+				t.Errorf("wrong SSL eligibility for %s", mode)
+			}
+		})
 	}
 }

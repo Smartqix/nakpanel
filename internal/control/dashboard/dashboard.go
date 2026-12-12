@@ -98,6 +98,7 @@ const (
 )
 
 type Data struct {
+	VerifiedWebmail      string `json:"-"`
 	Sites                []Site
 	Databases            []Database
 	Phase6               Phase6Data
@@ -248,6 +249,7 @@ type Application struct {
 }
 
 type Site struct {
+	Delivery                   types.WebDelivery
 	LastSuccessfulWebsiteCheck NullableTime
 	RemovalState               string
 	ID                         int64
@@ -699,6 +701,7 @@ func (s *Store) getDashboardSections(ctx context.Context, user auth.SessionUser,
 
 	for _, site := range sites {
 		data.Sites = append(data.Sites, Site{
+			Delivery:                   types.WebDelivery{Mode: site.WebMode, Target: site.WebTarget},
 			RemovalState:               site.RemovalState,
 			LastSuccessfulWebsiteCheck: NullableTime(site.LastSuccessfulWebsiteCheck),
 			ID:                         site.ID,

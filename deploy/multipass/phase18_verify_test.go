@@ -12,7 +12,7 @@ func TestPhase18VerifierCoversMailHosting(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"phase17-verify.sh", "phase18-install.sh", "TestMailTenantIsolationTwoTenants",
+		"phase17-verify.sh", "phase18-install.sh", "NAKPANEL_REMOVAL_TEST_DSN", "nakpanel_removal_test", "--- PASS: TestMailTenantIsolationTwoTenants",
 		"mail enable", "mail add", "mail list", "mail del", "mail alias add",
 		"mail relay set", "quota exceeded", "nak1._domainkey", "v=spf1 mx ~all",
 		"v=DMARC1", "DKIM-Signature", "imaps://127.0.0.1:993", "smtp://127.0.0.1:587",

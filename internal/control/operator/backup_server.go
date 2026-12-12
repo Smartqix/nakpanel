@@ -33,10 +33,10 @@ func (s *Service) BackupKeyInit(ctx context.Context, force bool) (encoded, finge
 	return manager.InitBackupKey(ctx, 0, s.actorLabel, force)
 }
 
-func (s *Service) BackupKeyStatus(ctx context.Context) (string, bool) {
+func (s *Service) BackupKeyStatus(ctx context.Context) (string, bool, error) {
 	manager, err := s.backupManager()
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
 	return manager.BackupKeyFingerprint(ctx)
 }

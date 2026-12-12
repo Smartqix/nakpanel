@@ -14,9 +14,14 @@ def allowed(policy, codename, provider="native", package=""):
     candidate = match[1]
     selected = False
     for line in policy.splitlines():
-        version = re.fullmatch(r"\s*(?:\*\*\*\s+)?(\S+)\s+-?\d+\s*", line)
+        # An APT phased rollout annotates the version row, including installed
+        # candidates. Unknown annotations must also end the previous version.
+        version = re.fullmatch(r"\s*(?:\*\*\*\s+)?(\S+)\s+-?\d+(?:\s+(.*))?", line.rstrip())
         if version:
-            selected = version[1] == candidate
+            annotation = version[2]
+            selected = version[1] == candidate and (
+                annotation is None or re.fullmatch(r"\(phased (?:100|[1-9]?[0-9])%\)", annotation) is not None
+            )
             continue
         repository = re.fullmatch(r"\s*-?\d+\s+(https?://\S+)\s+(\S+)\s+\S+\s+Packages\s*", line)
         if not selected or repository is None:
@@ -36,6 +41,46 @@ def allowed(policy, codename, provider="native", package=""):
     return False
 
 
+def fresh_pcre(policy):
+    lines = policy.splitlines()
+    candidates = re.findall(r"^  Candidate: (\S+)$", policy, re.M)
+    if not lines or lines[0] != "libpcre2-8-0:" or len(candidates) != 1:
+        return None
+    candidate = candidates[0]
+    if not re.fullmatch(r"[0-9][0-9A-Za-z.+:~-]*", candidate):
+        return None
+    sources = []
+    selected = False
+    for line in lines:
+        row = re.fullmatch(r"\s*(?:\*\*\*\s+)?(\S+)\s+(-?\d+)(?:\s+(.*))?", line)
+        if row:
+            selected = row[1] == candidate and row[2] == "500" and row[3] is None
+        elif selected and line.strip():
+            sources.append(line.strip())
+    if len(sources) == 1 and re.fullmatch(
+        r"-?\d+ https://packages\.sury\.org/php/? resolute/main (?:amd64|arm64) Packages", sources[0]
+    ):
+        return candidate
+    return None
+
+
+def single_pcre_change(plan, candidate):
+    changes = re.findall(r"^(?:Inst|Remv|Purg|Conf) .*$", plan, re.M)
+    version = re.escape(candidate)
+    install = rf"Inst libpcre2-8-0 (?:\[[^\]]+\] )?\({version} .+\)"
+    configure = rf"Conf libpcre2-8-0 \({version} .+\)"
+    return (len(changes) in (1, 2) and re.fullmatch(install, changes[0])
+            and (len(changes) == 1 or re.fullmatch(configure, changes[1])))
+
+
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 4) or not allowed(sys.stdin.read(), *sys.argv[1:]):
+    if sys.argv[1:] == ["--fresh-pcre"]:
+        candidate = fresh_pcre(sys.stdin.read())
+        if not candidate:
+            sys.exit("platform: unapproved PCRE2 candidate")
+        print(candidate)
+    elif len(sys.argv) == 3 and sys.argv[1] == "--pcre-plan":
+        if not single_pcre_change(sys.stdin.read(), sys.argv[2]):
+            sys.exit("platform: expected exactly one PCRE2 package change")
+    elif len(sys.argv) not in (2, 4) or not allowed(sys.stdin.read(), *sys.argv[1:]):
         sys.exit("platform: selected APT candidate lacks an allowed origin and release")

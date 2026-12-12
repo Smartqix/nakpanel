@@ -322,14 +322,7 @@ func (s *Server) handleApplySiteDNSTemplate(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Invalid DNS synchronization request", http.StatusBadRequest)
 		return
 	}
-	manager, ok := s.dnsTemplates.(interface {
-		ApplySitePreview(context.Context, int64, int64, int64, string, string) error
-	})
-	if !ok {
-		http.Error(w, "Site DNS synchronization is unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	if err := manager.ApplySitePreview(r.Context(), user.ID, siteID, runID, r.Form.Get("preview_token"), r.Form.Get("confirmation")); err != nil {
+	if err := s.dnsTemplates.ApplySitePreview(r.Context(), user.ID, siteID, runID, r.Form.Get("preview_token"), r.Form.Get("confirmation")); err != nil {
 		writeDNSError(w, r, "Could not apply the zone template", err)
 		return
 	}

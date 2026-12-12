@@ -102,7 +102,10 @@ func runBackupServer(ctx context.Context, service *operator.Service, args []stri
 			fmt.Fprintln(stdout, encoded)
 			return nil
 		case "status":
-			fingerprint, ok := service.BackupKeyStatus(ctx)
+			fingerprint, ok, err := service.BackupKeyStatus(ctx)
+			if err != nil {
+				return err
+			}
 			if !ok {
 				fmt.Fprintln(stdout, "No backup archive key is configured.")
 				return nil

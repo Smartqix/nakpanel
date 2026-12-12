@@ -171,6 +171,13 @@
   }
 
   function initializePHPApplicationWorkspace(root) {
+    mountEach(".np-php-app-tabs, .np-delivery-tabs", root, function (tabs) {
+      var current = tabs.querySelector('[aria-current="page"]');
+      if (!current || tabs.scrollWidth <= tabs.clientWidth) return;
+      var box = current.getBoundingClientRect();
+      var viewport = tabs.getBoundingClientRect();
+      tabs.scrollLeft += box.left - viewport.left - (viewport.width - box.width) / 2;
+    });
     mountEach("[data-np-php-environment-form]", root, function (form) {
       var toggle = form.querySelector("[data-np-php-secret-toggle]");
       var plain = form.querySelector("[data-np-php-plain-field]");
@@ -691,7 +698,7 @@
     var accept = dialog.querySelector("[data-np-confirmation-accept]");
     if (accept) {
       accept.textContent = label;
-      accept.className = /delete|remove|restore|restart|reset|flush|revoke|purge|shutdown|reboot|suspend|overwrite|replace|rotate/i.test(message || "") ? "np-danger-button" : "np-primary-button";
+      accept.className = /delete|remove|restore|restart|reset|flush|revoke|purge|shutdown|reboot|suspend|overwrite|replace|rotate/i.test(message || "") ? "np-danger-button" : "np-btn-primary";
     }
     if (confirmationResolver) confirmationResolver(false);
     return new Promise(function (resolve) {
@@ -2207,10 +2214,27 @@
     }
   }
 
+  function remoteBackupPayload(f) {
+    var s3 = f.kind === 's3';
+    return {create_only:true, name:f.name, kind:f.kind, schedule_cron:f.frequency && f.frequency !== "custom" ? f.frequency : f.schedule_cron, retention_count:Number(f.retention_count),
+      retention_days:Number(f.retention_days), include_mail_data:!!f.include_mail_data,
+      settings:s3 ? {endpoint:f.endpoint, bucket:f.bucket, region:f.region, prefix:f.prefix} :
+        {host:f.host, port:Number(f.port), path:f.path, username:f.username, host_key:f.host_key},
+      credential:s3 ? {access_key:f.access_key, secret_key:f.secret_key} : {password:f.password}};
+  }
+
   function loadServerBackups() {
     var state = document.querySelector("[data-np-backup-state]");
     if (!state || !window.fetch) return;
     var pageSignal = lifetime(state);
+    var request = String(Number(state.dataset.request || 0) + 1);
+    state.dataset.request = request;
+    function current() { return !pageSignal.aborted && state.dataset.request === request; }
+    var refresh = document.querySelector("[data-np-backup-refresh]");
+    var init = document.querySelector("[data-np-backup-key-init]");
+    var guidance = document.querySelector("[data-np-recovery-guidance]");
+    if (refresh) refresh.disabled = true;
+    if (init) init.disabled = true;
     fetch("/tools-settings/backups/status", {
       credentials: "same-origin", signal: pageSignal,
       headers: {"Accept": "application/json"}
@@ -2222,14 +2246,33 @@
         return payload;
       });
     }).then(function (payload) {
-      if (pageSignal.aborted) return;
-      state.textContent = payload.key_present ? "configured" : "key missing";
-      state.className = "np-pill " + (payload.key_present ? "np-pill-ok" : "np-pill-fail");
+      if (!current()) return;
+      state.textContent = payload.recovery_status || "Verification needed";
+      state.className = "np-pill " + (payload.recovery_status === "Remote copy verified" ? "np-pill-ok" : "np-pill-pend");
+      if (guidance) guidance.textContent = payload.recovery_guidance || "";
+      if (init) init.disabled = init.hidden = payload.key_present !== false;
       var keyCopy = document.querySelector("[data-np-backup-key]");
       if (keyCopy) keyCopy.textContent = payload.key_present ? ("Present (fingerprint " + payload.key_fingerprint + ")") : "Not generated yet";
       var smtpWarning = document.querySelector("[data-np-backup-smtp-warning]");
       if (smtpWarning) smtpWarning.hidden = !!payload.smtp_configured;
       var destinations = payload.destinations || [];
+      var backups = payload.backups || [];
+      var schedules = {"0 2 * * *":"Daily at 02:00", "0 */6 * * *":"Every 6 hours", "0 2 * * 0":"Sunday at 02:00"};
+      var labels = {active:"Verified", pending:"Queued", running:"Creating archive", uploading:"Uploading", verifying:"Verifying", failed:"Failed", deleting:"Deleting", delete_failed:"Removal failed"};
+      function backupLabel(item) {
+        if (item.status === "active" && !item.verified_at) return "Unverified";
+        return labels[item.status] || item.status;
+      }
+      var feedback = document.querySelector("[data-np-backup-error]");
+      if (feedback && feedback.dataset.job) {
+        var job = backups.find(function (item) { return String(item.id) === feedback.dataset.job; });
+        if (!job || !["pending","running","uploading","verifying"].includes(job.status)) {
+          delete feedback.dataset.job;
+          feedback.hidden = !job;
+          feedback.textContent = job ? job.destination_name + " · " + backupLabel(job) : "";
+          feedback.setAttribute("role",job && job.status === "failed" ? "alert" : "status");
+        }
+      }
       var countCopy = document.querySelector("[data-np-backup-destination-count]");
       if (countCopy) countCopy.textContent = String(destinations.length);
       var destRows = document.querySelector("[data-np-backup-destinations]");
@@ -2240,34 +2283,41 @@
         }
         destinations.forEach(function (dest) {
           var row = document.createElement("tr");
-          [dest.name, dest.kind, dest.schedule_cron,
-            dest.retention_count + " / " + dest.retention_days + "d",
-            dest.last_succeeded_at ? new Date(dest.last_succeeded_at).toLocaleString() : (dest.last_error || "never")
-          ].forEach(function (value) {
+          [dest.name, dest.kind.toUpperCase() + (dest.include_mail_data ? " · Mail included" : " · Mail excluded"), dest.enabled ? (schedules[dest.schedule_cron] || dest.schedule_cron) : "Paused",
+            dest.retention_count + (dest.retention_count === 1 ? " copy" : " copies") + (dest.retention_days ? " · " + dest.retention_days + " days" : " · No age limit"),
+            dest.last_error || (dest.last_succeeded_at ? new Date(dest.last_succeeded_at).toLocaleString() : "Awaiting first backup")
+          ].forEach(function (value, i) {
             var cell = document.createElement("td");
+            cell.dataset.label = ["Name","Storage","Schedule","Retention","Last verification"][i];
             cell.textContent = value;
             row.appendChild(cell);
           });
           var actions = document.createElement("td");
+          actions.dataset.label = "Actions";
           var runButton = document.createElement("button");
           runButton.type = "button";
           runButton.className = "np-secondary-button";
-          runButton.textContent = "Run now";
-          runButton.addEventListener("click", function () { backupAction("/tools-settings/backups/run", {destination: dest.name}, "Backup queued."); });
+          var busy = backups.some(function (item) {
+            return item.destination_name === dest.name && ["pending","running","uploading","verifying"].includes(item.status);
+          });
+          runButton.textContent = busy ? "In progress" : "Run now";
+          runButton.setAttribute("aria-label", runButton.textContent + " · " + dest.name);
+          runButton.disabled = !payload.key_present || busy;
+          runButton.addEventListener("click", function () { backupAction("/tools-settings/backups/run", {destination: dest.name}, "Backup queued for " + dest.name + ". Refresh status to follow progress.",runButton); });
           var testButton = document.createElement("button");
           testButton.type = "button";
           testButton.className = "np-secondary-button";
           testButton.textContent = "Test";
-          testButton.addEventListener("click", function () { backupAction("/tools-settings/backups/destinations/test", {name: dest.name}, "Destination test passed."); });
-          actions.appendChild(runButton);
+          testButton.setAttribute("aria-label","Test connection · " + dest.name);
+          testButton.addEventListener("click", function () { backupAction("/tools-settings/backups/destinations/test", {name: dest.name}, "Connection verified for " + dest.name + ". Run a backup to verify the archive.",testButton); });
           actions.appendChild(testButton);
+          actions.appendChild(runButton);
           row.appendChild(actions);
           destRows.appendChild(row);
         });
       }
-      var backups = payload.backups || [];
       var latestCopy = document.querySelector("[data-np-backup-latest]");
-      if (latestCopy) latestCopy.textContent = backups.length ? (backups[0].status + " · " + (backups[0].archive_name || "pending") + " · " + new Date(backups[0].created_at).toLocaleString()) : "No archives yet";
+      if (latestCopy) latestCopy.textContent = backups.length ? (backupLabel(backups[0]) + " · " + (backups[0].destination_name || "Server") + " · " + new Date(backups[0].created_at).toLocaleString()) : "No archives yet";
       var rows = document.querySelector("[data-np-backup-rows]");
       if (rows) {
         rows.replaceChildren();
@@ -2276,11 +2326,12 @@
         }
         backups.forEach(function (item) {
           var row = document.createElement("tr");
-          [String(item.id), item.destination_name || "-", item.status, item.archive_name || "-",
+          [String(item.id), item.destination_name || "—", backupLabel(item), item.archive_name || "—",
             item.size_bytes ? (Math.round(item.size_bytes / 1048576) + " MiB") : "-",
-            item.verified_at ? "yes" : "no"
-          ].forEach(function (value) {
+            item.verified_at ? new Date(item.verified_at).toLocaleString() + (item.manifest && item.manifest.mail_included ? " · Mail pause " + item.manifest.stalwart_paused_ms + " ms" : "") : (item.status === "failed" ? (item.last_error || "Verification failed") : "Pending")
+          ].forEach(function (value, i) {
             var cell = document.createElement("td");
+            cell.dataset.label = ["ID","Destination","Status","Archive","Size","Verification"][i];
             cell.textContent = value;
             row.appendChild(cell);
           });
@@ -2288,18 +2339,49 @@
         });
       }
     }).catch(function (err) {
-      if (pageSignal.aborted) return;
-      state.textContent = "unavailable";
+      if (!current()) return;
+      state.textContent = "Status unavailable";
       state.className = "np-pill np-pill-fail";
-      var error = document.querySelector("[data-np-backup-error]");
-      if (error) { error.textContent = err && err.message ? err.message : "Server backups are unavailable."; error.hidden = false; }
+      if (init) init.hidden = init.disabled = true;
+      if (guidance) guidance.textContent = (err.message || "Could not load backups.") + " Refresh status to retry.";
+      var smtp = document.querySelector("[data-np-backup-smtp-warning]");
+      if (smtp) smtp.hidden = true;
+      ["key", "destination-count", "latest"].forEach(function (name) {
+        var field = document.querySelector("[data-np-backup-" + name + "]");
+        if (field) field.textContent = "Unavailable";
+      });
+      replaceTableWithMessage(document.querySelector("[data-np-backup-destinations]"),6,"Destinations unavailable.");
+      replaceTableWithMessage(document.querySelector("[data-np-backup-rows]"),6,"Archive history unavailable.");
+    }).finally(function () {
+      if (current() && refresh) refresh.disabled = false;
     });
   }
 
-  function backupAction(url, body, successMessage) {
+  function requestBackupAuthorization() {
+    var details = document.querySelector("[data-np-backup-auth]");
+    if (!details) return;
+    details.open = true;
+    var notice = details.querySelector("[data-np-reauth-status]");
+    if (notice) {
+      notice.hidden = false;
+      notice.setAttribute("role","status");
+      notice.textContent = "Your authorization expired. Confirm your password, then retry the action.";
+    }
+    details.querySelector("input[type=password]").focus();
+  }
+
+  function backupAction(url, body, successMessage, trigger) {
+    if (trigger && trigger.disabled) return;
+    if (trigger) trigger.disabled = true;
     var error = document.querySelector("[data-np-backup-error]");
     var signal = lifetime(error || document.querySelector('#main-content'));
-    fetch(url, {
+    if (error) {
+      if (error.dataset) delete error.dataset.job;
+      if (error.setAttribute) error.setAttribute("role","status");
+      error.hidden = false;
+      error.textContent = body.name ? "Testing " + body.name + "…" : body.destination ? "Queuing backup…" : "Generating key…";
+    }
+    return fetch(url, {
       method: "POST",
       signal: signal,
       credentials: "same-origin",
@@ -2311,8 +2393,8 @@
       body: JSON.stringify(body || {})
     }).then(function (response) {
       return response.json().then(function (payload) {
-        if (response.status === 428) throw new Error("Recent authentication is required: confirm your password under Tools & Settings first.");
-        if (!response.ok || !payload.ok) throw new Error(payload.error || "The backup action failed.");
+        if (signal.aborted) return;
+        if (!response.ok || !payload.ok) throw Object.assign(new Error(payload.error || "The backup action failed."), {status:response.status});
         return payload;
       });
     }).then(function (payload) {
@@ -2320,23 +2402,102 @@
       if (payload.key) {
         var output = document.querySelector("[data-np-backup-key-output]");
         if (output) {
-          output.textContent = (payload.notice || "") + "\n\n" + payload.key;
+          var reveal = document.querySelector("[data-np-key-reveal]");
+          output.textContent = payload.key;
           output.hidden = false;
+          if (reveal) { reveal.hidden = false; output.focus(); }
+          if (trigger) trigger.hidden = true;
         }
       }
-      if (error) { error.textContent = successMessage || "Done."; error.hidden = false; }
-      loadServerBackups();
+      if (error) {
+        if (payload.backup_id) error.dataset.job = String(payload.backup_id);
+        error.textContent = successMessage || "Done.";
+        error.hidden = !!payload.key;
+      }
+      if (!body.name) loadServerBackups();
     }).catch(function (err) {
       if (signal.aborted) return;
-      if (error) { error.textContent = err && err.message ? err.message : "The backup action failed."; error.hidden = false; }
+      if (err.status === 428) requestBackupAuthorization();
+      if (error) {
+        error.setAttribute("role","alert");
+        error.textContent = err.status === 428 ? "Confirm your administrator password here, then retry." : err.message || "The backup action failed.";
+        error.hidden = false;
+      }
+    }).finally(function () {
+      if (!signal.aborted && trigger && !trigger.hidden) trigger.disabled = false;
     });
   }
 
   function bindBackupControls(root) {
+    var refresh = root.querySelector('[data-np-backup-refresh]');
+    if (refresh && claim(refresh, "refreshBackups")) refresh.addEventListener("click", loadServerBackups);
+    var form = root.querySelector('[data-np-remote-storage]');
+    if (form && claim(form, "remoteStorage")) {
+      var kind = form.elements.kind;
+      var frequency = form.elements.frequency;
+      var cron = form.elements.schedule_cron;
+      var message = form.querySelector('[data-storage-status]');
+      var signal = lifetime(form);
+      function update() {
+        form.querySelector('[data-custom-cron]').hidden = cron.disabled = frequency.value !== "custom";
+        form.querySelectorAll('[data-storage]').forEach(function (group) {
+          group.hidden = group.disabled = group.dataset.storage !== kind.value;
+        });
+      }
+      update();
+      kind.addEventListener('change', update);
+      frequency.addEventListener('change', update);
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        var submit = form.querySelector('button[type=submit]');
+        if (submit.disabled) return;
+        var fields = Object.fromEntries(new FormData(form));
+        var data = remoteBackupPayload(fields);
+        submit.disabled = true;
+        message.setAttribute("role","status");
+        message.textContent = 'Saving schedule…';
+        try {
+          var response = await fetch(form.action, {method:'POST', credentials:'same-origin', signal:signal,
+            headers:{Accept:'application/json','Content-Type':'application/json','X-Nakpanel-CSRF':csrfToken()},
+            body:JSON.stringify(data)});
+          var result = await response.json();
+          if (signal.aborted) return;
+          if (!response.ok || !result.ok) throw Object.assign(new Error(result.error || 'Could not save the schedule.'), {status:response.status});
+          form.reset();
+          update();
+          message.textContent = 'Schedule saved for ' + data.name + '. Test the connection, then run a backup.';
+          loadServerBackups();
+        } catch (err) {
+          if (!signal.aborted) {
+            if (err.status === 428) requestBackupAuthorization();
+            message.setAttribute("role","alert");
+            message.textContent = err.status === 428 ? "Confirm your administrator password, re-enter your storage credentials and save again." : err.message;
+          }
+        } finally {
+          form.querySelectorAll('input[type=password],[name=access_key]').forEach(function (input) { input.value = ''; });
+          submit.disabled = false;
+        }
+      });
+    }
     var keyButton = root.querySelector("[data-np-backup-key-init]");
     if (keyButton && claim(keyButton, "bindBackupControls")) {
-      keyButton.addEventListener("click", function () {
-        backupAction("/tools-settings/backups/key/init", {}, "Archive key generated - copy it now.");
+      keyButton.addEventListener("click", async function () {
+        var signal = lifetime(keyButton);
+        if (keyButton.disabled || keyButton.hidden) return;
+        var approved = await askConfirmation("You’ll see the key only once. Save it offline. You’ll need it for server recovery.",keyButton);
+        if (!approved || signal.aborted || keyButton.hidden || keyButton.disabled) return;
+        backupAction("/tools-settings/backups/key/init", {}, "Archive key generated.", keyButton);
+      });
+    }
+    var hide = root.querySelector("[data-np-key-hide]");
+    if (hide && claim(hide,"hideBackupKey")) {
+      hide.addEventListener("click",function () {
+        var output = root.querySelector("[data-np-backup-key-output]");
+        output.textContent = "";
+        output.hidden = true;
+        root.querySelector("[data-np-key-reveal]").hidden = true;
+        refresh.focus();
       });
     }
   }
@@ -2974,6 +3135,41 @@
     });
   }
 
+  // Keep only non-secret common fields for a single hosting-type navigation.
+  // Scope the handoff to the destination so support sessions never cross over.
+  var pendingHostingChoice;
+  function mountHostingChoice(form) {
+    var page = form.closest('.np-v2-create');
+    var previous = pendingHostingChoice;
+    pendingHostingChoice = null;
+    if (previous && previous.href === window.location.href && previous.expires > Date.now()) {
+      var subscription = form.elements.subscription_id;
+      if (subscription && subscription.tagName === 'SELECT' && Array.from(subscription.options).some(function (option) { return option.value === previous.id; })) {
+        subscription.value = previous.id;
+      }
+      if (subscription && subscription.value === previous.id) {
+        form.elements.domain.value = previous.domain;
+        if (form.elements.include_www) form.elements.include_www.checked = previous.www;
+        if (form.elements.secure_with_ssl && previous.ssl !== undefined) {
+          form.elements.secure_with_ssl.checked = previous.ssl;
+          form.elements.secure_with_ssl.dataset.npSslPreference = String(previous.ssl);
+        }
+      }
+    }
+    updateV2CreateGate(form);
+    if (!page) return;
+    page.addEventListener('click', function (event) {
+      var link = event.target.closest('a.np-v2-type');
+      if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var fields = form.elements;
+      pendingHostingChoice = {
+        href: link.href, expires: Date.now() + 15000, id: fields.subscription_id.value,
+        domain: fields.domain.value, www: !!(fields.include_www && fields.include_www.checked),
+        ssl: fields.secure_with_ssl && !fields.secure_with_ssl.disabled ? fields.secure_with_ssl.checked : undefined
+      };
+    });
+  }
+
   function updateV2CreateGate(form) {
     if (!form) return;
 	if (form.dataset.npSubmitting === 'true') return;
@@ -2985,7 +3181,45 @@
     var blocked = !selected || (max >= 0 && used >= max);
     var gate = form.querySelector("[data-np-v2-create-gate]");
     var submit = form.querySelector("[data-np-v2-create-submit]");
-    if (gate) gate.textContent = blocked ? "This subscription cannot add another website." : "";
+    var message = blocked ? "This subscription cannot add another domain." : "";
+    var kind = form.querySelector('[name="website_type"]');
+    if (!blocked && kind && kind.value === 'dns' && selected.dataset.allowDns === 'false') {
+      blocked = true;
+      message = 'DNS management is disabled for this subscription.';
+    }
+    if (!blocked && kind && kind.value === 'mail' && selected.dataset.allowMail === 'false') {
+      blocked = true;
+      message = 'Mailboxes are unavailable for this subscription.';
+    }
+    var php = form.querySelector('[data-np-creation-php]');
+    if (php && selected) {
+      var allowed = (selected.dataset.phpVersions || '').split(',');
+      var current = php.value;
+      Array.from(php.options).forEach(function (option) {
+        if (option.value) option.disabled = option.hidden = !allowed.includes(option.value);
+      });
+      if (!allowed.includes(current)) php.value = '';
+      php.options[0].textContent = selected.dataset.defaultVersion ? 'Subscription default (' + selected.dataset.defaultVersion + ')' : 'Subscription default';
+    }
+    var alias = form.querySelector("[data-np-alias-target]");
+    if (alias && selected) {
+      var available = false;
+      Array.from(alias.options).forEach(function (option) {
+        if (!option.value) return;
+        option.disabled = option.hidden = option.dataset.subscription !== selected.value;
+        if (option.disabled && option.selected) alias.value = "";
+        if (!option.disabled) available = true;
+      });
+      if (!blocked && selected.dataset.aliasFull === 'true') {
+        blocked = true;
+        message = 'This subscription has no domain alias slots left.';
+      }
+      if (!blocked && !available) {
+        blocked = true;
+        message = "Enable HTTPS on a website in this subscription before adding an alias.";
+      }
+    }
+    if (gate) gate.textContent = message;
     if (submit) submit.disabled = blocked;
   }
 
@@ -3024,7 +3258,10 @@
       var link = result.querySelector("[data-np-v2-live-redirect]");
       var credential = result.querySelector("[data-np-v2-live-credential]");
       var passwordBlock = result.querySelector("[data-np-v2-live-password]");
-      if (title) title.textContent = data.partial ? "Website created; WordPress needs attention" : (data.website_type === "wordpress" ? "WordPress setup started" : "Website setup started");
+      if (title) {
+        var titles = {wordpress: 'WordPress setup started', dns: 'DNS setup started', mail: 'Mail setup started', alias: 'Domain alias setup started', forward: 'Forwarding setup started'};
+        title.textContent = data.partial ? 'WordPress setup needs attention' : (titles[data.website_type] || 'Website setup started');
+      }
       if (message) message.textContent = data.notice || "Website setup is underway.";
       if (link) link.href = data.setup_url || data.redirect || "/sites";
       if (credential && data.admin_user) {
@@ -4404,7 +4641,7 @@
     var more = list.querySelector("[data-np-list-more]");
     if (more) more.hidden = visible >= matched.length;
     var empty = list.querySelector("[data-np-list-empty]");
-    if (empty) empty.hidden = matched.length !== 0;
+    if (empty) empty.hidden = rows.length === 0 || matched.length !== 0;
     if (typeof CustomEvent === "function" && typeof list.dispatchEvent === "function") {
       list.dispatchEvent(new CustomEvent("nakpanel:list-updated", { bubbles: true }));
     }
@@ -5275,7 +5512,7 @@
     if (root && root.matches && root.matches('dialog[data-np-dialog]')) dialogs.prepare(root);
     updateCreateGate(root);
     updateSubdomainGate(root);
-    mountEach("[data-np-v2-create-site-form]", root, updateV2CreateGate);
+    mountEach("[data-np-v2-create-site-form]", root, mountHostingChoice);
     if (searchParams.get("add") === "subdomain") {
       var subdomainDialog = root && root.querySelector ? root.querySelector(".np-subdomain-dialog") : null;
       if (subdomainDialog) {

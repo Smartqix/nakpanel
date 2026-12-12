@@ -71,6 +71,7 @@ type ConfigureApplicationInput struct {
 }
 
 type DeploymentInput struct {
+	RunMigrations     bool
 	RequestedRevision string
 }
 

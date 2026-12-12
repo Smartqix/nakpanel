@@ -34,9 +34,9 @@ export NAKPANEL_QA_EMAIL=admin@nakpanel.test NAKPANEL_QA_PASSWORD_FILE="${tmpdir
 node --version
 NAKPANEL_QA_STAGE=prepare node "${SCRIPT_DIR}/mail-workspace-live-verify.cjs"
 assert_current_vm_identity
-# The installed self-signed Stalwart certificate is the explicit trust anchor.
+# Trust the private CA created in this owned guest by the internal tools gate.
 # Connect inside the guest using its matching hostname; TLS verification stays on.
-multipass exec "${NAKPANEL_MULTIPASS_VM}" -- sudo env NAKPANEL_QA_MAIL_CA_FILE=/etc/stalwart/tls/cert.pem \
+multipass exec "${NAKPANEL_MULTIPASS_VM}" -- sudo env NAKPANEL_QA_MAIL_CA_FILE=/usr/local/share/ca-certificates/nakpanel-mail-qa.crt \
   bash -c 'export NAKPANEL_QA_MAIL_HOST="$(hostname -f)"; exec python3 "$1"' _ \
   "${NAKPANEL_REMOTE_SRC}/deploy/multipass/mail-workspace-protocol-verify.py" <"${state}"
 NAKPANEL_QA_STAGE=scope node "${SCRIPT_DIR}/mail-workspace-live-verify.cjs"

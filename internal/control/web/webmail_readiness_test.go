@@ -26,7 +26,7 @@ func TestWebmailReadinessExplainsBlockedAccessAndOffersSetup(t *testing.T) {
 			sub := types.SubscriptionSummary{ID: 2, Status: "active", MaxMailboxes: 5}
 			sub.ServicePresets.Mail.WebmailEnabled = tc.allowed
 			domain := dashboard.MailDomain{ID: 3, SiteID: 1, SubscriptionID: 2, Enabled: true, EffectiveEnabled: true, Status: "in_sync"}
-			data := dashboard.Data{}
+			data := dashboard.Data{VerifiedWebmail: "webmail.example.test"}
 			if tc.configured {
 				data.SubscriptionServices.WebmailHosts = []dashboard.WebmailHost{{SiteID: 1, SubscriptionID: 2, Hostname: "webmail.example.test", Status: tc.status, LastError: tc.error}}
 			}
@@ -66,5 +66,29 @@ func TestWebmailReadinessPreservesMailAvailabilityWhenWebsiteIsSuspended(t *test
 	}
 	if mailWebmailURL(hostedSite, sub, domain, data) != "" {
 		t.Fatal("inactive website must retain the existing webmail access guard")
+	}
+}
+
+func TestMailLinksToScopedDNSAndShowsReplicationWarning(t *testing.T) {
+	data, _ := domainDesignFixture()
+	site, sub := data.Sites[0], data.Subscriptions[0]
+	sub.MaxMailboxes = 5
+	domain := dashboard.MailDomain{ID: 55, SubscriptionID: sub.ID, SiteID: site.ID, Domain: site.Domain, Status: "in_sync", Enabled: true, EffectiveEnabled: true}
+	data.Phase6.DNSZones = []dashboard.DNSZone{{ID: 4, SiteID: site.ID, Status: "active", Mode: "primary", DesiredRevision: 2, AppliedRevision: 2}}
+	for _, allowed := range []bool{true, false} {
+		sub.AllowDNS = allowed
+		view := WorkspaceView{SupportCustomerID: 88, Tab: "mail"}
+		if allowed {
+			view.DNSReplication = "Secondary unavailable"
+		}
+		var buf bytes.Buffer
+		if err := mailDomainWorkspace(site, sub, domain, data, view).Render(context.Background(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		for _, marker := range []string{"Secondary unavailable", "Check DNS replication", "Review DNS", "/support/customers/88/sites/1?tab=dns"} {
+			if strings.Contains(buf.String(), marker) != allowed {
+				t.Errorf("AllowDNS %t marker %q", allowed, marker)
+			}
+		}
 	}
 }

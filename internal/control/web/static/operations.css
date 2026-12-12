@@ -1,11 +1,12 @@
 @layer features {
 .np-op-top,.np-op-actions,.np-op-heading,.np-op-toolbar,.np-op-dialog-head{display:flex;align-items:center;gap:12px}
 .np-op-heading,.np-op-toolbar,.np-op-dialog-head{justify-content:space-between}
-.np-op-heading{margin-bottom:24px}
+.np-op-heading{margin-bottom:16px}
 .np-op-heading h1{margin:4px 0}
 .np-op-top{position:relative}
 .np-op-popover-wrap{position:relative}
 .np-op-popover{position:absolute;right:0;top:calc(100% + 10px);width:min(480px,calc(100vw - 32px));max-height:70vh;overflow:auto;z-index:70;padding:20px;box-shadow:var(--np-shadow-md)}
+.np-op-popover .np-empty-state{padding:18px 12px}
 .np-op-row{display:flex;align-items:center;gap:18px;padding:20px;border-bottom:1px solid var(--np-border)}
 .np-op-row:last-child{border-bottom:0}
 .np-op-row>div:first-of-type{flex:1;min-width:0}
@@ -17,9 +18,9 @@
 .np-op-title:hover{text-decoration:underline;color:var(--np-primary-ink)}
 .np-op-severity{width:8px;height:8px;border-radius:50%;background:var(--np-pend-ink);flex-shrink:0}
 .np-op-severity-critical{background:var(--np-fail-ink)}
-.np-op-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:24px 0}
-.np-op-filters label,.np-op-preferences label{display:flex;flex-direction:column;gap:6px}
-.np-op-filters input,.np-op-filters select,.np-op-preferences select{padding:10px;border:1px solid var(--np-border-control);border-radius:var(--np-radius-sm);background:var(--np-surface);color:var(--np-ink);min-height:40px}
+.np-op-filters{display:flex;align-items:end;gap:12px 16px;flex-wrap:wrap;margin:16px 0}
+.np-op-filters label,.np-op-preferences label{display:flex;flex-direction:column;gap:6px;font-size:var(--np-text-label, 12px);font-weight:500;color:var(--np-ink-soft)}
+.np-op-filters input,.np-op-filters select,.np-op-preferences select{padding:0 12px;border:1px solid var(--np-border-control);border-radius:var(--np-radius-sm);background:var(--np-surface);color:var(--np-ink);height:var(--np-control-h, 36px);min-height:var(--np-control-h, 36px)}
 .np-op-status{min-height:24px;color:var(--np-muted)}
 .np-op-list{margin:16px 0}
 .np-op-dialog{width:min(690px,calc(100vw - 32px));max-height:88vh;overflow:auto;padding:24px;border:1px solid var(--np-border);border-radius:var(--np-radius-md);color:var(--np-ink);background:var(--np-surface-elevated)}

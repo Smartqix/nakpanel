@@ -5,11 +5,12 @@ import "time"
 const OpInspectSiteReadiness = "inspect_site_readiness"
 
 type InspectSiteReadinessReq struct {
-	SiteID         int64  `json:"site_id"`
-	SubscriptionID int64  `json:"subscription_id"`
-	Username       string `json:"username"`
-	Domain         string `json:"domain"`
-	PHPVersion     string `json:"php_version"`
+	Delivery       WebDelivery `json:"delivery"`
+	SiteID         int64       `json:"site_id"`
+	SubscriptionID int64       `json:"subscription_id"`
+	Username       string      `json:"username"`
+	Domain         string      `json:"domain"`
+	PHPVersion     string      `json:"php_version"`
 }
 type ReadinessCheck struct {
 	Code   string `json:"code"`

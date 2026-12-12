@@ -80,21 +80,21 @@ templ operationsRows(page operations.Page, tab string) {
 @tonePill(operationsStateLabel(string(task.State)),taskTone(string(task.State)))<time>{ formatRelativeLabel(task.UpdatedAt) }</time></article>
 }
   if len(page.Tasks)==0 {
-<p class="np-empty">No tasks match this view.</p>
+@emptyState("activity", "No tasks match this view.", "Active and recent background jobs appear here.")
 }
  case "history":
   for _, event:=range page.History {
 <article class="np-op-row" data-np-op-row-id={ formatJobID(event.ID) }><div><strong>{ event.Summary }</strong><p>{ operationsEventLabel(event.Kind) }</p></div><time title={ formatTime(event.CreatedAt) }>{ formatRelativeLabel(event.CreatedAt) }</time></article>
 }
   if len(page.History)==0 {
-<p class="np-empty">No history matches this view.</p>
+@emptyState("activity", "No history matches this view.", "Completed operations and verified audit events appear here.")
 }
  case "inbox":
   for _, n:=range page.Notifications {
 @notificationRow(n,false,notificationNow(page))
 }
   if len(page.Notifications)==0 {
-<p class="np-empty">Your inbox is clear.</p>
+@emptyState("bell", "Your inbox is clear.", "Service alerts and account notices appear here when attention is needed.")
 }
  default:
   for _, i:=range page.Issues {
@@ -102,7 +102,7 @@ templ operationsRows(page operations.Page, tab string) {
 <span class="np-sr-only">{ i.Severity } severity: </span>@tonePill(operationsStateLabel(i.State),operationsIssueTone(i.Severity))<time>{ formatRelativeLabel(i.ObservedAt) }</time></article>
 }
   if len(page.Issues)==0 {
-<p class="np-empty">No issues match this view.</p>
+@emptyState("shield-check", "No issues match this view.", "Checked services and hosting resources currently have no open issues.")
 }
  }
 }

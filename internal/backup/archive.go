@@ -322,6 +322,7 @@ func CheckArchiveIntegrity(src io.Reader, key []byte) error {
 		return err
 	}
 	var manifest Manifest
+	var coverage ArchiveCoverage
 	manifestSeen := false
 	var snapshot, mysqlSnapshot string
 	mysqlConfigs := map[string][]byte{}
@@ -342,6 +343,7 @@ func CheckArchiveIntegrity(src io.Reader, key []byte) error {
 		if err != nil {
 			return fmt.Errorf("archive integrity: %w", err)
 		}
+		coverage.Observe(header)
 		if manifest.RoundcubeMySQL != nil {
 			canonical := strings.TrimPrefix(filepath.Clean("/"+header.Name), "/")
 			protected := map[string]bool{TreePrefix + "etc/roundcube/debian-db.php": true, TreePrefix + "etc/roundcube/debian-db-roundcube.php": true, TreePrefix + "etc/roundcube/config.inc.php": true, TreePrefix + strings.TrimPrefix(RoundcubePackageConfigPath, "/"): true, RoundcubeMySQLDumpName: true}
@@ -426,6 +428,12 @@ func CheckArchiveIntegrity(src io.Reader, key []byte) error {
 		} else if _, err := io.Copy(io.Discard, reader); err != nil {
 			return fmt.Errorf("archive integrity: %w", err)
 		}
+	}
+	if !manifestSeen {
+		return errors.New("backup: manifest missing")
+	}
+	if err := coverage.Validate(manifest); err != nil {
+		return err
 	}
 	// Authenticate the complete encrypted stream before inspecting database bytes.
 	if err := reader.Finish(); err != nil {

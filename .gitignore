@@ -2,3 +2,6 @@
 /smtpsink
 /panel
 .DS_Store
+
+# Local reports, screenshots, and signed test archives stay on the workstation.
+/output/

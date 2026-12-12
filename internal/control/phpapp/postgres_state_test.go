@@ -22,7 +22,7 @@ func TestPostgresSubscriptionWorkerBudgetAndProductionMutationGuards(t *testing.
 CREATE TABLE billing_accounts(subscription_id BIGINT PRIMARY KEY,provisioning_state TEXT NOT NULL);
 CREATE TABLE customers(id BIGINT PRIMARY KEY,login_user_id BIGINT,reseller_id BIGINT,email TEXT NOT NULL DEFAULT '',status TEXT NOT NULL);
 CREATE TABLE subscriptions(id BIGINT PRIMARY KEY,customer_id BIGINT NOT NULL,status TEXT NOT NULL);
-CREATE TABLE sites(id BIGINT PRIMARY KEY,subscription_id BIGINT NOT NULL,customer_id BIGINT NOT NULL,desired_status TEXT NOT NULL);
+CREATE TABLE sites(id BIGINT PRIMARY KEY,subscription_id BIGINT NOT NULL,customer_id BIGINT NOT NULL,desired_status TEXT NOT NULL,web_mode text default '');
 CREATE TABLE reseller_accounts(id BIGINT PRIMARY KEY,status TEXT NOT NULL);
 CREATE TABLE reseller_subscriptions(reseller_id BIGINT NOT NULL,status TEXT NOT NULL);
 CREATE TABLE river_job(kind TEXT NOT NULL,state TEXT NOT NULL,args JSONB NOT NULL);
@@ -359,7 +359,7 @@ INSERT INTO php_applications VALUES(9,2,NULL,NULL,'pending','',1,'pending','',NU
 
 func TestPostgresHostingModeRuntimeOwnership(t *testing.T) {
 	db := phpApplicationPostgres(t)
-	_, err := db.Exec(`CREATE TABLE sites(id bigint,subscription_id bigint,domain text,php_version text,desired_php_version text);
+	_, err := db.Exec(`CREATE TABLE sites(id bigint,subscription_id bigint,domain text,php_version text,desired_php_version text,web_mode text default '');
 CREATE TABLE subscriptions(id bigint,customer_id bigint);
 CREATE TABLE php_applications(id bigint,site_id bigint,subscription_id bigint,hosting_mode text,php_version text);
 INSERT INTO subscriptions VALUES(1,11),(2,22);
@@ -446,4 +446,51 @@ func phpApplicationPostgres(t *testing.T) *sql.DB {
 		admin.Close()
 	})
 	return db
+}
+
+func TestLaravelMigrationApproval(t *testing.T) {
+	db := phpApplicationPostgres(t)
+	_, err := db.Exec(`
+ CREATE TABLE backups(id bigint,site_id bigint,subscription_id bigint,status text,size_bytes bigint,archive_path text,checksum_sha256 text,completed_at timestamptz,database_names text[]);
+ CREATE TABLE databases(subscription_id bigint,db_name text,status text);
+ CREATE TABLE php_environment_bindings(application_id bigint,name text,plain_value text);
+ CREATE TABLE php_applications(id bigint,desired_revision bigint);
+ CREATE TABLE php_deployments(id bigint,application_id bigint,migration_backup_id bigint,status text,migration_claimed_at timestamptz);
+ INSERT INTO php_applications VALUES (1,2);
+ INSERT INTO php_deployments VALUES (3,1,4,'preparing',NULL);
+ INSERT INTO databases VALUES (5,'example','active');
+ INSERT INTO php_environment_bindings VALUES (1,'DB_DATABASE','example'),(1,'DB_HOST','localhost');
+ INSERT INTO backups VALUES (4,6,5,'active',1024,'/backup',repeat('a',64),now(),ARRAY['example']);
+ `)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := types.PHPApplicationSpec{ApplicationID: 1, SiteID: 6, SubscriptionID: 5, FrameworkProfile: types.PHPFrameworkLaravel, PublicPath: "public", RepositoryRef: strings.Repeat("a", 40)}
+	if _, err = migrationBackup(context.Background(), db, spec, "main", 0); err == nil {
+		t.Fatal("branch accepted")
+	}
+	for _, change := range []string{"site_id=9", "subscription_id=9", "status='pending'", "database_names=ARRAY['other']", "completed_at=now()-interval '2 hours'", "checksum_sha256=''"} {
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec("UPDATE backups SET " + change); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = migrationBackup(context.Background(), tx, spec, spec.RepositoryRef, 0); err == nil {
+			t.Error(change)
+		}
+		tx.Rollback()
+	}
+	args := DeployPHPReleaseArgs{ApplicationID: 1, DeploymentID: 3, DesiredRevision: 2, MigrationBackupID: 4}
+	store := &SQLStore{db: db}
+	if args.InsertOpts().MaxAttempts != 1 {
+		t.Fatal("migration replay allowed")
+	}
+	if err = store.claimMigration(context.Background(), args, spec); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.claimMigration(context.Background(), args, spec); err == nil {
+		t.Fatal("approval reused")
+	}
 }

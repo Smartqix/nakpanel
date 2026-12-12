@@ -34,7 +34,7 @@ func TestMailQualificationRunsRealBrowserAndTrustedProtocolsWithoutPublishingSta
 		t.Fatal(err)
 	}
 	script := string(data)
-	for _, want := range []string{"assert_current_vm_identity", "mail-workspace-live-verify.cjs", "NAKPANEL_QA_STAGE=prepare", "NAKPANEL_QA_STAGE=scope", "NAKPANEL_QA_STAGE=cleanup", "mail-workspace-protocol-verify.py", "NAKPANEL_QA_MAIL_CA_FILE=/etc/stalwart/tls/cert.pem", "mktemp -d", "chmod 700", "phase29-fixtures.tsv"} {
+	for _, want := range []string{"assert_current_vm_identity", "mail-workspace-live-verify.cjs", "NAKPANEL_QA_STAGE=prepare", "NAKPANEL_QA_STAGE=scope", "NAKPANEL_QA_STAGE=cleanup", "mail-workspace-protocol-verify.py", "NAKPANEL_QA_MAIL_CA_FILE=/usr/local/share/ca-certificates/nakpanel-mail-qa.crt", "mktemp -d", "chmod 700", "phase29-fixtures.tsv"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("missing real Mail gate %s", want)
 		}

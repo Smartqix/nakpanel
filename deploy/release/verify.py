@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 BINARIES = ('bin/panel', 'bin/agent', 'bin/panelctl')
-REQUIRED = (*BINARIES, 'VERSION', 'go.mod', 'go.sum', 'Makefile', 'deploy/install/install.sh')
+REQUIRED = (*BINARIES, 'VERSION', 'go.mod', 'go.sum', 'Makefile', 'deploy/install/install.sh', 'deploy/release/GO_VERSION')
 
 
 def inspect_elf(path, architecture):
@@ -63,7 +63,9 @@ def verify_bundle(root, public_key, version, architecture, allow_development=Fal
     manifest = json.loads((root / 'manifest.json').read_text(), object_pairs_hook=_json_no_duplicates)
     if manifest.get('schema_version') != 1 or manifest.get('version') != version:
         raise ValueError('manifest schema/application version mismatch')
-    if manifest.get('development', False) is not False and not allow_development:
+    if not isinstance(manifest.get('development'), bool):
+        raise ValueError('manifest must explicitly declare development status')
+    if manifest['development'] and not allow_development:
         raise ValueError('development bundle is not a production release')
     baseline = {'amd64': 'v1', 'arm64': 'v8.0'}[architecture]
     if manifest.get('architecture') != architecture or manifest.get('cpu_baseline') != baseline or manifest.get('os') != 'linux' or manifest.get('cgo_enabled') is not False:
@@ -97,6 +99,8 @@ def verify_bundle(root, public_key, version, architecture, allow_development=Fal
         raise ValueError('manifest file set does not match staged files')
     if (root / 'VERSION').read_text().strip() != version:
         raise ValueError('VERSION asset does not match manifest')
+    if 'go' + (root / 'deploy/release/GO_VERSION').read_text().strip() != manifest['go_toolchain']:
+        raise ValueError('signed toolchain pin does not match manifest')
     for binary in BINARIES:
         inspect_elf(root / binary, architecture)
     return manifest

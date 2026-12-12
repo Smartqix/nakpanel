@@ -81,12 +81,15 @@ func TestRestoreConvergenceIncludesDeduplicatedResourceJobs(t *testing.T) {
 	}
 	defer db.Close()
 	s := &Service{db: db}
-	m.ExpectQuery(`SELECT r.status`).WithArgs(int64(7)).WillReturnRows(sqlmock.NewRows([]string{"status", "sites_total", "sites_ok", "last_error", "job_state"}).AddRow("active", 0, 0, "", "completed"))
-	m.ExpectQuery(`SELECT`).WithArgs(int64(7), "[8]").WillReturnRows(sqlmock.NewRows([]string{"pending", "failed", "attention"}).AddRow(1, 0, 0))
-	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
-	defer cancel()
-	if e = s.WaitRestoreConvergence(ctx, 7, time.Second, 8); e == nil {
-		t.Fatal("deduplicated pending job was skipped")
+	// A completed reconciliation cannot finish restore while a required job is pending.
+	// Verify both polls without relying on a sub-millisecond database response.
+	for _, pending := range []int{1, 0} {
+		m.ExpectQuery(`SELECT r.status`).WithArgs(int64(7)).WillReturnRows(sqlmock.NewRows([]string{"status", "sites_total", "sites_ok", "last_error", "job_state"}).AddRow("active", 0, 0, "", "completed"))
+		m.ExpectQuery(`SELECT`).WithArgs(int64(7), "[8]").WillReturnRows(sqlmock.NewRows([]string{"pending", "failed", "attention"}).AddRow(pending, 0, 0))
+
+	}
+	if e = s.WaitRestoreConvergence(context.Background(), 7, 5*time.Second, 8); e != nil {
+		t.Fatal(e)
 	}
 	if e = m.ExpectationsWereMet(); e != nil {
 		t.Fatal(e)

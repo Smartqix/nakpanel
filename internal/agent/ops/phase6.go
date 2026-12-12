@@ -738,6 +738,9 @@ func (p *WebmailProvisioner) ConfigureWebmail(ctx context.Context, req types.Con
 		if site.ValidateDomain(p.tlsHostname) != nil {
 			return types.ConfigureWebmailResult{}, errors.New("invalid webmail TLS hostname")
 		}
+		if p.mailTLSHostname == "" {
+			return types.ConfigureWebmailResult{}, errors.New("shared webmail requires a mail TLS hostname")
+		}
 		if normalized.Hostname == p.tlsHostname {
 			for _, path := range []string{p.tlsCertPath, p.tlsKeyPath} {
 				if !filepath.IsAbs(path) || strings.ContainsAny(path, "\x00\r\n\t ;{}") {
@@ -768,20 +771,35 @@ func (p *WebmailProvisioner) ConfigureWebmail(ctx context.Context, req types.Con
 	}
 	configPath := filepath.Join(p.availableDir, normalized.Hostname+".conf")
 	enabledPath := filepath.Join(p.enabledDir, normalized.Hostname+".conf")
+	siteConfigMutationMu.Lock()
+	defer siteConfigMutationMu.Unlock()
+	snapshots, err := snapshotFiles([]string{configPath, enabledPath})
+	if err != nil {
+		return types.ConfigureWebmailResult{}, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = restoreSnapshots(snapshots)
+		}
+	}()
 	if err := writeFileAtomic(configPath, []byte(rendered), 0o644); err != nil {
 		return types.ConfigureWebmailResult{}, fmt.Errorf("write webmail nginx config: %w", err)
 	}
 	if err := ensureSymlink(configPath, enabledPath); err != nil {
 		return types.ConfigureWebmailResult{}, fmt.Errorf("enable webmail nginx config: %w", err)
 	}
-	if err := p.writeRoundcubeConfig(); err != nil {
-		return types.ConfigureWebmailResult{}, err
+	if p.mailTLSHostname != "" {
+		if err := p.writeRoundcubeConfig(); err != nil {
+			return types.ConfigureWebmailResult{}, err
+		}
 	}
 	if p.reloader != nil {
 		if err := p.reloader.ReloadService(ctx, "nginx"); err != nil {
 			return types.ConfigureWebmailResult{}, err
 		}
 	}
+	committed = true
 	return types.ConfigureWebmailResult{Hostname: normalized.Hostname, ConfigPath: configPath, EnabledPath: enabledPath}, nil
 }
 
@@ -790,7 +808,7 @@ func (p *WebmailProvisioner) ConfigureWebmail(ctx context.Context, req types.Con
 // session key is generated once and reused; the rendered file is readable by
 // the PHP pool group only.
 func (p *WebmailProvisioner) writeRoundcubeConfig() error {
-	if p.mailTLSHostname != "" && site.ValidateDomain(p.mailTLSHostname) != nil {
+	if site.ValidateDomain(p.mailTLSHostname) != nil {
 		return errors.New("invalid mail TLS hostname")
 	}
 	desKey, err := p.ensureDESKey()
@@ -833,15 +851,17 @@ func (p *WebmailProvisioner) ensureDESKey() (string, error) {
 	return key, nil
 }
 
-func RenderRoundcubeConfig(desKey string, tlsHostname ...string) string {
-	sslOptions := "['ssl' => ['verify_peer' => false, 'verify_peer_name' => false, 'allow_self_signed' => true]]"
-	if len(tlsHostname) > 0 && tlsHostname[0] != "" && site.ValidateDomain(tlsHostname[0]) == nil {
-		sslOptions = fmt.Sprintf("['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false, 'peer_name' => '%s']]", tlsHostname[0])
+func RenderRoundcubeConfig(desKey, tlsHostname string) string {
+	if site.ValidateDomain(tlsHostname) != nil {
+		return ""
 	}
+	sslOptions := fmt.Sprintf("['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false, 'peer_name' => '%s']]", tlsHostname)
 	return fmt.Sprintf(`<?php
 // Managed by nakpanel (configure_webmail). Do not edit: regenerated from panel intent.
 include_once("/etc/roundcube/debian-db-roundcube.php");
-$config['imap_host'] = 'tls://127.0.0.1:143';
+$config['force_https'] = true;
+$config['session_secure'] = true;
+$config['imap_host'] = 'ssl://127.0.0.1:993';
 $config['smtp_host'] = 'tls://127.0.0.1:587';
 $config['smtp_user'] = '%%u';
 $config['smtp_pass'] = '%%p';
@@ -854,27 +874,18 @@ $config['smtp_conn_options'] = %s;
 `, desKey, sslOptions, sslOptions)
 }
 
-func RenderWebmailNginxConfig(req types.ConfigureWebmailReq) string {
-	return renderWebmailNginxConfig(req, distroPHPRuntime("8.5").ManagedSocket)
-}
-func renderWebmailNginxConfig(req types.ConfigureWebmailReq, socket string) string {
+func renderWebmailNginxConfig(req types.ConfigureWebmailReq, shared string) string {
+	action := "503"
+	if site.ValidateDomain(shared) == nil {
+		action = "302 https://" + shared + "/"
+	}
 	return fmt.Sprintf(`server {
     listen 80;
     listen [::]:80;
-    server_name %[1]s;
-    root %[2]s;
-    index index.php index.html;
-
-    location / {
-        try_files $uri $uri/ /index.php?$query_string;
-    }
-
-    location ~ \.php$ {
-        include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:%[3]s;
-    }
+    server_name %s;
+    return %s;
 }
-`, req.Hostname, req.RoundcubeRoot, socket)
+`, req.Hostname, action)
 }
 
 func renderWebmailTLSNginxConfig(req types.ConfigureWebmailReq, certPath, keyPath string) string {
@@ -894,6 +905,9 @@ server {
     ssl_certificate %[3]s;
     ssl_certificate_key %[4]s;
     ssl_protocols TLSv1.2 TLSv1.3;
+    add_header X-Nakpanel-Webmail roundcube always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    location ~* ^/(config|temp|logs|installer|bin|SQL|vendor)(/|$) { deny all; }
     root %[2]s;
     index index.php index.html;
     location / {
@@ -925,7 +939,7 @@ func (p *WebmailProvisioner) renderWebmailConfig(req types.ConfigureWebmailReq, 
 	if tls {
 		return renderWebmailTLSNginxConfigWithSocket(req, cert, key, runtime.ManagedSocket), nil
 	}
-	return renderWebmailNginxConfig(req, runtime.ManagedSocket), nil
+	return renderWebmailNginxConfig(req, p.tlsHostname), nil
 }
 
 func normalizeWebmailRequest(req types.ConfigureWebmailReq, defaultRoot string) (types.ConfigureWebmailReq, error) {
@@ -1215,7 +1229,7 @@ func RenderDNSZoneIncludeRequest(req types.ConfigureDNSZoneReq, zonePath string)
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "zone %q {\n", req.Domain)
 	if req.Mode == "secondary" {
-		builder.WriteString("    type slave;\n    masters {\n")
+		fmt.Fprintf(&builder, "    type slave;\n    file %q;\n    allow-transfer { none; };\n    masters {\n", "/var/cache/bind/nakpanel-secondary-"+req.Domain)
 		for _, primary := range req.UpstreamPrimaries {
 			fmt.Fprintf(&builder, "        %s;\n", primary)
 		}
@@ -1225,6 +1239,18 @@ func RenderDNSZoneIncludeRequest(req types.ConfigureDNSZoneReq, zonePath string)
 		if len(req.TransferCIDRs) == 0 {
 			builder.WriteString("    allow-transfer { none; };\n")
 		} else {
+			var peers []string
+			for _, cidr := range req.TransferCIDRs {
+				ip, network, err := net.ParseCIDR(cidr)
+				if err == nil {
+					if ones, bits := network.Mask.Size(); ones == bits {
+						peers = append(peers, ip.String())
+					}
+				}
+			}
+			if len(peers) > 0 {
+				fmt.Fprintf(&builder, "    notify yes;\n    also-notify { %s; };\n", strings.Join(peers, "; "))
+			}
 			builder.WriteString("    allow-transfer {\n")
 			for _, cidr := range req.TransferCIDRs {
 				fmt.Fprintf(&builder, "        %s;\n", cidr)

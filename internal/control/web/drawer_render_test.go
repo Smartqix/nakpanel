@@ -114,23 +114,15 @@ func TestSubscriptionInlineFormsMoveIntoDrawers(t *testing.T) {
 	}
 }
 
-func TestSubscriptionAddDomainKeepsFallbackAndPrefillsWhenShellDialogPresent(t *testing.T) {
-	for _, present := range []bool{true, false} {
-		html := renderDrawerComponent(t, subscriptionObjectHead(auth.SessionUser{Role: auth.RoleAdmin}, detailFixture().Subscriptions[0], detailFixture(), DashboardActions{CanCreateSite: true}, WorkspaceView{Route: map[bool]string{true: "subscription-detail", false: "site-new"}[present]}))
-		var addDomain string
-		for _, anchor := range regexp.MustCompile(`(?s)<a\b.*?</a>`).FindAllString(html, -1) {
-			if strings.Contains(anchor, "Add Domain") {
-				addDomain = anchor
-			}
+func TestSubscriptionAddDomainOpensScopedHostingChoices(t *testing.T) {
+	for _, support := range []int64{0, 88} {
+		html := renderDrawerComponent(t, subscriptionObjectHead(auth.SessionUser{Role: auth.RoleAdmin}, detailFixture().Subscriptions[0], detailFixture(), DashboardActions{CanCreateSite: true}, WorkspaceView{Route: "subscription-detail", SupportCustomerID: support}))
+		want := "/sites/new"
+		if support > 0 {
+			want = "/support/customers/88/site-new"
 		}
-		if !strings.Contains(addDomain, `href="/sites/new?subscription_id=42&amp;type=php"`) {
-			t.Fatalf("fallback link missing: %s", addDomain)
-		}
-		if strings.Contains(addDomain, `data-np-dialog-open="site-dialog"`) != present || strings.Contains(addDomain, "data-np-dialog-prefill=") != present {
-			t.Fatalf("dialog trigger availability mismatch: %s", addDomain)
-		}
-		if present && !strings.Contains(addDomain, `subscription_id&#34;:&#34;42`) {
-			t.Fatalf("missing subscription prefill: %s", addDomain)
+		if !strings.Contains(html, `href="`+want+`?subscription_id=42&amp;type=php"`) || strings.Contains(html, `data-np-dialog-open="site-dialog"`) {
+			t.Error("subscription creation must reach the full chooser", support)
 		}
 	}
 }

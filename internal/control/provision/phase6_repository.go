@@ -471,6 +471,16 @@ func (r *SQLPhase6Repository) ConfigureWebmail(ctx context.Context, ownerID int6
 		return 0, err
 	}
 	hostname := "webmail." + site.domain
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,3241))`, hostname); err != nil {
+		return 0, err
+	}
+	var occupied bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sites WHERE domain=$1)`, hostname).Scan(&occupied); err != nil {
+		return 0, err
+	}
+	if occupied {
+		return 0, ErrDomainReserved
+	}
 	var id int64
 	if err := tx.QueryRowContext(ctx, `INSERT INTO webmail_hosts (owner_user_id, site_id, hostname, status, last_error)
 VALUES ($1, $2, $3, 'pending', '')

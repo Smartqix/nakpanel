@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import hashlib
 from html.parser import HTMLParser
 import http.cookiejar
+import http.client
 import imaplib
 import ipaddress
 import json
@@ -23,6 +24,7 @@ from pathlib import Path
 import re
 import secrets
 import signal
+import socket
 import ssl
 import stat
 import subprocess
@@ -36,6 +38,21 @@ import urllib.request
 
 class QualificationError(RuntimeError):
     """Only a fixed, non-sensitive error code may reach output/receipts."""
+
+
+class FixtureHTTPS(urllib.request.HTTPSHandler):
+    """Connect only to the owned guest while verifying the virtual host and SNI."""
+    def __init__(self, address, ca_file):
+        super().__init__(context=ssl.create_default_context(cafile=str(ca_file)))
+        self.address = address
+
+    def https_open(self, request):
+        def connect(host, **kwargs):
+            connection = http.client.HTTPSConnection(host, **kwargs)
+            connection._create_connection = lambda target, *args, **kw: socket.create_connection(
+                (self.address, target[1]), *args, **kw)
+            return connection
+        return self.do_open(connect, request, context=self._context)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -108,9 +125,7 @@ class Body(HTMLParser):
 class Inbox:
     def __init__(self, host, mailbox, password, ca_file, remaining):
         context = ssl.create_default_context(cafile=str(ca_file))
-        # The VM-identity-checked Stalwart certificate is the explicit trust
-        # anchor. Transport uses its private IP rather than its DNS hostname.
-        context.check_hostname = False
+        # The owned fixture includes the guest IP in its certificate SAN.
         self.client = imaplib.IMAP4_SSL(host, 993, ssl_context=context, timeout=min(10, remaining()))
         self.remaining = remaining
         self.mailbox = mailbox.lower()
@@ -185,10 +200,12 @@ class Inbox:
 def qualify(base_url, host, mailbox, password, receipt_dir, *, ca_file=None,
             timeout=120, poll_interval=1, inbox_factory=None, cancel_deadline=None):
     endpoint = urllib.parse.urlsplit(base_url)
-    if endpoint.scheme != "http" or endpoint.path not in {"", "/"} or endpoint.query or endpoint.fragment or endpoint.username:
+    # Cleartext is restricted to loopback protocol unit tests.
+    if endpoint.scheme not in {"http", "https"} or endpoint.path not in {"", "/"} or endpoint.query or endpoint.fragment or endpoint.username:
         raise QualificationError("invalid-endpoint")
     try:
-        private = ipaddress.ip_address(endpoint.hostname).is_private
+        address = ipaddress.ip_address(endpoint.hostname)
+        private = address.is_private and (endpoint.scheme == "https" or address.is_loopback)
     except ValueError:
         private = False
     if not private or not re.fullmatch(r"[A-Za-z0-9._-]+@[A-Za-z0-9.-]+\.test", mailbox) or host != "webmail." + mailbox.split("@", 1)[1] or timeout <= 0 or poll_interval <= 0:
@@ -233,12 +250,16 @@ def qualify(base_url, host, mailbox, password, receipt_dir, *, ca_file=None,
 
     inbox = None
     try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        virtual = "http://" + host + "/"
+        handlers = [urllib.request.ProxyHandler({}), NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())]
+        virtual = endpoint.scheme + "://" + host + "/"
+        if endpoint.scheme == "https":
+            handlers.append(FixtureHTTPS(endpoint.hostname, ca_file))
+            base_url = virtual
+        opener = urllib.request.build_opener(*handlers)
 
         def local_path(value):
             target = urllib.parse.urlsplit(urllib.parse.urljoin(virtual, value))
-            if target.scheme != "http" or target.netloc != host or target.username or target.fragment:
+            if target.scheme != endpoint.scheme or target.netloc != host or target.username or target.fragment:
                 raise QualificationError("unsafe-redirect")
             return (target.path or "/") + ("?" + target.query if target.query else "")
 
