@@ -40,7 +40,7 @@ wait_done
 operation fetch
 first="$(jq -r '.repository.fetched_revision' "$tmp/status")"
 [[ "$first" =~ ^[a-f0-9]{40}$ ]]
-[[ "$(jq -r '.repository.deployed_revision' "$tmp/status")" == '' ]]
+[[ "$(jq -r '.repository.deployed_revision // ""' "$tmp/status")" == '' ]]
 operation preview --data-urlencode "revision=$first"
 operation deploy --data-urlencode "revision=$first" --data-urlencode 'confirm=yes'
 [[ "$(jq -r '.repository.deployed_revision' "$tmp/status")" == "$first" ]]

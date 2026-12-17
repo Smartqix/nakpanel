@@ -7,6 +7,7 @@ source "${SCRIPT_DIR}/common.sh"
 VM_NAME="${NAKPANEL_MULTIPASS_VM}"
 VM_IP="$(vm_ip)"
 RUN_ID="${V2_RUN_ID:-$(date +%s)}"
+[[ "$RUN_ID" =~ ^[a-zA-Z0-9-]{1,28}$ ]] || { echo 'Use a short alphanumeric fixture ID' >&2; exit 1; }
 PLAN_NAME="V2 Journey ${RUN_ID}"
 SUB_NAME="V2 Journey ${RUN_ID}"
 DOMAIN="v2-wp-${RUN_ID}.test"
@@ -50,8 +51,8 @@ wp_cli() {
 login() {
   local cookie="$1" email="$2" password="$3"
   local status
-  status="$(curl --connect-timeout 5 --max-time 30 -sk -o /dev/null -w '%{http_code}' \
-    -c "${cookie}" -d "email=${email}" -d "password=${password}" \
+  status="$(printf %s "$password" | curl --connect-timeout 5 --max-time 30 -sk -o /dev/null -w '%{http_code}' \
+    -c "${cookie}" -d "email=${email}" --data-urlencode 'password@-' \
     "https://${VM_IP}:7443/login")"
   [[ "${status}" == 303 ]] || fail "${email} login returned ${status}"
 }
@@ -76,9 +77,20 @@ require_multipass
 curl --connect-timeout 5 --max-time 30 -skf "https://${VM_IP}:7443/healthz" >/dev/null || fail "panel is unavailable"
 
 login "${TMP_DIR}/admin.cookies" admin@nakpanel.test 'NakpanelAdmin!2026'
-login "${TMP_DIR}/client.cookies" client@nakpanel.test 'NakpanelClient!2026'
-CUSTOMER_ID="$(db "SELECT id FROM customers WHERE login_user_id=(SELECT id FROM users WHERE email='client@nakpanel.test')")"
-[[ "${CUSTOMER_ID}" =~ ^[0-9]+$ ]] || fail "seeded test customer is missing"
+# Public seed logins are disabled. Provision a separate customer through
+# the panel and leave those accounts unchanged.
+CLIENT_EMAIL="journey-${RUN_ID}-$(openssl rand -hex 5)@nakpanel.test"
+CLIENT_PASSWORD="$(openssl rand -hex 24)Aa!"
+status="$(post "${TMP_DIR}/admin.cookies" "${TMP_DIR}/customer.out" customers \
+  -d "customer_email=${CLIENT_EMAIL}" -d "customer_name=${SUB_NAME}")"
+[[ "${status}" == 303 ]] || fail "customer creation returned ${status}"
+CUSTOMER_ID="$(db "SELECT id FROM customers WHERE email='${CLIENT_EMAIL}' AND login_user_id IS NULL")"
+[[ "${CUSTOMER_ID}" =~ ^[0-9]+$ ]] || fail "test customer is missing"
+status="$(printf %s "${CLIENT_PASSWORD}" | post "${TMP_DIR}/admin.cookies" "${TMP_DIR}/client-login.out" customers/login \
+  -d "customer_id=${CUSTOMER_ID}" -d "email=${CLIENT_EMAIL}" --data-urlencode 'password@-')"
+[[ "${status}" == 303 ]] || fail "customer login creation returned ${status}"
+login "${TMP_DIR}/client.cookies" "${CLIENT_EMAIL}" "${CLIENT_PASSWORD}"
+unset CLIENT_PASSWORD
 
 echo "v2 journey: use isolated WordPress test plan and subscription"
 PLAN_ID="$(db "SELECT id FROM plans WHERE name='${PLAN_NAME}'")"
@@ -200,8 +212,10 @@ wait_for 'site restore' "SELECT status FROM restore_runs WHERE backup_id=${BACKU
 [[ "$(multipass_exec_short "${VM_NAME}" -- sudo stat -c '%a' "${DOCROOT}/wp-config.php" | tr -d '\r')" == 600 ]] || fail "restore exposed wp-config.php"
 
 echo "v2 journey: verify customer ownership and plan limit"
+OTHER_SITE_ID="$(db "SELECT s.id FROM sites s JOIN subscriptions sub ON sub.id=s.subscription_id WHERE sub.customer_id<>${CUSTOMER_ID} AND s.status='active' ORDER BY s.id LIMIT 1")"
+[[ "${OTHER_SITE_ID}" =~ ^[0-9]+$ ]] || fail "an active site belonging to another customer is required"
 [[ "$(curl --connect-timeout 5 --max-time 30 -sk -o /dev/null -w '%{http_code}' -b "${TMP_DIR}/client.cookies" "https://${VM_IP}:7443/sites/${SITE_ID}/wordpress")" == 200 ]] || fail "customer cannot see owned WordPress"
-[[ "$(curl --connect-timeout 5 --max-time 30 -sk -o /dev/null -w '%{http_code}' -b "${TMP_DIR}/client.cookies" "https://${VM_IP}:7443/sites/58/wordpress")" == 404 ]] || fail "customer can see another subscription's WordPress"
+[[ "$(curl --connect-timeout 5 --max-time 30 -sk -o /dev/null -w '%{http_code}' -b "${TMP_DIR}/client.cookies" "https://${VM_IP}:7443/sites/${OTHER_SITE_ID}/wordpress")" == 404 ]] || fail "customer can see another subscription's WordPress"
 limit_status="$(post "${TMP_DIR}/client.cookies" "${TMP_DIR}/limit.json" websites \
   -H 'X-Nakpanel-SPA: true' -H 'Accept: application/json' \
   -d "subscription_id=${SUBSCRIPTION_ID}" -d "domain=v2-limit-${RUN_ID}.test" -d 'website_type=wordpress' \

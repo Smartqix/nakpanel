@@ -37,7 +37,6 @@ printf '%s\n' "${TMPDIR}" >"${evidence}/hosted-tmpdir.log"
 df -h / | tee "${evidence}/disk-before.log"
 # These unused SDK trees belong to this disposable hosted VM only.
 sudo rm -rf /usr/share/dotnet /usr/local/lib/android /usr/share/swift /usr/local/.ghcup /opt/ghc /opt/hostedtoolcache/CodeQL /usr/lib/jvm /usr/local/share/powershell /usr/share/miniconda
-sudo docker system prune --all --force
 sudo apt-get update
 sudo apt-get install -y acl cpu-checker curl dnsutils jq make openssl python3 ubuntu-keyring gnupg
 # A normal failed Snap transaction can roll back its dependency download.

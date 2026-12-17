@@ -307,7 +307,7 @@ func TestHostedPreparationRejectsOtherHostsBeforeMutation(t *testing.T) {
 	for _, host := range []string{"self-hosted", "missing-actions"} {
 		t.Run(host, func(t *testing.T) {
 			root := t.TempDir()
-			for _, name := range []string{"sudo", "snap", "docker", "multipass"} {
+			for _, name := range []string{"sudo", "snap", "multipass"} {
 				if err := os.WriteFile(filepath.Join(root, name), []byte("#!/bin/sh\necho mutation >> \"$FIXTURE/mutations\"\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
@@ -508,7 +508,7 @@ case "$1" in
    snap-interrupted) exit 130;;
   esac
   ;;
- rm|docker|apt-get) :;;
+ rm|apt-get) :;;
  *) exit 96;;
 esac
 `,
