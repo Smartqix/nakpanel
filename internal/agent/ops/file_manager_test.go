@@ -322,3 +322,17 @@ func TestExtractConflictDoesNotPublishPartialArchive(t *testing.T) {
 		t.Fatalf("existing file changed: data=%q err=%v", data, readErr)
 	}
 }
+
+func TestManagedFileOwnershipPreservesOnlyInheritedWebGroup(t *testing.T) {
+	id := siteIdentity{uid: 5101, gid: 5101, webGID: 33}
+	if !acceptsFileOwnership(id, 5101, 5101) || !acceptsFileOwnership(id, 5101, 33) {
+		t.Fatal("tenant's own and inherited web group must be preserved")
+	}
+	if acceptsFileOwnership(id, 5102, 33) || acceptsFileOwnership(id, 5101, 5102) {
+		t.Fatal("foreign tenant or group accepted")
+	}
+	id.webGID = 0
+	if acceptsFileOwnership(id, 5101, 0) || acceptsFileOwnership(id, 5101, 33) {
+		t.Fatal("unmanaged root must not permit other groups")
+	}
+}

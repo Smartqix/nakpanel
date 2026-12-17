@@ -239,3 +239,15 @@ type ReconcilePHPWorkersArgs struct {
 
 type DeployPHPReleaseArgs = DeployPHPApplicationArgs
 type RollbackPHPReleaseArgs = RollbackPHPApplicationArgs
+
+// PHPApplicationTaskLimit is the systemd slice limit shared by the FPM
+// master, web request processes and queue workers for one application.
+func (p HostingPolicy) PHPApplicationTaskLimit() int {
+	if p.Resources.MaxTasks > 0 {
+		return p.Resources.MaxTasks
+	}
+	return 128
+}
+
+// Leave room for the FPM master and at least one on-demand web process.
+func (p HostingPolicy) PHPWorkerCapacity() int { return p.PHPApplicationTaskLimit() - 2 }

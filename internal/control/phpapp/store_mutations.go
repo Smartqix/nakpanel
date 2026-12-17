@@ -51,6 +51,28 @@ func runningSubscriptionWorkerProcessesTx(ctx context.Context, tx *sql.Tx, subsc
 	return processes, err
 }
 
+// The subscription quota spans sites, but each managed PHP application has
+// its own systemd slice. Only count workers sharing this site's PHP-FPM.
+func checkApplicationTasksTx(ctx context.Context, tx *sql.Tx, spec types.PHPApplicationSpec, excludeID int64, processes int) error {
+	workers, err := loadWorkerSpecsTx(ctx, tx, spec.ApplicationID)
+	if err != nil {
+		return err
+	}
+	return checkApplicationTasks(spec.Policy, workers, excludeID, processes)
+}
+
+func checkApplicationTasks(policy types.HostingPolicy, workers []types.PHPWorkerSpec, excludeID int64, processes int) error {
+	for _, worker := range workers {
+		if worker.WorkerID != excludeID && worker.DesiredState == "running" {
+			processes += worker.Processes
+		}
+	}
+	if processes > 0 && processes > policy.PHPWorkerCapacity() {
+		return fmt.Errorf("%w: %d running PHP workers need at least %d process slots including PHP-FPM, the application limit is %d", controlquota.ErrExceeded, processes, processes+2, policy.PHPApplicationTaskLimit())
+	}
+	return nil
+}
+
 func (s *SQLStore) UpsertEnvironment(ctx context.Context, actorID, siteID int64, input EnvironmentInput) (types.PHPEnvironmentVariable, error) {
 	input, err := validateEnvironment(input)
 	if err != nil {
@@ -184,6 +206,11 @@ func (s *SQLStore) UpsertWorker(ctx context.Context, actorID, siteID int64, inpu
 	if err != nil {
 		return types.PHPWorker{}, invalidInput(err)
 	}
+	if input.DesiredState == "running" {
+		if err = checkApplicationTasksTx(ctx, tx, record.spec, input.ID, input.Processes); err != nil {
+			return types.PHPWorker{}, invalidInput(err)
+		}
+	}
 	arguments, err := json.Marshal(input.Arguments)
 	if err != nil {
 		return types.PHPWorker{}, err
@@ -288,6 +315,9 @@ func (s *SQLStore) SetWorkerState(ctx context.Context, actorID, siteID, workerID
 			return err
 		}
 		if err = validateSubscriptionWorkerProcesses(record.spec.Policy, otherProcesses+processes); err != nil {
+			return err
+		}
+		if err = checkApplicationTasksTx(ctx, tx, record.spec, workerID, processes); err != nil {
 			return err
 		}
 	}

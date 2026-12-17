@@ -59,6 +59,7 @@ type FileManager struct {
 }
 
 type siteIdentity struct {
+	webGID   int
 	username string
 	uid      int
 	gid      int
@@ -1000,7 +1001,19 @@ func (m *FileManager) identity(siteID int64, username, domain string) (siteIdent
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return siteIdentity{}, errors.New("site document root must be a real directory")
 	}
-	return siteIdentity{username: username, uid: uid, gid: gid, groups: groups, root: resolvedRoot}, nil
+	// A managed document root passes its web group to new files via setgid.
+	// Keep that inherited group without granting the tenant group membership.
+	var webGID int
+	if info.Mode()&os.ModeSetgid != 0 {
+		if group, err := user.LookupGroup("www-data"); err == nil {
+			if g, err := strconv.Atoi(group.Gid); err == nil && g > 0 {
+				if st, ok := info.Sys().(*syscall.Stat_t); ok && int(st.Gid) == g {
+					webGID = g
+				}
+			}
+		}
+	}
+	return siteIdentity{username: username, uid: uid, gid: gid, groups: groups, root: resolvedRoot, webGID: webGID}, nil
 }
 
 func (m *FileManager) resolve(id siteIdentity, rel string, allowMissing, followFinal bool) (string, error) {
@@ -1201,7 +1214,11 @@ func chownOpenFile(file *os.File, id siteIdentity) error {
 
 func ownedByIdentity(info os.FileInfo, id siteIdentity) bool {
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(stat.Uid) == id.uid && int(stat.Gid) == id.gid
+	return ok && acceptsFileOwnership(id, int(stat.Uid), int(stat.Gid))
+}
+
+func acceptsFileOwnership(id siteIdentity, uid, gid int) bool {
+	return uid == id.uid && (gid == id.gid || (id.webGID > 0 && gid == id.webGID))
 }
 
 func canEditOwnedFile(info os.FileInfo, id siteIdentity) bool {

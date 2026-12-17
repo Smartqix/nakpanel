@@ -1143,8 +1143,13 @@ func renderProFTPD(req types.EnsureFTPSReq, authPath, tlsDirectives string) stri
 	}
 	return fmt.Sprintf(`LoadModule mod_tls.c
 LoadModule mod_ident.c
+LoadModule mod_ls.c
+LoadModule mod_xfer.c
 ServerName "Nakpanel FTPS"
 ServerType standalone
+ControlsEngine off
+WtmpLog off
+TransferLog /var/log/proftpd/xferlog
 DefaultServer on
 Port 21
 UseIPv6 on

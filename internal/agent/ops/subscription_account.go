@@ -565,7 +565,11 @@ func (p *SubscriptionAccountProvisioner) EnsureSubscriptionAccount(ctx context.C
 			if err != nil {
 				return types.EnsureSubscriptionAccountResult{}, err
 			}
-			if err := p.sites.stopHostingPHP(ctx, types.CreateSiteReq{SiteID: domain.SiteID, Username: req.Username, Domain: domain.Domain, PHPVersion: version, SharedAccount: true}); err != nil {
+			if err := p.sites.stopHostingPHP(ctx, types.CreateSiteReq{
+				SiteID: domain.SiteID, Username: req.Username, Domain: domain.Domain,
+				PHPVersion: version, SharedAccount: true,
+				Limits: types.SiteResourceLimits{Delivery: domain.Delivery},
+			}); err != nil {
 				shutdownErr = errors.Join(shutdownErr, fmt.Errorf("stop domain %q before account setup: %w", domain.Domain, err))
 			}
 		}

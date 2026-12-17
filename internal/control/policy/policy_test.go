@@ -310,3 +310,25 @@ func TestValidateSiteWithinNamesSubscriptionCeiling(t *testing.T) {
 		t.Fatalf("site ceiling error = %q, want subscription-specific language", err)
 	}
 }
+
+func TestManagedPHPTaskCapacity(t *testing.T) {
+	p := testPolicy()
+	p.Permissions.ManagedPHPDeployments = true
+	p.Resources.MaxTasks = 1
+	if Validate(p) == nil {
+		t.Fatal("FPM master must be able to spawn a web process")
+	}
+	p.Resources.MaxTasks = 2
+	if err := Validate(p); err != nil {
+		t.Fatal(err)
+	}
+	p.Permissions.PHPWorkers = true
+	p.Resources.MaxPHPWorkers = 2
+	if Validate(p) == nil {
+		t.Fatal("workers cannot share two tasks with PHP-FPM")
+	}
+	p.Resources.MaxTasks = 3
+	if err := Validate(p); err != nil {
+		t.Fatal(err)
+	}
+}

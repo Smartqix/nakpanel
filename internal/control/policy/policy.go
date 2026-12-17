@@ -191,6 +191,14 @@ func Validate(p types.HostingPolicy) error {
 			return fmt.Errorf("%s cannot be less than -1", name)
 		}
 	}
+	if p.Permissions.ManagedPHPDeployments {
+		if p.PHPWorkerCapacity() < 0 {
+			return errors.New("managed PHP needs at least two process slots for PHP-FPM")
+		}
+		if p.Permissions.PHPWorkers && p.Resources.MaxPHPWorkers != 0 && p.PHPWorkerCapacity() < 1 {
+			return errors.New("managed PHP with queue workers needs at least three process slots, including two for PHP-FPM")
+		}
+	}
 	for name, value := range map[string]int{
 		"request_rate_per_second": p.Web.RequestRatePerSecond, "request_burst": p.Web.RequestBurst,
 		"max_connections": p.Web.MaxConnections, "max_execution_seconds": p.PHP.MaxExecutionSeconds,

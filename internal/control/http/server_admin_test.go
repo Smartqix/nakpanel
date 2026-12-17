@@ -510,3 +510,35 @@ func TestFocusedServerAdminWorkspacesReuseAdminSettingsPage(t *testing.T) {
 		t.Fatalf("reseller utilities = %d; body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+type freshInventoryAdmin struct {
+	phase26ServerAdminFake
+	fresh bool
+}
+
+func (a *freshInventoryAdmin) CachedServerInventory(context.Context) (*types.ServerInventory, bool) {
+	return &types.ServerInventory{Hostname: "snapshot.test"}, a.fresh
+}
+
+func TestInventoryOnlyReusesFreshSnapshotOnRead(t *testing.T) {
+	a := &freshInventoryAdmin{fresh: true}
+	a.inventory.Hostname = "live.test"
+	s := Server{serverAdmin: a}
+	for _, test := range []struct {
+		method string
+		fresh  bool
+		calls  int
+		host   string
+	}{
+		{http.MethodGet, true, 0, "snapshot.test"},
+		{http.MethodPost, true, 1, "live.test"},
+		{http.MethodGet, false, 2, "live.test"},
+	} {
+		a.fresh = test.fresh
+		w := httptest.NewRecorder()
+		live := s.writeServerInventory(w, httptest.NewRequest(test.method, "/tools-settings/inventory", nil))
+		if a.inspectCalls != test.calls || w.Code != 200 || !strings.Contains(w.Body.String(), test.host) || live != (test.host == "live.test") {
+			t.Fatalf("unexpected inventory response %d %s", a.inspectCalls, w.Body.String())
+		}
+	}
+}

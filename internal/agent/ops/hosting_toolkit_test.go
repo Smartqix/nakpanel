@@ -658,7 +658,7 @@ func TestRenderProFTPSRequiresTLSAndDisablesAnonymous(t *testing.T) {
 		TLSCertPath: "/etc/nakpanel/tls.crt", TLSKeyPath: "/etc/nakpanel/tls.key",
 		PublicAddress: "192.0.2.10",
 	}, "/etc/nakpanel/AuthUserFile", "TLSECCertificateFile /etc/nakpanel/tls.crt\nTLSECCertificateKeyFile /etc/nakpanel/tls.key")
-	for _, marker := range []string{"LoadModule mod_tls.c", "LoadModule mod_ident.c", "IdentLookups off", "TLSRequired on", "PassivePorts 49152 49252", "MasqueradeAddress 192.0.2.10", "DenyAll", "AuthPAM off", "TLSECCertificateFile /etc/nakpanel/tls.crt"} {
+	for _, marker := range []string{"LoadModule mod_tls.c", "LoadModule mod_ident.c", "LoadModule mod_ls.c", "LoadModule mod_xfer.c", "ControlsEngine off", "WtmpLog off", "TransferLog /var/log/proftpd/xferlog", "IdentLookups off", "TLSRequired on", "PassivePorts 49152 49252", "MasqueradeAddress 192.0.2.10", "DenyAll", "AuthPAM off", "TLSECCertificateFile /etc/nakpanel/tls.crt"} {
 		if !strings.Contains(rendered, marker) {
 			t.Errorf("ProFTPD config missing %q", marker)
 		}

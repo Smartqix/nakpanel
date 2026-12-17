@@ -130,6 +130,18 @@ func (s *Server) writeServerInventory(w http.ResponseWriter, r *http.Request) bo
 		writeSPAError(w, http.StatusServiceUnavailable, "Server inventory is unavailable")
 		return false
 	}
+	// The periodic inventory worker persists a two-minute snapshot. A read
+	// can reuse it during a busy deployment. Explicit refresh always goes live.
+	if r.Method == http.MethodGet {
+		if reader, ok := s.serverAdmin.(interface {
+			CachedServerInventory(context.Context) (*types.ServerInventory, bool)
+		}); ok {
+			if snapshot, fresh := reader.CachedServerInventory(r.Context()); fresh && snapshot != nil {
+				writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "inventory": snapshot, "cached": true})
+				return false
+			}
+		}
+	}
 	inventory, err := s.serverAdmin.InspectServer(r.Context())
 	if err != nil {
 		if errors.Is(err, serveradmin.ErrInventoryCacheFallback) {

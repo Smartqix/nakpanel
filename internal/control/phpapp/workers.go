@@ -92,6 +92,9 @@ func (s *SQLStore) loadForWorkerOperation(ctx context.Context, applicationID, re
 		return loaded, false, err
 	}
 	loaded.workerPolicyError = validateSubscriptionWorkerProcesses(loaded.record.spec.Policy, totalWorkerProcesses)
+	if loaded.workerPolicyError == nil {
+		loaded.workerPolicyError = checkApplicationTasks(loaded.record.spec.Policy, loaded.record.spec.Workers, 0, 0)
+	}
 	if loaded.workerPolicyError != nil {
 		// Keep the website serving while the worker-only shutdown bypasses start validation.
 		loaded.record.spec.Workers = nil

@@ -340,3 +340,15 @@ func TestSuspendedSubscriptionConvergenceNeverActivatesHosting(t *testing.T) {
 		})
 	}
 }
+
+func TestSuspendStaticAccountWithoutPHPUnit(t *testing.T) {
+	p, req, observer, _ := convergenceRuntimeFixture(t)
+	req.State = "suspended"
+	req.Domains[0].Delivery.Mode = "static"
+	if _, err := p.EnsureSubscriptionAccount(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if observer.stops != 0 || observer.phpStarts != 0 {
+		t.Fatalf("static-only subscription touched PHP: starts=%d stops=%d", observer.phpStarts, observer.stops)
+	}
+}

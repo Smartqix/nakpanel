@@ -93,6 +93,27 @@ chmod 0600 /etc/nakpanel/mysql-agent.cnf
 # never race it for port 21 or load an unrelated configuration.
 systemctl disable --now proftpd.service 2>/dev/null || true
 
+# Ubuntu confines both proftpd -t and the running FTPS service. Retain
+# operator additions and allow only the managed config and FTPS key paths.
+if [[ -f /etc/apparmor.d/proftpd ]]; then
+  install -d -m 0755 /etc/apparmor.d/local
+  local_profile=/etc/apparmor.d/local/proftpd
+  if ! grep -Fqx '# Nakpanel managed FTPS v1' "$local_profile" 2>/dev/null; then
+    cat >>"$local_profile" <<'PROFILE'
+
+# Nakpanel managed FTPS v1
+# ProFTPD enters the 2750 document root before switching to the tenant UID.
+capability dac_read_search,
+owner /etc/nakpanel/proftpd/{proftpd.conf,AuthUserFile} r,
+owner /etc/nakpanel/service-tls/*/{fullchain,privkey}.pem r,
+/att/proftpd/run/systemd/journal/dev-log w,
+PROFILE
+  fi
+  if systemctl is-active --quiet apparmor.service; then
+    apparmor_parser -r /etc/apparmor.d/proftpd
+  fi
+fi
+
 agent_env=/etc/nakpanel/agent.env
 touch "${agent_env}"
 chmod 0600 "${agent_env}"

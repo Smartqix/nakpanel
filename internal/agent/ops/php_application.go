@@ -532,10 +532,7 @@ func renderPHPApplicationSlice(spec types.PHPApplicationSpec) string {
 	if memory <= 0 {
 		memory = 512
 	}
-	tasks := spec.Policy.Resources.MaxTasks
-	if tasks <= 0 {
-		tasks = 128
-	}
+	tasks := spec.Policy.PHPApplicationTaskLimit()
 	return fmt.Sprintf(`[Unit]
 Description=Nakpanel aggregate PHP runtime limits for application %d
 
@@ -1615,28 +1612,61 @@ func (p *PHPApplicationProvisioner) activateRelease(ctx context.Context, spec ty
 			return err
 		}
 	}
-	if err := writeFileAtomic(fpmConfig, []byte(renderManagedFPMConfig(spec, documentRoot, filepath.Join(p.phpRunDir, fmt.Sprintf("site-%d.sock", spec.SiteID)))), 0o600); err != nil {
-		return err
-	}
-	if err := writeFileAtomic(slicePath, []byte(renderPHPApplicationSlice(spec)), 0o644); err != nil {
-		return rollback(err)
-	}
-	if err := writeFileAtomic(unitPath, []byte(renderManagedFPMUnit(spec, fpmConfig, environmentPath, marker.ReleasePath, filepath.Join(p.phpRunDir, fmt.Sprintf("site-%d.sock", spec.SiteID)), false, p.runtimeResolver)), 0o644); err != nil {
-		return rollback(err)
-	}
-	if err := writeFileAtomic(nginxPath, managedNginx, 0o644); err != nil {
-		return rollback(err)
-	}
-	for _, command := range [][]string{
-		runtimeFPMCommand(runtime, "-t", "-y", fpmConfig),
-		{"systemctl", "daemon-reload"},
-		{"systemctl", "restart", unitName},
-		{"nginx", "-t"},
-		{"systemctl", "reload", "nginx"},
-	} {
-		output, runErr := p.runner.Run(ctx, command[0], command[1:]...)
-		if runErr != nil {
-			return rollback(redactPHPError(fmt.Errorf("activate managed PHP release: %w: %s", runErr, strings.TrimSpace(string(output))), environment))
+	socket := filepath.Join(p.phpRunDir, fmt.Sprintf("site-%d.sock", spec.SiteID))
+	pool := renderManagedFPMConfig(spec, documentRoot, socket)
+	unit := renderManagedFPMUnit(spec, fpmConfig, environmentPath, marker.ReleasePath, socket, false, p.runtimeResolver)
+	slice := renderPHPApplicationSlice(spec)
+	live := p.phpRunDir == "/run/nakpanel-php" && socketListening(ctx, socket)
+	unchanged := live && matchesPHPArtifacts(snapshots, map[string]string{fpmConfig: pool, unitPath: unit, slicePath: slice, nginxPath: string(managedNginx)})
+	if !unchanged {
+		if err := writeFileAtomic(fpmConfig, []byte(pool), 0o600); err != nil {
+			return err
+		}
+		if err := writeFileAtomic(slicePath, []byte(slice), 0o644); err != nil {
+			return rollback(err)
+		}
+		if err := writeFileAtomic(unitPath, []byte(unit), 0o644); err != nil {
+			return rollback(err)
+		}
+		if err := writeFileAtomic(nginxPath, managedNginx, 0o644); err != nil {
+			return rollback(err)
+		}
+		run := func(command ...string) error {
+			output, runErr := p.runner.Run(ctx, command[0], command[1:]...)
+			if runErr != nil {
+				return redactPHPError(fmt.Errorf("activate managed PHP release: %w: %s", runErr, strings.TrimSpace(string(output))), environment)
+			}
+			return nil
+		}
+		if err = run(runtimeFPMCommand(runtime, "-t", "-y", fpmConfig)...); err != nil {
+			return rollback(err)
+		}
+		restart := func() error {
+			if err := run("systemctl", "daemon-reload"); err != nil {
+				return err
+			}
+			if err := run("systemctl", "restart", unitName); err != nil {
+				return err
+			}
+			if p.phpRunDir == "/run/nakpanel-php" {
+				return waitForUnixSocket(ctx, socket, 5*time.Second)
+			}
+			return nil
+		}
+		if live {
+			// Keep each release's document root and open_basedir paired throughout
+			// activation, rollback, and reconciliation. Never broaden open_basedir.
+			plan := SitePlan{SiteID: spec.SiteID, PHPFPMConfig: fpmConfig, PHPFPMSocket: socket, NginxConfig: nginxPath,
+				NginxProtectedConfig: filepath.Join(DefaultSitePathConfig().NginxProtectedDir, fmt.Sprintf("site-%d", spec.SiteID), "locations.conf")}
+			siteRuntime := SiteProvisioner{runner: p.runner, nginxTest: NewCommandNginxConfigTester(p.runner), reloader: NewSystemdReloader(SystemdReloaderOptions{Runner: p.runner, AllowedServices: []string{"nginx"}})}
+			err = siteRuntime.handoffPHP(ctx, plan, pool, unit, restart)
+		} else if err = restart(); err == nil {
+			if err = run("nginx", "-t"); err == nil {
+				err = run("systemctl", "reload", "nginx")
+			}
+		}
+		if err != nil {
+			return rollback(err)
 		}
 	}
 	healthAddress := "http://127.0.0.1" + spec.HealthPath
@@ -1719,10 +1749,7 @@ func renderManagedFPMUnit(spec types.PHPApplicationSpec, fpmConfig, environmentF
 	if memory <= 0 {
 		memory = 512
 	}
-	tasks := spec.Policy.Resources.MaxTasks
-	if tasks <= 0 {
-		tasks = 128
-	}
+	tasks := spec.Policy.PHPApplicationTaskLimit()
 	description := fmt.Sprintf("Nakpanel managed PHP-FPM for site %d", spec.SiteID)
 	slice := ""
 	if candidate {
@@ -1739,6 +1766,7 @@ Type=simple
 %sEnvironmentFile=%s
 %sExecStartPre=%s -t -y %s
 ExecStart=%s --nodaemonize -y %s
+KillSignal=SIGQUIT
 Restart=on-failure
 RestartSec=2s
 NoNewPrivileges=yes

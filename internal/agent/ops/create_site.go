@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-	"time"
 
 	"github.com/nakroteck/nakpanel/internal/site"
 	"github.com/nakroteck/nakpanel/internal/types"
@@ -555,7 +554,7 @@ func (p *SiteProvisioner) ApplySiteRuntime(ctx context.Context, req types.ApplyS
 		}
 		_ = restoreSnapshots(snapshots)
 		_ = p.reloader.ReloadService(context.Background(), current.PHPServiceName)
-		if current.PHPVersion != desired.PHPVersion {
+		if current.PHPServiceName != desired.PHPServiceName {
 			_ = p.reloader.ReloadService(context.Background(), desired.PHPServiceName)
 		}
 		_ = p.reloader.ReloadService(context.Background(), "nginx")
@@ -618,7 +617,7 @@ func (p *SiteProvisioner) ApplySiteRuntime(ctx context.Context, req types.ApplyS
 		if err = controller.StopService(ctx, desired.PHPServiceName); err != nil {
 			return err
 		}
-	} else if err = p.reloader.ReloadService(ctx, desired.PHPServiceName); err != nil {
+	} else if err = p.applySitePHP(ctx, desired, snapshots); err != nil {
 		return err
 	}
 	if current.PHPVersion != desired.PHPVersion && current.PHPServiceName != desired.PHPServiceName {
@@ -1005,6 +1004,7 @@ After=network.target
 Type=simple
 %sExecStartPre=%s -t -y %s
 ExecStart=%s --nodaemonize -y %s
+KillSignal=SIGQUIT
 Restart=on-failure
 RestartSec=2s
 NoNewPrivileges=yes
@@ -1145,6 +1145,13 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 		siteModes[plan.SiteHome] = 0o700
 	}
 	for path, mode := range siteModes {
+		if path == plan.Docroot {
+			info, statErr := os.Lstat(path)
+			if statErr != nil {
+				return statErr
+			}
+			mode |= info.Mode() & os.ModeSetgid
+		}
 		if err := os.Chmod(path, mode); err != nil {
 			return fmt.Errorf("chmod directory %q: %w", path, err)
 		}
@@ -1281,13 +1288,8 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 		}
 		return p.reloader.ReloadService(ctx, "nginx")
 	}
-	if err := p.reloader.ReloadService(ctx, plan.PHPServiceName); err != nil {
+	if err := p.applySitePHP(ctx, plan, snapshots); err != nil {
 		return err
-	}
-	if plan.SiteID > 0 && strings.HasPrefix(plan.PHPFPMSocket, "/run/") {
-		if err := waitForUnixSocket(ctx, plan.PHPFPMSocket, 3*time.Second); err != nil {
-			return fmt.Errorf("wait for dedicated PHP-FPM socket: %w", err)
-		}
 	}
 	if err := p.reloader.ReloadService(ctx, "nginx"); err != nil {
 		return err
@@ -1433,27 +1435,6 @@ func ensurePrivateSiteRuntimeArtifacts(plan SitePlan) error {
 		}
 	}
 	return nil
-}
-
-func waitForUnixSocket(ctx context.Context, path string, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		info, err := os.Stat(path)
-		if err == nil && info.Mode()&os.ModeSocket != 0 {
-			return nil
-		}
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("socket %q did not become ready", path)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
 }
 
 func (p *SiteProvisioner) validateSiteConfig(ctx context.Context, plan SitePlan, withPHP bool) error {
@@ -1831,7 +1812,13 @@ func (m *LinuxOwnershipManager) ChownRecursive(ctx context.Context, path, userna
 	// the tree (e.g. public_html/evil -> /etc) is re-owned as a link, not
 	// followed. "--" stops any path that looks like an option. This makes the
 	// symlink-safety local to our code instead of relying on chown's default.
-	output, err := m.runner.Run(ctx, "chown", "-h", "-R", "--", username+":"+username, path)
+	owner := username + ":" + username
+	// Published files already use the nginx read group. Resetting that group
+	// during reconciliation makes a live tree unreadable until the next walk.
+	if filepath.Base(path) == "public_html" {
+		owner = username
+	}
+	output, err := m.runner.Run(ctx, "chown", "-h", "-R", "--", owner, path)
 	if err != nil {
 		return fmt.Errorf("chown %q to %q: %w: %s", path, username, err, strings.TrimSpace(string(output)))
 	}

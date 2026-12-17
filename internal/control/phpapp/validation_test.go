@@ -160,3 +160,26 @@ func TestClassicSharedPathsAreAnArrayForNilAndEmptyRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestApplicationTasksLeaveWebCapacity(t *testing.T) {
+	policy := managedPolicy()
+	policy.Resources.MaxTasks = 4
+	workers := []types.PHPWorkerSpec{{WorkerID: 1, DesiredState: "running", Processes: 2}, {WorkerID: 2, DesiredState: "stopped", Processes: 10}}
+	if err := checkApplicationTasks(policy, workers, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkApplicationTasks(policy, workers, 2, 1); !errors.Is(err, quota.ErrExceeded) {
+		t.Fatalf("allowed a worker to consume the last web slot: %v", err)
+	}
+	policy.Resources.MaxTasks = 3
+	if err := checkApplicationTasks(policy, workers, 0, 0); !errors.Is(err, quota.ErrExceeded) {
+		t.Fatalf("reduced limit accepted: %v", err)
+	}
+	policy.Resources.MaxTasks = -1
+	if err := checkApplicationTasks(policy, workers, 0, 124); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkApplicationTasks(policy, workers, 0, 125); !errors.Is(err, quota.ErrExceeded) {
+		t.Fatal("ignored systemd default")
+	}
+}

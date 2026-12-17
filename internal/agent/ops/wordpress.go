@@ -185,6 +185,9 @@ func (p *WordPressProvisioner) InstallWordPress(ctx context.Context, req types.W
 			return types.WordPressOperationResult{}, errors.New("WordPress installation requires an empty document root")
 		}
 		if _, installedErr := p.runWP(ctx, req.Site, "core", "is-installed"); installedErr == nil {
+			if err = p.secureWordPressTree(root); err != nil {
+				return types.WordPressOperationResult{}, err
+			}
 			return types.WordPressOperationResult{Action: req.Action, Changed: false, Output: "WordPress installation already present"}, nil
 		}
 		passwordInput := []byte(credentials.AdminPassword + "\n")
@@ -233,7 +236,7 @@ func (p *WordPressProvisioner) InstallWordPress(ctx context.Context, req types.W
 		if err = p.secureWordPressTree(stage); err != nil {
 			return types.WordPressOperationResult{}, err
 		}
-		if err = activateWordPressStage(stage, root, req.OperationID); err != nil {
+		if err = activateWordPressStage(stage, root); err != nil {
 			return types.WordPressOperationResult{}, err
 		}
 	}
@@ -373,28 +376,13 @@ func (p *WordPressProvisioner) prepareWordPressStage(username, stage string) err
 	return nil
 }
 
-func activateWordPressStage(stage, root string, operationID int64) error {
-	parent := filepath.Dir(root)
-	previous := filepath.Join(parent, fmt.Sprintf(".nakpanel-wordpress-empty-%d", operationID))
-	if err := os.RemoveAll(previous); err != nil {
-		return fmt.Errorf("clear previous WordPress activation marker: %w", err)
-	}
-	if err := os.Rename(root, previous); err != nil {
-		return fmt.Errorf("prepare WordPress document root activation: %w", err)
-	}
-	if err := os.Rename(stage, root); err != nil {
-		if rollbackErr := os.Rename(previous, root); rollbackErr != nil {
-			return errors.Join(fmt.Errorf("activate WordPress document root: %w", err), fmt.Errorf("restore empty document root: %w", rollbackErr))
-		}
+// Both paths are siblings. An atomic exchange keeps the document root visible
+// through publication. The caller removes the displaced placeholder at stage.
+func activateWordPressStage(stage, root string) error {
+	if err := exchangeDirectories(stage, root); err != nil {
 		return fmt.Errorf("activate WordPress document root: %w", err)
 	}
-	if err := syncDir(parent); err != nil {
-		return fmt.Errorf("sync WordPress document root: %w", err)
-	}
-	if err := os.RemoveAll(previous); err != nil {
-		return fmt.Errorf("remove WordPress activation marker: %w", err)
-	}
-	return nil
+	return syncDir(filepath.Dir(root))
 }
 
 func randomWordPressSecret() (string, error) {
