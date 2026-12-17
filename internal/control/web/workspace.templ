@@ -837,7 +837,7 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 			} else if view.Tab == "staging" {
 				@domainStaging(item,subscription,data,view)
 			} else if view.Tab == "redis" {
-				@domainValkey(item,subscription,data,view)
+				@subscriptionCachePanel(subscription,data,view,item.ID)
 			} else if view.Tab == "mail" {
 				@domainMail(user, item, subscription, data, view)
 			} else if view.Tab == "mail-imports" && view.MailImports != nil {
@@ -1204,11 +1204,11 @@ templ domainPHPApplication(item dashboard.Site, subscription types.SubscriptionS
 		<section class="np-php-app" data-np-php-app data-np-php-mode={ string(workspace.Application.HostingMode) }>
 			<div class="np-section-heading np-php-app-heading"><div><span class="np-kicker">PHP Application</span><h2>{ phpHostingModeLabel(workspace.Application.HostingMode) }</h2><p>
 				if workspace.Application.HostingMode == types.PHPHostingModeManaged {
-					Immutable Git and Composer releases with health-gated activation and rollback.
+					Deploy from Git with Composer. Each release must pass a health check before it goes live.
 				} else {
-					Mutable public_html for uploaded PHP applications and self-updating WordPress sites.
+					Upload PHP files to public_html or manage WordPress with the WordPress Toolkit.
 				}
-			</p></div><div class="np-php-app-head-actions">@statusPill(workspace.ConvergenceStatus)
+			</p></div><div class="np-php-app-head-actions">@tonePill(subscriptionSyncStatusWord(workspace.ConvergenceStatus),statusPillClass(workspace.ConvergenceStatus))
 				if mutationGate.CanReconcile {
 					<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/reconcile") }>@csrfInput(view)<button type="submit" class="np-secondary-button" data-np-confirm="Reconcile PHP application state with the server?">@icon("activity")<span>Reconcile</span></button></form>
 				}
@@ -1394,7 +1394,7 @@ templ phpApplicationWorkers(item dashboard.Site, workspace controlphpapp.Workspa
 		if workspace.Policy.Permissions.PHPWorkers && workspace.Application.HostingMode == types.PHPHostingModeManaged && workspace.ActiveDeploymentID > 0 && len(workspace.Workers) > 0 {
 			<div class="np-php-worker-list">
 				for _, worker := range workspace.Workers {
-					<article><div class="np-php-worker-main"><div><strong>{ worker.Name }</strong><code>php { worker.Script } { phpWorkerArguments(worker.Arguments) }</code></div>@statusPill(worker.ConvergenceStatus)</div><dl><div><dt>Processes</dt><dd>{ formatPlanLimit(worker.Processes) }</dd></div><div><dt>Desired</dt><dd>{ worker.DesiredState }</dd></div><div><dt>Observed</dt><dd>{ worker.ObservedState }</dd></div></dl>
+					<article><div class="np-php-worker-main"><div><strong>{ worker.Name }</strong><code>php { worker.Script } { phpWorkerArguments(worker.Arguments) }</code></div>@tonePill(subscriptionSyncStatusWord(worker.ConvergenceStatus),statusPillClass(worker.ConvergenceStatus))</div><dl><div><dt>Processes</dt><dd>{ formatPlanLimit(worker.Processes) }</dd></div><div><dt>Desired</dt><dd>{ worker.DesiredState }</dd></div><div><dt>Observed</dt><dd>{ worker.ObservedState }</dd></div></dl>
 						if worker.LastError != "" {
 							<p class="np-error">{ worker.LastError }</p>
 						}
@@ -1576,11 +1576,6 @@ templ domainStaging(item dashboard.Site, subscription types.SubscriptionSummary,
 			}
 		</tbody></table></div>
 	</section>
-}
-
-templ domainValkey(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
-	@pageSectionHead("Valkey cache", "One disposable cache instance shared by every site in this subscription.")
-	@subscriptionCachePanel(subscription,data,view,item.ID)
 }
 
 templ pageSectionHead(title string, copy string) {
@@ -3263,7 +3258,7 @@ templ subscriptionCachePanel(subscription types.SubscriptionSummary, data dashbo
 	{{ instance, configured := valkeyForSubscription(data.SubscriptionServices.Valkey, subscription.ID) }}
 	<section class="np-panel">
 		<div class="np-panel-title">
-			<div><h2>Valkey cache</h2><span class="np-muted">Shared by all sites in this subscription. Use it only for data you can recreate.</span></div>
+			<div><h2>Valkey cache</h2><span class="np-muted">All sites in this subscription share this cache. Restarting it clears all entries.</span></div>
 			if configured {
 				@tonePill(valkeyStateWord(instance), valkeyStateTone(instance))
 			}
@@ -3296,7 +3291,7 @@ templ subscriptionCachePanel(subscription types.SubscriptionSummary, data dashbo
 				</details>
 		}
 		if unavailable {
-			<p class="np-gate is-policy">Cache configuration is unavailable under the current subscription policy. A provider must grant cache permission and sufficient resources before it can be enabled.</p>
+			<p class="np-gate is-policy">This plan needs Valkey access and enough available memory. Ask your provider to check the subscription limits.</p>
 		}
 	</section>
 }

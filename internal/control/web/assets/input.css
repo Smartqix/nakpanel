@@ -201,7 +201,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-php-app-tabs { align-items: center; background: var(--np-surface); border: 1px solid var(--np-border); border-radius: 6px; display: flex; gap: 2px; min-height: 48px; overflow-x: auto; padding: 4px; scrollbar-width: thin; }
   .np-php-app-tabs a { align-items: center; border-radius: 4px; color: var(--np-muted); display: inline-flex; flex: 0 0 auto; font-size: 14px; font-weight: 600; justify-content: center; min-height: 40px; padding: 0 14px; }
   .np-php-app-tabs a:hover { background: var(--np-hover); color: var(--np-ink); }
-  .np-php-app-tabs a.is-active { background: var(--np-primary-soft); color: var(--np-primary-ink); }
+  .np-php-app-tabs a.is-active { box-shadow: inset 0 -3px var(--np-primary); background: var(--np-primary-soft); color: var(--np-primary-ink); }
   .np-php-app .np-panel { margin: 0; min-width: 0; overflow: hidden; }
   .np-php-app .np-panel-title h3 { font-size: 17px; font-weight: 650; margin: 0; }
   .np-php-app .np-panel-title h4 { font-size: 15px; margin: 0; }
@@ -326,7 +326,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-php-app .np-php-app-heading { align-items: stretch; flex-direction: column; gap: 12px; }
     .np-php-app .np-php-app-head-actions { justify-content: space-between; }
     .np-php-app .np-php-app-head-actions form { width: auto; }
-    .np-php-app .np-php-app-tabs { flex-wrap: wrap; margin: 0; }
+    .np-php-app .np-php-app-tabs { flex-wrap: nowrap; min-width: 0; margin: 0; }
     .np-php-app .np-php-app-tabs a { justify-content: center; padding-inline: 9px; }
     .np-delivery-body .np-row-actions button { min-height: 44px; }
     .np-php-app-head-actions, .np-php-app-head-actions form, .np-php-app-head-actions button { width: 100%; }

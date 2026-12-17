@@ -430,3 +430,24 @@ func TestLaravelManagedActions(t *testing.T) {
 		t.Fatal("full allocation offers another worker")
 	}
 }
+
+func TestNativeSiteToolsUseReadableStatusAndOneCacheHeading(t *testing.T) {
+	data := phase30ApplicationData()
+	workspace := phase30ManagedWorkspace()
+	workspace.ConvergenceStatus = "in_sync"
+	view := WorkspaceView{Route: "site-detail", DetailID: 7, Tab: "applications", PHPApplication: &workspace}
+	body := renderPhase30Page(t, data, view)
+	if !strings.Contains(body, ">In sync</span>") || strings.Contains(body, ">in_sync</span>") {
+		t.Error("PHP status must be readable")
+	}
+	view.Tab = "redis"
+	body = renderPhase30Page(t, data, view)
+	if strings.Count(body, "<h2>Valkey cache</h2>") != 1 || !strings.Contains(body, "Restarting it clears all entries") {
+		t.Error("expected one cache heading with a clear restart warning")
+	}
+	for _, path := range []string{"/containers", "/tools-settings/applications", "Deploy container"} {
+		if strings.Contains(body, path) {
+			t.Errorf("retired action %s available", path)
+		}
+	}
+}
