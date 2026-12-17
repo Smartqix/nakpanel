@@ -16,7 +16,6 @@ checks each control-plane `Kind` declaration.
 | Backups and restores | Exact site, backup ID or legacy canonical domain; retained archives are not removed by teardown |
 | PHP deployments and workers | Exact PHP application ID |
 | WordPress | Exact instance ID; no uninstall placeholder restoration |
-| OCI | Exact application ID |
 | Scheduled tasks | Run ID resolved through approved task IDs |
 | Git, protected directories, access | Shared subscription convergence reloads surviving intent |
 | Staging | Exact operation ID when either source or destination is selected; the surviving endpoint is not included in deletion |
@@ -61,5 +60,5 @@ including resolved FTPS/webmail certificate links, and independently rechecked
 before physical cleanup. Dependency lookup failure blocks approval.
 
 No individual teardown may delete the subscription home, reset its disk quota,
-kill processes by UID, remove its system user, prune shared Podman storage, or
+kill processes by UID, remove its system user, or
 remove the subscription Valkey service.

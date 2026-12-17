@@ -564,21 +564,6 @@ func subscriptionTasksBlocked(accounts []types.SubscriptionSystemAccount, subscr
 	return !account.EffectivePolicy.Permissions.ScheduledTasks
 }
 
-func subscriptionApplicationsBlocked(accounts []types.SubscriptionSystemAccount, subscriptionID int64) bool {
-	account, found := accountForSubscription(accounts, subscriptionID)
-	if !found {
-		return true
-	}
-	return !account.EffectivePolicy.Permissions.Applications
-}
-
-func subscriptionApplicationLimit(accounts []types.SubscriptionSystemAccount, subscriptionID int64) int {
-	if account, found := accountForSubscription(accounts, subscriptionID); found {
-		return account.EffectivePolicy.Resources.MaxApplications
-	}
-	return 0
-}
-
 // formatDateLabel renders a calendar day an operator can read at a glance.
 func formatDateLabel(value time.Time) string {
 	if value.IsZero() {

@@ -137,8 +137,15 @@ func valkeyUnitTenantUID(data []byte, id int64) (uint32, error) {
 		}
 		key, value, ok := strings.Cut(line, "=")
 		key = strings.TrimSpace(key)
+		if key == "LoadCredential" {
+			id, source, found := strings.Cut(value, ":")
+			if !found || (id != "users.acl" && id != "valkey.conf") {
+				return 0, fmt.Errorf("unexpected cache credential")
+			}
+			key, value = "LoadCredential:"+id, source
+		}
 		switch key {
-		case "Group", "User", "RuntimeDirectory", "ExecStart":
+		case "User", "Group", "RuntimeDirectory", "RuntimeDirectoryMode", "ExecStart", "LoadCredential:users.acl", "LoadCredential:valkey.conf":
 			if !ok {
 				return 0, fmt.Errorf("malformed cache unit directive")
 			}
@@ -154,48 +161,18 @@ func valkeyUnitTenantUID(data []byte, id int64) (uint32, error) {
 	if values["RuntimeDirectory"] != fmt.Sprintf("nakpanel/valkey/sub-%d", id) {
 		return 0, fmt.Errorf("cache runtime directory does not match subscription")
 	}
-	if value := values["User"]; value != "" && value != "root" && value != "0" {
-		return 0, fmt.Errorf("cache controller must run as root")
+	if values["RuntimeDirectoryMode"] != "0700" || values["ExecStart"] != valkeyExec {
+		return 0, fmt.Errorf("cache must use a private runtime directory and the managed Valkey executable")
 	}
-	args := strings.Fields(values["ExecStart"])
-	if len(args) < 3 || args[0] != "/usr/bin/podman" || args[1] != "run" {
-		return 0, fmt.Errorf("cache executable is not root-managed Podman")
-	}
-	pair, name := "", ""
-	for index := 2; index < len(args); index++ {
-		switch args[index] {
-		case "--user":
-			if pair != "" || index+1 >= len(args) {
-				return 0, fmt.Errorf("ambiguous cache tenant identity")
-			}
-			index++
-			pair = args[index]
-		case "--name":
-			if name != "" || index+1 >= len(args) {
-				return 0, fmt.Errorf("ambiguous cache container identity")
-			}
-			index++
-			name = args[index]
+	for _, file := range []string{"users.acl", "valkey.conf"} {
+		if values["LoadCredential:"+file] != fmt.Sprintf("/etc/nakpanel/valkey/sub-%d/%s", id, file) {
+			return 0, fmt.Errorf("cache credential does not match subscription")
 		}
 	}
-	if name != fmt.Sprintf("nakpanel-valkey-sub-%d", id) {
-		return 0, fmt.Errorf("cache container does not match subscription")
-	}
-	rawUID, rawGID, ok := strings.Cut(pair, ":")
-	if !ok {
-		return 0, fmt.Errorf("cache tenant must have numeric UID and GID")
-	}
-	uid, err := valkeyTenantID(rawUID)
-	if err != nil {
+	if _, err := valkeyTenantID(values["Group"]); err != nil {
 		return 0, err
 	}
-	if _, err := valkeyTenantID(rawGID); err != nil {
-		return 0, err
-	}
-	if values["Group"] != rawGID {
-		return 0, fmt.Errorf("cache runtime group differs from container tenant group")
-	}
-	return uid, nil
+	return valkeyTenantID(values["User"])
 }
 
 func valkeyTenantID(raw string) (uint32, error) {
@@ -204,28 +181,4 @@ func valkeyTenantID(raw string) (uint32, error) {
 		return 0, fmt.Errorf("cache tenant must use a non-root numeric identity")
 	}
 	return uint32(value), nil
-}
-
-// A shared dependency gives PID 1 ownership of the rootful runtime directories.
-// Unlike optional ReadWritePaths entries, RuntimeDirectory creates absent paths
-// before the consuming cache service receives its read-only filesystem sandbox.
-func renderValkeyPodmanRuntimeUnit() string {
-	return `[Unit]
-Description=Nakpanel rootful container runtime directories
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-User=root
-Group=root
-RuntimeDirectory=containers libpod crun
-RuntimeDirectoryMode=0755
-RuntimeDirectoryPreserve=yes
-ExecStart=/usr/bin/true
-NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectSystem=strict
-ProtectHome=yes
-ReadWritePaths=/run/containers /run/libpod /run/crun
-`
 }

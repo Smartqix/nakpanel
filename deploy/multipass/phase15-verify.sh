@@ -68,9 +68,9 @@ wait_for_value() {
   exit 1
 }
 
-schema="$(db_value "SELECT (SELECT COUNT(*) FROM information_schema.tables WHERE table_name IN ('subscription_system_accounts','subscription_policy_overrides','site_policy_overrides','sftp_access_identities','scheduled_tasks','mail_domains','application_instances'))||':'||(SELECT COUNT(*) FROM information_schema.columns WHERE table_name='sites' AND column_name IN ('system_account_id','document_root'))")"
-[[ "${schema}" == "7:2" ]] || { echo "Phase 15 schema is incomplete: ${schema}" >&2; exit 1; }
-[[ "$(db_value "SELECT COUNT(*) FROM information_schema.columns WHERE column_name='delete_requested' AND table_name IN ('mail_domains','application_instances')")" == '2' ]] || { echo 'Phase 15 service cleanup schema is incomplete' >&2; exit 1; }
+schema="$(db_value "SELECT (SELECT COUNT(*) FROM information_schema.tables WHERE table_name IN ('subscription_system_accounts','subscription_policy_overrides','site_policy_overrides','sftp_access_identities','scheduled_tasks','mail_domains'))||':'||(SELECT COUNT(*) FROM information_schema.columns WHERE table_name='sites' AND column_name IN ('system_account_id','document_root'))")"
+[[ "${schema}" == "6:2" ]] || { echo "Phase 15 schema is incomplete: ${schema}" >&2; exit 1; }
+[[ "$(db_value "SELECT COUNT(*) FROM information_schema.columns WHERE column_name='delete_requested' AND table_name = 'mail_domains'")" == '1' ]] || { echo 'Phase 15 service cleanup schema is incomplete' >&2; exit 1; }
 [[ "$(db_value "SELECT COUNT(*) FROM subscriptions")" == "$(db_value "SELECT COUNT(*) FROM subscription_system_accounts")" ]] || { echo 'subscriptions do not have exactly one account' >&2; exit 1; }
 
 curl -sk --fail --retry 30 --retry-connrefused --retry-delay 1 --max-time 5 -o /dev/null "https://${VM_IP}:7443/login"
@@ -163,7 +163,7 @@ if multipass exec "${VM_NAME}" -- sudo grep -Fq 'phase15-verify' "${authorized_k
 fi
 
 curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/subscriptions/${subscription_id}" > "${tmpdir}/subscription.html"
-for marker in 'Websites &amp; Domains' 'Resources' 'Account Access' 'Mail' 'Scheduled Tasks' 'Applications' 'Activity' 'phase15-account.test'; do
+for marker in 'Websites &amp; Domains' 'Resources' 'Account Access' 'Mail' 'Scheduled Tasks' 'Valkey cache' 'Activity' 'phase15-account.test'; do
   assert_contains "${tmpdir}/subscription.html" "${marker}"
 done
 curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/sites/${site_id}/web-server" > "${tmpdir}/web-server.html"

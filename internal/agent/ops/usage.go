@@ -21,6 +21,7 @@ import (
 )
 
 var (
+	valkeyVersionRE = regexp.MustCompile(`(?i)valkey server v=([0-9]+[.][0-9]+[.][0-9]+)\b`)
 	usageUsernameRE = regexp.MustCompile(`^[a-z][a-z0-9]{2,31}$`)
 	usageDatabaseRE = regexp.MustCompile(`^[a-z][a-z0-9_]{1,47}$`)
 	usageDomainRE   = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
@@ -31,7 +32,6 @@ type UsageCollector struct {
 	homeRoot        string
 	logRoot         string
 	mariaDSN        string
-	containerRoot   string
 	runtimeProbe    RuntimeCapabilityProbe
 	runtimeResolver PHPRuntimeResolver
 	acmeAvailable   bool
@@ -63,7 +63,7 @@ func NewUsageCollector(homeRoot, logRoot, mariaDSN string, options ...UsageColle
 	}
 	collector := &UsageCollector{
 		homeRoot: filepath.Clean(homeRoot), logRoot: filepath.Clean(logRoot), mariaDSN: mariaDSN,
-		containerRoot: "/var/lib/nakpanel/containers", runtimeProbe: systemRuntimeCapabilityProbe{},
+		runtimeProbe: systemRuntimeCapabilityProbe{},
 	}
 	for _, option := range options {
 		option(collector)
@@ -120,13 +120,6 @@ func (c *UsageCollector) CollectUsage(ctx context.Context, req types.CollectUsag
 		}
 		result.AccountBytes += bytes
 	}
-	if req.SubscriptionID > 0 {
-		containerBytes, err := directoryBytes(ctx, filepath.Join(c.containerRoot, "sub-"+strconv.FormatInt(req.SubscriptionID, 10), "apps"))
-		if err != nil {
-			return types.CollectUsageResult{}, fmt.Errorf("measure subscription container storage: %w", err)
-		}
-		result.ContainerBytes = containerBytes
-	}
 	databaseBytes, err := c.databaseBytes(ctx, req.Databases)
 	if err != nil {
 		return types.CollectUsageResult{}, err
@@ -145,29 +138,11 @@ func (c *UsageCollector) RuntimeCapabilities(ctx context.Context) (types.Runtime
 	capabilities := types.RuntimeCapabilities{
 		ACMEAvailable: c.acmeAvailable,
 		PHPVersions:   versions, PHPRuntimes: runtimes, DiskQuota: quotaErr == nil,
-		ApplicationHealth:   []string{types.ApplicationHealthHTTP, types.ApplicationHealthTCP},
-		ApplicationPortFrom: 20000, ApplicationPortTo: 29999,
 	}
 	capabilities.ComposerAvailable, capabilities.ComposerVersion = probeToolVersion(ctx, probe, "composer", []string{"--no-plugins", "--no-scripts", "--version", "--no-ansi"}, composerVersionRE)
 	capabilities.WPCLIAvailable, capabilities.WPCLIVersion = probeToolVersion(ctx, probe, "wp", []string{"--version", "--allow-root"}, wpCLIVersionRE)
 	capabilities.GoAccessAvailable, capabilities.GoAccessVersion = probeToolVersion(ctx, probe, "goaccess", []string{"--version"}, goAccessVersionRE)
-	if podman, err := probe.LookPath("podman"); err == nil {
-		output, versionErr := probe.Run(ctx, podman, "--version")
-		if versionErr == nil {
-			capabilities.PodmanVersion = strings.TrimSpace(string(output))
-		}
-		_, newUIDErr := probe.LookPath("newuidmap")
-		_, newGIDErr := probe.LookPath("newgidmap")
-		_, subUIDErr := os.Stat("/etc/subuid")
-		_, subGIDErr := os.Stat("/etc/subgid")
-		capabilities.SubordinateIDSupport = newUIDErr == nil && newGIDErr == nil && subUIDErr == nil && subGIDErr == nil
-		capabilities.RootlessPodman = capabilities.PodmanVersion != "" && capabilities.SubordinateIDSupport
-	}
-	if _, err := os.Stat("/sys/fs/cgroup/cgroup.controllers"); err == nil {
-		capabilities.CgroupVersion = 2
-	} else if _, err := os.Stat("/sys/fs/cgroup"); err == nil {
-		capabilities.CgroupVersion = 1
-	}
+	capabilities.ValkeyAvailable, _ = probeToolVersion(ctx, probe, "/usr/bin/valkey-server", []string{"--version"}, valkeyVersionRE)
 	return capabilities, nil
 }
 

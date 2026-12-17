@@ -218,10 +218,12 @@ jobs:
           PYENV
       - name: Install the signed candidate on a fresh Resolute guest
         run: ./deploy/multipass/current-install-verify.sh
-      - name: Establish the native container fixture
+      - name: Verify native hosting and subscription caching
         env:
           NAKPANEL_SKIP_PRIOR_PHASES: '1'
-        run: ./deploy/multipass/phase28-verify.sh
+        run: |
+          ./deploy/multipass/native-hosting-verify.sh
+          ./deploy/multipass/valkey-platform-verify.sh
       - name: Run the adversarial validation suite (Parts A-H)
         shell: bash
         env:

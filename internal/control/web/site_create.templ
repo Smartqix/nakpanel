@@ -18,13 +18,13 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 		}
 		if view.SiteCreated == nil {
 			<div class="np-v2-type-list" role="group" aria-label="Hosting options">
-				@siteCreateType(view, "php", "PHP website", "Upload files or use File Manager", "file-code")
+				@siteCreateType(view, "php", "PHP website", "Upload a PHP site to public_html", "file-code")
 				if actions.CanUseWordPress {
 					@siteCreateType(view, "wordpress", "WordPress", "Install WordPress with its database", "package-open")
 				}
-				@siteCreateType(view, "static", "Static HTML", "Files or a single-page app", "folder")
-				@siteCreateType(view, "git", "Deploy from Git", "Connect a repository after hosting is ready", "git-branch")
-				@siteCreateType(view, "laravel", "Laravel", "Connect Git, then set up managed PHP", "layers")
+				@siteCreateType(view, "static", "Static HTML", "HTML files or a single-page app without PHP", "folder")
+				@siteCreateType(view, "git", "Deploy from Git", "Publish PHP code from a repository", "git-branch")
+				@siteCreateType(view, "laravel", "Laravel", "Use Git and managed PHP releases", "layers")
 				@siteCreateType(view, "alias", "Domain alias", "Point to your HTTPS website", "globe")
 				@siteCreateType(view, "forward", "Forwarding", "Redirect to another host", "external-link")
 				@siteCreateType(view, "dns", "DNS only", "Manage a zone without a site", "network")
@@ -79,7 +79,11 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 					}
 					if view.SiteCreateKind!="dns" && view.SiteCreateKind!="mail" {
 						if view.SiteCreateKind=="laravel" {
-							<p class="np-callout">Connect a repository without publishing it to public_html. Under Applications, choose managed PHP and the Laravel profile. Serve only the public directory.</p>
+							<p class="np-callout">After setup, connect Git with <strong>No deployment</strong> and pull your code. In <strong>PHP applications</strong>, choose managed PHP and the Laravel profile to serve only the public directory.</p>
+						} else if view.SiteCreateKind=="git" {
+							<p class="np-callout">After setup, connect a repository and choose how to deploy. For managed PHP releases, select No deployment in Git and configure the release in PHP applications.</p>
+						} else if view.SiteCreateKind=="php" {
+							<p class="np-form-help">Start with classic PHP. Upload files using File Manager or SFTP. You can set up managed releases later in PHP applications.</p>
 						}
 						<label class="np-check"><input type="checkbox" name="include_www" value="true" checked?={ view.SiteCreateWWW }/>Redirect www to this domain</label>
 						<p class="np-form-help">Point both names here before requesting SSL. Leave unchecked to use your plan’s default.</p>

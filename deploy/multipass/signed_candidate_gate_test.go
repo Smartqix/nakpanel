@@ -61,7 +61,7 @@ test -z "${NAKPANEL_GUEST_RELEASE_PUBLIC_KEY:-}"
 }
 
 func TestModernGatesRejectMissingExpectedBundleBeforeInstall(t *testing.T) {
-	for _, script := range []string{"phase28-verify.sh", "security-verify.sh", "phase29-verify.sh", "valkey-platform-verify.sh", "phase30-verify.sh", "phase31-verify.sh", "phase32-verify.sh", "internal-tools-verify.sh", "mail-workspace-verify.sh", "phase33-verify.sh", "phase34-verify.sh", "domain-removal-verify.sh"} {
+	for _, script := range []string{"native-hosting-verify.sh", "security-verify.sh", "phase29-verify.sh", "valkey-platform-verify.sh", "phase30-verify.sh", "phase31-verify.sh", "phase32-verify.sh", "internal-tools-verify.sh", "mail-workspace-verify.sh", "phase33-verify.sh", "phase34-verify.sh", "domain-removal-verify.sh"} {
 		t.Run(script, func(t *testing.T) {
 			dir := t.TempDir()
 			data, err := os.ReadFile(script)

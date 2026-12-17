@@ -29,11 +29,11 @@ func (b *unreadFragmentBody) Read([]byte) (int, error) {
 
 func TestFragmentMultipartUnauthenticatedDoesNotReadBody(t *testing.T) {
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{})
-	for _, path := range []string{"/sites/7/mail-imports/preview", "/subscriptions/20/applications"} {
+	for _, path := range []string{"/sites/7/mail-imports/preview", "/subscriptions/20/mail-domains"} {
 		body := &unreadFragmentBody{}
 		req := httptest.NewRequest(http.MethodPost, "https://panel.test"+path, body)
 		req.ContentLength = 64 << 20
-		if path == "/subscriptions/20/applications" {
+		if path == "/subscriptions/20/mail-domains" {
 			req.ContentLength = -1
 		}
 		req.Header.Set("Content-Type", "multipart/form-data; boundary=large-upload")
@@ -288,7 +288,7 @@ func TestFragmentMultipartPOSTPreservesFields(t *testing.T) {
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	for name, value := range map[string]string{"site_id": "7", "name": "submitted-name", "runtime": "container", "return_to": "site-applications"} {
+	for name, value := range map[string]string{"site_id": "7", "dmarc_policy": "reject"} {
 		if err := form.WriteField(name, value); err != nil {
 			t.Fatal(err)
 		}
@@ -296,15 +296,15 @@ func TestFragmentMultipartPOSTPreservesFields(t *testing.T) {
 	if err := form.Close(); err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/20/applications", &body)
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/20/mail-domains", &body)
 	req.Header.Set("Content-Type", form.FormDataContentType())
 	req.Header.Set("Accept", "text/html")
 	req.Header.Set("X-Nakpanel-Fragment", "main")
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != 303 || !service.appCalled || service.application.Name != "submitted-name" || service.application.SiteID != 7 || rec.Header().Get("Location") != "/sites/7/containers?notice=service-saved" {
-		t.Fatalf("multipart fields lost: status=%d input=%+v location=%s body=%s", rec.Code, service.application, rec.Header().Get("Location"), rec.Body.String())
+	if rec.Code != 303 || service.subscriptionID != 20 || service.input.DMARCPolicy != "reject" || service.input.SiteID != 7 || rec.Header().Get("Location") != "/subscriptions/20?tab=mail&notice=service-saved" {
+		t.Fatalf("multipart fields lost: status=%d input=%+v location=%s body=%s", rec.Code, service.input, rec.Header().Get("Location"), rec.Body.String())
 	}
 }
 

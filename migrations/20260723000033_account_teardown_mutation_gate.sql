@@ -15,7 +15,7 @@ BEGIN
     CASE table_name_value
         WHEN 'sites', 'databases', 'backups', 'ftp_accounts',
              'sftp_access_identities', 'scheduled_tasks', 'mail_domains',
-             'application_instances', 'valkey_instances',
+             'valkey_instances',
              'subscription_addons', 'subscription_entitlements',
              'subscription_policy_overrides'
             THEN subscription_id_value := NULLIF(row_value->>'subscription_id', '')::BIGINT;
@@ -37,9 +37,6 @@ BEGIN
         WHEN 'scheduled_task_runs'
             THEN SELECT subscription_id INTO subscription_id_value
                  FROM scheduled_tasks WHERE id=NULLIF(row_value->>'task_id', '')::BIGINT;
-        WHEN 'application_ports', 'application_volumes'
-            THEN SELECT subscription_id INTO subscription_id_value
-                 FROM application_instances WHERE id=NULLIF(row_value->>'application_id', '')::BIGINT;
         WHEN 'git_deployments'
             THEN SELECT site.subscription_id INTO subscription_id_value
                  FROM git_repositories repository
@@ -148,9 +145,6 @@ CREATE TRIGGER scheduled_task_runs_account_teardown_guard BEFORE INSERT OR UPDAT
 CREATE TRIGGER mail_domains_account_teardown_guard BEFORE INSERT OR UPDATE OR DELETE ON mail_domains FOR EACH ROW EXECUTE FUNCTION nakpanel_guard_account_teardown();
 CREATE TRIGGER mailboxes_account_teardown_guard BEFORE INSERT OR UPDATE OR DELETE ON mailboxes FOR EACH ROW EXECUTE FUNCTION nakpanel_guard_account_teardown();
 CREATE TRIGGER mail_aliases_account_teardown_guard BEFORE INSERT OR UPDATE OR DELETE ON mail_aliases FOR EACH ROW EXECUTE FUNCTION nakpanel_guard_account_teardown();
-CREATE TRIGGER application_instances_account_teardown_guard BEFORE INSERT OR UPDATE OR DELETE ON application_instances FOR EACH ROW EXECUTE FUNCTION nakpanel_guard_account_teardown();
-CREATE TRIGGER application_ports_account_teardown_guard BEFORE INSERT OR UPDATE OR DELETE ON application_ports FOR EACH ROW EXECUTE FUNCTION nakpanel_guard_account_teardown();
-CREATE TRIGGER application_volumes_account_teardown_guard BEFORE INSERT OR UPDATE OR DELETE ON application_volumes FOR EACH ROW EXECUTE FUNCTION nakpanel_guard_account_teardown();
 CREATE TRIGGER valkey_instances_account_teardown_guard BEFORE INSERT OR UPDATE OR DELETE ON valkey_instances FOR EACH ROW EXECUTE FUNCTION nakpanel_guard_account_teardown();
 CREATE TRIGGER git_repositories_account_teardown_guard BEFORE INSERT OR UPDATE OR DELETE ON git_repositories FOR EACH ROW EXECUTE FUNCTION nakpanel_guard_account_teardown();
 CREATE TRIGGER git_deployments_account_teardown_guard BEFORE INSERT OR UPDATE OR DELETE ON git_deployments FOR EACH ROW EXECUTE FUNCTION nakpanel_guard_account_teardown();
@@ -175,9 +169,6 @@ DROP TRIGGER IF EXISTS protected_directories_account_teardown_guard ON protected
 DROP TRIGGER IF EXISTS git_deployments_account_teardown_guard ON git_deployments;
 DROP TRIGGER IF EXISTS git_repositories_account_teardown_guard ON git_repositories;
 DROP TRIGGER IF EXISTS valkey_instances_account_teardown_guard ON valkey_instances;
-DROP TRIGGER IF EXISTS application_volumes_account_teardown_guard ON application_volumes;
-DROP TRIGGER IF EXISTS application_ports_account_teardown_guard ON application_ports;
-DROP TRIGGER IF EXISTS application_instances_account_teardown_guard ON application_instances;
 DROP TRIGGER IF EXISTS mail_aliases_account_teardown_guard ON mail_aliases;
 DROP TRIGGER IF EXISTS mailboxes_account_teardown_guard ON mailboxes;
 DROP TRIGGER IF EXISTS mail_domains_account_teardown_guard ON mail_domains;

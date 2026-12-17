@@ -55,7 +55,6 @@ func TestCreateEditDrawersKeepFormContracts(t *testing.T) {
 		SitePolicies: []dashboard.SitePolicy{{SiteID: 7, EffectivePolicy: types.HostingPolicy{}}},
 	}}
 	data.SubscriptionServices.SitePolicies[0].EffectivePolicy.Permissions.Git = true
-	data.SubscriptionServices.SitePolicies[0].EffectivePolicy.Permissions.Applications = true
 	view := WorkspaceView{CSRFToken: "fresh-csrf"}
 	domain := dashboard.MailDomain{ID: 9, Domain: "example.test"}
 	for _, tt := range []struct {
@@ -66,7 +65,6 @@ func TestCreateEditDrawersKeepFormContracts(t *testing.T) {
 		{"site-dialog", "/sites", routedSiteDialog([]types.SubscriptionSummary{subscription}, types.RuntimeCapabilities{}, view), []string{`name="domain"`, `name="subscription_id"`, `name="username"`, `name="php_version"`}},
 		{"database-create-dialog-7", "/databases", domainDatabases(site, subscription, nil, DashboardActions{CanCreateDatabase: true}, view), []string{`name="subscription_id"`, `name="site_id"`, `name="engine"`, `name="db_name"`, `name="db_user"`, `name="password"`}},
 		{"customer-dialog", "/customers", customerDialog(view), []string{`name="customer_email"`, `name="customer_name"`, `name="company"`, `name="notes"`, `name="enable_login"`, `name="password"`}},
-		{"deploy-container-dialog", "/subscriptions/42/applications", containerDeployDialog(auth.SessionUser{Role: auth.RoleAdmin}, site, subscription, data, view), []string{`name="site_id"`, `name="runtime"`, `name="name"`, `name="catalog_slug"`, `name="environment"`, `name="secrets"`}},
 		{"git-connect", "/sites/7/git", gitWorkspace(site, subscription, data, view), []string{`name="subscription_id"`, `name="remote_url"`, `name="branch"`, `name="deploy_target"`, `name="known_host_key"`}},
 		{"mail-domain-42-9", "/subscriptions/42/mail-domains", mailDomainDialog(subscription, domain, data, view, "subscription-mail", 0), []string{`name="resource_id"`, `name="site_id"`, `name="dmarc_policy"`, `name="dkim"`, `name="enabled"`}},
 		{"mail-domain-42", "/subscriptions/42/mail-domains", mailDomainDialog(subscription, dashboard.MailDomain{}, data, view, "subscription-mail", 0), []string{`name="resource_id"`, `name="site_id"`, `name="dmarc_policy"`, `name="dkim"`, `name="enabled"`}},

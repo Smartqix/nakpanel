@@ -93,7 +93,6 @@ var serverBackupTrees = []string{
 	"/var/lib/nakpanel/system-users",
 	"/var/lib/nakpanel/migrations",
 	"/var/lib/nakpanel/roundcube-des-key",
-	"/var/lib/nakpanel/containers",
 	"/etc/roundcube",
 }
 
@@ -104,19 +103,6 @@ var serverBackupExcluded = []string{
 	"/var/lib/nakpanel/staging",
 	"/var/lib/nakpanel/tls-staging",
 	"/var/lib/nakpanel/security-stages",
-	"**/containers/storage (rootless image layers; re-pulled from pinned digests)",
-}
-
-// serverBackupSkip prunes rootless container image storage. nakpanel runs
-// podman with XDG_DATA_HOME under the subscription's own state directory (see
-// application_runtime.go), so the graphroot is
-// /var/lib/nakpanel/containers/sub-<id>/data/containers/storage — NOT the
-// usual ~/.local/share/containers. Image layers are large, hardlink-heavy, and
-// contain whiteout device nodes the archiver cannot represent; they are
-// re-pulled from pinned digests on convergence instead.
-func serverBackupSkip(path string) bool {
-	return strings.Contains(path, "/containers/storage") ||
-		strings.Contains(path, "/.local/share/containers")
 }
 
 const stalwartDataDir = "/var/lib/stalwart/data"
@@ -309,7 +295,7 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 			}
 		}
 		for _, tree := range manifest.Trees {
-			if err := writer.AddTreeMapped(tree, tree, serverBackupSkip); err != nil {
+			if err := writer.AddTreeMapped(tree, tree, nil); err != nil {
 				return fmt.Errorf("archive %s: %w", tree, err)
 			}
 		}
@@ -485,7 +471,6 @@ func nakpanelUnitPatterns() []string {
 		"/etc/systemd/system/nakpanel-php-worker@*.service",
 		"/etc/systemd/system/nakpanel-php-app-*.slice",
 		"/etc/systemd/system/nakpanel-valkey@*.service",
-		"/etc/systemd/system/nakpanel-podman-runtime.service",
 		"/etc/systemd/system/nakpanel-task-*.service",
 		"/etc/systemd/system/nakpanel-task-*.timer",
 		"/etc/systemd/system/nakpanel-proftpd.service",
@@ -494,7 +479,7 @@ func nakpanelUnitPatterns() []string {
 	}
 }
 
-// collectSystemIdentity captures numeric ids and subordinate ranges for the
+// collectSystemIdentity captures numeric IDs for the
 // panel-managed accounts so restore recreates identities that match archived
 // numeric ownership.
 func collectSystemIdentity(usernames []string) (backup.SystemIdentity, error) {
@@ -519,8 +504,6 @@ func collectSystemIdentity(usernames []string) (backup.SystemIdentity, error) {
 	if err != nil {
 		return identity, err
 	}
-	subuid := parseSubIDFile("/etc/subuid")
-	subgid := parseSubIDFile("/etc/subgid")
 
 	gidNames := map[int]string{}
 	memberOf := map[string][]string{}
@@ -561,12 +544,6 @@ func collectSystemIdentity(usernames []string) (backup.SystemIdentity, error) {
 			Shell:  fields[6],
 			Groups: memberOf[fields[0]],
 		}
-		if sub, ok := subuid[fields[0]]; ok {
-			user.SubUIDBase, user.SubUIDSize = sub[0], sub[1]
-		}
-		if sub, ok := subgid[fields[0]]; ok {
-			user.SubGIDBase, user.SubGIDSize = sub[0], sub[1]
-		}
 		identity.Users = append(identity.Users, user)
 		if groupName, ok := gidNames[gid]; ok && !seenGroups[groupName] {
 			identity.Groups = append(identity.Groups, backup.SystemGroup{Name: groupName, GID: gid})
@@ -590,30 +567,6 @@ func parseColonFile(path string) ([][]string, error) {
 		rows = append(rows, strings.Split(line, ":"))
 	}
 	return rows, nil
-}
-
-func parseSubIDFile(path string) map[string][2]int {
-	result := map[string][2]int{}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return result
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		fields := strings.Split(strings.TrimSpace(line), ":")
-		if len(fields) != 3 {
-			continue
-		}
-		base, err1 := strconv.Atoi(fields[1])
-		size, err2 := strconv.Atoi(fields[2])
-		if err1 != nil || err2 != nil {
-			continue
-		}
-		// First range wins; nakpanel provisions a single range per account.
-		if _, ok := result[fields[0]]; !ok {
-			result[fields[0]] = [2]int{base, size}
-		}
-	}
-	return result
 }
 
 func checkFreeSpace(dir string, minBytes int64) error {

@@ -35,7 +35,7 @@ func TestPhaseVerifiersUseSingleDefaultVM(t *testing.T) {
 		"phase25-verify.sh",
 		"phase26-verify.sh",
 		"phase27-verify.sh",
-		"phase28-verify.sh",
+		"native-hosting-verify.sh",
 		"phase29-verify.sh",
 		"phase30-verify.sh",
 		"phase31-verify.sh",
@@ -88,7 +88,7 @@ func TestDeploymentVerifierUsesOneOwnedVM(t *testing.T) {
 		"init_qualification_run",
 		"ensure_vm 4 6G 48G",
 		"security-verify.sh",
-		"phase28-verify.sh",
+		"native-hosting-verify.sh",
 		"phase29-verify.sh",
 		"phase30-verify.sh",
 		"phase31-verify.sh",
@@ -99,15 +99,15 @@ func TestDeploymentVerifierUsesOneOwnedVM(t *testing.T) {
 			t.Fatalf("%s is missing %q", path, want)
 		}
 	}
-	phase28 := strings.Index(script, "phase28-verify.sh")
+	nativeHosting := strings.Index(script, "native-hosting-verify.sh")
 	security := strings.Index(script, "security-verify.sh")
 	phase29 := strings.Index(script, "phase29-verify.sh")
 	phase30 := strings.Index(script, "phase30-verify.sh")
 	phase31 := strings.Index(script, "phase31-verify.sh")
 	phase32 := strings.Index(script, "phase32-verify.sh")
 	phase33 := strings.Index(script, "phase33-verify.sh")
-	if !(phase28 < security && security < phase29 && phase29 < phase30 && phase30 < phase31 && phase31 < phase32 && phase32 < phase33) {
-		t.Fatalf("deployment gates are out of order: phase28=%d security=%d phase29=%d phase30=%d phase31=%d phase32=%d phase33=%d", phase28, security, phase29, phase30, phase31, phase32, phase33)
+	if !(nativeHosting < security && security < phase29 && phase29 < phase30 && phase30 < phase31 && phase31 < phase32 && phase32 < phase33) {
+		t.Fatalf("deployment gates are out of order: nativeHosting=%d security=%d phase29=%d phase30=%d phase31=%d phase32=%d phase33=%d", nativeHosting, security, phase29, phase30, phase31, phase32, phase33)
 	}
 }
 

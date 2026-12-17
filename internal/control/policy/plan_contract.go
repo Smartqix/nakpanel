@@ -57,7 +57,7 @@ func classifyPlanField(path string) types.PlanEnforcementKind {
 	}
 	if strings.HasPrefix(path, "permissions.") {
 		switch strings.TrimPrefix(path, "permissions.") {
-		case "ssh", "php_settings", "custom_oci_images", "composer_code_execution", "web_statistics":
+		case "ssh", "php_settings", "composer_code_execution", "web_statistics":
 			return types.PlanEnforcementManagementPermission
 		default:
 			return types.PlanEnforcementServicePermission
@@ -65,13 +65,10 @@ func classifyPlanField(path string) types.PlanEnforcementKind {
 	}
 	switch path {
 	case "php.allowed_versions", "mail.enabled", "mail.dkim", "mail.webmail",
-		"dns.enabled", "access.ftps_enabled", "backups.enabled",
-		"applications.catalog_enabled", "applications.allowed_catalog_slugs",
-		"applications.allowed_registries", "applications.allowed_runtimes",
-		"applications.egress_enabled", "valkey.enabled":
+		"dns.enabled", "access.ftps_enabled", "backups.enabled", "valkey.enabled":
 		return types.PlanEnforcementServicePermission
 	case "schema_version", "mail.autoresponders", "mail.catch_all", "dns.dnssec",
-		"access.nspawn_image", "backups.remote_target":
+		"backups.remote_target":
 		return types.PlanEnforcementStoredOnly
 	default:
 		return types.PlanEnforcementCreationDefault
@@ -142,22 +139,8 @@ func ValidatePlanCapabilities(policy types.HostingPolicy, capabilities types.Run
 	if (policy.Permissions.Composer || policy.Permissions.ManagedPHPDeployments) && !capabilities.ComposerAvailable {
 		issues = append(issues, capabilityIssue("composer_unavailable", "permissions.composer", "Composer is unavailable; managed PHP deployment cannot be delivered."))
 	}
-	applications := policy.Permissions.Applications || policy.Permissions.CustomOCIImages || policy.Applications.CatalogEnabled
-	if applications {
-		if strings.TrimSpace(capabilities.PodmanVersion) == "" {
-			issues = append(issues, capabilityIssue("podman_unavailable", "permissions.applications", "Podman is unavailable for application containers."))
-		}
-		if !capabilities.RootlessPodman {
-			issues = append(issues, capabilityIssue("rootless_podman_unavailable", "permissions.applications", "Rootless Podman is not ready for subscription isolation."))
-		}
-		if !capabilities.SubordinateIDSupport {
-			issues = append(issues, capabilityIssue("subordinate_ids_unavailable", "permissions.applications", "Subordinate UID/GID mappings are unavailable for subscription containers."))
-		}
-	}
-	if policy.Permissions.Valkey || policy.Valkey.Enabled {
-		if strings.TrimSpace(capabilities.PodmanVersion) == "" {
-			issues = append(issues, capabilityIssue("valkey_runtime_unavailable", "permissions.valkey", "The Podman runtime required by the managed Valkey service is unavailable."))
-		}
+	if (policy.Permissions.Valkey || policy.Valkey.Enabled) && !capabilities.ValkeyAvailable {
+		issues = append(issues, capabilityIssue("valkey_runtime_unavailable", "permissions.valkey", "The native Valkey service is unavailable."))
 	}
 	if policy.Permissions.WordPressToolkit {
 		if policy.Resources.MaxWordPressSites == 0 {

@@ -81,7 +81,6 @@ func TestPhase26VerifierCoversSettingsCatalogAndRoleIsolation(t *testing.T) {
 		"/tools-settings/mail/queue?limit=25",
 		"/tools-settings/mail/logs?since_minutes=60&limit=25",
 		"/tools-settings/databases/status",
-		"/tools-settings/operations/application-catalog",
 		"/mail/status",
 		"/tools-utilities",
 		"Tools &amp; Utilities",

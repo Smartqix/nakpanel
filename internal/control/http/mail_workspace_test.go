@@ -19,9 +19,7 @@ import (
 type fakeMailDomainServices struct {
 	fakeDomainManager
 	input          types.MailDomainInput
-	application    types.ApplicationInput
 	subscriptionID int64
-	appCalled      bool
 	err            error
 	resetSiteID    int64
 	resetScope     string
@@ -56,10 +54,6 @@ func (s *fakeMailDomainServices) UpsertMailbox(_ context.Context, _ auth.Session
 }
 func (*fakeMailDomainServices) UpsertMailAlias(context.Context, auth.SessionUser, int64, types.MailAliasInput) (int64, error) {
 	return 0, nil
-}
-func (s *fakeMailDomainServices) UpsertApplication(_ context.Context, _ auth.SessionUser, subscriptionID int64, input types.ApplicationInput) (int64, error) {
-	s.subscriptionID, s.application, s.appCalled = subscriptionID, input, true
-	return 91, s.err
 }
 func (*fakeMailDomainServices) UpsertProtectedDirectory(context.Context, auth.SessionUser, int64, types.ProtectedDirectoryInput) (int64, string, error) {
 	return 0, "", nil

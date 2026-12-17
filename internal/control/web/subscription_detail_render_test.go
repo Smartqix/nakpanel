@@ -12,10 +12,7 @@ import (
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
-// subscriptionTabs are the nine tabs the detail page carries. Seven of these
-// labels are grepped verbatim by deploy/multipass/phase15-verify.sh, so the
-// vocabulary is a deployment contract, not a design choice.
-var subscriptionTabs = []string{"overview", "resources", "access", "cache", "mail", "tasks", "applications", "backups", "activity"}
+var subscriptionTabs = []string{"overview", "resources", "access", "cache", "mail", "tasks", "backups", "activity"}
 
 var pinnedTabLabels = []string{
 	"Websites &amp; Domains",
@@ -23,7 +20,8 @@ var pinnedTabLabels = []string{
 	"Account Access",
 	"Mail",
 	"Scheduled Tasks",
-	"Applications",
+	"Valkey cache",
+	"Backups",
 	"Activity",
 }
 
@@ -83,11 +81,6 @@ func TestSubscriptionDetailKeepsPinnedTabVocabularyOnEveryTab(t *testing.T) {
 				t.Fatalf("tab %q is missing the pinned label %q", tab, label)
 			}
 		}
-		for _, label := range []string{"Cache", "Backups"} {
-			if !strings.Contains(html, label) {
-				t.Fatalf("tab %q is missing the tab label %q", tab, label)
-			}
-		}
 		if !strings.Contains(html, "Compliance") || !strings.Contains(html, "compliant") {
 			t.Fatalf("tab %q must expose the compliance state outside the tab bodies", tab)
 		}
@@ -105,6 +98,9 @@ func TestSubscriptionDetailKeepsPerDomainDeepLinks(t *testing.T) {
 		if !strings.Contains(html, "?tab="+tab) {
 			t.Fatalf("overview is missing the per-domain deep link ?tab=%s", tab)
 		}
+	}
+	if !strings.Contains(html, `href="/sites/7/applications"`) {
+		t.Fatal("overview is missing the managed PHP workspace")
 	}
 	if !strings.Contains(html, "pinned.test") {
 		t.Fatalf("overview does not list the hosted domain")

@@ -90,7 +90,7 @@ it does not create Ubuntu 24.04 server support.
 ## Current-version gates and acceptance
 
 The canonical `ubuntu-platform-verify.sh` runs exactly 16 gates:
-`bundle`, `fresh-install`, `inventory`, `phase28`, `valkey-platform`, `security`,
+`bundle`, `fresh-install`, `inventory`, `native-hosting`, `valkey-platform`, `security`,
 `phase29`, `phase30`, `phase31`, `phase32`, `internal-tools`, `mail-workspace`,
 `phase33`, `phase34`, `domain-removal`, `release-artifacts`.
 
@@ -98,7 +98,7 @@ Reports record `qualification_scope: CURRENT_VERSION_ONLY` and
 `excluded_gates: [real-upgrade]`; excluded history is not a passing gate. Fresh
 installation, current-version application update/failure recovery, all hosting
 PHP runtimes, tenant/resource boundaries, quotas, mail/webmail, DNS/TLS,
-SQL/files, WordPress/workers, containers/Valkey, reboot and fresh 26.04 recovery
+SQL/files, WordPress/workers, native hosting and Valkey, reboot and fresh 26.04 recovery
 remain required. Request the optional database-manager browser coverage when
 qualifying that feature; PHP maintenance requires it.
 

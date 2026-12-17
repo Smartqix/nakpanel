@@ -191,8 +191,8 @@ nakpanel_preflight_packages() {
   local package candidate policy
   local required=("${NAKPANEL_POSTGRES_PACKAGES[@]}" mariadb-server nginx bind9 adminer ufw
     acl ca-certificates curl python3 gnupg clamav clamav-freshclam quota goaccess
-    openssh-server proftpd-core proftpd-mod-crypto podman slirp4netns uidmap skopeo jq git
-    fuse-overlayfs mariadb-client netcat-openbsd redis-tools sqlite3)
+    openssh-server proftpd-core proftpd-mod-crypto valkey-server valkey-tools jq git
+    mariadb-client netcat-openbsd sqlite3)
   while IFS= read -r package; do required+=("${package}"); done < <(nakpanel_php_packages)
   for package in "${required[@]}"; do
     # Consume the producer completely: apt-cache can otherwise receive SIGPIPE

@@ -5,7 +5,7 @@ CREATE TABLE subscription_system_accounts (
     username TEXT NOT NULL UNIQUE CHECK (username ~ '^[a-z][a-z0-9_-]{2,31}$'),
     home_path TEXT NOT NULL UNIQUE CHECK (home_path LIKE '/home/%'),
     linux_uid INTEGER,
-    shell_mode TEXT NOT NULL DEFAULT 'disabled' CHECK (shell_mode IN ('disabled', 'sftp', 'nspawn')),
+    shell_mode TEXT NOT NULL DEFAULT 'disabled' CHECK (shell_mode IN ('disabled', 'sftp')),
     desired_state TEXT NOT NULL DEFAULT 'active' CHECK (desired_state IN ('active', 'suspended')),
     applied_state TEXT NOT NULL DEFAULT 'pending' CHECK (applied_state IN ('pending', 'active', 'suspended', 'failed')),
     convergence_status TEXT NOT NULL DEFAULT 'pending' CHECK (convergence_status IN ('pending', 'in_sync', 'failed')),
@@ -81,28 +81,26 @@ ALTER TABLE subscription_entitlements ADD COLUMN hosting_policy JSONB NOT NULL D
 
 UPDATE plans p SET hosting_policy=jsonb_build_object(
     'schema_version',1,
-    'resources',jsonb_build_object('disk_mb',p.disk_mb,'traffic_mb',p.bandwidth_mb,'cpu_percent',0,'memory_mb',0,'io_read_mbps',0,'io_write_mbps',0,'max_tasks',0,'max_sites',p.max_sites,'max_databases',p.max_databases,'max_database_users',0,'max_mailboxes',p.max_mailboxes,'max_mail_aliases',0,'max_sftp_identities',p.max_ftp_accounts,'max_scheduled_tasks',0,'max_backups',p.max_backups,'backup_storage_mb',p.backup_storage_mb,'max_applications',0,'container_storage_mb',0),
-    'permissions',jsonb_build_object('hosting',p.hosting_enabled,'ssh',p.allow_ssh,'sftp',p.max_ftp_accounts<>0,'scheduled_tasks',false,'dns',p.allow_dns,'tls',p.allow_tls,'mail',p.max_mailboxes<>0,'databases',p.max_databases<>0,'backups',p.allow_backups,'php_settings',p.allow_php_settings,'cgi',false,'applications',false,'custom_oci_images',false,'application_egress',false),
+    'resources',jsonb_build_object('disk_mb',p.disk_mb,'traffic_mb',p.bandwidth_mb,'cpu_percent',0,'memory_mb',0,'io_read_mbps',0,'io_write_mbps',0,'max_tasks',0,'max_sites',p.max_sites,'max_databases',p.max_databases,'max_database_users',0,'max_mailboxes',p.max_mailboxes,'max_mail_aliases',0,'max_sftp_identities',p.max_ftp_accounts,'max_scheduled_tasks',0,'max_backups',p.max_backups,'backup_storage_mb',p.backup_storage_mb),
+    'permissions',jsonb_build_object('hosting',p.hosting_enabled,'ssh',p.allow_ssh,'sftp',p.max_ftp_accounts<>0,'scheduled_tasks',false,'dns',p.allow_dns,'tls',p.allow_tls,'mail',p.max_mailboxes<>0,'databases',p.max_databases<>0,'backups',p.allow_backups,'php_settings',p.allow_php_settings,'cgi',false),
     'web',jsonb_build_object('preferred_domain','none','https_redirect',false,'request_rate_per_second',0,'request_burst',0,'max_connections',0,'static_cache',false,'fastcgi_microcache',false),
     'php',jsonb_build_object('default_version',p.default_php_version,'allowed_versions',to_jsonb(array_remove(string_to_array(replace(p.php_allowlist,' ',''),','),'')),'fpm_max_children',p.php_fpm_max_children,'fpm_max_requests',500,'memory_limit_mb',p.php_memory_mb,'max_execution_seconds',30,'max_input_seconds',60,'post_max_mb',128,'upload_max_mb',128,'display_errors',false,'log_errors',true,'allow_url_fopen',false,'exec_enabled',false),
     'mail',jsonb_build_object('enabled',p.max_mailboxes<>0,'mailbox_quota_mb',-1,'dkim',false,'dmarc_policy','none','spam_filter',false,'webmail',false,'autoresponders',false,'catch_all',false),
     'dns',jsonb_build_object('enabled',p.allow_dns,'mode','authoritative','default_ttl',3600,'dnssec',false),
-    'access',jsonb_build_object('shell_mode','disabled','nspawn_image','','sftp_only',true,'ssh_idle_timeout_minutes',30),
-    'backups',jsonb_build_object('enabled',p.allow_backups,'retention_days',p.backup_retention_days,'schedule','','remote_target',''),
-    'applications',jsonb_build_object('catalog_enabled',false,'allowed_catalog_slugs','[]'::jsonb,'allowed_registries','[]'::jsonb,'allowed_runtimes','[]'::jsonb,'rootless',true,'egress_enabled',false)
+    'access',jsonb_build_object('shell_mode','disabled','sftp_only',true,'ssh_idle_timeout_minutes',30),
+    'backups',jsonb_build_object('enabled',p.allow_backups,'retention_days',p.backup_retention_days,'schedule','','remote_target','')
 );
 
 UPDATE subscription_entitlements e SET hosting_policy=jsonb_build_object(
     'schema_version',1,
-    'resources',jsonb_build_object('disk_mb',e.disk_mb,'traffic_mb',e.bandwidth_mb,'cpu_percent',0,'memory_mb',0,'io_read_mbps',0,'io_write_mbps',0,'max_tasks',0,'max_sites',e.max_sites,'max_databases',e.max_databases,'max_database_users',0,'max_mailboxes',e.max_mailboxes,'max_mail_aliases',0,'max_sftp_identities',e.max_ftp_accounts,'max_scheduled_tasks',0,'max_backups',e.max_backups,'backup_storage_mb',e.backup_storage_mb,'max_applications',0,'container_storage_mb',0),
-    'permissions',jsonb_build_object('hosting',e.hosting_enabled,'ssh',e.allow_ssh,'sftp',e.max_ftp_accounts<>0,'scheduled_tasks',false,'dns',e.allow_dns,'tls',e.allow_tls,'mail',e.max_mailboxes<>0,'databases',e.max_databases<>0,'backups',e.allow_backups,'php_settings',e.allow_php_settings,'cgi',false,'applications',false,'custom_oci_images',false,'application_egress',false),
+    'resources',jsonb_build_object('disk_mb',e.disk_mb,'traffic_mb',e.bandwidth_mb,'cpu_percent',0,'memory_mb',0,'io_read_mbps',0,'io_write_mbps',0,'max_tasks',0,'max_sites',e.max_sites,'max_databases',e.max_databases,'max_database_users',0,'max_mailboxes',e.max_mailboxes,'max_mail_aliases',0,'max_sftp_identities',e.max_ftp_accounts,'max_scheduled_tasks',0,'max_backups',e.max_backups,'backup_storage_mb',e.backup_storage_mb),
+    'permissions',jsonb_build_object('hosting',e.hosting_enabled,'ssh',e.allow_ssh,'sftp',e.max_ftp_accounts<>0,'scheduled_tasks',false,'dns',e.allow_dns,'tls',e.allow_tls,'mail',e.max_mailboxes<>0,'databases',e.max_databases<>0,'backups',e.allow_backups,'php_settings',e.allow_php_settings,'cgi',false),
     'web',jsonb_build_object('preferred_domain',COALESCE(e.service_presets#>>'{hosting,preferred_domain}','none'),'https_redirect',false,'request_rate_per_second',0,'request_burst',0,'max_connections',COALESCE((e.service_presets#>>'{performance,max_connections}')::int,0),'static_cache',COALESCE((e.service_presets#>>'{performance,static_file_cache}')::boolean,false),'fastcgi_microcache',false),
     'php',jsonb_build_object('default_version',e.default_php_version,'allowed_versions',to_jsonb(array_remove(string_to_array(replace(e.php_allowlist,' ',''),','),'')),'fpm_max_children',e.php_fpm_max_children,'fpm_max_requests',COALESCE((e.service_presets#>>'{php,fpm_max_requests}')::int,500),'memory_limit_mb',e.php_memory_mb,'max_execution_seconds',COALESCE((e.service_presets#>>'{php,max_execution_seconds}')::int,30),'max_input_seconds',COALESCE((e.service_presets#>>'{php,max_input_seconds}')::int,60),'post_max_mb',COALESCE((e.service_presets#>>'{php,post_max_mb}')::int,128),'upload_max_mb',COALESCE((e.service_presets#>>'{php,upload_max_mb}')::int,128),'display_errors',COALESCE((e.service_presets#>>'{php,display_errors}')::boolean,false),'log_errors',COALESCE((e.service_presets#>>'{php,log_errors}')::boolean,true),'allow_url_fopen',COALESCE((e.service_presets#>>'{php,allow_url_fopen}')::boolean,false),'exec_enabled',false),
     'mail',jsonb_build_object('enabled',e.max_mailboxes<>0,'mailbox_quota_mb',-1,'dkim',COALESCE((e.service_presets#>>'{mail,dkim}')::boolean,false),'dmarc_policy',COALESCE(e.service_presets#>>'{mail,dmarc_policy}','none'),'spam_filter',COALESCE((e.service_presets#>>'{mail,spam_filter}')::boolean,false),'webmail',COALESCE((e.service_presets#>>'{mail,webmail_enabled}')::boolean,false),'autoresponders',false,'catch_all',false),
     'dns',jsonb_build_object('enabled',e.allow_dns,'mode',CASE WHEN COALESCE(e.service_presets#>>'{dns,mode}','primary') IN ('secondary','external') THEN 'external' ELSE 'authoritative' END,'default_ttl',COALESCE((e.service_presets#>>'{dns,default_ttl}')::int,3600),'dnssec',false),
-    'access',jsonb_build_object('shell_mode','disabled','nspawn_image','','sftp_only',true,'ssh_idle_timeout_minutes',30),
-    'backups',jsonb_build_object('enabled',e.allow_backups,'retention_days',e.backup_retention_days,'schedule','','remote_target',''),
-    'applications',jsonb_build_object('catalog_enabled',COALESCE((e.service_presets#>>'{applications,catalog_enabled}')::boolean,false),'allowed_catalog_slugs',COALESCE(e.service_presets#>'{applications,allowed}','[]'::jsonb),'allowed_registries','[]'::jsonb,'allowed_runtimes','[]'::jsonb,'rootless',true,'egress_enabled',false)
+    'access',jsonb_build_object('shell_mode','disabled','sftp_only',true,'ssh_idle_timeout_minutes',30),
+    'backups',jsonb_build_object('enabled',e.allow_backups,'retention_days',e.backup_retention_days,'schedule','','remote_target','')
 );
 
 CREATE TABLE subscription_policy_overrides (
@@ -202,54 +200,11 @@ CREATE TABLE mail_aliases (
     UNIQUE (mail_domain_id, local_part)
 );
 
-CREATE TABLE application_instances (
-    id BIGSERIAL PRIMARY KEY,
-    subscription_id BIGINT NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
-    site_id BIGINT REFERENCES sites(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    runtime TEXT NOT NULL CHECK (runtime IN ('php', 'python', 'node', 'oci')),
-    catalog_slug TEXT NOT NULL DEFAULT '',
-    image_ref TEXT NOT NULL DEFAULT '',
-    desired_state TEXT NOT NULL DEFAULT 'running' CHECK (desired_state IN ('running', 'stopped')),
-    applied_state TEXT NOT NULL DEFAULT 'pending' CHECK (applied_state IN ('pending', 'running', 'stopped', 'failed')),
-    environment JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(environment) = 'object'),
-    healthcheck JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(healthcheck) = 'object'),
-    convergence_status TEXT NOT NULL DEFAULT 'pending' CHECK (convergence_status IN ('pending', 'in_sync', 'failed')),
-    last_error TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (subscription_id, name)
-);
-
-CREATE TABLE application_ports (
-    id BIGSERIAL PRIMARY KEY,
-    application_id BIGINT NOT NULL REFERENCES application_instances(id) ON DELETE CASCADE,
-    container_port INTEGER NOT NULL CHECK (container_port BETWEEN 1 AND 65535),
-    host_port INTEGER CHECK (host_port BETWEEN 1024 AND 65535),
-    protocol TEXT NOT NULL DEFAULT 'tcp' CHECK (protocol IN ('tcp', 'udp')),
-    route_host TEXT NOT NULL DEFAULT '',
-    UNIQUE (application_id, container_port, protocol),
-    UNIQUE (host_port, protocol)
-);
-
-CREATE TABLE application_volumes (
-    id BIGSERIAL PRIMARY KEY,
-    application_id BIGINT NOT NULL REFERENCES application_instances(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    container_path TEXT NOT NULL CHECK (container_path LIKE '/%'),
-    size_mb INTEGER NOT NULL DEFAULT -1 CHECK (size_mb >= -1),
-    UNIQUE (application_id, name)
-);
-
 CREATE INDEX subscription_system_accounts_convergence_idx ON subscription_system_accounts(convergence_status, id);
 CREATE INDEX scheduled_tasks_subscription_idx ON scheduled_tasks(subscription_id, enabled);
 CREATE INDEX mail_domains_subscription_idx ON mail_domains(subscription_id, enabled);
-CREATE INDEX application_instances_subscription_idx ON application_instances(subscription_id, desired_state);
 
 -- +goose Down
-DROP TABLE IF EXISTS application_volumes;
-DROP TABLE IF EXISTS application_ports;
-DROP TABLE IF EXISTS application_instances;
 DROP TABLE IF EXISTS mail_aliases;
 DROP TABLE IF EXISTS mailboxes;
 DROP TABLE IF EXISTS mail_domains;

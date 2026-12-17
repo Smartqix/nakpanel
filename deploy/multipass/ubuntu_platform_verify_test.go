@@ -209,18 +209,18 @@ func TestModernReinstallsUseStagedSignedCandidateWhenPresent(t *testing.T) {
 	}
 }
 
-func TestValkeyBoundarySeparatesCacheAndContainerMemory(t *testing.T) {
+func TestValkeyBoundarySeparatesCacheAndServiceMemory(t *testing.T) {
 	data, err := os.ReadFile("valkey-platform-verify.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"100663296", "maxmemory 64mb", "/etc/nakpanel/valkey/sub-$1/valkey.conf"} {
 		if !strings.Contains(string(data), want) {
-			t.Fatalf("Valkey cache64MiB requires intentional96MiB container bound plus real maxmemory proof: missing %s", want)
+			t.Fatalf("Valkey cache of 64 MiB requires a 96 MiB service bound plus real maxmemory proof: missing %s", want)
 		}
 	}
 	if strings.Contains(string(data), "= 67108864") {
-		t.Fatal("physical cache/container budgets conflated")
+		t.Fatal("physical cache/service budgets conflated")
 	}
 }
 

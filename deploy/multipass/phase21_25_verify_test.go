@@ -12,7 +12,7 @@ func TestHostingToolkitVerifierChain(t *testing.T) {
 		"phase22-verify.sh": {"phase21-verify.sh", "nakpanel-php-fpm@", "fastcgi_cache", "nginx -t"},
 		"phase23-verify.sh": {"phase22-verify.sh", "scheduled_task_runs", "/logs/data", "/statistics", "Web Statistics", "Subscription disk", "not an isolated per-domain disk quota"},
 		"phase24-verify.sh": {"phase23-verify.sh", "/git/deploy", "protected-directories", "/staging", "retained a file deleted", "legacy hosted fixture", "INSERT INTO git_repositories", "expected_revision=${repository_revision}"},
-		"phase25-verify.sh": {"phase24-verify.sh", "redis-cli", "NetworkMode", "valkey.sock", "getfacl", "idempotent Valkey convergence", "{resources,cpu_percent}", "{resources,max_tasks}"},
+		"phase25-verify.sh": {"phase24-verify.sh", "valkey-cli", "PrivateNetwork", "valkey.sock", "getfacl", "idempotent Valkey convergence", "{resources,cpu_percent}", "{resources,max_tasks}"},
 	}
 	for path, markers := range expected {
 		t.Run(path, func(t *testing.T) {
@@ -63,20 +63,14 @@ func TestSecurityVerifierChainsFinalFunctionalPhase(t *testing.T) {
 	}
 }
 
-func TestHostingToolkitInstallerRecreatesVolatilePodmanState(t *testing.T) {
+func TestNativeCacheInstallerPreventsDefaultNetworkService(t *testing.T) {
 	data, err := os.ReadFile("../install/phase21-25-install.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := string(data)
-	for _, marker := range []string{
-		"d /run/nakpanel-containers 0711 root root -",
-		"d /run/libpod 0751 root root -",
-		"d /run/crun 0755 root root -",
-		"systemd-tmpfiles --create /etc/tmpfiles.d/nakpanel-containers.conf",
-	} {
-		if !strings.Contains(script, marker) {
-			t.Fatalf("phase21-25-install.sh is missing volatile runtime policy %q", marker)
-		}
+	s := string(data)
+	mask, install := strings.Index(s, "systemctl mask valkey-server.service"), strings.Index(s, "apt-get install")
+	if mask < 0 || mask >= install || !strings.Contains(s, "valkey-tools") || strings.Contains(s, "podman") {
+		t.Fatal("expected masked distribution service and native cache packages")
 	}
 }

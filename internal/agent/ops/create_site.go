@@ -61,37 +61,36 @@ type SitePathConfig struct {
 }
 
 type SitePlan struct {
-	runtime                PHPRuntimeDescriptor
-	SiteID                 int64
-	Username               string
-	Domain                 string
-	PHPVersion             string
-	SiteSlug               string
-	SiteHome               string
-	Docroot                string
-	ACMEWebroot            string
-	NginxConfig            string
-	NginxEnabled           string
-	NginxAccessLog         string
-	NginxErrorLog          string
-	NginxSnippet           string
-	NginxPolicyConfig      string
-	NginxRateZone          string
-	NginxConnectionZone    string
-	NginxCacheZone         string
-	NginxCachePath         string
-	NginxProtectedConfig   string
-	NginxApplicationConfig string
-	PHPFPMConfig           string
-	PHPFPMPool             string
-	PHPFPMSocket           string
-	PHPFPMErrorLog         string
-	PHPServiceName         string
-	PHPServiceUnit         string
-	WWWGroup               string
-	PHPTmpDir              string
-	FileMode               os.FileMode
-	Limits                 types.SiteResourceLimits
+	runtime              PHPRuntimeDescriptor
+	SiteID               int64
+	Username             string
+	Domain               string
+	PHPVersion           string
+	SiteSlug             string
+	SiteHome             string
+	Docroot              string
+	ACMEWebroot          string
+	NginxConfig          string
+	NginxEnabled         string
+	NginxAccessLog       string
+	NginxErrorLog        string
+	NginxSnippet         string
+	NginxPolicyConfig    string
+	NginxRateZone        string
+	NginxConnectionZone  string
+	NginxCacheZone       string
+	NginxCachePath       string
+	NginxProtectedConfig string
+	PHPFPMConfig         string
+	PHPFPMPool           string
+	PHPFPMSocket         string
+	PHPFPMErrorLog       string
+	PHPServiceName       string
+	PHPServiceUnit       string
+	WWWGroup             string
+	PHPTmpDir            string
+	FileMode             os.FileMode
+	Limits               types.SiteResourceLimits
 }
 
 const sitePrivateRuntimeFileMode os.FileMode = 0o600
@@ -187,37 +186,36 @@ func NewSitePlan(req types.CreateSiteReq, paths SitePathConfig) (SitePlan, error
 	files := siteFileLayout(normalized, paths, runtime.PoolDir)
 	defaults := fillSitePathDefaults(paths)
 	return SitePlan{
-		runtime:                runtime,
-		SiteID:                 normalized.SiteID,
-		Username:               normalized.Username,
-		Domain:                 normalized.Domain,
-		PHPVersion:             normalized.PHPVersion,
-		SiteSlug:               files.SiteSlug,
-		SiteHome:               files.SiteHome,
-		Docroot:                files.Docroot,
-		ACMEWebroot:            files.ACMEWebroot,
-		NginxConfig:            files.NginxConfig,
-		NginxEnabled:           files.NginxEnabled,
-		NginxAccessLog:         files.NginxAccessLog,
-		NginxErrorLog:          files.NginxErrorLog,
-		NginxSnippet:           files.NginxSnippet,
-		NginxPolicyConfig:      files.NginxPolicyConfig,
-		NginxRateZone:          files.NginxRateZone,
-		NginxConnectionZone:    files.NginxConnectionZone,
-		NginxCacheZone:         files.NginxCacheZone,
-		NginxCachePath:         files.NginxCachePath,
-		NginxProtectedConfig:   files.NginxProtectedConfig,
-		NginxApplicationConfig: files.NginxApplicationConfig,
-		PHPFPMConfig:           files.PHPFPMConfig,
-		PHPFPMPool:             files.PHPFPMPool,
-		PHPFPMSocket:           files.PHPFPMSocket,
-		PHPFPMErrorLog:         files.PHPFPMErrorLog,
-		PHPServiceName:         files.PHPServiceName,
-		PHPServiceUnit:         files.PHPServiceUnit,
-		WWWGroup:               defaults.WWWGroup,
-		PHPTmpDir:              defaults.PHPTmpDir,
-		FileMode:               defaults.DefaultFileMode,
-		Limits:                 normalized.Limits,
+		runtime:              runtime,
+		SiteID:               normalized.SiteID,
+		Username:             normalized.Username,
+		Domain:               normalized.Domain,
+		PHPVersion:           normalized.PHPVersion,
+		SiteSlug:             files.SiteSlug,
+		SiteHome:             files.SiteHome,
+		Docroot:              files.Docroot,
+		ACMEWebroot:          files.ACMEWebroot,
+		NginxConfig:          files.NginxConfig,
+		NginxEnabled:         files.NginxEnabled,
+		NginxAccessLog:       files.NginxAccessLog,
+		NginxErrorLog:        files.NginxErrorLog,
+		NginxSnippet:         files.NginxSnippet,
+		NginxPolicyConfig:    files.NginxPolicyConfig,
+		NginxRateZone:        files.NginxRateZone,
+		NginxConnectionZone:  files.NginxConnectionZone,
+		NginxCacheZone:       files.NginxCacheZone,
+		NginxCachePath:       files.NginxCachePath,
+		NginxProtectedConfig: files.NginxProtectedConfig,
+		PHPFPMConfig:         files.PHPFPMConfig,
+		PHPFPMPool:           files.PHPFPMPool,
+		PHPFPMSocket:         files.PHPFPMSocket,
+		PHPFPMErrorLog:       files.PHPFPMErrorLog,
+		PHPServiceName:       files.PHPServiceName,
+		PHPServiceUnit:       files.PHPServiceUnit,
+		WWWGroup:             defaults.WWWGroup,
+		PHPTmpDir:            defaults.PHPTmpDir,
+		FileMode:             defaults.DefaultFileMode,
+		Limits:               normalized.Limits,
 	}, nil
 }
 
@@ -273,10 +271,6 @@ func renderNginxACMEChallenge(plan SitePlan) string {
 
 func renderNginxLocationControls(plan SitePlan) string {
 	var lines []string
-	if plan.SiteID > 0 {
-		marker := filepath.Join(filepath.Dir(plan.NginxApplicationConfig), "site-"+strconv.FormatInt(plan.SiteID, 10)+".domain")
-		lines = append(lines, fmt.Sprintf("        if (-f %s) { return 418; }", marker))
-	}
 	if plan.Limits.RequestRatePerSecond > 0 {
 		burst := plan.Limits.RequestBurst
 		if burst < 1 {
@@ -322,14 +316,11 @@ func nginxIndexFiles(plan SitePlan) string {
 }
 
 func renderNginxServerControls(plan SitePlan) string {
-	// Enforce this before nested PHP or application locations can override the
+	// Enforce this before nested PHP locations can override the
 	// outer hidden-file regex. The challenge location validates its own tokens.
 	lines := []string{`    if ($uri ~ "^/(?![.]well-known/acme-challenge/[A-Za-z0-9_-]+$)(?:[^/]+/)*[.]") { return 403; }`}
 	if plan.SiteID > 0 {
 		lines = append(lines, "    include "+plan.NginxProtectedConfig+";")
-		if plan.Limits.Delivery.Mode == "" {
-			lines = append(lines, "    include "+plan.NginxApplicationConfig+";")
-		}
 	}
 	preferred := strings.ToLower(strings.TrimSpace(plan.Limits.PreferredDomain))
 	redirectHost, targetHost := "", ""
@@ -524,7 +515,7 @@ func (p *SiteProvisioner) ApplySiteRuntime(ctx context.Context, req types.ApplyS
 	if err != nil {
 		return fmt.Errorf("retain installed TLS runtime: %w", err)
 	}
-	if err := ensureSiteAuxiliaryIncludes(desired); err != nil {
+	if err := ensureProtectedDirectoryInclude(desired); err != nil {
 		return err
 	}
 	if err := ensurePrivateSiteRuntimeArtifacts(current); err != nil {
@@ -1117,7 +1108,6 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 		filepath.Dir(plan.NginxAccessLog),
 		filepath.Dir(plan.NginxPolicyConfig),
 		filepath.Dir(plan.NginxProtectedConfig),
-		filepath.Dir(plan.NginxApplicationConfig),
 		filepath.Dir(plan.PHPFPMErrorLog),
 		plan.PHPTmpDir,
 		plan.NginxCachePath,
@@ -1134,7 +1124,7 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 			return fmt.Errorf("create directory %q: %w", dir, mkdirErr)
 		}
 	}
-	if err := ensureSiteAuxiliaryIncludes(plan); err != nil {
+	if err := ensureProtectedDirectoryInclude(plan); err != nil {
 		return err
 	}
 	if err := ensurePrivateSiteRuntimeArtifacts(plan); err != nil {
@@ -1374,36 +1364,21 @@ func (p *SiteProvisioner) suspendExistingSiteRuntime(ctx context.Context, req ty
 	return p.reloader.ReloadService(ctx, "nginx")
 }
 
-func ensureSiteAuxiliaryIncludes(plan SitePlan) error {
+func ensureProtectedDirectoryInclude(plan SitePlan) error {
 	if plan.SiteID <= 0 {
 		return nil
 	}
-	files := []struct {
-		path    string
-		content string
-		label   string
-	}{
-		{
-			path: plan.NginxProtectedConfig, label: "protected-directory",
-			content: "# Managed by Nakpanel. No protected directories configured.\n",
-		},
-		{
-			path: plan.NginxApplicationConfig, label: "application-route",
-			content: "# Managed by Nakpanel. No application routes configured.\nerror_page 418 = @nakpanel_application;\nlocation @nakpanel_application { return 404; }\n",
-		},
+	path := plan.NginxProtectedConfig
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return fmt.Errorf("create protected-directory include directory: %w", err)
 	}
-	for _, file := range files {
-		if err := os.MkdirAll(filepath.Dir(file.path), 0o755); err != nil {
-			return fmt.Errorf("create %s include directory: %w", file.label, err)
-		}
-		if _, err := os.Stat(file.path); err == nil {
-			continue
-		} else if !os.IsNotExist(err) {
-			return fmt.Errorf("inspect %s include: %w", file.label, err)
-		}
-		if err := writeFileAtomic(file.path, []byte(file.content), 0o600); err != nil {
-			return fmt.Errorf("initialize %s include: %w", file.label, err)
-		}
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect protected-directory include: %w", err)
+	}
+	if err := writeFileAtomic(path, []byte("# Managed by Nakpanel. No protected directories configured.\n"), 0600); err != nil {
+		return fmt.Errorf("initialize protected-directory include: %w", err)
 	}
 	return nil
 }
@@ -1509,29 +1484,21 @@ func (m *LinuxDiskQuotaManager) ApplyUserQuota(ctx context.Context, username, pa
 }
 
 // Keep newly allocated tenant identities clear of distribution system IDs.
-// The upper bound also leaves each derived 65536-entry subordinate range
-// below Linux's last usable UID/GID. Existing marked identities are retained.
 const (
 	tenantSystemIDMin = 10000
 	tenantSystemIDMax = 59999
 )
 
 type LinuxUserManagerOptions struct {
-	HomeRoot     string
-	MarkerDir    string
-	Runner       CommandRunner
-	ManageSubIDs bool
-	SubUIDPath   string
-	SubGIDPath   string
+	HomeRoot  string
+	MarkerDir string
+	Runner    CommandRunner
 }
 
 type LinuxUserManager struct {
-	homeRoot     string
-	markerDir    string
-	runner       CommandRunner
-	manageSubIDs bool
-	subUIDPath   string
-	subGIDPath   string
+	homeRoot  string
+	markerDir string
+	runner    CommandRunner
 }
 
 func NewLinuxUserManager(opts LinuxUserManagerOptions) *LinuxUserManager {
@@ -1547,17 +1514,8 @@ func NewLinuxUserManager(opts LinuxUserManagerOptions) *LinuxUserManager {
 	if runner == nil {
 		runner = ExecRunner{}
 	}
-	subUIDPath := opts.SubUIDPath
-	if subUIDPath == "" {
-		subUIDPath = "/etc/subuid"
-	}
-	subGIDPath := opts.SubGIDPath
-	if subGIDPath == "" {
-		subGIDPath = "/etc/subgid"
-	}
 	return &LinuxUserManager{
 		homeRoot: homeRoot, markerDir: markerDir, runner: runner,
-		manageSubIDs: opts.ManageSubIDs, subUIDPath: subUIDPath, subGIDPath: subGIDPath,
 	}
 }
 
@@ -1575,7 +1533,7 @@ func (m *LinuxUserManager) EnsureUser(ctx context.Context, username string) erro
 		if err := m.verifyMarker(username, uid, home); err != nil {
 			return fmt.Errorf("refusing to adopt existing account %q: %w", username, err)
 		}
-		return m.ensureSubordinateIDs(ctx, username, uid)
+		return nil
 	}
 	if err := m.removeStaleMarker(username); err != nil {
 		return fmt.Errorf("clean stale account marker %q: %w", username, err)
@@ -1617,71 +1575,7 @@ func (m *LinuxUserManager) EnsureUser(ctx context.Context, username string) erro
 		_ = os.Remove(m.markerPath(username))
 		return fmt.Errorf("mark newly-created account %q: %w", username, err)
 	}
-	return m.ensureSubordinateIDs(ctx, username, uid)
-}
-
-func (m *LinuxUserManager) ensureSubordinateIDs(ctx context.Context, username string, uid int) error {
-	if !m.manageSubIDs {
-		return nil
-	}
-	if uid <= 0 {
-		return errors.New("valid uid is required for subordinate id allocation")
-	}
-	const allocationSize = 65536
-	start := 100000000 + uid*allocationSize
-	end := start + allocationSize - 1
-	for _, item := range []struct {
-		path string
-		flag string
-		kind string
-	}{
-		{m.subUIDPath, "--add-subuids", "uid"},
-		{m.subGIDPath, "--add-subgids", "gid"},
-	} {
-		present, err := subordinateIDRangeReady(item.path, username, allocationSize)
-		if err != nil {
-			return fmt.Errorf("read subordinate %s map: %w", item.kind, err)
-		}
-		if present {
-			continue
-		}
-		if _, err := m.runner.Run(ctx, "usermod", item.flag, fmt.Sprintf("%d-%d", start, end), username); err != nil {
-			return fmt.Errorf("allocate subordinate %s range for %q: %w", item.kind, username, err)
-		}
-		present, err = subordinateIDRangeReady(item.path, username, allocationSize)
-		if err != nil || !present {
-			return fmt.Errorf("subordinate %s range for %q was not persisted", item.kind, username)
-		}
-	}
 	return nil
-}
-
-func subordinateIDEntryExists(path, username string) (bool, error) {
-	return subordinateIDRangeReady(path, username, 1)
-}
-
-func subordinateIDRangeReady(path, username string, minimumCount int) (bool, error) {
-	if minimumCount < 1 {
-		return false, errors.New("minimum subordinate id count must be positive")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false, err
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		fields := strings.Split(strings.TrimSpace(line), ":")
-		if len(fields) != 3 || fields[0] != username {
-			continue
-		}
-		start, startErr := strconv.ParseUint(fields[1], 10, 64)
-		count, countErr := strconv.ParseUint(fields[2], 10, 64)
-		if startErr != nil || countErr != nil || start == 0 || count < uint64(minimumCount) ||
-			start > ^uint64(0)-count {
-			continue
-		}
-		return true, nil
-	}
-	return false, nil
 }
 
 // AdoptLegacyUser is called only by the explicit subscription migration path.

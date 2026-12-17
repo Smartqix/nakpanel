@@ -167,8 +167,13 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 	case "alias", "forward":
 		result.Message = "Redirect reserved. Point the source domain to this server and verify HTTPS."
 	case "static":
-		result.Message = "Upload index.html and its assets to public_html."
-	case "git", "laravel":
+		result.Message = "When setup finishes, open File Manager and upload index.html and its assets to public_html."
+	case "php":
+		result.Message = "When setup finishes, upload your PHP files to public_html using File Manager or SFTP."
+	case "laravel":
+		result.Redirect += "/git"
+		result.Message = "Next, connect Git with No deployment. Pull your code, then select Laravel in PHP applications."
+	case "git":
 		result.Redirect += "/git"
 		result.Message = "Hosting is being prepared. Connect the repository when the website is ready."
 	case "wordpress":

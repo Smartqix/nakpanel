@@ -148,43 +148,6 @@ func (m *Manager) queueOperation(ctx context.Context, params CreateOperationPara
 	return nil
 }
 
-func (m *Manager) ApplicationCatalogInventory(ctx context.Context) ([]types.ApplicationCatalogInventory, error) {
-	if m == nil || m.store == nil {
-		return nil, errors.New("application catalog inventory is unavailable")
-	}
-	rows, err := m.store.db.QueryContext(ctx, `
-SELECT COALESCE(NULLIF(catalog_slug,''),'custom') AS slug,runtime,
-       count(*)::integer,
-       count(*) FILTER (WHERE applied_state='running')::integer,
-       count(*) FILTER (WHERE applied_state='stopped')::integer,
-       count(*) FILTER (WHERE applied_state='failed')::integer,
-       count(*) FILTER (WHERE convergence_status='pending')::integer,
-       max(updated_at)
-FROM application_instances
-WHERE NOT delete_requested
-GROUP BY COALESCE(NULLIF(catalog_slug,''),'custom'),runtime
-ORDER BY slug,runtime`)
-	if err != nil {
-		return nil, fmt.Errorf("list application catalog inventory: %w", err)
-	}
-	defer rows.Close()
-	var inventory []types.ApplicationCatalogInventory
-	for rows.Next() {
-		var item types.ApplicationCatalogInventory
-		if err := rows.Scan(
-			&item.Slug, &item.Runtime, &item.Instances, &item.Running,
-			&item.Stopped, &item.Failed, &item.PendingConvergence, &item.LastChangedAt,
-		); err != nil {
-			return nil, fmt.Errorf("scan application catalog inventory: %w", err)
-		}
-		inventory = append(inventory, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list application catalog inventory rows: %w", err)
-	}
-	return inventory, nil
-}
-
 func (m *Manager) OperationStatus(ctx context.Context, operationID string) (Operation, error) {
 	if m == nil || m.store == nil {
 		return Operation{}, errors.New("server operation status is unavailable")

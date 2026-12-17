@@ -287,7 +287,7 @@ func TestCacheInvalidateDuringProbe(t *testing.T) {
 
 func TestCacheReturnsIndependentCopies(t *testing.T) {
 	value := types.RuntimeCapabilities{
-		PHPVersions: []string{"8.5"}, ApplicationHealth: []string{"http"},
+		PHPVersions: []string{"8.5"},
 		PHPRuntimes: []types.PHPRuntimeCapability{{Version: "8.5", Extensions: []string{"zip"}, MissingExtensions: []string{"curl"}, ValidationErrors: []string{"missing curl"}}},
 	}
 	want := clone(value)
@@ -297,7 +297,6 @@ func TestCacheReturnsIndependentCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	got.PHPVersions[0] = "changed"
-	got.ApplicationHealth[0] = "changed"
 	got.PHPRuntimes[0].Version = "changed"
 	got.PHPRuntimes[0].Extensions[0] = "changed"
 	got.PHPRuntimes[0].MissingExtensions[0] = "changed"

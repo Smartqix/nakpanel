@@ -76,10 +76,6 @@ type RouteDashboardReader interface {
 	GetDashboardSections(ctx context.Context, owner auth.SessionUser, sections dashboard.LoadSection) (dashboard.Data, error)
 }
 
-type ApplicationLogReader interface {
-	ReadApplicationLog(context.Context, types.ApplicationLogReq) (types.ApplicationLogResult, error)
-}
-
 type PHPApplicationService interface {
 	Workspace(context.Context, auth.SessionUser, int64) (controlphpapp.Workspace, error)
 	RuntimeCapabilities(context.Context) (types.RuntimeCapabilities, error)
@@ -188,7 +184,6 @@ type SubscriptionServices interface {
 	UpsertMailDomain(context.Context, auth.SessionUser, int64, types.MailDomainInput) (int64, error)
 	UpsertMailbox(context.Context, auth.SessionUser, int64, types.MailboxInput) (int64, error)
 	UpsertMailAlias(context.Context, auth.SessionUser, int64, types.MailAliasInput) (int64, error)
-	UpsertApplication(context.Context, auth.SessionUser, int64, types.ApplicationInput) (int64, error)
 	UpsertProtectedDirectory(context.Context, auth.SessionUser, int64, types.ProtectedDirectoryInput) (int64, string, error)
 	DeleteSubscriptionService(context.Context, auth.SessionUser, int64, string, int64) error
 	UpsertFTPAccount(context.Context, auth.SessionUser, int64, types.FTPAccountInput) (int64, string, error)
@@ -200,14 +195,6 @@ type SubscriptionServices interface {
 
 type StagingServices interface {
 	QueueStagingOperation(context.Context, auth.SessionUser, types.StagingOperationInput) (int64, error)
-}
-
-type ApplicationPresetServices interface {
-	UpsertApplicationPreset(context.Context, auth.SessionUser, types.ApplicationPresetInput) (int64, error)
-}
-
-type ApplicationLifecycleServices interface {
-	SetApplicationAction(context.Context, auth.SessionUser, int64, int64, string) error
 }
 
 type GitDeploymentServices interface {
@@ -277,7 +264,6 @@ type ServerOptions struct {
 	DatabaseAdmin              DatabaseAdminService
 	DatabaseManager            *DatabaseManagerProxy
 	DNSTemplates               DNSTemplateManager
-	ApplicationLogs            ApplicationLogReader
 	PHPApplications            PHPApplicationService
 	WordPress                  WordPressService
 	MailImports                MailImportService
@@ -314,7 +300,6 @@ type Server struct {
 	databaseAdmin      DatabaseAdminService
 	databaseManager    *DatabaseManagerProxy
 	dnsTemplates       DNSTemplateManager
-	applicationLogs    ApplicationLogReader
 	phpApplications    PHPApplicationService
 	wordpress          WordPressService
 	mailImports        MailImportService
@@ -352,7 +337,6 @@ func NewServer(users UserStore, sessions *auth.SessionManager, options ...Server
 		databaseAdmin:      opts.DatabaseAdmin,
 		databaseManager:    opts.DatabaseManager,
 		dnsTemplates:       opts.DNSTemplates,
-		applicationLogs:    opts.ApplicationLogs,
 		phpApplications:    opts.PHPApplications,
 		wordpress:          opts.WordPress,
 		mailImports:        opts.MailImports,
@@ -451,9 +435,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /subscriptions/{id}/mail-domains", s.handleMailDomain)
 	mux.HandleFunc("POST /subscriptions/{id}/mailboxes", s.handleMailbox)
 	mux.HandleFunc("POST /subscriptions/{id}/mail-aliases", s.handleMailAlias)
-	mux.HandleFunc("POST /subscriptions/{id}/applications", s.handleApplication)
-	mux.HandleFunc("POST /subscriptions/{id}/applications/{applicationID}/action", s.handleApplicationAction)
-	mux.HandleFunc("POST /application-presets", s.handleApplicationPreset)
 	mux.HandleFunc("POST /subscriptions/{id}/protected-directories", s.handleProtectedDirectory)
 	mux.HandleFunc("POST /subscriptions/{id}/ftp", s.handleFTPAccount)
 	mux.HandleFunc("POST /subscriptions/{id}/valkey", s.handleValkey)
@@ -532,9 +513,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /sites/{id}/git", s.handleSiteTool("git"))
 	mux.HandleFunc("GET /sites/{id}/applications", s.handleSiteTool("applications"))
 	mux.HandleFunc("GET /sites/{id}/wordpress", s.handleSiteTool("wordpress"))
-	mux.HandleFunc("GET /sites/{id}/containers", s.handleSiteTool("containers"))
-	mux.HandleFunc("GET /sites/{id}/containers/{containerID}", s.handleContainerDetail)
-	mux.HandleFunc("GET /sites/{id}/containers/{containerID}/logs", s.handleContainerLogs)
 	mux.HandleFunc("GET /sites/{id}/staging", s.handleSiteTool("staging"))
 	mux.HandleFunc("GET /sites/{id}/redis", s.handleSiteTool("redis"))
 	mux.HandleFunc("GET /databases", s.handleWorkspace("databases"))
@@ -567,8 +545,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /tools-settings/logs", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/mail", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/databases", s.handleServerAdminWorkspace)
-	mux.HandleFunc("GET /tools-settings/applications", s.handleServerAdminWorkspace)
-	mux.HandleFunc("GET /tools-settings/application-catalog", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/operations", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/inventory", s.handleServerInventory)
 	mux.HandleFunc("GET /tools-settings/status", s.handleServerInventory)
@@ -658,7 +634,6 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 				view.SiteCreateKind = "php"
 			}
 		}
-		view.ContainerID = parseQueryInt64(r, "container_id")
 		view.SelectedMailDomain = parseQueryInt64(r, "domain_id")
 		view.PlanType = strings.TrimSpace(r.URL.Query().Get("type"))
 		if user.Role != auth.RoleAdmin && view.PlanType == "reseller" {
@@ -676,9 +651,6 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		view.LogSource = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
 		if route == "tools-settings" {
 			view.SettingsFocus = strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/tools-settings"), "/")
-			if view.SettingsFocus == "application-catalog" {
-				view.SettingsFocus = "applications"
-			}
 		}
 		if view.Tab == "" {
 			view.Tab = "overview"
@@ -757,19 +729,6 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 				return
 			}
 		}
-		if route == "site-detail" && view.ContainerID > 0 {
-			visible := false
-			for _, application := range data.SubscriptionServices.Applications {
-				if application.ID == view.ContainerID && application.SiteID == view.DetailID && application.Runtime == "oci" {
-					visible = true
-					break
-				}
-			}
-			if !visible {
-				http.NotFound(w, r)
-				return
-			}
-		}
 		if user.Role == auth.RoleAdmin && view.Route == "dashboard" && s.serverAdmin != nil {
 			if pulseReader, ok := s.serverAdmin.(interface {
 				CachedServerInventory(context.Context) (*types.ServerInventory, bool)
@@ -789,74 +748,6 @@ func (s *Server) handleSiteTool(tab string) http.HandlerFunc {
 		clone.URL.RawQuery = query.Encode()
 		s.handleWorkspace("site-detail")(w, clone)
 	}
-}
-
-func (s *Server) handleContainerDetail(w http.ResponseWriter, r *http.Request) {
-	containerID, err := strconv.ParseInt(r.PathValue("containerID"), 10, 64)
-	if err != nil || containerID <= 0 {
-		http.NotFound(w, r)
-		return
-	}
-	clone := r.Clone(r.Context())
-	query := clone.URL.Query()
-	query.Set("tab", "containers")
-	query.Set("container_id", strconv.FormatInt(containerID, 10))
-	clone.URL.RawQuery = query.Encode()
-	s.handleWorkspace("site-detail")(w, clone)
-}
-
-func (s *Server) handleContainerLogs(w http.ResponseWriter, r *http.Request) {
-	user, ok := s.currentUser(w, r)
-	if !ok {
-		return
-	}
-	if s.applicationLogs == nil {
-		http.Error(w, "Application logs are not configured", http.StatusServiceUnavailable)
-		return
-	}
-	siteID, siteErr := parsePositivePathID(r, "id")
-	applicationID, applicationErr := parsePositivePathID(r, "containerID")
-	if siteErr != nil || applicationErr != nil {
-		http.NotFound(w, r)
-		return
-	}
-	data, err := s.loadDashboard(dashboard.WithServiceScope(r.Context(), 0, siteID), user)
-	if err != nil {
-		http.Error(w, "Could not load application access", http.StatusInternalServerError)
-		return
-	}
-	var site dashboard.Site
-	siteVisible := false
-	for _, candidate := range data.Sites {
-		if candidate.ID == siteID {
-			site = candidate
-			siteVisible = true
-			break
-		}
-	}
-	applicationVisible := false
-	for _, candidate := range data.SubscriptionServices.Applications {
-		if candidate.ID == applicationID && candidate.SiteID == siteID && candidate.SubscriptionID == site.SubscriptionID && candidate.Runtime == "oci" {
-			applicationVisible = true
-			break
-		}
-	}
-	if !siteVisible || !applicationVisible || site.Username == "" {
-		http.NotFound(w, r)
-		return
-	}
-	result, err := s.applicationLogs.ReadApplicationLog(r.Context(), types.ApplicationLogReq{
-		SiteID: site.ID, Domain: site.Domain,
-		ApplicationID: applicationID, SubscriptionID: site.SubscriptionID, Username: site.Username,
-		Lines: parseBoundedQueryInt(r, "lines", 200, 1, 1000),
-		Bytes: parseBoundedQueryInt(r, "bytes", 256*1024, 1, 1024*1024),
-	})
-	if err != nil {
-		http.Error(w, "Could not read application logs", http.StatusBadGateway)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeSPAJSON(w, http.StatusOK, result)
 }
 
 func parseBoundedQueryInt(r *http.Request, name string, fallback, minimum, maximum int) int {
@@ -1044,10 +935,10 @@ func validWorkspaceTab(route, tab string) bool {
 		return map[string]bool{"overview": true, "issues": true, "tasks": true, "history": true, "inbox": true, "preferences": true}[tab]
 	}
 	if route == "subscription-detail" {
-		return map[string]bool{"overview": true, "resources": true, "access": true, "cache": true, "mail": true, "tasks": true, "applications": true, "backups": true, "activity": true}[tab]
+		return map[string]bool{"overview": true, "resources": true, "access": true, "cache": true, "mail": true, "tasks": true, "backups": true, "activity": true}[tab]
 	}
 	if route == "site-detail" {
-		return map[string]bool{"overview": true, "access": true, "hosting": true, "web-server": true, "php": true, "logs": true, "scheduled-tasks": true, "statistics": true, "git": true, "applications": true, "wordpress": true, "containers": true, "staging": true, "redis": true, "mail": true, "mail-imports": true, "dns": true, "ssl": true, "databases": true, "backups": true}[tab]
+		return map[string]bool{"overview": true, "access": true, "hosting": true, "web-server": true, "php": true, "logs": true, "scheduled-tasks": true, "statistics": true, "git": true, "applications": true, "wordpress": true, "staging": true, "redis": true, "mail": true, "mail-imports": true, "dns": true, "ssl": true, "databases": true, "backups": true}[tab]
 	}
 	return map[string]bool{"overview": true, "hosting": true, "php": true, "dns": true, "ssl": true, "databases": true, "backups": true}[tab]
 }
@@ -1201,20 +1092,6 @@ func filterDashboardForCustomer(data dashboard.Data, customerID int64) dashboard
 			mailAliases = append(mailAliases, item)
 		}
 	}
-	applications := make([]dashboard.Application, 0)
-	applicationIDs := make(map[int64]bool)
-	for _, item := range data.SubscriptionServices.Applications {
-		if subscriptionIDs[item.SubscriptionID] {
-			applications = append(applications, item)
-			applicationIDs[item.ID] = true
-		}
-	}
-	applicationGenerations := make([]types.ApplicationGeneration, 0)
-	for _, item := range data.SubscriptionServices.ApplicationGenerations {
-		if applicationIDs[item.ApplicationID] {
-			applicationGenerations = append(applicationGenerations, item)
-		}
-	}
 	ftp := make([]types.FTPAccount, 0)
 	for _, item := range data.SubscriptionServices.FTP {
 		if subscriptionIDs[item.SubscriptionID] && (item.SiteID == 0 || siteIDs[item.SiteID]) {
@@ -1328,8 +1205,6 @@ func filterDashboardForCustomer(data dashboard.Data, customerID int64) dashboard
 	data.SubscriptionServices = dashboard.SubscriptionServicesData{
 		Accounts: accounts, SFTP: sftp, Tasks: tasks, MailDomains: mailDomains,
 		Mailboxes: mailboxes, MailAliases: mailAliases, WebmailHosts: webmailHosts,
-		Applications: applications, ApplicationGenerations: applicationGenerations,
-		ApplicationPresets:   data.SubscriptionServices.ApplicationPresets,
 		ProtectedDirectories: protectedDirectories, SitePolicies: sitePolicies,
 		FTP: ftp, Git: gitRepositories, GitDeployments: gitDeployments, Valkey: valkey, Staging: staging,
 		TaskRuns: taskRuns, SiteUsage: siteUsage,
@@ -1390,7 +1265,7 @@ func sectionsForRoute(route, tab string, supportID int64, includeShell bool) das
 		switch tab {
 		case "overview":
 			sections |= dashboard.LoadDatabases | dashboard.LoadUsage | dashboard.LoadServices
-		case "php", "access", "web-server", "logs", "scheduled-tasks", "statistics", "git", "applications", "containers", "staging", "redis":
+		case "php", "access", "web-server", "logs", "scheduled-tasks", "statistics", "git", "applications", "staging", "redis":
 			sections |= dashboard.LoadServices
 		case "mail":
 			sections |= dashboard.LoadServices | dashboard.LoadUsage | dashboard.LoadCustomers | dashboard.LoadResellers
@@ -3346,17 +3221,15 @@ func (s *Server) handleUpsertResellerPlan(w http.ResponseWriter, r *http.Request
 		AllowBackups: p.AllowBackups, AllowPHPSettings: p.AllowPHPSettings,
 	})
 	for name, target := range map[string]*int{
-		"cpu_percent":          &p.HostingPolicy.Resources.CPUPercent,
-		"memory_limit_mb":      &p.HostingPolicy.Resources.MemoryMB,
-		"io_read_mbps":         &p.HostingPolicy.Resources.IOReadMBPS,
-		"io_write_mbps":        &p.HostingPolicy.Resources.IOWriteMBPS,
-		"max_tasks":            &p.HostingPolicy.Resources.MaxTasks,
-		"max_database_users":   &p.HostingPolicy.Resources.MaxDatabaseUsers,
-		"max_mail_aliases":     &p.HostingPolicy.Resources.MaxMailAliases,
-		"max_scheduled_tasks":  &p.HostingPolicy.Resources.MaxScheduledTasks,
-		"max_applications":     &p.HostingPolicy.Resources.MaxApplications,
-		"container_storage_mb": &p.HostingPolicy.Resources.ContainerStorageMB,
-		"valkey_memory_mb":     &p.HostingPolicy.Resources.ValkeyMemoryMB,
+		"cpu_percent":         &p.HostingPolicy.Resources.CPUPercent,
+		"memory_limit_mb":     &p.HostingPolicy.Resources.MemoryMB,
+		"io_read_mbps":        &p.HostingPolicy.Resources.IOReadMBPS,
+		"io_write_mbps":       &p.HostingPolicy.Resources.IOWriteMBPS,
+		"max_tasks":           &p.HostingPolicy.Resources.MaxTasks,
+		"max_database_users":  &p.HostingPolicy.Resources.MaxDatabaseUsers,
+		"max_mail_aliases":    &p.HostingPolicy.Resources.MaxMailAliases,
+		"max_scheduled_tasks": &p.HostingPolicy.Resources.MaxScheduledTasks,
+		"valkey_memory_mb":    &p.HostingPolicy.Resources.ValkeyMemoryMB,
 	} {
 		*target, err = parsePlanLimitDefault(r, name, 0)
 		if err != nil {
@@ -3373,9 +3246,6 @@ func (s *Server) handleUpsertResellerPlan(w http.ResponseWriter, r *http.Request
 	p.HostingPolicy.Permissions.Staging = parseFormBool(r, "allow_staging")
 	p.HostingPolicy.Permissions.Valkey = parseFormBool(r, "allow_valkey")
 	p.HostingPolicy.Permissions.ScheduledTasks = parseFormBool(r, "allow_scheduled_tasks")
-	p.HostingPolicy.Permissions.Applications = parseFormBool(r, "allow_applications")
-	p.HostingPolicy.Permissions.CustomOCIImages = parseFormBool(r, "allow_custom_oci_images")
-	p.HostingPolicy.Permissions.ApplicationEgress = parseFormBool(r, "allow_application_egress")
 	if err := applyResellerPHPHostingFields(r, &p.HostingPolicy); err != nil {
 		http.Error(w, "Invalid reseller plan: "+err.Error(), http.StatusBadRequest)
 		return
@@ -3383,10 +3253,6 @@ func (s *Server) handleUpsertResellerPlan(w http.ResponseWriter, r *http.Request
 	p.HostingPolicy.Access.FTPSEnabled = p.HostingPolicy.Permissions.FTPS
 	p.HostingPolicy.Valkey.Enabled = p.HostingPolicy.Permissions.Valkey
 	p.HostingPolicy.Valkey.MemoryMB = p.HostingPolicy.Resources.ValkeyMemoryMB
-	p.HostingPolicy.Applications.CatalogEnabled = p.HostingPolicy.Permissions.Applications
-	p.HostingPolicy.Applications.EgressEnabled = p.HostingPolicy.Permissions.ApplicationEgress
-	p.HostingPolicy.Applications.AllowedRuntimes = normalizeFormList(r.Form["allowed_runtimes"])
-	p.HostingPolicy.Applications.AllowedRegistries = normalizeFormList(strings.Split(r.Form.Get("allowed_registries"), ","))
 	p.HostingPolicy.PHP.AllowedVersions = normalizeFormList(r.Form["php_versions"])
 	if len(p.HostingPolicy.PHP.AllowedVersions) > 0 {
 		p.HostingPolicy.PHP.DefaultVersion = p.HostingPolicy.PHP.AllowedVersions[0]
@@ -4254,13 +4120,12 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 		*field.target = value
 	}
 	plan.Presets = types.PlanServicePresets{SchemaVersion: 1,
-		Hosting:      types.HostingPreset{WebServer: formStringDefault(r, "hosting_web_server", "nginx"), PreferredDomain: formStringDefault(r, "preferred_domain", "none"), DefaultPHPVersion: plan.DefaultPHPVersion, AllowedPHPVersions: normalizeFormList(strings.Split(plan.PHPAllowlist, ","))},
-		PHP:          types.PHPPreset{MaxExecutionSeconds: parseFormIntDefault(r, "php_max_execution_seconds", 30), MaxInputSeconds: parseFormIntDefault(r, "php_max_input_seconds", 60), PostMaxMB: parseFormIntDefault(r, "php_post_max_mb", 128), UploadMaxMB: parseFormIntDefault(r, "php_upload_max_mb", 128), FPMMaxRequests: parseFormIntDefault(r, "php_fpm_max_requests", 500), DisplayErrors: parseFormBool(r, "php_display_errors"), LogErrors: formBoolDefault(r, "php_log_errors", true), AllowURLFOpen: parseFormBool(r, "php_allow_url_fopen")},
-		Mail:         types.MailPreset{WebmailEnabled: parseFormBool(r, "mail_webmail_enabled"), SpamFilter: parseFormBool(r, "mail_spam_filter"), DKIM: parseFormBool(r, "mail_dkim"), DMARCPolicy: formStringDefault(r, "mail_dmarc_policy", "none")},
-		DNS:          types.DNSPreset{Mode: formStringDefault(r, "dns_mode", "primary"), DefaultTTL: parseFormIntDefault(r, "dns_default_ttl", 3600)},
-		Performance:  types.PerformancePreset{MaxConnections: parseFormIntDefault(r, "performance_max_connections", 0), StaticFileCache: parseFormBool(r, "performance_static_cache")},
-		Logs:         types.LogsPreset{RotationEnabled: formBoolDefault(r, "logs_rotation_enabled", true), RetentionDays: parseFormIntDefault(r, "logs_retention_days", 14), StatisticsEnabled: parseFormBool(r, "logs_statistics_enabled")},
-		Applications: types.ApplicationsPreset{CatalogEnabled: parseFormBool(r, "applications_catalog_enabled"), Allowed: applicationCatalogSlugsFromForm(r)},
+		Hosting:     types.HostingPreset{WebServer: formStringDefault(r, "hosting_web_server", "nginx"), PreferredDomain: formStringDefault(r, "preferred_domain", "none"), DefaultPHPVersion: plan.DefaultPHPVersion, AllowedPHPVersions: normalizeFormList(strings.Split(plan.PHPAllowlist, ","))},
+		PHP:         types.PHPPreset{MaxExecutionSeconds: parseFormIntDefault(r, "php_max_execution_seconds", 30), MaxInputSeconds: parseFormIntDefault(r, "php_max_input_seconds", 60), PostMaxMB: parseFormIntDefault(r, "php_post_max_mb", 128), UploadMaxMB: parseFormIntDefault(r, "php_upload_max_mb", 128), FPMMaxRequests: parseFormIntDefault(r, "php_fpm_max_requests", 500), DisplayErrors: parseFormBool(r, "php_display_errors"), LogErrors: formBoolDefault(r, "php_log_errors", true), AllowURLFOpen: parseFormBool(r, "php_allow_url_fopen")},
+		Mail:        types.MailPreset{WebmailEnabled: parseFormBool(r, "mail_webmail_enabled"), SpamFilter: parseFormBool(r, "mail_spam_filter"), DKIM: parseFormBool(r, "mail_dkim"), DMARCPolicy: formStringDefault(r, "mail_dmarc_policy", "none")},
+		DNS:         types.DNSPreset{Mode: formStringDefault(r, "dns_mode", "primary"), DefaultTTL: parseFormIntDefault(r, "dns_default_ttl", 3600)},
+		Performance: types.PerformancePreset{MaxConnections: parseFormIntDefault(r, "performance_max_connections", 0), StaticFileCache: parseFormBool(r, "performance_static_cache")},
+		Logs:        types.LogsPreset{RotationEnabled: formBoolDefault(r, "logs_rotation_enabled", true), RetentionDays: parseFormIntDefault(r, "logs_retention_days", 14), StatisticsEnabled: parseFormBool(r, "logs_statistics_enabled")},
 	}
 	plan.Presets.Logs = statisticsLogsFromForm(r, plan.Presets.Logs)
 	dnsMode := plan.Presets.DNS.Mode
@@ -4284,8 +4149,7 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 			Hosting: plan.HostingEnabled, SSH: plan.AllowSSH, SFTP: parseFormBool(r, "allow_sftp"),
 			ScheduledTasks: parseFormBool(r, "allow_scheduled_tasks"), DNS: plan.AllowDNS, TLS: plan.AllowTLS,
 			Mail: parseFormBool(r, "allow_mail"), Databases: plan.MaxDatabases != 0, Backups: plan.AllowBackups,
-			PHPSettings: plan.AllowPHPSettings, CGI: parseFormBool(r, "allow_cgi"), Applications: parseFormBool(r, "allow_applications"),
-			CustomOCIImages: parseFormBool(r, "allow_custom_oci_images"), ApplicationEgress: parseFormBool(r, "allow_application_egress"),
+			PHPSettings: plan.AllowPHPSettings, CGI: parseFormBool(r, "allow_cgi"),
 			FTPS: parseFormBool(r, "allow_ftps"), Logs: formBoolDefault(r, "allow_logs", true),
 			Git: parseFormBool(r, "allow_git"), Staging: parseFormBool(r, "allow_staging"),
 			Valkey: parseFormBool(r, "allow_valkey"), Composer: parseFormBool(r, "allow_composer"),
@@ -4320,12 +4184,11 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 		Mail: types.HostingMailPolicy{Enabled: parseFormBool(r, "allow_mail"), DKIM: plan.Presets.Mail.DKIM, DMARCPolicy: plan.Presets.Mail.DMARCPolicy, SpamFilter: plan.Presets.Mail.SpamFilter, Webmail: plan.Presets.Mail.WebmailEnabled, Autoresponders: parseFormBool(r, "mail_autoresponders"), CatchAll: parseFormBool(r, "mail_catch_all")},
 		DNS:  types.HostingDNSPolicy{Enabled: plan.AllowDNS, Mode: dnsMode, DefaultTTL: plan.Presets.DNS.DefaultTTL, DNSSEC: parseFormBool(r, "dnssec")},
 		Access: types.HostingAccessPolicy{
-			ShellMode: formStringDefault(r, "shell_mode", "disabled"), NspawnImage: strings.TrimSpace(r.Form.Get("nspawn_image")),
-			SFTPOnly: true, SSHIdleTimeoutMins: parseFormIntDefault(r, "ssh_idle_timeout_minutes", 30),
+			ShellMode: formStringDefault(r, "shell_mode", "disabled"),
+			SFTPOnly:  true, SSHIdleTimeoutMins: parseFormIntDefault(r, "ssh_idle_timeout_minutes", 30),
 			FTPSEnabled: parseFormBool(r, "allow_ftps"), FTPSPassiveStart: 49152, FTPSPassiveEnd: 49252,
 		},
-		Backups:      types.HostingBackupPolicy{Enabled: plan.AllowBackups, RetentionDays: plan.BackupRetentionDays, Schedule: strings.TrimSpace(r.Form.Get("backup_schedule"))},
-		Applications: types.HostingApplicationPolicy{CatalogEnabled: plan.Presets.Applications.CatalogEnabled, AllowedCatalogSlugs: plan.Presets.Applications.Allowed, AllowedRegistries: normalizeFormList(strings.Split(r.Form.Get("allowed_registries"), ",")), AllowedRuntimes: normalizeFormList(r.Form["allowed_runtimes"]), Rootless: true, EgressEnabled: parseFormBool(r, "allow_application_egress")},
+		Backups: types.HostingBackupPolicy{Enabled: plan.AllowBackups, RetentionDays: plan.BackupRetentionDays, Schedule: strings.TrimSpace(r.Form.Get("backup_schedule"))},
 		Valkey: types.HostingValkeyPolicy{
 			Enabled: parseFormBool(r, "allow_valkey"), MemoryMB: parseFormIntDefault(r, "valkey_memory_mb", 0),
 			MaxClients:         parseFormIntDefault(r, "valkey_max_clients", 64),
@@ -4339,7 +4202,6 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 		"io_read_mbps": &plan.HostingPolicy.Resources.IOReadMBPS, "io_write_mbps": &plan.HostingPolicy.Resources.IOWriteMBPS,
 		"max_tasks": &plan.HostingPolicy.Resources.MaxTasks, "max_database_users": &plan.HostingPolicy.Resources.MaxDatabaseUsers,
 		"max_mail_aliases": &plan.HostingPolicy.Resources.MaxMailAliases, "max_scheduled_tasks": &plan.HostingPolicy.Resources.MaxScheduledTasks,
-		"max_applications": &plan.HostingPolicy.Resources.MaxApplications, "container_storage_mb": &plan.HostingPolicy.Resources.ContainerStorageMB,
 		"max_php_workers": &plan.HostingPolicy.Resources.MaxPHPWorkers, "max_php_releases": &plan.HostingPolicy.Resources.MaxPHPReleases,
 		"max_wordpress_sites":     &plan.HostingPolicy.Resources.MaxWordPressSites,
 		"request_rate_per_second": &plan.HostingPolicy.Web.RequestRatePerSecond, "request_burst": &plan.HostingPolicy.Web.RequestBurst,
@@ -4362,13 +4224,6 @@ func statisticsLogsFromForm(r *http.Request, logs types.LogsPreset) types.LogsPr
 		logs.StatisticsEnabled = parseFormBool(r, "logs_statistics_enabled")
 	}
 	return controlpolicy.NormalizeLogs(logs)
-}
-
-func applicationCatalogSlugsFromForm(r *http.Request) []string {
-	if raw := strings.TrimSpace(r.Form.Get("allowed_catalog_slugs")); raw != "" {
-		return normalizeFormList(strings.Split(raw, ","))
-	}
-	return normalizeFormList(r.Form["applications_allowed"])
 }
 
 func parsePlanLimitDefault(r *http.Request, name string, fallback int) (int, error) {

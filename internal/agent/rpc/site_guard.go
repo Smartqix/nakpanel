@@ -176,18 +176,6 @@ func prepareSiteGuard(req types.Request, registry SiteIdentityGuard) (preparedSi
 		return guardOne[types.FileTransferExportReq](req, func(p types.FileTransferExportReq) types.SiteIdentity {
 			return guardIdentity(p.SiteID, 0, p.Username, p.Domain)
 		}, false)
-	case types.OpEnsureApplication, types.OpDeployApplicationGeneration:
-		return guardOne[types.EnsureApplicationReq](req, func(p types.EnsureApplicationReq) types.SiteIdentity {
-			return guardIdentity(p.SiteID, p.SubscriptionID, p.Username, p.Domain)
-		}, false)
-	case types.OpGetApplicationStatus, types.OpControlApplication:
-		return guardOne[types.ApplicationControlReq](req, func(p types.ApplicationControlReq) types.SiteIdentity {
-			return guardIdentity(p.SiteID, p.SubscriptionID, p.Username, p.Domain)
-		}, false)
-	case types.OpReadApplicationLog:
-		return guardOne[types.ApplicationLogReq](req, func(p types.ApplicationLogReq) types.SiteIdentity {
-			return guardIdentity(p.SiteID, p.SubscriptionID, p.Username, p.Domain)
-		}, false)
 	case types.OpDeployPHPRelease:
 		return guardOne[types.DeployPHPReleaseReq](req, func(p types.DeployPHPReleaseReq) types.SiteIdentity {
 			return guardIdentity(p.Application.SiteID, p.Application.SubscriptionID, p.Application.Username, p.Application.Domain)

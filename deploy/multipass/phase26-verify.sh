@@ -200,16 +200,6 @@ test "$(sudo -u postgres psql -Atqd "${migration_test_db}" -c \
   "SELECT to_regprocedure('public.nakpanel_guard_account_teardown()') IS NULL
           AND EXISTS (
             SELECT 1 FROM goose_db_version
-            WHERE version_id=20260723000032 AND is_applied
-          )")" = t
-sudo -u nakpanel env DB_DSN="${migration_test_dsn}" make goose-down >/dev/null
-test "$(sudo -u postgres psql -Atqd "${migration_test_db}" -c \
-  "SELECT NOT EXISTS (
-            SELECT 1 FROM information_schema.columns
-            WHERE table_name='application_instances' AND column_name='desired_revision'
-          )
-          AND EXISTS (
-            SELECT 1 FROM goose_db_version
             WHERE version_id=20260723000031 AND is_applied
           )")" = t
 sudo -u nakpanel env DB_DSN="${migration_test_dsn}" make goose-down >/dev/null
@@ -485,7 +475,6 @@ read_contracts=(
   '/tools-settings/mail/queue?limit=25|mail-queue.json|"queue"'
   '/tools-settings/mail/logs?since_minutes=60&limit=25|mail-logs.json|"logs"'
   '/tools-settings/databases/status|databases.json|"database_admin"'
-  '/tools-settings/operations/application-catalog|application-catalog.json|"catalog"'
   '/mail/status|mail-status.json|"state"'
 )
 for contract in "${read_contracts[@]}"; do
@@ -576,8 +565,7 @@ for route in \
   /tools-settings/security/status \
   '/tools-settings/mail/queue?limit=25' \
   '/tools-settings/mail/logs?since_minutes=60&limit=25' \
-  /tools-settings/databases/status \
-  /tools-settings/operations/application-catalog; do
+  /tools-settings/databases/status; do
   status="$(curl -sk -o /dev/null -w '%{http_code}' \
     -b "${tmpdir}/reseller.cookies" "${BASE_URL}${route}")"
   [[ "${status}" == "403" || "${status}" == "404" ]] \
@@ -615,8 +603,7 @@ for route in \
   /tools-settings/security/status \
   '/tools-settings/mail/queue?limit=25' \
   '/tools-settings/mail/logs?since_minutes=60&limit=25' \
-  /tools-settings/databases/status \
-  /tools-settings/operations/application-catalog; do
+  /tools-settings/databases/status; do
   client_status="$(curl -sk -o /dev/null -w '%{http_code}' \
     -b "${tmpdir}/client.cookies" "${BASE_URL}${route}")"
   [[ "${client_status}" == "403" ]] \

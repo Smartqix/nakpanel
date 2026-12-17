@@ -31,7 +31,7 @@ class PreparationTests(unittest.TestCase):
                     profile='ubuntu-26.04-sury', php_provider='sury', php_contract=['8.5','8.4','8.3'],
                     features={'database_manager_requested': True},
                     gates=[dict(name=n,status='PASS',exit_code=0) for n in (
-                        'bundle','fresh-install','inventory','phase28','valkey-platform',
+                        'bundle','fresh-install','inventory','native-hosting','valkey-platform',
                         'security','phase29','phase30','phase31','phase32','internal-tools','mail-workspace',
                         'phase33','phase34','domain-removal','release-artifacts')])
 

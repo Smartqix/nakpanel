@@ -126,8 +126,8 @@ func TestParsedPlanEntitlementsKeepsCompleteCustomSnapshot(t *testing.T) {
 		Presets: types.PlanServicePresets{SchemaVersion: 1, DNS: types.DNSPreset{Mode: "primary", DefaultTTL: 7200}},
 		HostingPolicy: types.HostingPolicy{
 			SchemaVersion: 2,
-			Resources:     types.HostingResourcePolicy{MaxScheduledTasks: 7, MaxApplications: 2, ValkeyMemoryMB: 128},
-			Permissions:   types.HostingPermissionPolicy{ScheduledTasks: true, Applications: true, Valkey: true},
+			Resources:     types.HostingResourcePolicy{MaxScheduledTasks: 7, ValkeyMemoryMB: 128},
+			Permissions:   types.HostingPermissionPolicy{ScheduledTasks: true, Valkey: true},
 			Valkey:        types.HostingValkeyPolicy{Enabled: true, MemoryMB: 128, MaxClients: 32, EvictionPolicy: "allkeys-lru"},
 		},
 	}
@@ -141,7 +141,7 @@ func TestParsedPlanEntitlementsKeepsCompleteCustomSnapshot(t *testing.T) {
 	if got.OverusePolicy != types.PlanOveruseNotify || got.ServicePresets.DNS.DefaultTTL != 7200 {
 		t.Fatalf("custom policy/presets = %#v", got)
 	}
-	if got.HostingPolicy.Resources.MaxScheduledTasks != 7 || !got.HostingPolicy.Permissions.Applications ||
+	if got.HostingPolicy.Resources.MaxScheduledTasks != 7 || !got.HostingPolicy.Permissions.Valkey ||
 		!got.HostingPolicy.Valkey.Enabled {
 		t.Fatalf("custom typed hosting policy = %#v", got.HostingPolicy)
 	}

@@ -58,7 +58,7 @@ The canonical workflow has 16 current-version gates, explicitly excluding
 `real-upgrade`. Its report must say `CURRENT_VERSION_ONLY`, contain the complete
 PHP runtime contract and record every actual pass/failure/skip. It still proves
 fresh install, product/security boundaries, current application recovery,
-containers/Valkey, quotas, reboot and same-OS disaster recovery. The required
+native hosting and Valkey, quotas, reboot and same-OS disaster recovery. The required
 main CI security check retains its identity and fail-closed dependency on the
 signed build. A failed/cancelled build cannot silently skip required security.
 

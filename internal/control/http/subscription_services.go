@@ -687,149 +687,6 @@ func (s *Server) handleMailAlias(w http.ResponseWriter, r *http.Request) {
 	s.redirectSubscriptionService(w, r, user, subscriptionID, "mail")
 }
 
-func (s *Server) handleApplication(w http.ResponseWriter, r *http.Request) {
-	user, subscriptionID, services, ok := s.subscriptionServiceRequest(w, r)
-	if !ok {
-		return
-	}
-	environment := make(map[string]string)
-	rawEnvironment := strings.TrimSpace(r.Form.Get("environment"))
-	if rawEnvironment != "" {
-		if err := json.Unmarshal([]byte(rawEnvironment), &environment); err != nil {
-			http.Error(w, "Environment must be a JSON object of string values", http.StatusBadRequest)
-			return
-		}
-	}
-	secrets := make(map[string]string)
-	rawSecrets := strings.TrimSpace(r.Form.Get("secrets"))
-	if rawSecrets != "" {
-		if err := json.Unmarshal([]byte(rawSecrets), &secrets); err != nil {
-			http.Error(w, "Secrets must be a JSON object of string values", http.StatusBadRequest)
-			return
-		}
-	}
-	var volumes []types.ApplicationVolumeSpec
-	volumeName := strings.TrimSpace(r.Form.Get("volume_name"))
-	volumeTarget := strings.TrimSpace(r.Form.Get("volume_target"))
-	volumeSizeRaw := strings.TrimSpace(r.Form.Get("volume_size_mb"))
-	if volumeName != "" || volumeTarget != "" || volumeSizeRaw != "" {
-		volumeSize, err := strconv.Atoi(volumeSizeRaw)
-		if err != nil || volumeName == "" || volumeTarget == "" || volumeSize <= 0 {
-			http.Error(w, "Persistent storage requires a name, absolute container path, and positive size", http.StatusBadRequest)
-			return
-		}
-		volumes = append(volumes, types.ApplicationVolumeSpec{
-			Name: volumeName, Target: volumeTarget, SizeMB: volumeSize,
-			ReadOnly: formBoolDefault(r, "volume_read_only", false),
-		})
-	}
-	input := types.ApplicationInput{
-		ID: parseFormInt64Default(r, "resource_id", 0), SiteID: parseFormInt64Default(r, "site_id", 0),
-		Name: strings.TrimSpace(r.Form.Get("name")), Runtime: strings.TrimSpace(r.Form.Get("runtime")),
-		CatalogSlug: strings.TrimSpace(r.Form.Get("catalog_slug")), ImageRef: strings.TrimSpace(r.Form.Get("image_ref")),
-		DesiredState:         formStringDefault(r, "desired_state", "running"),
-		RouteMode:            formStringDefault(r, "route_mode", types.ApplicationRoutePrefix),
-		RoutePrefix:          strings.TrimSpace(r.Form.Get("route_prefix")),
-		ContainerPort:        parseFormIntDefault(r, "container_port", 8080),
-		HealthKind:           formStringDefault(r, "health_kind", types.ApplicationHealthHTTP),
-		HealthPath:           strings.TrimSpace(r.Form.Get("health_path")),
-		HealthTimeoutSeconds: parseFormIntDefault(r, "health_timeout_seconds", 30),
-		Environment:          environment, Secrets: secrets, Volumes: volumes,
-	}
-	id, err := services.UpsertApplication(r.Context(), user, subscriptionID, input)
-	if err != nil {
-		writeQuotaError(w, r, "Could not save application", err)
-		return
-	}
-	s.recordAudit(r.Context(), user, 0, subscriptionID, "application.saved", "application", id, nil)
-	if (r.Form.Get("return_to") == "site-applications" || r.Form.Get("return_to") == "site-containers") && input.SiteID > 0 {
-		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(input.SiteID, 10)+"/containers?notice=service-saved"), http.StatusSeeOther)
-		return
-	}
-	s.redirectSubscriptionService(w, r, user, subscriptionID, "applications")
-}
-
-func (s *Server) handleApplicationAction(w http.ResponseWriter, r *http.Request) {
-	user, subscriptionID, services, ok := s.subscriptionServiceRequest(w, r)
-	if !ok {
-		return
-	}
-	lifecycle, ok := services.(ApplicationLifecycleServices)
-	if !ok {
-		http.Error(w, "Container lifecycle is unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	applicationID, err := parsePositivePathID(r, "applicationID")
-	if err != nil {
-		http.Error(w, "Invalid container", http.StatusBadRequest)
-		return
-	}
-	action := strings.ToLower(strings.TrimSpace(r.Form.Get("action")))
-	if err = lifecycle.SetApplicationAction(r.Context(), user, subscriptionID, applicationID, action); err != nil {
-		writeQuotaError(w, r, "Could not update container", err)
-		return
-	}
-	s.recordAudit(r.Context(), user, 0, subscriptionID, "container."+action, "application", applicationID, nil)
-	siteID := parseFormInt64Default(r, "site_id", 0)
-	if siteID > 0 {
-		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+
-			"/containers/"+strconv.FormatInt(applicationID, 10)+"?notice=service-saved"), http.StatusSeeOther)
-		return
-	}
-	s.redirectSubscriptionService(w, r, user, subscriptionID, "applications")
-}
-
-func (s *Server) handleApplicationPreset(w http.ResponseWriter, r *http.Request) {
-	user, ok := s.currentUser(w, r)
-	if !ok {
-		return
-	}
-	services, ok := s.domains.(ApplicationPresetServices)
-	if !ok {
-		http.Error(w, "Application presets are not configured", http.StatusServiceUnavailable)
-		return
-	}
-	if r.ParseForm() != nil {
-		http.Error(w, "Invalid application preset", http.StatusBadRequest)
-		return
-	}
-	var volumes []types.ApplicationVolumeSpec
-	if raw := strings.TrimSpace(r.Form.Get("volumes")); raw != "" {
-		if err := json.Unmarshal([]byte(raw), &volumes); err != nil {
-			http.Error(w, "Volume slots must be a JSON array", http.StatusBadRequest)
-			return
-		}
-	}
-	input := types.ApplicationPresetInput{
-		ID: parseFormInt64Default(r, "resource_id", 0), Slug: strings.TrimSpace(r.Form.Get("slug")),
-		Name: strings.TrimSpace(r.Form.Get("name")), Runtime: strings.TrimSpace(r.Form.Get("runtime")),
-		ImageRef: strings.TrimSpace(r.Form.Get("image_ref")), Active: formBoolDefault(r, "active", true),
-		Manifest: types.ApplicationManifestRevision{
-			Runtime: strings.TrimSpace(r.Form.Get("runtime")), ImageRef: strings.TrimSpace(r.Form.Get("image_ref")),
-			ReadOnlyRoot: true,
-			Endpoint:     types.ApplicationEndpointSpec{ContainerPort: parseFormIntDefault(r, "container_port", 8080)},
-			Health: types.ApplicationHealthSpec{
-				Kind:           formStringDefault(r, "health_kind", types.ApplicationHealthHTTP),
-				Path:           formStringDefault(r, "health_path", "/healthz"),
-				TimeoutSeconds: parseFormIntDefault(r, "health_timeout_seconds", 30),
-			},
-			Volumes: volumes,
-		},
-	}
-	id, err := services.UpsertApplicationPreset(r.Context(), user, input)
-	if err != nil {
-		writeQuotaError(w, r, "Could not save application preset", err)
-		return
-	}
-	s.recordAudit(r.Context(), user, 0, 0, "application_preset.saved", "application_preset", id, map[string]any{"slug": input.Slug, "runtime": input.Runtime, "active": input.Active})
-	siteID := parseFormInt64Default(r, "site_id", 0)
-	if siteID > 0 {
-		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"/containers?notice=service-saved"), http.StatusSeeOther)
-		return
-	}
-	http.Redirect(w, r, "/tools-settings/application-catalog?notice=service-saved", http.StatusSeeOther)
-}
-
 func (s *Server) handleProtectedDirectory(w http.ResponseWriter, r *http.Request) {
 	user, subscriptionID, services, ok := s.subscriptionServiceRequest(w, r)
 	if !ok {
@@ -890,7 +747,7 @@ func (s *Server) handleDeleteSubscriptionService(w http.ResponseWriter, r *http.
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, kind+".deleted", kind, resourceID, nil)
-	tab := map[string]string{"sftp": "access", "ftp": "access", "protected": "access", "task": "tasks", "mail": "mail", "mailbox": "mail", "mail_alias": "mail", "application": "applications"}[kind]
+	tab := map[string]string{"sftp": "access", "ftp": "access", "protected": "access", "task": "tasks", "mail": "mail", "mailbox": "mail", "mail_alias": "mail"}[kind]
 	s.redirectSubscriptionService(w, r, user, subscriptionID, tab)
 }
 
@@ -913,11 +770,9 @@ func (s *Server) subscriptionServiceRequest(w http.ResponseWriter, r *http.Reque
 
 func (s *Server) redirectSubscriptionService(w http.ResponseWriter, r *http.Request, user auth.SessionUser, subscriptionID int64, tab string) {
 	siteReturnTabs := map[string]string{
-		"site-access":       "access",
-		"site-tasks":        "scheduled-tasks",
-		"site-applications": "applications",
-		"site-containers":   "containers",
-		"site-redis":        "redis",
+		"site-access": "access",
+		"site-tasks":  "scheduled-tasks",
+		"site-redis":  "redis",
 	}
 	if siteTab, ok := siteReturnTabs[r.Form.Get("return_to")]; ok {
 		siteID := parseFormInt64Default(r, "site_id", 0)

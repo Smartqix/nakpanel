@@ -67,25 +67,6 @@ func TestCollectPlatformUsesObservedToolsAndIntent(t *testing.T) {
 	}
 }
 
-func TestImageProvenanceUsesActualRootlessImageDigest(t *testing.T) {
-	digest := "sha256:" + strings.Repeat("a", 64)
-	ref := "registry.example.test/app@" + digest
-	probe := platformProbe{command: func(_ context.Context, name string, args ...string) ([]byte, error) {
-		joined := strings.Join(args, " ")
-		if strings.Contains(joined, "json_agg") {
-			return []byte(fmt.Sprintf(`[{"username":"tenant","subscription_id":7,"image_ref":%q}]`, ref)), nil
-		}
-		if name != "runuser" || !strings.Contains(joined, "XDG_DATA_HOME=/var/lib/nakpanel/containers/sub-7/data") || !strings.Contains(joined, "podman image inspect") {
-			t.Fatalf("wrong observation command %s %s", name, joined)
-		}
-		return []byte(digest), nil
-	}}
-	got := collectImageDigests(context.Background(), "test-dsn", probe)
-	if got[ref] != digest {
-		t.Fatalf("digests=%v", got)
-	}
-}
-
 // Use supported platform provenance so every case reaches the inventory query.
 func collectPHPInventoryFixture(t *testing.T, query func(context.Context) ([]byte, error)) (PlatformProvenance, error) {
 	t.Helper()

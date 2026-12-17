@@ -10,11 +10,9 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 
 	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
-	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/site"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"github.com/robfig/cron/v3"
@@ -34,11 +32,8 @@ type AccountServiceStore interface {
 	DeleteMailbox(context.Context, int64, int64) error
 	UpsertMailAlias(context.Context, int64, int64, types.MailAliasInput) (int64, error)
 	DeleteMailAlias(context.Context, int64, int64) error
-	UpsertApplication(context.Context, int64, int64, types.ApplicationInput) (int64, error)
-	UpsertApplicationPreset(context.Context, int64, string, types.ApplicationPresetInput) (int64, error)
 	UpsertProtectedDirectory(context.Context, int64, int64, types.ProtectedDirectoryInput, string) (int64, error)
 	DeleteProtectedDirectory(context.Context, int64, int64) error
-	DeleteApplication(context.Context, int64, int64) error
 	UpsertFTPAccount(context.Context, int64, int64, types.FTPAccountInput, string) (int64, error)
 	DeleteFTPAccount(context.Context, int64, int64) error
 	UpsertGitRepository(context.Context, int64, int64, int64, types.GitRepositoryInput) (int64, error)
@@ -75,13 +70,8 @@ func (s *SQLStore) EffectiveSitePolicy(ctx context.Context, siteID int64) (types
 }
 
 var (
-	applicationServiceNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{1,47}$`)
-	applicationEnvKeyRE      = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,127}$`)
-	applicationPresetSlugRE  = regexp.MustCompile(`^[a-z][a-z0-9-]{1,47}$`)
-	applicationVolumeNameRE  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
-	pinnedApplicationImageRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$`)
-	protectedUsernameRE      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$`)
-	bcryptHashRE             = regexp.MustCompile(`^\$2[aby]\$`)
+	protectedUsernameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$`)
+	bcryptHashRE        = regexp.MustCompile(`^\$2[aby]\$`)
 )
 
 func (s *SQLStore) SetSubscriptionPolicy(ctx context.Context, subscriptionID, actorID int64, patch json.RawMessage, unrestricted bool) error {
@@ -592,486 +582,6 @@ WHERE mail_domains.subscription_id=EXCLUDED.subscription_id RETURNING id`, input
 	})
 }
 
-func (s *SQLStore) UpsertApplication(ctx context.Context, subscriptionID, actorID int64, input types.ApplicationInput) (int64, error) {
-	input.Name = strings.TrimSpace(input.Name)
-	input.ImageRef = strings.TrimSpace(input.ImageRef)
-	input.CatalogSlug = strings.ToLower(strings.TrimSpace(input.CatalogSlug))
-	input.Runtime = strings.ToLower(strings.TrimSpace(input.Runtime))
-	input.RouteMode = strings.ToLower(strings.TrimSpace(input.RouteMode))
-	input.RoutePrefix = strings.TrimSpace(input.RoutePrefix)
-	input.HealthKind = strings.ToLower(strings.TrimSpace(input.HealthKind))
-	input.HealthPath = strings.TrimSpace(input.HealthPath)
-	if !applicationServiceNameRE.MatchString(input.Name) {
-		return 0, errors.New("invalid application name")
-	}
-	for key, value := range input.Environment {
-		if !applicationEnvKeyRE.MatchString(key) || strings.ContainsRune(value, '\x00') || len(value) > 8192 {
-			return 0, fmt.Errorf("invalid application environment entry %q", key)
-		}
-	}
-	for key, value := range input.Secrets {
-		if !applicationEnvKeyRE.MatchString(key) || strings.ContainsRune(value, '\x00') || len(value) > 65536 {
-			return 0, fmt.Errorf("invalid application secret %q", key)
-		}
-	}
-	if input.Runtime != "oci" {
-		return 0, errors.New("only the OCI container runtime is available; managed PHP, Node.js, and Python adapters are not installed")
-	}
-	if input.DesiredState == "" {
-		input.DesiredState = "running"
-	}
-	if input.DesiredState != "running" && input.DesiredState != "stopped" {
-		return 0, errors.New("invalid application state")
-	}
-	if input.RouteMode == "" {
-		input.RouteMode = types.ApplicationRoutePrefix
-	}
-	if input.RoutePrefix == "" {
-		input.RoutePrefix = "/apps/" + input.Name + "/"
-	}
-	if input.RouteMode == types.ApplicationRouteDomain {
-		input.RoutePrefix = "/"
-	}
-	if input.ContainerPort == 0 {
-		input.ContainerPort = 8080
-	}
-	if input.HealthKind == "" {
-		input.HealthKind = types.ApplicationHealthHTTP
-	}
-	if input.HealthPath == "" {
-		input.HealthPath = "/healthz"
-	}
-	if input.HealthTimeoutSeconds == 0 {
-		input.HealthTimeoutSeconds = 30
-	}
-	endpoint := types.ApplicationEndpointSpec{
-		RouteMode: input.RouteMode, RoutePrefix: input.RoutePrefix, ContainerPort: input.ContainerPort,
-	}
-	health := types.ApplicationHealthSpec{
-		Kind: input.HealthKind, Path: input.HealthPath, TimeoutSeconds: input.HealthTimeoutSeconds,
-	}
-	if err := validateApplicationNetworkSettings(endpoint, health); err != nil {
-		return 0, err
-	}
-	environment, err := json.Marshal(input.Environment)
-	if err != nil {
-		return 0, err
-	}
-	var inputManifest types.ApplicationManifestRevision
-	var inputCatalogRevision int64
-	return s.upsertApplicationService(ctx, subscriptionID, func(tx *sql.Tx, policy types.HostingPolicy) (int64, error) {
-		if !policy.Permissions.Applications {
-			return 0, errors.New("applications are disabled by the subscription policy")
-		}
-		if err := ensureSiteBelongsTx(ctx, tx, subscriptionID, input.SiteID); err != nil {
-			return 0, err
-		}
-		var providerID sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT customer.reseller_id
-FROM subscriptions subscription JOIN customers customer ON customer.id=subscription.customer_id
-WHERE subscription.id=$1`, subscriptionID).Scan(&providerID); err != nil {
-			return 0, err
-		}
-		if input.CatalogSlug != "" {
-			if !policy.Applications.CatalogEnabled || !stringInPolicyList(policy.Applications.AllowedCatalogSlugs, input.CatalogSlug) {
-				return 0, errors.New("application preset is not allowed by the subscription policy")
-			}
-			var manifestRaw []byte
-			var catalogRevision int64
-			err := tx.QueryRowContext(ctx, `SELECT runtime,image_ref,manifest_revision,manifest FROM application_presets
-WHERE slug=$1 AND reseller_id IS NOT DISTINCT FROM $2 AND active`,
-				input.CatalogSlug, providerID,
-			).Scan(&input.Runtime, &input.ImageRef, &catalogRevision, &manifestRaw)
-			if err != nil {
-				return 0, err
-			}
-			if input.Runtime != "oci" {
-				return 0, errors.New("this catalog recipe requires a runtime adapter that is not available")
-			}
-			var manifest types.ApplicationManifestRevision
-			if err := json.Unmarshal(manifestRaw, &manifest); err != nil {
-				return 0, errors.New("provider catalog manifest is invalid")
-			}
-			manifest.Revision = catalogRevision
-			if manifest.Endpoint.ContainerPort > 0 {
-				input.ContainerPort = manifest.Endpoint.ContainerPort
-			}
-			if manifest.Health.Kind != "" {
-				input.HealthKind = manifest.Health.Kind
-				input.HealthPath = manifest.Health.Path
-				input.HealthTimeoutSeconds = manifest.Health.TimeoutSeconds
-			}
-			inputManifest = manifest
-			inputCatalogRevision = catalogRevision
-		} else {
-			if !policy.Permissions.CustomOCIImages || input.Runtime != "oci" {
-				return 0, errors.New("custom OCI images are disabled by the subscription policy")
-			}
-			if !pinnedApplicationImageRE.MatchString(input.ImageRef) || !applicationRegistryAllowed(policy.Applications.AllowedRegistries, input.ImageRef) {
-				return 0, errors.New("custom image must use an allowed registry and immutable digest")
-			}
-			inputManifest = types.ApplicationManifestRevision{
-				Runtime: input.Runtime, ImageRef: input.ImageRef, ReadOnlyRoot: true,
-				Endpoint: types.ApplicationEndpointSpec{ContainerPort: input.ContainerPort},
-				Health: types.ApplicationHealthSpec{
-					Kind: input.HealthKind, Path: input.HealthPath, TimeoutSeconds: input.HealthTimeoutSeconds,
-				},
-				Volumes: input.Volumes,
-			}
-		}
-		if err := validateApplicationNetworkSettings(types.ApplicationEndpointSpec{
-			RouteMode: input.RouteMode, RoutePrefix: input.RoutePrefix, ContainerPort: input.ContainerPort,
-		}, types.ApplicationHealthSpec{
-			Kind: input.HealthKind, Path: input.HealthPath, TimeoutSeconds: input.HealthTimeoutSeconds,
-		}); err != nil {
-			return 0, err
-		}
-		if !stringInPolicyList(policy.Applications.AllowedRuntimes, input.Runtime) {
-			return 0, errors.New("application runtime is disabled by the subscription policy")
-		}
-		if input.ID == 0 {
-			if err := enforceServiceCountTx(ctx, tx, `application_instances`, subscriptionID, policy.Resources.MaxApplications); err != nil {
-				return 0, err
-			}
-		} else if err := ensureApplicationIdentityTx(ctx, tx, subscriptionID, input); err != nil {
-			return 0, err
-		}
-		if err := validateApplicationVolumes(inputManifest.Volumes); err != nil {
-			return 0, err
-		}
-		if err := enforceContainerStorageDeclarationTx(ctx, tx, subscriptionID, input.ID,
-			inputManifest.Volumes, policy.Resources.ContainerStorageMB); err != nil {
-			return 0, err
-		}
-		manifestJSON, err := json.Marshal(inputManifest)
-		if err != nil {
-			return 0, err
-		}
-		endpointPort, err := allocateApplicationEndpointTx(ctx, tx, input.ID)
-		if err != nil {
-			return 0, err
-		}
-		var id int64
-		err = tx.QueryRowContext(ctx, `INSERT INTO application_instances(
-id,subscription_id,site_id,name,runtime,catalog_slug,image_ref,desired_state,environment,kind,catalog_revision,manifest,
-route_mode,route_prefix,container_port,endpoint_port,health_kind,health_path,health_timeout_seconds,observed_state)
-VALUES(CASE WHEN $1=0 THEN nextval('application_instances_id_seq') ELSE $1 END,$2,NULLIF($3,0),$4,$5,$6,$7,$8,$9,
-'container',$10,$11,$12,$13,$14,$15,$16,$17,$18,'unknown')
-ON CONFLICT(id) DO UPDATE SET site_id=EXCLUDED.site_id,name=EXCLUDED.name,runtime=EXCLUDED.runtime,
-catalog_slug=EXCLUDED.catalog_slug,image_ref=EXCLUDED.image_ref,desired_state=EXCLUDED.desired_state,
-environment=EXCLUDED.environment,kind='container',catalog_revision=EXCLUDED.catalog_revision,manifest=EXCLUDED.manifest,
-route_mode=EXCLUDED.route_mode,route_prefix=EXCLUDED.route_prefix,
-container_port=EXCLUDED.container_port,health_kind=EXCLUDED.health_kind,health_path=EXCLUDED.health_path,
-health_timeout_seconds=EXCLUDED.health_timeout_seconds,delete_requested=false,convergence_status='pending',
-observed_state='unknown',observed_message='',last_error='',updated_at=now()
-WHERE application_instances.subscription_id=EXCLUDED.subscription_id RETURNING id`,
-			input.ID, subscriptionID, input.SiteID, input.Name, input.Runtime, input.CatalogSlug, input.ImageRef,
-			input.DesiredState, environment, inputCatalogRevision, manifestJSON, input.RouteMode, input.RoutePrefix,
-			input.ContainerPort, endpointPort, input.HealthKind, input.HealthPath, input.HealthTimeoutSeconds).Scan(&id)
-		if err != nil {
-			return 0, err
-		}
-		if _, err = tx.ExecContext(ctx, `DELETE FROM application_volumes WHERE application_id=$1`, id); err != nil {
-			return 0, err
-		}
-		for _, volume := range inputManifest.Volumes {
-			if _, err = tx.ExecContext(ctx, `INSERT INTO application_volumes(application_id,name,container_path,size_mb,read_only)
-VALUES($1,$2,$3,$4,$5)`, id, volume.Name, volume.Target, volume.SizeMB, volume.ReadOnly); err != nil {
-				return 0, err
-			}
-		}
-		if len(input.Secrets) > 0 {
-			if s.secrets == nil {
-				return 0, errors.New("application secret encryption is not configured")
-			}
-			for name, plaintext := range input.Secrets {
-				secretName := "env-" + strings.ToLower(strings.ReplaceAll(name, "_", "-"))
-				reference, secretErr := s.secrets.PutSecretTx(ctx, tx, serveradmin.PutSecretParams{
-					Scope:       "application",
-					Name:        "app-" + strconv.FormatInt(id, 10) + "-" + secretName,
-					Plaintext:   []byte(plaintext),
-					Metadata:    json.RawMessage(`{"kind":"application_environment"}`),
-					ActorUserID: actorID,
-				})
-				if secretErr != nil {
-					return 0, secretErr
-				}
-				if _, secretErr = tx.ExecContext(ctx, `INSERT INTO application_secret_bindings(application_id,name,secret_id)
-VALUES($1,$2,$3) ON CONFLICT(application_id,name) DO UPDATE
-SET secret_id=EXCLUDED.secret_id,updated_at=now()`, id, name, reference.ID); secretErr != nil {
-					return 0, secretErr
-				}
-			}
-		}
-		var revision int64
-		if err = tx.QueryRowContext(ctx, `SELECT desired_revision FROM application_instances
-WHERE id=$1 FOR UPDATE`, id).Scan(&revision); err != nil {
-			return 0, err
-		}
-		if err = s.enqueueApplicationConvergenceTx(ctx, tx, id, revision); err != nil {
-			return 0, err
-		}
-		return id, nil
-	})
-}
-
-func validateApplicationVolumes(volumes []types.ApplicationVolumeSpec) error {
-	if len(volumes) > 16 {
-		return errors.New("an application manifest may declare at most 16 volume slots")
-	}
-	seen := make(map[string]bool, len(volumes))
-	for _, volume := range volumes {
-		target := path.Clean(strings.TrimSpace(volume.Target))
-		if !applicationVolumeNameRE.MatchString(volume.Name) || seen[volume.Name] ||
-			!strings.HasPrefix(target, "/") || target == "/" || strings.HasPrefix(target, "/run/secrets") ||
-			strings.ContainsAny(target, "\x00\r\n") || volume.SizeMB <= 0 {
-			return errors.New("application volume slots require unique safe names, absolute targets, and positive sizes")
-		}
-		seen[volume.Name] = true
-	}
-	return nil
-}
-
-func enforceContainerStorageDeclarationTx(
-	ctx context.Context,
-	tx *sql.Tx,
-	subscriptionID, applicationID int64,
-	volumes []types.ApplicationVolumeSpec,
-	limitMB int,
-) error {
-	if limitMB == -1 {
-		return nil
-	}
-	var allocated int
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(volume.size_mb),0)::integer
-FROM application_volumes volume JOIN application_instances application ON application.id=volume.application_id
-WHERE application.subscription_id=$1 AND application.id<>$2 AND NOT application.delete_requested`,
-		subscriptionID, applicationID).Scan(&allocated); err != nil {
-		return err
-	}
-	for _, volume := range volumes {
-		allocated += volume.SizeMB
-	}
-	if allocated > limitMB {
-		return ErrExceeded
-	}
-	return nil
-}
-
-func validateApplicationNetworkSettings(endpoint types.ApplicationEndpointSpec, health types.ApplicationHealthSpec) error {
-	if endpoint.RouteMode != types.ApplicationRouteDomain && endpoint.RouteMode != types.ApplicationRoutePrefix {
-		return errors.New("application route must use the whole domain or a URL prefix")
-	}
-	if endpoint.RouteMode == types.ApplicationRouteDomain {
-		endpoint.RoutePrefix = "/"
-	}
-	if endpoint.ContainerPort < 1 || endpoint.ContainerPort > 65535 {
-		return errors.New("application container port must be between 1 and 65535")
-	}
-	if endpoint.RoutePrefix == "" || !strings.HasPrefix(endpoint.RoutePrefix, "/") ||
-		strings.Contains(endpoint.RoutePrefix, "..") || strings.ContainsAny(endpoint.RoutePrefix, "\x00\r\n?#") {
-		return errors.New("application route prefix is invalid")
-	}
-	if health.Kind != types.ApplicationHealthHTTP && health.Kind != types.ApplicationHealthTCP {
-		return errors.New("application health check must use HTTP or TCP")
-	}
-	if health.Kind == types.ApplicationHealthHTTP &&
-		(health.Path == "" || !strings.HasPrefix(health.Path, "/") || strings.Contains(health.Path, "..") ||
-			strings.ContainsAny(health.Path, "\x00\r\n?#")) {
-		return errors.New("application health path is invalid")
-	}
-	if health.TimeoutSeconds < 1 || health.TimeoutSeconds > 300 {
-		return errors.New("application health timeout must be between 1 and 300 seconds")
-	}
-	return nil
-}
-
-func allocateApplicationEndpointTx(ctx context.Context, tx *sql.Tx, applicationID int64) (int, error) {
-	if applicationID > 0 {
-		var port int
-		if err := tx.QueryRowContext(ctx, `SELECT endpoint_port FROM application_instances
-WHERE id=$1 FOR UPDATE`, applicationID).Scan(&port); err != nil {
-			return 0, err
-		}
-		return port, nil
-	}
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(2810001)`); err != nil {
-		return 0, err
-	}
-	var port int
-	err := tx.QueryRowContext(ctx, `SELECT candidate FROM generate_series(20000,24999) AS candidate
-WHERE NOT EXISTS (
-    SELECT 1 FROM application_instances application
-    WHERE application.endpoint_port IN (candidate,candidate+5000) AND NOT application.delete_requested
-)
-ORDER BY candidate LIMIT 1`).Scan(&port)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, errors.New("no application loopback endpoints are available")
-	}
-	return port, err
-}
-
-func ensureApplicationIdentityTx(ctx context.Context, tx *sql.Tx, subscriptionID int64, input types.ApplicationInput) error {
-	var currentSiteID sql.NullInt64
-	var currentName string
-	err := tx.QueryRowContext(ctx, `SELECT site_id,name FROM application_instances
-WHERE id=$1 AND subscription_id=$2 FOR UPDATE`, input.ID, subscriptionID).Scan(&currentSiteID, &currentName)
-	if errors.Is(err, sql.ErrNoRows) {
-		return errors.New("application does not belong to the subscription")
-	}
-	if err != nil {
-		return err
-	}
-	if !currentSiteID.Valid || currentSiteID.Int64 != input.SiteID || currentName != input.Name {
-		return errors.New("application site and name cannot be changed; create a new application")
-	}
-	return nil
-}
-
-func (s *SQLStore) SetApplicationAction(ctx context.Context, subscriptionID, applicationID int64, action string) error {
-	action = strings.ToLower(strings.TrimSpace(action))
-	if applicationID <= 0 {
-		return errors.New("application is required")
-	}
-	switch action {
-	case "start", "stop", "restart", "redeploy", "rollback", "reconcile":
-	default:
-		return errors.New("unsupported application action")
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err = lockActiveSubscriptionTx(ctx, tx, subscriptionID); err != nil {
-		return err
-	}
-	var currentImage string
-	if err = tx.QueryRowContext(ctx, `SELECT image_ref FROM application_instances
-WHERE id=$1 AND subscription_id=$2 AND runtime='oci' AND NOT delete_requested FOR UPDATE`,
-		applicationID, subscriptionID).Scan(&currentImage); errors.Is(err, sql.ErrNoRows) {
-		return errors.New("container does not belong to the subscription")
-	} else if err != nil {
-		return err
-	}
-	switch action {
-	case "start":
-		_, err = tx.ExecContext(ctx, `UPDATE application_instances
-SET desired_state='running',desired_revision=desired_revision+1,convergence_status='pending',
-observed_state='unknown',observed_message='',last_error='',updated_at=now() WHERE id=$1`, applicationID)
-	case "stop":
-		_, err = tx.ExecContext(ctx, `UPDATE application_instances
-SET desired_state='stopped',desired_revision=desired_revision+1,convergence_status='pending',
-observed_state='unknown',observed_message='',last_error='',updated_at=now() WHERE id=$1`, applicationID)
-	case "rollback":
-		var previousImage string
-		err = tx.QueryRowContext(ctx, `SELECT image_ref FROM application_generations
-WHERE application_id=$1 AND image_ref<>$2 AND status IN ('healthy','retired','rolled_back')
-ORDER BY desired_revision DESC LIMIT 1`, applicationID, currentImage).Scan(&previousImage)
-		if errors.Is(err, sql.ErrNoRows) {
-			return errors.New("no previous healthy container generation is available")
-		}
-		if err == nil {
-			_, err = tx.ExecContext(ctx, `UPDATE application_instances
-SET image_ref=$2,desired_state='running',convergence_status='pending',
-observed_state='unknown',observed_message='',last_error='',updated_at=now() WHERE id=$1`, applicationID, previousImage)
-		}
-	default:
-		_, err = tx.ExecContext(ctx, `UPDATE application_instances
-SET desired_revision=desired_revision+1,convergence_status='pending',
-observed_state='unknown',observed_message='',last_error='',updated_at=now() WHERE id=$1`, applicationID)
-	}
-	if err != nil {
-		return err
-	}
-	var revision int64
-	if err = tx.QueryRowContext(ctx, `SELECT desired_revision FROM application_instances
-WHERE id=$1 FOR UPDATE`, applicationID).Scan(&revision); err != nil {
-		return err
-	}
-	if err = s.enqueueApplicationConvergenceTx(ctx, tx, applicationID, revision); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func (s *SQLStore) UpsertApplicationPreset(ctx context.Context, actorID int64, actorRole string, input types.ApplicationPresetInput) (int64, error) {
-	input.Slug = strings.ToLower(strings.TrimSpace(input.Slug))
-	input.Name = strings.TrimSpace(input.Name)
-	input.Runtime = strings.ToLower(strings.TrimSpace(input.Runtime))
-	input.ImageRef = strings.TrimSpace(input.ImageRef)
-	if actorID <= 0 || !applicationPresetSlugRE.MatchString(input.Slug) || input.Name == "" ||
-		input.Runtime != "oci" ||
-		!pinnedApplicationImageRE.MatchString(input.ImageRef) {
-		return 0, errors.New("valid OCI preset name and digest-pinned image are required")
-	}
-	input.Manifest.Runtime = input.Runtime
-	input.Manifest.ImageRef = input.ImageRef
-	input.Manifest.ReadOnlyRoot = true
-	if input.Manifest.Endpoint.ContainerPort == 0 {
-		input.Manifest.Endpoint.ContainerPort = 8080
-	}
-	if input.Manifest.Health.Kind == "" {
-		input.Manifest.Health.Kind = types.ApplicationHealthHTTP
-	}
-	if input.Manifest.Health.Path == "" {
-		input.Manifest.Health.Path = "/healthz"
-	}
-	if input.Manifest.Health.TimeoutSeconds == 0 {
-		input.Manifest.Health.TimeoutSeconds = 30
-	}
-	if err := validateApplicationNetworkSettings(types.ApplicationEndpointSpec{
-		RouteMode: types.ApplicationRoutePrefix, RoutePrefix: "/", ContainerPort: input.Manifest.Endpoint.ContainerPort,
-	}, input.Manifest.Health); err != nil {
-		return 0, err
-	}
-	if err := validateApplicationVolumes(input.Manifest.Volumes); err != nil {
-		return 0, err
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
-	var resellerID any
-	switch actorRole {
-	case "admin":
-		resellerID = nil
-	case "reseller":
-		var id int64
-		if err := tx.QueryRowContext(ctx, `SELECT id FROM reseller_accounts WHERE login_user_id=$1 AND status='active'`, actorID).Scan(&id); err != nil {
-			return 0, err
-		}
-		resellerID = id
-	default:
-		return 0, errors.New("application preset management is forbidden")
-	}
-	var id, revision int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO application_presets(id,reseller_id,slug,name,runtime,image_ref,active)
-VALUES(CASE WHEN $1=0 THEN nextval('application_presets_id_seq') ELSE $1 END,$2,$3,$4,$5,$6,$7)
-ON CONFLICT(id) DO UPDATE SET slug=EXCLUDED.slug,name=EXCLUDED.name,runtime=EXCLUDED.runtime,
-image_ref=EXCLUDED.image_ref,active=EXCLUDED.active,manifest_revision=application_presets.manifest_revision+1,updated_at=now()
-WHERE application_presets.reseller_id IS NOT DISTINCT FROM EXCLUDED.reseller_id
-RETURNING id,manifest_revision`, input.ID, resellerID, input.Slug, input.Name, input.Runtime, input.ImageRef, input.Active).Scan(&id, &revision)
-	if err != nil {
-		return 0, err
-	}
-	input.Manifest.PresetID, input.Manifest.Revision = id, revision
-	manifestJSON, err := json.Marshal(input.Manifest)
-	if err != nil {
-		return 0, err
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE application_presets SET manifest=$2 WHERE id=$1`, id, manifestJSON); err != nil {
-		return 0, err
-	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO application_manifest_revisions(
-preset_id,revision,manifest,image_ref,created_by_user_id) VALUES($1,$2,$3,$4,$5)`,
-		id, revision, manifestJSON, input.ImageRef, actorID); err != nil {
-		return 0, err
-	}
-	return id, tx.Commit()
-}
-
 func (s *SQLStore) UpsertProtectedDirectory(ctx context.Context, subscriptionID, actorID int64, input types.ProtectedDirectoryInput, passwordHash string) (int64, error) {
 	relativePath := path.Clean(strings.TrimSpace(strings.TrimPrefix(input.Path, "/")))
 	input.Realm = strings.TrimSpace(input.Realm)
@@ -1109,25 +619,6 @@ func (s *SQLStore) DeleteProtectedDirectory(ctx context.Context, subscriptionID,
 USING sites site WHERE item.id=$1 AND item.site_id=site.id AND site.subscription_id=$2`, id)
 }
 
-func stringInPolicyList(items []string, candidate string) bool {
-	for _, item := range items {
-		if strings.EqualFold(strings.TrimSpace(item), candidate) {
-			return true
-		}
-	}
-	return false
-}
-
-func applicationRegistryAllowed(allowed []string, image string) bool {
-	repository := strings.SplitN(image, "@", 2)[0]
-	first := strings.SplitN(repository, "/", 2)[0]
-	registry := "docker.io"
-	if strings.Contains(first, ".") || strings.Contains(first, ":") || first == "localhost" {
-		registry = first
-	}
-	return stringInPolicyList(allowed, registry)
-}
-
 func ensureSiteBelongsTx(ctx context.Context, tx *sql.Tx, subscriptionID, siteID int64) error {
 	if siteID == 0 {
 		return nil
@@ -1143,23 +634,6 @@ func ensureSiteBelongsTx(ctx context.Context, tx *sql.Tx, subscriptionID, siteID
 }
 
 func (s *SQLStore) upsertAccountService(ctx context.Context, subscriptionID int64, fn func(*sql.Tx, types.HostingPolicy) (int64, error)) (int64, error) {
-	return s.upsertAccountServiceWithSubscriptionConvergence(ctx, subscriptionID, true, fn)
-}
-
-// Application instances have their own desired revisions and River worker.
-// Queueing the generic subscription convergence here as well can deploy the
-// same immutable application revision twice and tear down the generation that
-// the first job just made active.
-func (s *SQLStore) upsertApplicationService(ctx context.Context, subscriptionID int64, fn func(*sql.Tx, types.HostingPolicy) (int64, error)) (int64, error) {
-	return s.upsertAccountServiceWithSubscriptionConvergence(ctx, subscriptionID, false, fn)
-}
-
-func (s *SQLStore) upsertAccountServiceWithSubscriptionConvergence(
-	ctx context.Context,
-	subscriptionID int64,
-	convergeSubscription bool,
-	fn func(*sql.Tx, types.HostingPolicy) (int64, error),
-) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -1180,10 +654,8 @@ func (s *SQLStore) upsertAccountServiceWithSubscriptionConvergence(
 	if err != nil {
 		return 0, err
 	}
-	if convergeSubscription {
-		if err := s.markSubscriptionPendingTx(ctx, tx, subscriptionID); err != nil {
-			return 0, err
-		}
+	if err := s.markSubscriptionPendingTx(ctx, tx, subscriptionID); err != nil {
+		return 0, err
 	}
 	return id, tx.Commit()
 }
@@ -1195,7 +667,7 @@ func enforceServiceCountTx(ctx context.Context, tx *sql.Tx, table string, subscr
 	if limit == 0 {
 		return ErrExceeded
 	}
-	allowed := map[string]bool{"ftp_accounts": true, "sftp_access_identities": true, "scheduled_tasks": true, "application_instances": true}
+	allowed := map[string]bool{"ftp_accounts": true, "sftp_access_identities": true, "scheduled_tasks": true}
 	if !allowed[table] {
 		return errors.New("unsupported service count")
 	}
@@ -1218,45 +690,6 @@ func (s *SQLStore) DeleteScheduledTask(ctx context.Context, subscriptionID, id i
 func (s *SQLStore) DeleteMailDomain(ctx context.Context, subscriptionID, id int64) error {
 	return s.deleteAccountService(ctx, subscriptionID, `UPDATE mail_domains SET enabled=false,delete_requested=true,convergence_status='pending',updated_at=now() WHERE id=$1 AND subscription_id=$2`, id)
 }
-func (s *SQLStore) DeleteApplication(ctx context.Context, subscriptionID, id int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err = lockActiveSubscriptionTx(ctx, tx, subscriptionID); err != nil {
-		return err
-	}
-	var revision int64
-	err = tx.QueryRowContext(ctx, `UPDATE application_instances
-SET delete_requested=true,
-    desired_revision=CASE WHEN delete_requested THEN desired_revision+1 ELSE desired_revision END,
-    convergence_status='pending',last_error='',updated_at=now()
-WHERE id=$1 AND subscription_id=$2
-RETURNING desired_revision`, id, subscriptionID).Scan(&revision)
-	if err != nil {
-		return err
-	}
-	// Container teardown must not be held behind an unrelated subscription
-	// account convergence failure (for example, a temporarily unavailable
-	// filesystem quota backend). Queue the fenced application revision too.
-	if err = s.enqueueApplicationConvergenceTx(ctx, tx, id, revision); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func (s *SQLStore) enqueueApplicationConvergenceTx(ctx context.Context, tx *sql.Tx, applicationID, revision int64) error {
-	if s.river == nil {
-		return nil
-	}
-	_, err := s.river.InsertTx(ctx, tx, ConvergeApplicationArgs{
-		ApplicationID: applicationID,
-		Revision:      revision,
-	}, nil)
-	return err
-}
-
 func (s *SQLStore) deleteAccountService(ctx context.Context, subscriptionID int64, query string, id int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

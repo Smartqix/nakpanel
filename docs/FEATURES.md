@@ -44,10 +44,6 @@ Current development capabilities; platform and release limits are in
 - GoAccess web statistics in each domain's Statistics workspace, with inherited
   plan settings, daily generation, manual refresh, protected detailed reports,
   and administrator controls for retention, schedule, and IP anonymization.
-- Operational OCI containers with digest-pinned images, rootless
-  subscription identities, loopback-only nginx ingress, health-gated
-  generations, encrypted write-only secrets, rollback, and reboot
-  reconciliation.
 - One disposable, socket-only Valkey cache per entitled subscription with
   memory/CPU/process ceilings and restricted ACL commands.
 - Detailed, readiness-gated PHP 8.3, 8.4, and 8.5 inventory, with PHP 8.4 as
@@ -76,4 +72,4 @@ Current development capabilities; platform and release limits are in
 The WordPress Toolkit deliberately stops short of cloning, staging, automatic
 update policies, multisite orchestration, or plugin/theme installation from
 arbitrary sources. Nakpanel does not offer Node.js or Python applications.
-Advanced OCI workloads remain separate under the domain's Containers workspace.
+See [native hosting](NATIVE_HOSTING.md) for cache isolation, installation and recovery.

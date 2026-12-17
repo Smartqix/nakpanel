@@ -259,3 +259,20 @@ func TestPendingSiteSetupReturnsFragmentWithoutDocumentRefresh(t *testing.T) {
 		t.Fatalf("pending fragment: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSetupSSLRetryPreservesAllowedNextTool(t *testing.T) {
+	creator := &fakeSetupCreator{fakeSiteCreator: &fakeSiteCreator{}, setup: types.SiteSetupStatus{SiteID: 7, SubscriptionID: 20, CustomerID: 88}}
+	handler, cookie := setupTestHandler(t, auth.RoleAdmin, creator)
+	const base = "/support/customers/88/sites/7/setup"
+	for next, want := range map[string]string{"laravel": "?next=git", "wordpress": "?next=wordpress", "invalid": ""} {
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test"+base+"/retry-ssl?next="+next, nil)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Nakpanel-SPA", "true")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"status_url":"`+base+"/status"+want+`"`) || !strings.Contains(rec.Body.String(), `"setup_url":"`+base+want+`"`) {
+			t.Errorf("next %q produced %d %s", next, rec.Code, rec.Body.String())
+		}
+	}
+}

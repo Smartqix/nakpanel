@@ -281,34 +281,6 @@ func (c *Client) UnbanSecurityAddress(ctx context.Context, req types.UnbanSecuri
 	return result, c.doResult(ctx, types.OpUnbanSecurityAddress, req, &result)
 }
 
-func (c *Client) EnsureApplication(ctx context.Context, req types.EnsureApplicationReq) (types.Response, error) {
-	return c.doTyped(ctx, types.OpEnsureApplication, req)
-}
-
-func (c *Client) DeployApplicationGeneration(ctx context.Context, req types.EnsureApplicationReq) (types.DeployApplicationGenerationResult, error) {
-	var result types.DeployApplicationGenerationResult
-	err := c.doResult(ctx, types.OpDeployApplicationGeneration, req, &result)
-	return result, err
-}
-
-func (c *Client) ApplicationStatus(ctx context.Context, req types.ApplicationControlReq) (types.ApplicationObservedState, error) {
-	var result types.ApplicationObservedState
-	err := c.doResult(ctx, types.OpGetApplicationStatus, req, &result)
-	return result, err
-}
-
-func (c *Client) ControlApplication(ctx context.Context, req types.ApplicationControlReq) (types.ApplicationObservedState, error) {
-	var result types.ApplicationObservedState
-	err := c.doResult(ctx, types.OpControlApplication, req, &result)
-	return result, err
-}
-
-func (c *Client) ReadApplicationLog(ctx context.Context, req types.ApplicationLogReq) (types.ApplicationLogResult, error) {
-	var result types.ApplicationLogResult
-	err := c.doResult(ctx, types.OpReadApplicationLog, req, &result)
-	return result, err
-}
-
 func (c *Client) DeployPHPRelease(ctx context.Context, req types.DeployPHPReleaseReq) (types.DeployPHPReleaseResult, error) {
 	var result types.DeployPHPReleaseResult
 	err := c.doResult(ctx, types.OpDeployPHPRelease, req, &result)

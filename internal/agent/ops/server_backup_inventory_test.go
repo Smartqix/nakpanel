@@ -2,13 +2,14 @@ package ops
 
 import (
 	"bytes"
-	"github.com/nakroteck/nakpanel/internal/backup"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
+
+	"github.com/nakroteck/nakpanel/internal/backup"
+	"github.com/nakroteck/nakpanel/internal/types"
 )
 
 func TestServerBackupTreesIncludeNginxPolicyZones(t *testing.T) {
@@ -17,23 +18,19 @@ func TestServerBackupTreesIncludeNginxPolicyZones(t *testing.T) {
 	}
 }
 
-func TestServerBackupArchivesSharedPodmanRuntimeWithDependentValkeyUnit(t *testing.T) {
+func TestServerBackupArchivesValkeyUnit(t *testing.T) {
 	root := t.TempDir()
-	shared := filepath.Join(root, "nakpanel-podman-runtime.service")
 	cache := filepath.Join(root, "nakpanel-valkey@12.service")
-	sharedData := renderValkeyPodmanRuntimeUnit()
-	cacheData := "[Unit]\nRequires=nakpanel-podman-runtime.service\nAfter=nakpanel-podman-runtime.service\n[Service]\nExecStart=/usr/bin/true\n"
-	for name, data := range map[string]string{shared: sharedData, cache: cacheData} {
-		if err := os.WriteFile(name, []byte(data), 0644); err != nil {
-			t.Fatal(err)
-		}
+	cacheData := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12, MemoryMB: 64, CPUPercent: 25, ProcessLimit: 64}, "1200", "1200")
+	if err := os.WriteFile(cache, []byte(cacheData), 0644); err != nil {
+		t.Fatal(err)
 	}
 	units, err := collectNakpanelUnits(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(units, shared) || !slices.Contains(units, cache) {
-		t.Fatalf("backup inventory loses required shared dependency: %v", units)
+	if !slices.Contains(units, cache) {
+		t.Fatalf("backup inventory loses cache unit: %v", units)
 	}
 	key := make([]byte, 32)
 	var encrypted bytes.Buffer
@@ -71,10 +68,7 @@ func TestServerBackupArchivesSharedPodmanRuntimeWithDependentValkeyUnit(t *testi
 	if err := reader.Finish(); err != nil {
 		t.Fatal(err)
 	}
-	if archived["files/etc/systemd/system/nakpanel-podman-runtime.service"] != sharedData {
-		t.Fatal("shared root-managed runtime unit did not survive encrypted archive")
-	}
-	if !strings.Contains(archived["files/etc/systemd/system/nakpanel-valkey@12.service"], "Requires=nakpanel-podman-runtime.service") {
-		t.Fatal("dependent Valkey unit did not survive encrypted archive")
+	if archived["files/etc/systemd/system/nakpanel-valkey@12.service"] != cacheData {
+		t.Fatal("cache unit did not survive encrypted archive")
 	}
 }

@@ -164,6 +164,7 @@ func NewPHPApplicationProvisioner(opts PHPApplicationProvisionerOptions) *PHPApp
 }
 
 var (
+	environmentKeyRE = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,127}$`)
 	phpVersionRE     = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
 	phpGitRefRE      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$`)
 	phpResolvedRefRE = regexp.MustCompile(`^[a-f0-9]{40}([a-f0-9]{24})?$`)

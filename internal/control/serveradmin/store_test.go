@@ -146,30 +146,30 @@ func TestGetSecretDecryptsPersistedEnvelope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	envelope, err := keyring.Seal([]byte("registry-token"), secretAAD("registry", "dockerhub"))
+	envelope, err := keyring.Seal([]byte("smarthost-token"), secretAAD("mail", "smarthost"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 7, 23, 12, 0, 0, 0, time.UTC)
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT id,secret_id,scope,name,algorithm,key_version,wrapped_key_nonce,")).
-		WithArgs("registry", "dockerhub").
+		WithArgs("mail", "smarthost").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "secret_id", "scope", "name", "algorithm", "key_version",
 			"wrapped_key_nonce", "wrapped_data_key", "value_nonce", "ciphertext",
 			"metadata", "updated_by_user_id", "created_at", "updated_at",
 		}).AddRow(
-			int64(10), "sec_12345678901234567890123456789012", "registry", "dockerhub",
+			int64(10), "sec_12345678901234567890123456789012", "mail", "smarthost",
 			envelope.Algorithm, envelope.KeyVersion, envelope.WrappedKeyNonce,
 			envelope.WrappedDataKey, envelope.ValueNonce, envelope.Ciphertext,
 			[]byte(`{}`), nil, now, now,
 		))
 
-	plaintext, reference, err := NewStore(db, keyring).GetSecret(context.Background(), "registry", "dockerhub")
+	plaintext, reference, err := NewStore(db, keyring).GetSecret(context.Background(), "mail", "smarthost")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer clear(plaintext)
-	if string(plaintext) != "registry-token" || reference.SecretID == "" {
+	if string(plaintext) != "smarthost-token" || reference.SecretID == "" {
 		t.Fatalf("GetSecret = %q, %+v", plaintext, reference)
 	}
 }

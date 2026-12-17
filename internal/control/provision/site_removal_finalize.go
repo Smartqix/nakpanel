@@ -84,7 +84,6 @@ func (s *SiteRemovalService) Finalize(ctx context.Context, operationID, revision
 		`DELETE FROM php_deployments WHERE application_id IN (SELECT id FROM php_applications WHERE site_id=ANY($1))`,
 		`DELETE FROM php_applications WHERE site_id=ANY($1)`,
 		`DELETE FROM wordpress_instances WHERE site_id=ANY($1)`,
-		`DELETE FROM application_instances WHERE site_id=ANY($1)`,
 		`DELETE FROM git_repositories WHERE site_id=ANY($1)`,
 		`DELETE FROM scheduled_tasks WHERE site_id=ANY($1)`,
 		`DELETE FROM staging_operations WHERE source_site_id=ANY($1) OR target_site_id=ANY($1)`,
@@ -141,7 +140,6 @@ func (s *SiteRemovalService) Finalize(ctx context.Context, operationID, revision
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM service_secrets secret WHERE secret.id=ANY($1)
  AND NOT EXISTS(SELECT 1 FROM php_environment_bindings WHERE secret_id=secret.id)
- AND NOT EXISTS(SELECT 1 FROM application_secret_bindings WHERE secret_id=secret.id)
  AND NOT EXISTS(SELECT 1 FROM wordpress_instances WHERE admin_secret_id=secret.id)`, pq.Array(secretIDs)); err != nil {
 		return err
 	}
@@ -204,7 +202,6 @@ func (s *SiteRemovalService) requeueKeptPendingDatabases(ctx context.Context, tx
 
 func removalSecretIDs(ctx context.Context, tx *sql.Tx, siteIDs []int64, op types.SiteRemovalOperation) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT binding.secret_id FROM php_environment_bindings binding JOIN php_applications app ON app.id=binding.application_id WHERE app.site_id=ANY($1) AND binding.secret_id IS NOT NULL
- UNION SELECT binding.secret_id FROM application_secret_bindings binding JOIN application_instances app ON app.id=binding.application_id WHERE app.site_id=ANY($1)
  UNION SELECT admin_secret_id FROM wordpress_instances WHERE site_id=ANY($1) AND admin_secret_id IS NOT NULL`, pq.Array(siteIDs))
 	if err != nil {
 		return nil, err

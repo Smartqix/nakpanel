@@ -57,20 +57,20 @@ socket="/run/nakpanel/valkey/sub-${subscription_id}/valkey.sock"
 multipass_exec_short "${VM_NAME}" -- sudo test -S "${socket}" || fail "Valkey Unix socket is missing"
 multipass_exec_short "${VM_NAME}" -- sudo getfacl -cp /run/nakpanel | grep -Fqx "user:${username}:--x" || fail "subscription cache traversal ACL is missing"
 [[ "$(multipass_exec_short "${VM_NAME}" -- sudo stat -c '%a %U:%G' /run/nakpanel | tr -d '\r')" == "750 root:nakpanel" ]] || fail "agent socket directory permissions changed"
-multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" redis-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning ping | grep -Fq PONG || fail "subscription account cannot authenticate to Valkey"
-multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" redis-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning set phase25-idempotency retained | grep -Fq OK || fail "Valkey fixture could not be written"
-started_before="$(multipass_exec_short "${VM_NAME}" -- sudo podman inspect "nakpanel-valkey-sub-${subscription_id}" --format '{{.State.StartedAt}}' | tr -d '\r')"
+multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" valkey-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning ping | grep -Fq PONG || fail "subscription account cannot authenticate to Valkey"
+multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" valkey-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning set phase25-idempotency retained | grep -Fq OK || fail "Valkey fixture could not be written"
+started_before="$(multipass_exec_short "${VM_NAME}" -- sudo systemctl show -p InvocationID --value "nakpanel-valkey@${subscription_id}.service" | tr -d '\r')"
 curl -sk --fail -b "${tmpdir}/admin.cookies" -H "X-Nakpanel-CSRF: ${csrf}" \
   -d 'desired_state=enabled' -d 'memory_mb=64' -d 'max_clients=32' -d 'idle_timeout_seconds=300' \
   -d 'cpu_percent=25' -d 'process_limit=64' \
   "https://${VM_IP}:7443/subscriptions/${subscription_id}/valkey" -o /dev/null
 wait_for "SELECT convergence_status FROM valkey_instances WHERE subscription_id=${subscription_id}" "in_sync"
-started_after="$(multipass_exec_short "${VM_NAME}" -- sudo podman inspect "nakpanel-valkey-sub-${subscription_id}" --format '{{.State.StartedAt}}' | tr -d '\r')"
-[[ "${started_before}" == "${started_after}" ]] || fail "idempotent Valkey convergence restarted the cache"
-[[ "$(multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" redis-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning get phase25-idempotency | tr -d '\r')" == "retained" ]] || fail "idempotent Valkey convergence flushed cache data"
-flush_output="$(multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" redis-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning FLUSHALL 2>&1 || true)"
+started_after="$(multipass_exec_short "${VM_NAME}" -- sudo systemctl show -p InvocationID --value "nakpanel-valkey@${subscription_id}.service" | tr -d '\r')"
+[[ -n "${started_before}" && "${started_before}" == "${started_after}" ]] || fail "idempotent Valkey convergence restarted the cache"
+[[ "$(multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" valkey-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning get phase25-idempotency | tr -d '\r')" == "retained" ]] || fail "idempotent Valkey convergence flushed cache data"
+flush_output="$(multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" valkey-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning FLUSHALL 2>&1 || true)"
 grep -Fq 'NOPERM' <<<"${flush_output}" || fail "dangerous Valkey command was not denied"
-multipass_exec_short "${VM_NAME}" -- sudo podman inspect "nakpanel-valkey-sub-${subscription_id}" --format '{{.HostConfig.NetworkMode}}' | grep -Fqx none || fail "Valkey has a network namespace"
+multipass_exec_short "${VM_NAME}" -- sudo systemctl show --value -p PrivateNetwork "nakpanel-valkey@${subscription_id}.service" | grep -Fx yes || fail "Valkey needs private networking"
 if multipass_exec_short "${VM_NAME}" -- sudo ss -ltnp | grep -E 'valkey|redis'; then
   fail "Valkey exposed a TCP listener"
 fi

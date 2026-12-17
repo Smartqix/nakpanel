@@ -61,7 +61,7 @@ notification marks it read for you; acknowledgement and resolution stay separate
 
 | Workspace | Capabilities |
 | --- | --- |
-| **Websites & applications** | Domains and subdomains, Classic/Managed PHP, WordPress Toolkit, Git, files, logs, statistics, rootless OCI containers and subscription Valkey. |
+| **Websites & applications** | Domains and subdomains, Classic/Managed PHP, WordPress Toolkit, Git, files, logs, statistics and native subscription Valkey. |
 | **Mail & DNS** | Mailboxes, aliases, webmail, DKIM/DMARC, Maildir/IMAP import and provider DNS templates with preview/apply. |
 | **Customers & plans** | Customer and reseller records, subscriptions, entitlements, plan revisions, synchronization previews and compliance. |
 | **Backups & recovery** | Website recovery points, scheduled server backups, encrypted disaster-recovery archives and operator recovery tools. |
@@ -75,7 +75,7 @@ Explore the [feature guide](docs/FEATURES.md),
 **Current boundaries:** no native Node.js/Python application hosting, billing
 invoices or complete advanced reseller hierarchy. WordPress Toolkit cloning,
 multisite orchestration and automatic-update policies are not implemented.
-Advanced OCI workloads have their own domain workspace.
+Hosting uses native Ubuntu services. See the [native hosting guide](docs/NATIVE_HOSTING.md) for installation and recovery boundaries.
 
 ## Platform and project status
 

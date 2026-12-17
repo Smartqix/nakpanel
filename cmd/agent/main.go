@@ -49,7 +49,7 @@ func main() {
 	siteProvisioner := ops.NewSiteProvisioner(ops.SiteProvisionerOptions{
 		IdentityRegistry: identityRegistry,
 		Paths:            ops.DefaultSitePathConfig(),
-		UserManager:      ops.NewLinuxUserManager(ops.LinuxUserManagerOptions{ManageSubIDs: true}),
+		UserManager:      ops.NewLinuxUserManager(ops.LinuxUserManagerOptions{}),
 		OwnershipManager: ops.NewLinuxOwnershipManager(nil),
 		DiskQuotaManager: ops.NewLinuxDiskQuotaManager(nil),
 		Reloader:         reloader,
@@ -65,7 +65,7 @@ func main() {
 	usageCollector := ops.NewUsageCollector("/home", "/var/log/nginx", os.Getenv("NAKPANEL_MARIADB_DSN"), ops.WithACMEAvailability(true))
 	fileManager := ops.NewFileManager(ops.FileManagerOptions{TransferDir: config.FileTransferDir, PanelUser: config.PanelUser})
 	accountProvisioner := ops.NewSubscriptionAccountProvisioner(ops.SubscriptionAccountProvisionerOptions{
-		UserManager:     ops.NewLinuxUserManager(ops.LinuxUserManagerOptions{ManageSubIDs: true}),
+		UserManager:     ops.NewLinuxUserManager(ops.LinuxUserManagerOptions{}),
 		Ownership:       ops.NewLinuxOwnershipManager(nil),
 		DiskQuota:       ops.NewLinuxDiskQuotaManager(nil),
 		SiteProvisioner: siteProvisioner,
@@ -75,9 +75,7 @@ func main() {
 		ManagementURL: os.Getenv("NAKPANEL_STALWART_URL"),
 		Reloader:      reloader,
 	})
-	podmanProvisioner := ops.NewPodmanProvisioner(ops.PodmanProvisionerOptions{})
 	hostingToolkit := ops.NewHostingToolkitProvisioner(ops.HostingToolkitOptions{
-		ValkeyImage:       os.Getenv("NAKPANEL_VALKEY_IMAGE"),
 		FTPSPublicAddress: os.Getenv("NAKPANEL_FTPS_PUBLIC_ADDRESS"),
 		FTPSTLSCertPath:   os.Getenv("NAKPANEL_FTPS_TLS_CERT"),
 		FTPSTLSKeyPath:    os.Getenv("NAKPANEL_FTPS_TLS_KEY"),
@@ -146,7 +144,6 @@ func main() {
 			SubscriptionAccounts:    accountProvisioner,
 			Mail:                    mailProvisioner,
 			MailImport:              ops.NewMailImportProvisioner("", ""),
-			Applications:            podmanProvisioner,
 			PHPApplications:         phpApplications,
 			WordPress:               wordpress,
 			WebStatistics:           ops.NewWebStatisticsGenerator(),

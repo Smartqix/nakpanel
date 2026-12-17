@@ -115,6 +115,12 @@ func (s *Server) handleRetrySetupSSL(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	progress := setupPath(supportID, setup.SiteID, "/setup")
+	statusURL := progress + "/status"
+	if next := setupNext(r.URL.Query().Get("next")); next != "" {
+		progress += "?next=" + next
+		statusURL += "?next=" + next
+	}
 	retry, ok := s.sites.(interface {
 		RetryCreationSSLFor(context.Context, auth.SessionUser, int64) (int64, error)
 	})
@@ -122,7 +128,7 @@ func (s *Server) handleRetrySetupSSL(w http.ResponseWriter, r *http.Request) {
 		if wantsSPAJSON(r) {
 			writeSPAError(w, http.StatusServiceUnavailable, "SSL retry is unavailable.")
 		} else {
-			redirectFormError(w, r, setupPath(supportID, setup.SiteID, "/setup"), "SSL retry is unavailable.")
+			redirectFormError(w, r, progress, "SSL retry is unavailable.")
 		}
 		return
 	}
@@ -135,14 +141,13 @@ func (s *Server) handleRetrySetupSSL(w http.ResponseWriter, r *http.Request) {
 		if wantsSPAJSON(r) {
 			writeSPAError(w, http.StatusBadRequest, "Could not retry SSL: "+err.Error())
 		} else {
-			redirectFormError(w, r, setupPath(supportID, setup.SiteID, "/setup"), "Could not retry SSL: "+err.Error())
+			redirectFormError(w, r, progress, "Could not retry SSL: "+err.Error())
 		}
 		return
 	}
 	s.recordAudit(r.Context(), user, setup.CustomerID, setup.SubscriptionID, "certificate.setup_retry", "site", setup.SiteID, map[string]any{"domain": setup.Domain})
-	progress := setupPath(supportID, setup.SiteID, "/setup")
 	if wantsSPAJSON(r) {
-		writeSPAJSON(w, http.StatusAccepted, map[string]any{"ok": true, "site_id": setup.SiteID, "kind": setup.Kind, "ssl_requested": true, "status_url": progress + "/status", "setup_url": progress})
+		writeSPAJSON(w, http.StatusAccepted, map[string]any{"ok": true, "site_id": setup.SiteID, "kind": setup.Kind, "ssl_requested": true, "status_url": statusURL, "setup_url": progress})
 		return
 	}
 	http.Redirect(w, r, progress, http.StatusSeeOther)

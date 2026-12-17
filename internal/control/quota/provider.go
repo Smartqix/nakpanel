@@ -412,7 +412,6 @@ func mergeLegacyEntitlementsPolicy(e types.SubscriptionEntitlements, previous ty
 	preserved.Web.PreferredDomain = resolved.Web.PreferredDomain
 	preserved.Web.MaxConnections = resolved.Web.MaxConnections
 	preserved.Web.StaticCache = resolved.Web.StaticCache
-	preserved.Applications.CatalogEnabled = preserved.Applications.CatalogEnabled || e.ServicePresets.Applications.CatalogEnabled
 	return preserved
 }
 
@@ -430,8 +429,6 @@ func composeHostingPolicyAddon(base, addon types.HostingPolicy) (types.HostingPo
 		{&base.Resources.MaxMailAliases, addon.Resources.MaxMailAliases},
 		{&base.Resources.MaxSFTPIdentities, addon.Resources.MaxSFTPIdentities},
 		{&base.Resources.MaxScheduledTasks, addon.Resources.MaxScheduledTasks},
-		{&base.Resources.MaxApplications, addon.Resources.MaxApplications},
-		{&base.Resources.ContainerStorageMB, addon.Resources.ContainerStorageMB},
 		{&base.Resources.MaxFTPAccounts, addon.Resources.MaxFTPAccounts},
 		{&base.Resources.ValkeyMemoryMB, addon.Resources.ValkeyMemoryMB},
 		{&base.Resources.MaxPHPWorkers, addon.Resources.MaxPHPWorkers},
@@ -470,9 +467,6 @@ func composeHostingPolicyAddon(base, addon types.HostingPolicy) (types.HostingPo
 	base.Permissions.Backups = base.Permissions.Backups || addon.Permissions.Backups
 	base.Permissions.PHPSettings = base.Permissions.PHPSettings || addon.Permissions.PHPSettings
 	base.Permissions.CGI = base.Permissions.CGI || addon.Permissions.CGI
-	base.Permissions.Applications = base.Permissions.Applications || addon.Permissions.Applications
-	base.Permissions.CustomOCIImages = base.Permissions.CustomOCIImages || addon.Permissions.CustomOCIImages
-	base.Permissions.ApplicationEgress = base.Permissions.ApplicationEgress || addon.Permissions.ApplicationEgress
 	base.Permissions.Composer = base.Permissions.Composer || addon.Permissions.Composer
 	base.Permissions.ComposerCodeExecution = base.Permissions.ComposerCodeExecution || addon.Permissions.ComposerCodeExecution
 	base.Permissions.ManagedPHPDeployments = base.Permissions.ManagedPHPDeployments || addon.Permissions.ManagedPHPDeployments
@@ -530,12 +524,6 @@ func composeHostingPolicyAddon(base, addon types.HostingPolicy) (types.HostingPo
 	base.Access.SSHIdleTimeoutMins = highestLimit(base.Access.SSHIdleTimeoutMins, addon.Access.SSHIdleTimeoutMins)
 	base.Backups.Enabled = base.Backups.Enabled || addon.Backups.Enabled
 	base.Backups.RetentionDays = highestLimit(base.Backups.RetentionDays, addon.Backups.RetentionDays)
-	base.Applications.CatalogEnabled = base.Applications.CatalogEnabled || addon.Applications.CatalogEnabled
-	base.Applications.AllowedCatalogSlugs = unionStrings(base.Applications.AllowedCatalogSlugs, addon.Applications.AllowedCatalogSlugs)
-	base.Applications.AllowedRegistries = unionStrings(base.Applications.AllowedRegistries, addon.Applications.AllowedRegistries)
-	base.Applications.AllowedRuntimes = unionStrings(base.Applications.AllowedRuntimes, addon.Applications.AllowedRuntimes)
-	base.Applications.Rootless = base.Applications.Rootless || addon.Applications.Rootless
-	base.Applications.EgressEnabled = base.Applications.EgressEnabled || addon.Applications.EgressEnabled
 	base.Valkey.Enabled = base.Valkey.Enabled || addon.Valkey.Enabled
 	base.Valkey.MemoryMB = highestLimit(base.Valkey.MemoryMB, addon.Valkey.MemoryMB)
 	base.Valkey.MaxClients = highestLimit(base.Valkey.MaxClients, addon.Valkey.MaxClients)
@@ -603,18 +591,6 @@ func composePresetIncrements(base, add types.PlanServicePresets) types.PlanServi
 		result.Logs.StatisticsEngine = "goaccess"
 		result.Logs.StatisticsEnabled = true
 	}
-	result.Applications.CatalogEnabled = result.Applications.CatalogEnabled || add.Applications.CatalogEnabled
-	applications := make(map[string]struct{})
-	for _, name := range append(append([]string{}, result.Applications.Allowed...), add.Applications.Allowed...) {
-		if name = strings.TrimSpace(name); name != "" {
-			applications[name] = struct{}{}
-		}
-	}
-	result.Applications.Allowed = make([]string, 0, len(applications))
-	for name := range applications {
-		result.Applications.Allowed = append(result.Applications.Allowed, name)
-	}
-	sort.Strings(result.Applications.Allowed)
 	return result
 }
 
@@ -1024,8 +1000,6 @@ func resellerHostingPolicyFromLegacy(p types.ResellerPlan) types.HostingPolicy {
 	policy.Resources.MaxDatabaseUsers = -1
 	policy.Resources.MaxMailAliases = -1
 	policy.Resources.MaxScheduledTasks = -1
-	policy.Resources.MaxApplications = -1
-	policy.Resources.ContainerStorageMB = -1
 	policy.Resources.ValkeyMemoryMB = -1
 	policy.Permissions.SFTP = true
 	policy.Permissions.FTPS = true
@@ -1034,9 +1008,6 @@ func resellerHostingPolicyFromLegacy(p types.ResellerPlan) types.HostingPolicy {
 	policy.Permissions.Staging = true
 	policy.Permissions.Valkey = true
 	policy.Permissions.ScheduledTasks = true
-	policy.Permissions.Applications = true
-	policy.Permissions.CustomOCIImages = true
-	policy.Permissions.ApplicationEgress = true
 	policy.Web.StaticCache = true
 	policy.Web.FastCGIMicrocache = true
 	policy.Web.Compression = true
@@ -1054,11 +1025,6 @@ func resellerHostingPolicyFromLegacy(p types.ResellerPlan) types.HostingPolicy {
 	policy.DNS.Enabled = true
 	policy.DNS.DNSSEC = true
 	policy.Access.FTPSEnabled = true
-	policy.Applications.CatalogEnabled = true
-	policy.Applications.AllowedCatalogSlugs = nil
-	policy.Applications.AllowedRegistries = []string{"docker.io", "ghcr.io"}
-	policy.Applications.AllowedRuntimes = []string{"php", "python", "node", "oci"}
-	policy.Applications.EgressEnabled = true
 	policy.Valkey.Enabled = true
 	policy.Valkey.MemoryMB = 0
 	return policy
@@ -1354,7 +1320,7 @@ ORDER BY subscription.id`, resellerID, excludeSubscriptionID)
 	}
 	candidateValues := typedPolicyLimits(candidatePolicy)
 	ceilingValues := typedPolicyLimits(limits.HostingPolicy)
-	names := []string{"CPU", "memory", "read I/O", "write I/O", "processes", "database users", "mail aliases", "scheduled tasks", "applications", "container storage", "Valkey memory", "WordPress sites"}
+	names := []string{"CPU", "memory", "read I/O", "write I/O", "processes", "database users", "mail aliases", "scheduled tasks", "Valkey memory", "WordPress sites"}
 	for index, ceiling := range ceilingValues {
 		if ceiling < 0 {
 			continue
@@ -1373,7 +1339,6 @@ func typedPolicyLimits(policy types.HostingPolicy) []int {
 		policy.Resources.IOReadMBPS, policy.Resources.IOWriteMBPS,
 		policy.Resources.MaxTasks, policy.Resources.MaxDatabaseUsers,
 		policy.Resources.MaxMailAliases, policy.Resources.MaxScheduledTasks,
-		policy.Resources.MaxApplications, policy.Resources.ContainerStorageMB,
 		policy.Resources.ValkeyMemoryMB, policy.Resources.MaxWordPressSites,
 	}
 }

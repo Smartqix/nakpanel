@@ -156,8 +156,7 @@ const planPresetJSON = `jsonb_build_object(
        'schema_version', COALESCE(ps.schema_version, 1),
        'hosting', COALESCE(ps.hosting, '{}'::jsonb), 'php', COALESCE(ps.php, '{}'::jsonb),
        'mail', COALESCE(ps.mail, '{}'::jsonb), 'dns', COALESCE(ps.dns, '{}'::jsonb),
-       'performance', COALESCE(ps.performance, '{}'::jsonb), 'logs', COALESCE(ps.logs, '{}'::jsonb),
-       'applications', COALESCE(ps.applications, '{}'::jsonb))`
+       'performance', COALESCE(ps.performance, '{}'::jsonb), 'logs', COALESCE(ps.logs, '{}'::jsonb))`
 
 func ValidateSettings(settings Settings) error {
 	switch settings.OversellPolicy {
@@ -1310,18 +1309,18 @@ func upsertPlanPresetsTx(ctx context.Context, tx *sql.Tx, planID int64, presets 
 	plan := Plan{Presets: presets}
 	presets = normalizedPlanPresets(plan)
 	values := []any{planID, presets.SchemaVersion}
-	for _, value := range []any{presets.Hosting, presets.PHP, presets.Mail, presets.DNS, presets.Performance, presets.Logs, presets.Applications} {
+	for _, value := range []any{presets.Hosting, presets.PHP, presets.Mail, presets.DNS, presets.Performance, presets.Logs} {
 		raw, err := json.Marshal(value)
 		if err != nil {
 			return fmt.Errorf("encode plan service preset: %w", err)
 		}
 		values = append(values, raw)
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO plan_service_presets (plan_id,schema_version,hosting,php,mail,dns,performance,logs,applications)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+	_, err := tx.ExecContext(ctx, `INSERT INTO plan_service_presets (plan_id,schema_version,hosting,php,mail,dns,performance,logs)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 ON CONFLICT (plan_id) DO UPDATE SET schema_version=EXCLUDED.schema_version,hosting=EXCLUDED.hosting,
 php=EXCLUDED.php,mail=EXCLUDED.mail,dns=EXCLUDED.dns,performance=EXCLUDED.performance,
-logs=EXCLUDED.logs,applications=EXCLUDED.applications,updated_at=now()`, values...)
+logs=EXCLUDED.logs,updated_at=now()`, values...)
 	return err
 }
 

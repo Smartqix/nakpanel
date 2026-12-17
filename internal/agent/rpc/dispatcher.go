@@ -96,17 +96,6 @@ type MailQueueReader interface {
 	InspectQueuedMail(context.Context, types.InspectQueuedMailReq) (types.MailQueueMessage, error)
 }
 
-type ApplicationProvisioner interface {
-	EnsureApplication(context.Context, types.EnsureApplicationReq) error
-}
-
-type ApplicationRuntimeProvisioner interface {
-	DeployApplicationGeneration(context.Context, types.EnsureApplicationReq) (types.DeployApplicationGenerationResult, error)
-	ApplicationStatus(context.Context, types.ApplicationControlReq) (types.ApplicationObservedState, error)
-	ControlApplication(context.Context, types.ApplicationControlReq) (types.ApplicationObservedState, error)
-	ReadApplicationLog(context.Context, types.ApplicationLogReq) (types.ApplicationLogResult, error)
-}
-
 type PHPApplicationProvisioner interface {
 	DeployPHPRelease(context.Context, types.DeployPHPReleaseReq) (types.DeployPHPReleaseResult, error)
 	RollbackPHPRelease(context.Context, types.RollbackPHPReleaseReq) (types.RollbackPHPReleaseResult, error)
@@ -239,7 +228,6 @@ type Options struct {
 	SubscriptionAccounts      SubscriptionAccountProvisioner
 	Mail                      MailProvisioner
 	MailImport                MailImportProvisioner
-	Applications              ApplicationProvisioner
 	PHPApplications           PHPApplicationProvisioner
 	WordPress                 WordPressProvisioner
 	WebStatistics             WebStatisticsProvisioner
@@ -280,7 +268,6 @@ type Dispatcher struct {
 	mail                      MailProvisioner
 	mailImport                MailImportProvisioner
 	mailQueue                 MailQueueReader
-	applications              ApplicationProvisioner
 	phpApplications           PHPApplicationProvisioner
 	wordpress                 WordPressProvisioner
 	webStatistics             WebStatisticsProvisioner
@@ -342,7 +329,6 @@ func NewDispatcher(reloader ServiceReloader, opts Options) *Dispatcher {
 		subscriptionAccounts:      opts.SubscriptionAccounts,
 		mail:                      opts.Mail,
 		mailImport:                opts.MailImport,
-		applications:              opts.Applications,
 		phpApplications:           opts.PHPApplications,
 		wordpress:                 opts.WordPress,
 		webStatistics:             opts.WebStatistics,
@@ -1105,74 +1091,6 @@ func (d *Dispatcher) dispatchUnchecked(ctx context.Context, req types.Request) t
 			return errorResponse(req.ID, "mail provisioner is not configured")
 		}
 		result, err := d.mail.MailStatus(ctx)
-		if err != nil {
-			return errorResponse(req.ID, err.Error())
-		}
-		return okResponse(req.ID, result)
-	case types.OpEnsureApplication:
-		var payload types.EnsureApplicationReq
-		if err := decodeStrict(req.Data, &payload); err != nil {
-			return validationResponse(req.ID, err.Error())
-		}
-		if d.applications == nil {
-			return errorResponse(req.ID, "application provisioner is not configured")
-		}
-		if err := d.applications.EnsureApplication(ctx, payload); err != nil {
-			return errorResponse(req.ID, err.Error())
-		}
-		return okResponse(req.ID, map[string]any{"applied": true})
-	case types.OpDeployApplicationGeneration:
-		var payload types.EnsureApplicationReq
-		if err := decodeStrict(req.Data, &payload); err != nil {
-			return validationResponse(req.ID, err.Error())
-		}
-		runtime, ok := d.applications.(ApplicationRuntimeProvisioner)
-		if !ok {
-			return errorResponse(req.ID, "application provisioner is not configured")
-		}
-		result, err := runtime.DeployApplicationGeneration(ctx, payload)
-		if err != nil {
-			return errorResponse(req.ID, err.Error())
-		}
-		return okResponse(req.ID, result)
-	case types.OpGetApplicationStatus:
-		var payload types.ApplicationControlReq
-		if err := decodeStrict(req.Data, &payload); err != nil {
-			return validationResponse(req.ID, err.Error())
-		}
-		runtime, ok := d.applications.(ApplicationRuntimeProvisioner)
-		if !ok {
-			return errorResponse(req.ID, "application provisioner is not configured")
-		}
-		result, err := runtime.ApplicationStatus(ctx, payload)
-		if err != nil {
-			return errorResponse(req.ID, err.Error())
-		}
-		return okResponse(req.ID, result)
-	case types.OpControlApplication:
-		var payload types.ApplicationControlReq
-		if err := decodeStrict(req.Data, &payload); err != nil {
-			return validationResponse(req.ID, err.Error())
-		}
-		runtime, ok := d.applications.(ApplicationRuntimeProvisioner)
-		if !ok {
-			return errorResponse(req.ID, "application provisioner is not configured")
-		}
-		result, err := runtime.ControlApplication(ctx, payload)
-		if err != nil {
-			return errorResponse(req.ID, err.Error())
-		}
-		return okResponse(req.ID, result)
-	case types.OpReadApplicationLog:
-		var payload types.ApplicationLogReq
-		if err := decodeStrict(req.Data, &payload); err != nil {
-			return validationResponse(req.ID, err.Error())
-		}
-		runtime, ok := d.applications.(ApplicationRuntimeProvisioner)
-		if !ok {
-			return errorResponse(req.ID, "application provisioner is not configured")
-		}
-		result, err := runtime.ReadApplicationLog(ctx, payload)
 		if err != nil {
 			return errorResponse(req.ID, err.Error())
 		}

@@ -14,10 +14,10 @@ import (
 // migrations, excluding identity and timestamps. Changing any built-in definition
 // requires deliberately updating this fresh-install baseline and its migration test.
 var nativeBootstrapSeedFingerprints = map[string]string{
-	"Starter":          "67865611fde1b1c0144eb9ca2bf0450787f711bed51125d84a31c425787f7a4f",
-	"Business":         "09420133d845dddbc16c857c34fc0388e870228f1be083d0e8676ed4117bea91",
-	"Pro":              "bad71e6c0f282e56d47439b834f8adb199b2795f265cec622422839c61c6ea5f",
-	"Legacy Unlimited": "c386720eaa357f1e7be4c6d12b9095496edd47369fb47b284d5474e51a4faf12",
+	"Starter":          "2ab8825b285acfab3a3759e60881238d08b0142de56a6a944ea84cf04ad99342",
+	"Business":         "93858e052d0347175288aaf069651e09eb7c5e31f8b031c75cd33f32d2ceb85c",
+	"Pro":              "d03ca0af4264481328eadb31c5ced26296b8975de409bc49c894d97e03728680",
+	"Legacy Unlimited": "2407570cc2106c65a251e63e067b0daa02e7ce82122757a581953f59fc926b99",
 }
 
 const bootstrapDefinitionSQL = `jsonb_build_object('plan',to_jsonb(p)-'created_at'-'updated_at'-'last_validated_at'-'readiness_error','presets',` + planPresetJSON + `)`
@@ -133,10 +133,10 @@ func discardPristineDemoSubscriptionsTx(ctx context.Context, tx *sql.Tx) error {
 		"users":                        "d5f8b20e4ccd40166ed9c17be13dd1fc926fdcd7eb12a063fcb4516989d6c884",
 		"customers":                    "4cb631856a9a112862e481be0e119464f1c1609eff8864a67b1123e52e97deaf",
 		"subscriptions":                "175018ba061e8948b6574234993bd3c0afce8c514b3239788db5ebfa5a31ed36",
-		"subscription_entitlements":    "27982273e15ca81d747fef4366c906b3a5be468bd4fcab74b7afc2fa5cfbb093",
+		"subscription_entitlements":    "5bc61375cef9a18b5465ed888714130774598d570a463c6075a9230691bdf35c",
 		"subscription_system_accounts": "a7f266f49d2a28bc005fae263a0cb12ca3a32b4083a58a530f54461cefc46fa7",
 	}
-	emptyTables := []string{"sites", "databases", "database_create_requests", "backups", "sftp_access_identities", "scheduled_tasks", "mail_domains", "mailboxes", "mail_aliases", "application_instances", "ftp_accounts", "subscription_addons", "subscription_policy_overrides", "billing_accounts", "api_keys", "reseller_accounts", "reseller_subscriptions", "account_quotas", "subscription_usage_current", "subscription_usage_history", "addon_plans", "php_applications", "valkey_instances", "dns_zones", "sessions", "user_totp", "user_recovery_codes", "customer_login_tokens", "audit_events"}
+	emptyTables := []string{"sites", "databases", "database_create_requests", "backups", "sftp_access_identities", "scheduled_tasks", "mail_domains", "mailboxes", "mail_aliases", "ftp_accounts", "subscription_addons", "subscription_policy_overrides", "billing_accounts", "api_keys", "reseller_accounts", "reseller_subscriptions", "account_quotas", "subscription_usage_current", "subscription_usage_history", "addon_plans", "php_applications", "valkey_instances", "dns_zones", "sessions", "user_totp", "user_recovery_codes", "customer_login_tokens", "audit_events"}
 	// Fixed table identifiers only. Lock all the inspected tables before checking
 	// any of them, so a concurrent user/resource edit cannot race demo removal.
 	tables := append([]string{"users", "customers", "subscriptions", "subscription_entitlements", "subscription_system_accounts"}, emptyTables...)

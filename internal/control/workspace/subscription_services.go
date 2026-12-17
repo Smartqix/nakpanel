@@ -244,50 +244,6 @@ WHERE ` + where + ` ORDER BY operation.created_at DESC LIMIT 250`, func(rows *sq
 			data.WebmailHosts = append(data.WebmailHosts, item)
 			return nil
 		}},
-		{`SELECT item.id,item.subscription_id,COALESCE(item.site_id,0),item.name,item.runtime,item.image_ref,
-item.desired_state,item.applied_state,item.convergence_status,item.last_error,item.route_mode,item.route_prefix,
-item.container_port,item.endpoint_port,item.health_kind,item.health_path,item.active_generation,item.observed_state,
-item.observed_message,item.observed_at
-FROM application_instances item JOIN subscriptions sub ON sub.id=item.subscription_id
-JOIN customers customer ON customer.id=sub.customer_id LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id
-WHERE ` + where + ` ORDER BY item.id`, func(rows *sql.Rows) error {
-			var item dashboard.Application
-			var observedAt sql.NullTime
-			if err := rows.Scan(&item.ID, &item.SubscriptionID, &item.SiteID, &item.Name, &item.Runtime,
-				&item.ImageRef, &item.DesiredState, &item.AppliedState, &item.Status, &item.LastError,
-				&item.RouteMode, &item.RoutePrefix, &item.ContainerPort, &item.EndpointPort, &item.HealthKind,
-				&item.HealthPath, &item.ActiveRevision, &item.ObservedState, &item.ObservedMessage, &observedAt); err != nil {
-				return err
-			}
-			if observedAt.Valid {
-				item.ObservedAt = dashboard.NullableTime{Time: observedAt.Time, Valid: true}
-			}
-			data.Applications = append(data.Applications, item)
-			return nil
-		}},
-		{`SELECT generation.id,generation.application_id,generation.desired_revision,generation.image_ref,
-generation.endpoint_port,generation.unit_name,generation.container_name,generation.status,generation.health_message,
-generation.started_at,generation.healthy_at,generation.created_at
-FROM application_generations generation JOIN application_instances item ON item.id=generation.application_id
-JOIN subscriptions sub ON sub.id=item.subscription_id JOIN customers customer ON customer.id=sub.customer_id
-LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id
-WHERE ` + where + ` ORDER BY generation.created_at DESC LIMIT 250`, func(rows *sql.Rows) error {
-			var item types.ApplicationGeneration
-			var startedAt, healthyAt sql.NullTime
-			if err := rows.Scan(&item.ID, &item.ApplicationID, &item.DesiredRevision, &item.ImageRef, &item.EndpointPort,
-				&item.UnitName, &item.ContainerName, &item.Status, &item.HealthMessage, &startedAt, &healthyAt,
-				&item.CreatedAt); err != nil {
-				return err
-			}
-			if startedAt.Valid {
-				item.StartedAt = startedAt.Time
-			}
-			if healthyAt.Valid {
-				item.HealthyAt = healthyAt.Time
-			}
-			data.ApplicationGenerations = append(data.ApplicationGenerations, item)
-			return nil
-		}},
 		{`SELECT run.id,run.task_id,run.status,run.exit_code,run.output,
 COALESCE(run.started_at,run.created_at),COALESCE(run.finished_at,run.created_at),
 COALESCE(run.scheduled_for,run.created_at),run.created_at
@@ -336,53 +292,6 @@ LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id WHERE `
 		if err := rows.Close(); err != nil {
 			failures = append(failures, label+": "+err.Error())
 		}
-	}
-	presetQuery := `SELECT preset.id,COALESCE(preset.reseller_id,0),preset.slug,preset.name,preset.runtime,preset.image_ref,preset.active,preset.created_at
-FROM application_presets preset WHERE preset.reseller_id IS NULL ORDER BY preset.name`
-	presetArgs := []any{}
-	switch actor.Role {
-	case auth.RoleReseller:
-		presetQuery = `SELECT preset.id,COALESCE(preset.reseller_id,0),preset.slug,preset.name,preset.runtime,preset.image_ref,preset.active,preset.created_at
-FROM application_presets preset
-JOIN reseller_accounts reseller ON reseller.id=preset.reseller_id
-WHERE reseller.login_user_id=$1 ORDER BY preset.name`
-		presetArgs = append(presetArgs, actor.ID)
-	case auth.RoleClient:
-		presetQuery = `SELECT preset.id,COALESCE(preset.reseller_id,0),preset.slug,preset.name,preset.runtime,preset.image_ref,preset.active,preset.created_at
-FROM application_presets preset
-WHERE EXISTS (SELECT 1 FROM customers customer WHERE customer.login_user_id=$1
-              AND customer.reseller_id IS NOT DISTINCT FROM preset.reseller_id)
-ORDER BY preset.name`
-		presetArgs = append(presetArgs, actor.ID)
-	}
-	if subscriptionID != nil {
-		presetWhere, presetScopeArgs, scopeErr := subscriptionServicesScope(actor, subscriptionID)
-		if scopeErr != nil {
-			return data, scopeErr
-		}
-		presetQuery = `SELECT preset.id,COALESCE(preset.reseller_id,0),preset.slug,preset.name,preset.runtime,preset.image_ref,preset.active,preset.created_at
-FROM application_presets preset WHERE EXISTS (
-SELECT 1 FROM subscriptions sub JOIN customers customer ON customer.id=sub.customer_id
-LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id
-WHERE ` + presetWhere + ` AND ` + presetCatalogScope(actor) + `) ORDER BY preset.name`
-		presetArgs = presetScopeArgs
-	}
-
-	presetRows, err := s.db.QueryContext(ctx, presetQuery, presetArgs...)
-	if err != nil {
-		return data, fmt.Errorf("subscription services: application_presets: %w", err)
-	}
-	defer presetRows.Close()
-	for presetRows.Next() {
-		var item types.ApplicationPreset
-		if err := presetRows.Scan(&item.ID, &item.ResellerID, &item.Slug, &item.Name, &item.Runtime, &item.ImageRef, &item.Active, &item.CreatedAt); err != nil {
-			failures = append(failures, "application_presets: "+err.Error())
-			break
-		}
-		data.ApplicationPresets = append(data.ApplicationPresets, item)
-	}
-	if err := presetRows.Err(); err != nil {
-		failures = append(failures, "application_presets: "+err.Error())
 	}
 	if len(failures) > 0 {
 		return data, fmt.Errorf("subscription services: %s", strings.Join(failures, "; "))
@@ -444,14 +353,4 @@ func subscriptionServicesScope(actor auth.SessionUser, subscriptionID *int64) (s
 		where = fmt.Sprintf("(%s) AND sub.id = $%d", where, len(args))
 	}
 	return where, args, err
-}
-
-func presetCatalogScope(actor auth.SessionUser) string {
-	if actor.Role == auth.RoleAdmin {
-		return "preset.reseller_id IS NULL"
-	}
-	if actor.Role == auth.RoleReseller {
-		return "preset.reseller_id=reseller.id"
-	}
-	return "customer.reseller_id IS NOT DISTINCT FROM preset.reseller_id"
 }

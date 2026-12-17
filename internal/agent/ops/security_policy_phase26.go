@@ -50,8 +50,7 @@ type NftablesRule struct {
 }
 
 // NftablesPolicy intentionally describes only Nakpanel's input chain. The
-// applier owns table replacement and must never flush tables owned by Podman,
-// Fail2Ban, or an operator.
+// applier owns table replacement and must never flush tables owned by Fail2Ban or an operator.
 type NftablesPolicy struct {
 	DefaultInput NftablesInputPolicy
 	PanelPort    uint16

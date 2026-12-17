@@ -17,28 +17,27 @@ import (
 // siteCleanupPlan contains only deterministic artifact identities. It cannot
 // supply a PHP executable or stand in for a validated runtime descriptor.
 type siteCleanupPlan struct {
-	SiteSlug               string
-	SiteHome               string
-	Docroot                string
-	ACMEWebroot            string
-	NginxConfig            string
-	NginxEnabled           string
-	NginxAccessLog         string
-	NginxErrorLog          string
-	NginxSnippet           string
-	NginxPolicyConfig      string
-	NginxRateZone          string
-	NginxConnectionZone    string
-	NginxCacheZone         string
-	NginxCachePath         string
-	NginxProtectedConfig   string
-	NginxApplicationConfig string
-	PHPFPMConfig           string
-	PHPFPMPool             string
-	PHPFPMSocket           string
-	PHPFPMErrorLog         string
-	PHPServiceName         string
-	PHPServiceUnit         string
+	SiteSlug             string
+	SiteHome             string
+	Docroot              string
+	ACMEWebroot          string
+	NginxConfig          string
+	NginxEnabled         string
+	NginxAccessLog       string
+	NginxErrorLog        string
+	NginxSnippet         string
+	NginxPolicyConfig    string
+	NginxRateZone        string
+	NginxConnectionZone  string
+	NginxCacheZone       string
+	NginxCachePath       string
+	NginxProtectedConfig string
+	PHPFPMConfig         string
+	PHPFPMPool           string
+	PHPFPMSocket         string
+	PHPFPMErrorLog       string
+	PHPServiceName       string
+	PHPServiceUnit       string
 }
 
 // siteFileLayout is shared by live planning (after strict runtime resolution)
@@ -96,28 +95,27 @@ func siteFileLayout(normalized types.CreateSiteReq, paths SitePathConfig, poolDi
 	}
 
 	return siteCleanupPlan{
-		SiteSlug:               slug,
-		SiteHome:               siteHome,
-		Docroot:                docroot,
-		ACMEWebroot:            filepath.Join(paths.ACMEChallengeRoot, normalized.Domain),
-		NginxConfig:            filepath.Join(paths.NginxAvailableDir, nginxName),
-		NginxEnabled:           filepath.Join(paths.NginxEnabledDir, nginxName),
-		NginxAccessLog:         filepath.Join(paths.NginxLogDir, slug+".access.log"),
-		NginxErrorLog:          filepath.Join(paths.NginxLogDir, slug+".error.log"),
-		NginxSnippet:           paths.NginxSnippet,
-		NginxPolicyConfig:      filepath.Join(paths.NginxConfDir, "00-nakpanel-"+digest+".conf"),
-		NginxRateZone:          "npr_" + digest,
-		NginxConnectionZone:    "npc_" + digest,
-		NginxCacheZone:         "npm_" + digest,
-		NginxCachePath:         filepath.Join(paths.NginxCacheDir, "npm_"+digest),
-		NginxProtectedConfig:   filepath.Join(paths.NginxProtectedDir, "site-"+strconv.FormatInt(normalized.SiteID, 10), "locations.conf"),
-		NginxApplicationConfig: filepath.Join(filepath.Dir(paths.NginxProtectedDir), "applications", "site-"+strconv.FormatInt(normalized.SiteID, 10)+".conf"),
-		PHPFPMConfig:           phpConfig,
-		PHPFPMPool:             fpmName,
-		PHPFPMSocket:           phpSocket,
-		PHPFPMErrorLog:         filepath.Join(paths.PHPFPMLogDir, slug+".error.log"),
-		PHPServiceName:         phpService,
-		PHPServiceUnit:         phpUnit,
+		SiteSlug:             slug,
+		SiteHome:             siteHome,
+		Docroot:              docroot,
+		ACMEWebroot:          filepath.Join(paths.ACMEChallengeRoot, normalized.Domain),
+		NginxConfig:          filepath.Join(paths.NginxAvailableDir, nginxName),
+		NginxEnabled:         filepath.Join(paths.NginxEnabledDir, nginxName),
+		NginxAccessLog:       filepath.Join(paths.NginxLogDir, slug+".access.log"),
+		NginxErrorLog:        filepath.Join(paths.NginxLogDir, slug+".error.log"),
+		NginxSnippet:         paths.NginxSnippet,
+		NginxPolicyConfig:    filepath.Join(paths.NginxConfDir, "00-nakpanel-"+digest+".conf"),
+		NginxRateZone:        "npr_" + digest,
+		NginxConnectionZone:  "npc_" + digest,
+		NginxCacheZone:       "npm_" + digest,
+		NginxCachePath:       filepath.Join(paths.NginxCacheDir, "npm_"+digest),
+		NginxProtectedConfig: filepath.Join(paths.NginxProtectedDir, "site-"+strconv.FormatInt(normalized.SiteID, 10), "locations.conf"),
+		PHPFPMConfig:         phpConfig,
+		PHPFPMPool:           fpmName,
+		PHPFPMSocket:         phpSocket,
+		PHPFPMErrorLog:       filepath.Join(paths.PHPFPMLogDir, slug+".error.log"),
+		PHPServiceName:       phpService,
+		PHPServiceUnit:       phpUnit,
 	}
 }
 

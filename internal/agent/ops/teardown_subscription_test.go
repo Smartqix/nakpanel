@@ -25,13 +25,6 @@ func TestSubscriptionTeardownDeletesOnlyValidatedAccountHome(t *testing.T) {
 			"nakpanel-php-worker@51-3.service loaded active running managed worker\n"),
 	}}
 	stateRoot := t.TempDir()
-	containerStateRoot := filepath.Join(stateRoot, "containers")
-	containerRuntimeRoot := filepath.Join(stateRoot, "container-run")
-	for _, path := range []string{filepath.Join(containerStateRoot, "sub-4"), filepath.Join(containerRuntimeRoot, "sub-4")} {
-		if err := os.MkdirAll(path, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
 	systemdRoot := filepath.Join(stateRoot, "systemd")
 	if err := os.MkdirAll(systemdRoot, 0o755); err != nil {
 		t.Fatal(err)
@@ -67,8 +60,7 @@ func TestSubscriptionTeardownDeletesOnlyValidatedAccountHome(t *testing.T) {
 		HomeRoot: root, SystemdUnitDir: systemdRoot, TaskStateDir: filepath.Join(stateRoot, "tasks"),
 		ValkeyConfigRoot: filepath.Join(stateRoot, "valkey-config"), ValkeyRuntimeRoot: filepath.Join(stateRoot, "valkey-runtime"),
 		PHPApplicationStateRoot: phpStateRoot,
-		ContainerStateRoot:      containerStateRoot, ContainerRuntimeRoot: containerRuntimeRoot,
-		GitRoot: filepath.Join(stateRoot, "git"), StagingRoot: filepath.Join(stateRoot, "staging"), PodmanBinary: "/usr/bin/podman",
+		GitRoot:                 filepath.Join(stateRoot, "git"), StagingRoot: filepath.Join(stateRoot, "staging"),
 		Paths:  SitePathConfig{HomeRoot: root, NginxAvailableDir: t.TempDir(), NginxEnabledDir: t.TempDir(), NginxConfDir: nginxCandidateRoot, PHPFPMPoolDir: t.TempDir(), PHPFPMDedicatedRunDir: phpRunRoot},
 		Runner: runner,
 	})
@@ -77,7 +69,7 @@ func TestSubscriptionTeardownDeletesOnlyValidatedAccountHome(t *testing.T) {
 		DatabaseNames: []string{"np_4_app"}, TaskIDs: []int64{23}, StagingOperationIDs: []int64{31},
 		PHPApplicationIDs: []int64{31}, PHPWorkerIDs: []int64{51},
 		PHPDeployments: []types.TeardownPHPDeployment{{SiteID: 17, DeploymentID: 42}},
-		Applications:   []types.TeardownApplication{{ID: 29, Name: "wordpress"}}, ValkeyPresent: true,
+		ValkeyPresent:  true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -121,13 +113,6 @@ func TestSubscriptionTeardownDeletesOnlyValidatedAccountHome(t *testing.T) {
 			t.Fatalf("managed PHP teardown artifact remains at %s: %v", path, statErr)
 		}
 	}
-	for _, container := range []string{"nakpanel-app-29", "nakpanel-app-29-candidate", "nakpanel-app-29-previous", "nakpanel-29-wordpress"} {
-		base := filepath.Join(p.containerStateRoot, "sub-4")
-		runtime := filepath.Join(p.containerRuntimeRoot, "sub-4")
-		if !runner.saw("runuser", "-u", "npaccount", "--", "env", "HOME="+filepath.Join(base, "home"), "XDG_DATA_HOME="+filepath.Join(base, "data"), "XDG_CONFIG_HOME="+filepath.Join(base, "config"), "XDG_RUNTIME_DIR="+runtime, "TMPDIR="+runtime, "/usr/bin/podman", "rm", "--force", "--ignore", container) {
-			t.Fatalf("dedicated rootless container cleanup missing %s: %#v", container, runner.calls)
-		}
-	}
 	if !runner.saw("systemctl", "disable", "--now", "nakpanel-valkey@4.service") {
 		t.Fatalf("Valkey state was not removed: %#v", runner.calls)
 	}
@@ -159,7 +144,6 @@ func TestSubscriptionTeardownRejectsTraversalAndSymlinks(t *testing.T) {
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), PHPApplicationIDs: []int64{0}},
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), PHPWorkerIDs: []int64{0}},
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), PHPDeployments: []types.TeardownPHPDeployment{{SiteID: 1}}},
-		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), Applications: []types.TeardownApplication{{ID: 1, Name: "../bad"}}},
 	}
 	for i, req := range requests {
 		if _, err := p.TeardownSubscription(context.Background(), req); err == nil {

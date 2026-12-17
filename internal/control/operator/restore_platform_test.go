@@ -62,15 +62,12 @@ func TestRestoreConvergenceDoesNotTreatQueuedReconciliationAsSuccess(t *testing.
 
 func TestRestoreResourceJobsPreserveDesiredRevisions(t *testing.T) {
 	jobs := restoreResourceJobs([]restoreAccountRevision{{SubscriptionID: 42, Revision: 7}})
-	if len(jobs) != 2 {
+	if len(jobs) != 1 {
 		t.Fatalf("jobs=%d", len(jobs))
 	}
 	args, ok := jobs[0].(controlquota.ConvergeSubscriptionArgs)
 	if !ok || args.SubscriptionID != 42 || args.Revision != 7 {
 		t.Fatalf("wrong restored intent %+v", jobs[0])
-	}
-	if jobs[1].Kind() != "reconcile_applications" {
-		t.Fatalf("container observation missing: %s", jobs[1].Kind())
 	}
 }
 

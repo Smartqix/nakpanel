@@ -132,39 +132,6 @@ func (m *Manager) UpsertMailAlias(ctx context.Context, actor auth.SessionUser, s
 	return store.UpsertMailAlias(ctx, subscriptionID, actor.ID, input)
 }
 
-func (m *Manager) UpsertApplication(ctx context.Context, actor auth.SessionUser, subscriptionID int64, input types.ApplicationInput) (int64, error) {
-	store, err := m.authorizedAccountServices(ctx, actor, subscriptionID)
-	if err != nil {
-		return 0, err
-	}
-	return store.UpsertApplication(ctx, subscriptionID, actor.ID, input)
-}
-
-func (m *Manager) SetApplicationAction(ctx context.Context, actor auth.SessionUser, subscriptionID, applicationID int64, action string) error {
-	store, err := m.authorizedAccountServices(ctx, actor, subscriptionID)
-	if err != nil {
-		return err
-	}
-	lifecycle, ok := store.(interface {
-		SetApplicationAction(context.Context, int64, int64, string) error
-	})
-	if !ok {
-		return errors.New("application lifecycle is not configured")
-	}
-	return lifecycle.SetApplicationAction(ctx, subscriptionID, applicationID, action)
-}
-
-func (m *Manager) UpsertApplicationPreset(ctx context.Context, actor auth.SessionUser, input types.ApplicationPresetInput) (int64, error) {
-	if actor.Role != auth.RoleAdmin && actor.Role != auth.RoleReseller {
-		return 0, ErrForbidden
-	}
-	store, err := m.accountServices()
-	if err != nil {
-		return 0, err
-	}
-	return store.UpsertApplicationPreset(ctx, actor.ID, string(actor.Role), input)
-}
-
 func (m *Manager) UpsertProtectedDirectory(ctx context.Context, actor auth.SessionUser, subscriptionID int64, input types.ProtectedDirectoryInput) (int64, string, error) {
 	store, err := m.authorizedAccountServices(ctx, actor, subscriptionID)
 	if err != nil {
@@ -437,8 +404,6 @@ func (m *Manager) DeleteSubscriptionService(ctx context.Context, actor auth.Sess
 		return store.DeleteMailbox(ctx, subscriptionID, id)
 	case "mail_alias":
 		return store.DeleteMailAlias(ctx, subscriptionID, id)
-	case "application":
-		return store.DeleteApplication(ctx, subscriptionID, id)
 	case "ftp":
 		return store.DeleteFTPAccount(ctx, subscriptionID, id)
 	case "protected":

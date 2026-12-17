@@ -128,7 +128,7 @@
         if (field.type !== 'hidden') restored.push(field);
       });
       // Apply the complete snapshot before dependent controls recompute their
-      // visibility, disabled and required state (for example OCI route/health).
+      // visibility, disabled and required state.
       restored.forEach(function (field) { field.dispatchEvent(new Event('change', {bubbles:true})); });
       var prior = dialog.querySelector('[data-np-drawer-error]'); if (prior) prior.remove();
       // The page notice is inert behind a native modal. Repeat it inside the

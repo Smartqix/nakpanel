@@ -584,3 +584,22 @@ func TestUsageCollectorRejectsLogOutsideManagedRoot(t *testing.T) {
 		t.Fatal("CollectUsage returned nil error")
 	}
 }
+
+func TestRuntimeCapabilitiesRequiresNativeValkeyServer(t *testing.T) {
+	const binary = "/usr/bin/valkey-server"
+	for _, tc := range []struct {
+		output string
+		want   bool
+	}{
+		{"", false}, {"valkey-cli 9.0.6", false}, {"Valkey server v=9.0.6 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64", true},
+	} {
+		probe := completeRuntimeProbe()
+		if tc.output != "" {
+			probe.addTool(binary, binary, []byte(tc.output))
+		}
+		got, err := NewUsageCollector("", "", "", WithRuntimeCapabilityProbe(probe)).RuntimeCapabilities(context.Background())
+		if err != nil || got.ValkeyAvailable != tc.want {
+			t.Fatalf("version %q: availability=%v err=%v", tc.output, got.ValkeyAvailable, err)
+		}
+	}
+}

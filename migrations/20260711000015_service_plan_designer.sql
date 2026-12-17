@@ -50,7 +50,6 @@ CREATE TABLE plan_service_presets (
     dns JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(dns) = 'object'),
     performance JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(performance) = 'object'),
     logs JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(logs) = 'object'),
-    applications JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(applications) = 'object'),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -115,8 +114,7 @@ SET overuse_policy = p.overuse_policy,
         'mail', ps.mail,
         'dns', ps.dns,
         'performance', ps.performance,
-        'logs', ps.logs,
-        'applications', ps.applications
+        'logs', ps.logs
     )
 FROM subscriptions s
 JOIN plans p ON p.id = s.plan_id
@@ -228,8 +226,7 @@ BEGIN
                    'mail', COALESCE(ps.mail, '{}'::jsonb),
                    'dns', COALESCE(ps.dns, '{}'::jsonb),
                    'performance', COALESCE(ps.performance, '{}'::jsonb),
-                   'logs', COALESCE(ps.logs, '{}'::jsonb),
-                   'applications', COALESCE(ps.applications, '{}'::jsonb)
+                   'logs', COALESCE(ps.logs, '{}'::jsonb)
                )
         FROM plans p
         LEFT JOIN plan_service_presets ps ON ps.plan_id = p.id

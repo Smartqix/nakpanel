@@ -1316,7 +1316,7 @@
           var groupDefinitions = [
             {id: "control", name: "Control plane", description: "Nakpanel application and privileged host agent.", icon: "settings"},
             {id: "hosting", name: "Hosting services", description: "Tenant-facing web, DNS, and mail services.", icon: "globe"},
-            {id: "data", name: "Data & platform", description: "Database, container, and host support services.", icon: "database"},
+            {id: "data", name: "Data & platform", description: "Database and host support services.", icon: "database"},
             {id: "php", name: "PHP runtimes", description: "Installed and discoverable PHP-FPM handlers.", icon: "file-code"},
             {id: "other", name: "Other services", description: "Additional allowlisted system services.", icon: "activity"}
           ];
@@ -1327,7 +1327,7 @@
             if (service.id === "panel" || service.id === "agent") group = "control";
             else if (service.id === "web" || service.id === "dns" || service.id === "mail") group = "hosting";
             else if (service.id.indexOf("php-") === 0) group = "php";
-            else if (["mariadb", "postgresql", "podman", "time_sync"].indexOf(service.id) !== -1) group = "data";
+            else if (["mariadb", "postgresql", "time_sync"].indexOf(service.id) !== -1) group = "data";
             grouped[group].push(service);
           });
           function serviceIcon(name) {
@@ -2860,51 +2860,6 @@
     });
   }
 
-  function loadApplicationCatalog() {
-    var target = document.querySelector("[data-np-application-rows]");
-    if (!target || !window.fetch) return;
-    var pageSignal = lifetime(target);
-    var state = document.querySelector("[data-np-application-state]");
-    fetch("/tools-settings/operations/application-catalog", {
-      credentials: "same-origin", signal: pageSignal,
-      headers: {"Accept": "application/json"}
-    }).then(function (response) {
-      if (pageSignal.aborted) return;
-      return response.json().then(function (payload) {
-        if (pageSignal.aborted) return;
-        if (!response.ok || !payload.ok) throw new Error(payload.error || "Application catalog is unavailable");
-        return payload.catalog || [];
-      });
-    }).then(function (catalog) {
-      if (pageSignal.aborted) return;
-      target.replaceChildren();
-      catalog.forEach(function (item) {
-        var row = document.createElement("tr");
-        [
-          item.slug || "custom",
-          item.runtime || "unknown",
-          String(item.instances || 0),
-          String(item.running || 0),
-          String(item.stopped || 0),
-          String(item.failed || 0) + " / " + String(item.pending_convergence || 0),
-          item.last_changed_at ? new Date(item.last_changed_at).toLocaleString() : "No changes recorded"
-        ].forEach(function (value, index) {
-          var cell = document.createElement("td");
-          cell.dataset.label = ["Catalog", "Runtime", "Instances", "Running", "Stopped", "Failed / Pending", "Last change"][index];
-          cell.textContent = value;
-          row.appendChild(cell);
-        });
-        target.appendChild(row);
-      });
-      if (!target.children.length) replaceTableWithMessage(target, 7, "No application catalog instances are tracked.");
-      if (state) { state.textContent = "current"; state.className = "np-pill np-pill-ok"; }
-    }).catch(function () {
-      if (pageSignal.aborted) return;
-      replaceTableWithMessage(target, 7, "Application catalog inventory could not be loaded.");
-      if (state) { state.textContent = "unavailable"; state.className = "np-pill np-pill-fail"; }
-    });
-  }
-
   function submitPhase26Form(form, statusSelector, submitter) {
     if (form.getAttribute('aria-busy') === 'true') return;
     var status = document.querySelector(statusSelector);
@@ -3011,9 +2966,11 @@
     var view = panel.querySelector('[data-np-setup-view]');
     if (view) view.href = base + '?tab=overview';
     var check = panel.querySelector('[data-np-setup-check]');
-    if (check) check.href = base + '/setup';
-	var retry = panel.querySelector('[data-np-setup-retry]');
-	if (retry) retry.action = base + '/setup/retry-ssl';
+    var nextTab = statusURL.searchParams.get('next');
+    var nextQuery = nextTab ? '?next=' + encodeURIComponent(nextTab) : '';
+    if (check) check.href = base + '/setup' + nextQuery;
+    var retry = panel.querySelector('[data-np-setup-retry]');
+    if (retry) retry.action = base + '/setup/retry-ssl' + nextQuery;
     renderSiteSetupProgress(panel, {state:'pending', message:'Setting up hosting and domain services. Setup continues in the background.'});
     function current() { return !signal.aborted && !cancelled && panel.isConnected !== false && panel.dataset.npSetupRun === token && window.location.href === pageURL && (!dialog || dialog.open); }
     async function poll() {
@@ -4016,23 +3973,19 @@
       var input = form.querySelector('input[type="checkbox"][name="' + name + '"]');
       return !!(input && input.checked);
     }
-    var registries = (form.elements.policy_registries.value || "").split(",").map(function (value) { return value.trim(); }).filter(Boolean);
     var sftp = checked("policy_sftp");
     var mail = checked("policy_mail");
     var patch = {
       resources: {
         cpu_percent: number("policy_cpu_percent"), memory_mb: number("policy_memory_mb"),
         io_read_mbps: number("policy_io_read_mbps"), io_write_mbps: number("policy_io_write_mbps"),
-        max_tasks: number("policy_max_tasks"), max_scheduled_tasks: number("policy_max_scheduled_tasks"),
-        max_applications: number("policy_max_applications"), container_storage_mb: number("policy_container_storage_mb")
+        max_tasks: number("policy_max_tasks"), max_scheduled_tasks: number("policy_max_scheduled_tasks")
       },
       permissions: {
-        sftp: sftp, scheduled_tasks: checked("policy_scheduled_tasks"), mail: mail,
-        applications: checked("policy_applications"), custom_oci_images: checked("policy_custom_images")
+        sftp: sftp, scheduled_tasks: checked("policy_scheduled_tasks"), mail: mail
       },
       access: {shell_mode: sftp ? "sftp" : "disabled", sftp_only: true},
-      mail: {enabled: mail},
-      applications: {allowed_registries: registries, rootless: true, allowed_runtimes: ["oci"]}
+      mail: {enabled: mail}
     };
     form.querySelector("[data-np-policy-patch]").value = JSON.stringify(patch);
   }
@@ -4205,7 +4158,7 @@
   }
 
   function initSiteLogs(root) {
-    var allowedSiteLogSources = ["nginx_access", "nginx_error", "php_fpm", "php_deployment", "php_worker", "application", "task"];
+    var allowedSiteLogSources = ["nginx_access", "nginx_error", "php_fpm", "php_deployment", "php_worker", "task"];
     mountEach("[data-np-site-logs]", root, function (workspace) {
       var form = workspace.querySelector("[data-np-site-log-filter]");
       var sourceSelect = form && form.elements.source;
@@ -4236,91 +4189,6 @@
       form.addEventListener("submit", function (event) { event.preventDefault(); load(true); });
       more.addEventListener("click", function () { load(false); });
       load(true);
-    });
-  }
-
-  function initContainerLogs(root) {
-    mountEach("[data-np-container-logs]", root, function (workspace) {
-      var output = workspace.querySelector("[data-np-container-log-output]");
-      var refresh = workspace.querySelector("[data-np-container-log-refresh]");
-      var truncated = workspace.querySelector("[data-np-container-log-truncated]");
-      function load() {
-        refresh.disabled = true;
-        output.textContent = "Loading container logs…";
-        fetch(workspace.dataset.logUrl + "?lines=200&bytes=" + (256 * 1024), {
-          headers: {"Accept": "application/json"}
-        })
-          .then(function (response) {
-            if (!response.ok) throw new Error("Container logs are unavailable");
-            return response.json();
-          })
-          .then(function (result) {
-            output.textContent = (result.lines || []).join("\n") || "No container output.";
-            truncated.hidden = !result.truncated;
-          })
-          .catch(function (error) {
-            output.textContent = error.message;
-            truncated.hidden = true;
-          })
-          .then(function () { refresh.disabled = false; });
-      }
-      refresh.addEventListener("click", load);
-      load();
-    });
-  }
-
-  function initContainerDeployForms(root) {
-    mountEach("[data-np-container-deploy]", root, function (form) {
-      var catalog = form.querySelector("[data-np-container-catalog]");
-      var customImageField = form.querySelector("[data-np-custom-image-field]");
-      var customImage = form.elements.image_ref;
-      var route = form.querySelector("[data-np-container-route]");
-      var routePrefixField = form.querySelector("[data-np-route-prefix-field]");
-      var routePrefix = form.elements.route_prefix;
-      var health = form.querySelector("[data-np-container-health]");
-      var healthPathField = form.querySelector("[data-np-health-path-field]");
-      var healthPath = form.elements.health_path;
-      function sync() {
-        var custom = !catalog || catalog.value === "";
-        if (customImageField) customImageField.hidden = !custom;
-        if (customImage) {
-          customImage.disabled = !custom;
-          customImage.required = custom;
-        }
-        var prefixRoute = !route || route.value === "prefix";
-        if (routePrefixField) routePrefixField.hidden = !prefixRoute;
-        if (routePrefix) {
-          routePrefix.disabled = !prefixRoute;
-          routePrefix.required = prefixRoute;
-        }
-        var httpHealth = !health || health.value === "http";
-        if (healthPathField) healthPathField.hidden = !httpHealth;
-        if (healthPath) {
-          healthPath.disabled = !httpHealth;
-          healthPath.required = httpHealth;
-        }
-      }
-      [catalog, route, health].forEach(function (control) {
-        if (control) control.addEventListener("change", sync);
-      });
-      mountEach("[data-np-json-object]", form, function (field) {
-        function validateJSON() {
-          field.setCustomValidity("");
-          if (!field.value.trim()) return;
-          try {
-            var value = JSON.parse(field.value);
-            if (!value || Array.isArray(value) || typeof value !== "object" ||
-                Object.keys(value).some(function (key) { return typeof value[key] !== "string"; })) {
-              field.setCustomValidity("Use a JSON object with string values.");
-            }
-          } catch (_) {
-            field.setCustomValidity("Enter valid JSON.");
-          }
-        }
-        field.addEventListener("input", validateJSON);
-        field.addEventListener("blur", validateJSON);
-      });
-      sync();
     });
   }
 
@@ -5490,8 +5358,6 @@
     mountEach("[data-np-cockpit-pulse]", root, loadCockpitPulse);
     initDatabaseRefresh(root);
     initSiteLogs(root);
-    initContainerLogs(root);
-    initContainerDeployForms(root);
     mountEach("[data-np-error-back]", root, function (button) {
       button.addEventListener("click", function () {
         if (window.history && window.history.length > 1) window.history.back();
@@ -5592,7 +5458,6 @@
     mountEach("[data-np-mail-queue-rows]", root, function () { loadMailQueue(); });
     mountEach("[data-np-mail-log-rows]", root, function () { loadMailLogs(); });
     mountEach("[data-np-database-rows]", root, function () { loadDatabaseAdmin(); });
-    mountEach("[data-np-application-rows]", root, function () { loadApplicationCatalog(); });
   }
   lifecycle.onMount(mount);
   if (lifecycle.onUnmount) lifecycle.onUnmount(function (root) {

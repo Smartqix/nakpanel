@@ -397,8 +397,13 @@ func TestDomainHostingChoices(t *testing.T) {
 		if got.Limits.Delivery.Mode != mode || got.PHPVersion != form.Get("php_version") || got.IncludeWWW != (mode == "spa") || (got.Limits.Delivery.Redirect() && got.Limits.Delivery.Target != "example.test") {
 			t.Fatalf("%s: %+v", kind, got)
 		}
-		if next := setupNext(kind); next != "" && !strings.Contains(rec.Body.String(), "/setup/status?next="+next) {
-			t.Fatal(rec.Body.String())
+		next := map[string]string{"git": "git", "laravel": "git", "dns": "dns", "mail": "mail"}[kind]
+		statusURL := "/sites/7/setup/status"
+		if next != "" {
+			statusURL += "?next=" + next
+		}
+		if !strings.Contains(rec.Body.String(), `"status_url":"`+statusURL+`"`) {
+			t.Fatalf("%s: expected %s in %s", kind, statusURL, rec.Body.String())
 		}
 	}
 	for _, bad := range []string{"demo.test", "www.demo.test", "https://example.test/path", "localhost", ""} {

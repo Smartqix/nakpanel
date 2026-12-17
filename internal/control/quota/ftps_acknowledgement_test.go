@@ -179,9 +179,7 @@ func TestFTPSAcknowledgementDoesNotMarkUncapturedOrUpdatedAccountsReady(t *testi
 	}
 	mock.ExpectQuery("SELECT instance.subscription_id").WithArgs(int64(42)).WillReturnError(sql.ErrNoRows)
 	mock.ExpectQuery("SELECT COUNT").WithArgs(int64(42)).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
-	for _, query := range []string{"SELECT application.id", "SELECT volume.application_id", "SELECT repository.id"} {
-		mock.ExpectQuery(query).WillReturnRows(sqlmock.NewRows([]string{"empty"}))
-	}
+	mock.ExpectQuery("SELECT repository.id").WillReturnRows(sqlmock.NewRows([]string{"empty"}))
 	mock.ExpectCommit()
 	mock.ExpectBegin()
 	mock.ExpectCommit()

@@ -13,7 +13,7 @@ import (
 )
 
 type purgeInstalledProfileRunner struct {
-	rootlessTeardownRunner
+	accountTeardownRunner
 	activeVersion       string
 	failFPM, failReload bool
 }
@@ -30,7 +30,7 @@ func (r *purgeInstalledProfileRunner) Run(ctx context.Context, name string, args
 		r.calls = append(r.calls, append([]string{name}, args...))
 		return nil, errors.New("injected active PHP failure")
 	}
-	return r.rootlessTeardownRunner.Run(ctx, name, args...)
+	return r.accountTeardownRunner.Run(ctx, name, args...)
 }
 
 func TestNativePurgeInstalledProfileDoesNotNeedUnavailablePHP(t *testing.T) {
@@ -43,10 +43,10 @@ func TestNativePurgeInstalledProfileDoesNotNeedUnavailablePHP(t *testing.T) {
 			if tc.name == "native26" {
 				activeVersion = "8.5"
 			}
-			runner := &purgeInstalledProfileRunner{rootlessTeardownRunner: rootlessTeardownRunner{uid: "995"}, activeVersion: activeVersion}
-			p, req, _ := rootlessTeardownFixture(t, runner)
+			runner := &purgeInstalledProfileRunner{accountTeardownRunner: accountTeardownRunner{uid: "995"}, activeVersion: activeVersion}
+			p, req, _ := accountTeardownFixture(t, runner)
 			root := filepath.Dir(p.homeRoot)
-			if err := os.WriteFile(filepath.Join(p.containerStateRoot, "sub-5", "sentinel"), []byte("peer must remain"), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(p.homeRoot, "nps5", "sentinel"), []byte("peer must remain"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			p.gitRoot = filepath.Join(root, "git")
@@ -94,7 +94,7 @@ func TestNativePurgeInstalledProfileDoesNotNeedUnavailablePHP(t *testing.T) {
 			if _, err := os.Stat(req.HomePath); !os.IsNotExist(err) {
 				t.Fatalf("owned home remains: %v", err)
 			}
-			if _, err := os.Stat(filepath.Join(p.containerStateRoot, "sub-5", "sentinel")); err != nil {
+			if _, err := os.Stat(filepath.Join(p.homeRoot, "nps5", "sentinel")); err != nil {
 				t.Fatalf("peer state damaged: %v", err)
 			}
 		})
@@ -217,8 +217,8 @@ func TestSiteTeardownUsesConfiguredPrivateRuntimeAndPropagatesFailure(t *testing
 func TestSubscriptionTeardownActivePHPFailureMustRetryBeforeAccountDeletion(t *testing.T) {
 	for _, failure := range []string{"config", "reload"} {
 		t.Run(failure, func(t *testing.T) {
-			runner := &purgeInstalledProfileRunner{rootlessTeardownRunner: rootlessTeardownRunner{uid: "995"}, activeVersion: "8.4", failFPM: failure == "config", failReload: failure == "reload"}
-			p, req, _ := rootlessTeardownFixture(t, runner)
+			runner := &purgeInstalledProfileRunner{accountTeardownRunner: accountTeardownRunner{uid: "995"}, activeVersion: "8.4", failFPM: failure == "config", failReload: failure == "reload"}
+			p, req, _ := accountTeardownFixture(t, runner)
 			root := filepath.Dir(p.homeRoot)
 			p.paths.RuntimeResolver = fixedPHPResolver{privatePHPRuntime("8.4")}
 			p.paths.NginxAvailableDir = filepath.Join(root, "nginx-available")
@@ -289,8 +289,8 @@ func TestCleanupPathsMatchCanonicalProvidersWithoutGrantingExecution(t *testing.
 }
 
 func TestSubscriptionCleanupRejectsSymlinkPoolBeforeAnyCommands(t *testing.T) {
-	runner := &purgeInstalledProfileRunner{rootlessTeardownRunner: rootlessTeardownRunner{uid: "995"}}
-	p, req, _ := rootlessTeardownFixture(t, runner)
+	runner := &purgeInstalledProfileRunner{accountTeardownRunner: accountTeardownRunner{uid: "995"}}
+	p, req, _ := accountTeardownFixture(t, runner)
 	root := t.TempDir()
 	outside := t.TempDir()
 	p.paths.NginxAvailableDir = filepath.Join(root, "available")
@@ -342,8 +342,8 @@ func TestHistoricalReloadRequiresStableActiveAuthoritativeRuntime(t *testing.T) 
 
 func TestUnavailableActivePHPCannotMutateAccountOrSiteBeforePreflight(t *testing.T) {
 	t.Run("account", func(t *testing.T) {
-		runner := &purgeInstalledProfileRunner{rootlessTeardownRunner: rootlessTeardownRunner{uid: "995"}, activeVersion: "8.2"}
-		p, req, _ := rootlessTeardownFixture(t, runner)
+		runner := &purgeInstalledProfileRunner{accountTeardownRunner: accountTeardownRunner{uid: "995"}, activeVersion: "8.2"}
+		p, req, _ := accountTeardownFixture(t, runner)
 		root := t.TempDir()
 		p.paths.NginxAvailableDir = filepath.Join(root, "available")
 		p.paths.NginxEnabledDir = filepath.Join(root, "enabled")

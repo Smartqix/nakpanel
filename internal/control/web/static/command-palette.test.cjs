@@ -29,11 +29,11 @@ test('parseCommandQuery splits query and matches deduplicated domain tool aliase
   assert.deepEqual(parseCommandQuery('Acme constructor Corp'), { searchQuery: 'Acme constructor Corp', tools: [] });
   assert.equal(parseCommandQuery('Example Hosting Group php').searchQuery, 'Example Hosting Group');
 
-  const storageTools = parseCommandQuery('alpha files ftp db backups apps containers staging redis logs');
+  const storageTools = parseCommandQuery('alpha files ftp db backups apps laravel composer staging valkey logs');
   assert.equal(storageTools.searchQuery, 'alpha');
   assert.deepEqual(
     storageTools.tools.map((t) => t.key),
-    ['files', 'access', 'databases', 'backups', 'applications', 'containers', 'staging', 'redis', 'logs']
+    ['files', 'access', 'databases', 'backups', 'applications', 'staging', 'redis', 'logs']
   );
 
   const webTools = parseCommandQuery('alpha hosting web-server dns mail');

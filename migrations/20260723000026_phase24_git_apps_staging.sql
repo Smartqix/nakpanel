@@ -43,21 +43,6 @@ CREATE TABLE protected_directories (
     UNIQUE(site_id,relative_path)
 );
 
-CREATE TABLE application_presets (
-    id BIGSERIAL PRIMARY KEY,
-    reseller_id BIGINT REFERENCES reseller_accounts(id) ON DELETE CASCADE,
-    slug TEXT NOT NULL CHECK (slug ~ '^[a-z][a-z0-9-]{1,47}$'),
-    name TEXT NOT NULL,
-    runtime TEXT NOT NULL CHECK (runtime IN ('php','node','python','oci')),
-    image_ref TEXT NOT NULL CHECK (image_ref ~ '@sha256:[a-f0-9]{64}$'),
-    active BOOLEAN NOT NULL DEFAULT true,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE UNIQUE INDEX application_presets_admin_slug_idx
-ON application_presets(slug) WHERE reseller_id IS NULL;
-CREATE UNIQUE INDEX application_presets_reseller_slug_idx
-ON application_presets(reseller_id,slug) WHERE reseller_id IS NOT NULL;
 
 CREATE TABLE staging_operations (
     id BIGSERIAL PRIMARY KEY,
@@ -81,7 +66,6 @@ ON staging_operations(target_site_id) WHERE status IN ('pending','running');
 -- +goose Down
 DROP INDEX IF EXISTS staging_operations_active_target_idx;
 DROP TABLE IF EXISTS staging_operations;
-DROP TABLE IF EXISTS application_presets;
 DROP TABLE IF EXISTS protected_directories;
 DROP TABLE IF EXISTS git_deployments;
 DROP TABLE IF EXISTS git_repositories;

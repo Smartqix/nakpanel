@@ -65,7 +65,7 @@ for (const [name,payload] of [
   ['loadServerUpdates',{ok:true,updates:{}}], ['loadServerSecurity',{ok:true,policy:{}}],
   ['loadSecurityBans',{ok:true,bans:{}}], ['loadServerBackups',{ok:true}],
   ['loadMailQueue',{ok:true,queue:{}}], ['loadMailLogs',{ok:true,logs:{}}],
-  ['loadDatabaseAdmin',{ok:true,database_admin:{}}], ['loadApplicationCatalog',{ok:true,catalog:[]}]
+  ['loadDatabaseAdmin',{ok:true,database_admin:{}}]
 ]) test(name+' cancels and ignores its old page response', async()=>{
   let finish,options,left=false,lateWrites=0;
   const pending=new Promise(resolve=>{finish=resolve;});

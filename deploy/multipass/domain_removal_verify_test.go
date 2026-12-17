@@ -76,7 +76,7 @@ func TestFreshDomainRemovalBootstrapUsesProductionInstaller(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "current-install-verify.sh") || !strings.Contains(string(data), `NAKPANEL_SKIP_PRIOR_PHASES=1 "${ROOT_DIR}/deploy/multipass/phase28-verify.sh"`) {
+	if !strings.Contains(string(data), "current-install-verify.sh") || !strings.Contains(string(data), `NAKPANEL_SKIP_PRIOR_PHASES=1 "${ROOT_DIR}/deploy/multipass/native-hosting-verify.sh"`) {
 		t.Fatal("fresh bootstrap must use the current production installer before modern native gates")
 	}
 	data, err = os.ReadFile("current-install-verify.sh")

@@ -448,7 +448,6 @@ func TestFocusedServerAdminWorkspacesReuseAdminSettingsPage(t *testing.T) {
 		"/tools-settings/logs",
 		"/tools-settings/mail",
 		"/tools-settings/databases",
-		"/tools-settings/applications",
 		"/tools-settings/operations",
 	} {
 		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+path, nil)

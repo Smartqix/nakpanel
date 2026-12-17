@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // HostingPolicy is the versioned, typed desired-state contract shared by
@@ -12,45 +11,42 @@ import (
 // Limits use Nakpanel semantics: -1 is unlimited, 0 is disabled, and positive
 // values are finite.
 type HostingPolicy struct {
-	Delivery      WebDelivery              `json:"-"` // Site metadata, never set by a plan or override.
-	SchemaVersion int                      `json:"schema_version"`
-	Resources     HostingResourcePolicy    `json:"resources"`
-	Permissions   HostingPermissionPolicy  `json:"permissions"`
-	Web           HostingWebPolicy         `json:"web"`
-	PHP           HostingPHPPolicy         `json:"php"`
-	Mail          HostingMailPolicy        `json:"mail"`
-	DNS           HostingDNSPolicy         `json:"dns"`
-	Access        HostingAccessPolicy      `json:"access"`
-	Backups       HostingBackupPolicy      `json:"backups"`
-	Applications  HostingApplicationPolicy `json:"applications"`
-	Valkey        HostingValkeyPolicy      `json:"valkey"`
-	Logs          LogsPreset               `json:"logs"`
+	Delivery      WebDelivery             `json:"-"` // Site metadata, never set by a plan or override.
+	SchemaVersion int                     `json:"schema_version"`
+	Resources     HostingResourcePolicy   `json:"resources"`
+	Permissions   HostingPermissionPolicy `json:"permissions"`
+	Web           HostingWebPolicy        `json:"web"`
+	PHP           HostingPHPPolicy        `json:"php"`
+	Mail          HostingMailPolicy       `json:"mail"`
+	DNS           HostingDNSPolicy        `json:"dns"`
+	Access        HostingAccessPolicy     `json:"access"`
+	Backups       HostingBackupPolicy     `json:"backups"`
+	Valkey        HostingValkeyPolicy     `json:"valkey"`
+	Logs          LogsPreset              `json:"logs"`
 }
 
 type HostingResourcePolicy struct {
-	DiskMB             int `json:"disk_mb"`
-	TrafficMB          int `json:"traffic_mb"`
-	CPUPercent         int `json:"cpu_percent"`
-	MemoryMB           int `json:"memory_mb"`
-	IOReadMBPS         int `json:"io_read_mbps"`
-	IOWriteMBPS        int `json:"io_write_mbps"`
-	MaxTasks           int `json:"max_tasks"`
-	MaxSites           int `json:"max_sites"`
-	MaxDatabases       int `json:"max_databases"`
-	MaxDatabaseUsers   int `json:"max_database_users"`
-	MaxMailboxes       int `json:"max_mailboxes"`
-	MaxMailAliases     int `json:"max_mail_aliases"`
-	MaxSFTPIdentities  int `json:"max_sftp_identities"`
-	MaxScheduledTasks  int `json:"max_scheduled_tasks"`
-	MaxBackups         int `json:"max_backups"`
-	BackupStorageMB    int `json:"backup_storage_mb"`
-	MaxApplications    int `json:"max_applications"`
-	ContainerStorageMB int `json:"container_storage_mb"`
-	MaxFTPAccounts     int `json:"max_ftp_accounts"`
-	ValkeyMemoryMB     int `json:"valkey_memory_mb"`
-	MaxPHPWorkers      int `json:"max_php_workers"`
-	MaxPHPReleases     int `json:"max_php_releases"`
-	MaxWordPressSites  int `json:"max_wordpress_sites"`
+	DiskMB            int `json:"disk_mb"`
+	TrafficMB         int `json:"traffic_mb"`
+	CPUPercent        int `json:"cpu_percent"`
+	MemoryMB          int `json:"memory_mb"`
+	IOReadMBPS        int `json:"io_read_mbps"`
+	IOWriteMBPS       int `json:"io_write_mbps"`
+	MaxTasks          int `json:"max_tasks"`
+	MaxSites          int `json:"max_sites"`
+	MaxDatabases      int `json:"max_databases"`
+	MaxDatabaseUsers  int `json:"max_database_users"`
+	MaxMailboxes      int `json:"max_mailboxes"`
+	MaxMailAliases    int `json:"max_mail_aliases"`
+	MaxSFTPIdentities int `json:"max_sftp_identities"`
+	MaxScheduledTasks int `json:"max_scheduled_tasks"`
+	MaxBackups        int `json:"max_backups"`
+	BackupStorageMB   int `json:"backup_storage_mb"`
+	MaxFTPAccounts    int `json:"max_ftp_accounts"`
+	ValkeyMemoryMB    int `json:"valkey_memory_mb"`
+	MaxPHPWorkers     int `json:"max_php_workers"`
+	MaxPHPReleases    int `json:"max_php_releases"`
+	MaxWordPressSites int `json:"max_wordpress_sites"`
 }
 
 type HostingPermissionPolicy struct {
@@ -65,9 +61,6 @@ type HostingPermissionPolicy struct {
 	Backups               bool `json:"backups"`
 	PHPSettings           bool `json:"php_settings"`
 	CGI                   bool `json:"cgi"`
-	Applications          bool `json:"applications"`
-	CustomOCIImages       bool `json:"custom_oci_images"`
-	ApplicationEgress     bool `json:"application_egress"`
 	FTPS                  bool `json:"ftps"`
 	Logs                  bool `json:"logs"`
 	Git                   bool `json:"git"`
@@ -144,7 +137,6 @@ type HostingDNSPolicy struct {
 
 type HostingAccessPolicy struct {
 	ShellMode          string `json:"shell_mode"`
-	NspawnImage        string `json:"nspawn_image"`
 	SFTPOnly           bool   `json:"sftp_only"`
 	SSHIdleTimeoutMins int    `json:"ssh_idle_timeout_minutes"`
 	FTPSEnabled        bool   `json:"ftps_enabled"`
@@ -157,15 +149,6 @@ type HostingBackupPolicy struct {
 	RetentionDays int    `json:"retention_days"`
 	Schedule      string `json:"schedule"`
 	RemoteTarget  string `json:"remote_target"`
-}
-
-type HostingApplicationPolicy struct {
-	CatalogEnabled      bool     `json:"catalog_enabled"`
-	AllowedCatalogSlugs []string `json:"allowed_catalog_slugs"`
-	AllowedRegistries   []string `json:"allowed_registries"`
-	AllowedRuntimes     []string `json:"allowed_runtimes"`
-	Rootless            bool     `json:"rootless"`
-	EgressEnabled       bool     `json:"egress_enabled"`
 }
 
 type HostingValkeyPolicy struct {
@@ -278,26 +261,6 @@ type EnsureSubscriptionAccountResult struct {
 	HomePath string `json:"home_path"`
 	LinuxUID int    `json:"linux_uid"`
 	Changed  bool   `json:"changed"`
-}
-
-type EnsureApplicationReq struct {
-	ApplicationID   int64                   `json:"application_id"`
-	SubscriptionID  int64                   `json:"subscription_id"`
-	SiteID          int64                   `json:"site_id"`
-	DesiredRevision int64                   `json:"desired_revision"`
-	Username        string                  `json:"username"`
-	Domain          string                  `json:"domain"`
-	Name            string                  `json:"name"`
-	Runtime         string                  `json:"runtime"`
-	ImageRef        string                  `json:"image_ref"`
-	DesiredState    string                  `json:"desired_state"`
-	Remove          bool                    `json:"remove,omitempty"`
-	Environment     map[string]string       `json:"environment"`
-	Secrets         map[string]string       `json:"secrets,omitempty"`
-	Endpoint        ApplicationEndpointSpec `json:"endpoint"`
-	Health          ApplicationHealthSpec   `json:"health"`
-	Volumes         []ApplicationVolumeSpec `json:"volumes,omitempty"`
-	Policy          HostingPolicy           `json:"policy"`
 }
 
 // ConfigureMailReq carries the full desired mail state for the node. The
@@ -415,46 +378,6 @@ type MailAliasInput struct {
 	MailDomainID int64    `json:"mail_domain_id"`
 	LocalPart    string   `json:"local_part"`
 	Destinations []string `json:"destinations"`
-}
-
-type ApplicationInput struct {
-	ID                   int64                   `json:"id,omitempty"`
-	SiteID               int64                   `json:"site_id,omitempty"`
-	Name                 string                  `json:"name"`
-	Runtime              string                  `json:"runtime"`
-	CatalogSlug          string                  `json:"catalog_slug"`
-	ImageRef             string                  `json:"image_ref"`
-	DesiredState         string                  `json:"desired_state"`
-	RouteMode            string                  `json:"route_mode"`
-	RoutePrefix          string                  `json:"route_prefix"`
-	ContainerPort        int                     `json:"container_port"`
-	HealthKind           string                  `json:"health_kind"`
-	HealthPath           string                  `json:"health_path"`
-	HealthTimeoutSeconds int                     `json:"health_timeout_seconds"`
-	Environment          map[string]string       `json:"environment"`
-	Secrets              map[string]string       `json:"-"`
-	Volumes              []ApplicationVolumeSpec `json:"volumes,omitempty"`
-}
-
-type ApplicationPreset struct {
-	ID         int64     `json:"id"`
-	ResellerID int64     `json:"reseller_id,omitempty"`
-	Slug       string    `json:"slug"`
-	Name       string    `json:"name"`
-	Runtime    string    `json:"runtime"`
-	ImageRef   string    `json:"image_ref"`
-	Active     bool      `json:"active"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-type ApplicationPresetInput struct {
-	ID       int64                       `json:"id,omitempty"`
-	Slug     string                      `json:"slug"`
-	Name     string                      `json:"name"`
-	Runtime  string                      `json:"runtime"`
-	ImageRef string                      `json:"image_ref"`
-	Active   bool                        `json:"active"`
-	Manifest ApplicationManifestRevision `json:"manifest"`
 }
 
 type LegacySiteMigration struct {

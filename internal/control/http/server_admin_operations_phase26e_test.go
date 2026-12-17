@@ -59,10 +59,6 @@ func (f *phase26EHTTPFake) ControlHostPower(_ context.Context, req types.HostPow
 	return nil
 }
 
-func (*phase26EHTTPFake) ApplicationCatalogInventory(context.Context) ([]types.ApplicationCatalogInventory, error) {
-	return nil, nil
-}
-
 func TestPhase26EOperationDecodersRejectUnknownFields(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/tools-settings/operations/power",
 		strings.NewReader(`{"action":"reboot","confirmation":"REBOOT","out_of_band_acknowledged":true,"command":"id"}`))

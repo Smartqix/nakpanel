@@ -44,11 +44,11 @@ func removalImpactGroups(p types.SiteRemovalPreview) []removalImpactGroup {
 		kinds []string
 	}{
 		{"PHP, WordPress and deployments", []string{"php_application", "php_worker", "php_deployment", "wordpress", "git", "git_deployment"}},
-		{"Applications, tasks and access", []string{"application", "application_generation", "task", "staging", "ftp", "sftp_identity", "protected_directory"}},
+		{"Tasks, staging and access", []string{"task", "staging", "ftp", "sftp_identity", "protected_directory"}},
 		{"Mail and webmail", []string{"mail_domain", "mailbox", "mail_alias", "webmail"}},
 		{"DNS and statistics", []string{"dns_zone", "dns_record", "statistics"}},
 	}
-	captions := map[string]string{"php_application": "PHP application", "php_worker": "PHP worker", "php_deployment": "PHP release", "wordpress": "WordPress installation", "git": "Git repository", "git_deployment": "Git deployment", "application": "Container", "application_generation": "Container generation", "task": "Scheduled task", "staging": "Staging operation", "ftp": "FTPS account", "sftp_identity": "SFTP key", "protected_directory": "Protected directory", "mail_domain": "Mail domain", "mailbox": "Mailbox", "mail_alias": "Mail alias", "webmail": "Webmail host", "dns_zone": "DNS zone", "dns_record": "DNS record", "statistics": "Statistics report"}
+	captions := map[string]string{"php_application": "PHP application", "php_worker": "PHP worker", "php_deployment": "PHP release", "wordpress": "WordPress installation", "git": "Git repository", "git_deployment": "Git deployment", "task": "Scheduled task", "staging": "Staging operation", "ftp": "FTPS account", "sftp_identity": "SFTP key", "protected_directory": "Protected directory", "mail_domain": "Mail domain", "mailbox": "Mailbox", "mail_alias": "Mail alias", "webmail": "Webmail host", "dns_zone": "DNS zone", "dns_record": "DNS record", "statistics": "Statistics report"}
 	out := []removalImpactGroup{}
 	for _, definition := range definitions {
 		group := removalImpactGroup{Title: definition.title}

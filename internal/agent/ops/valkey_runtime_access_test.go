@@ -36,7 +36,7 @@ func TestValkeyStartupRestoresOnlyTenantTraversalFromPersistedUnits(t *testing.T
 		uid string
 	}{{12, "1200"}, {13, "1300"}} {
 		req := types.EnsureValkeyReq{SubscriptionID: tc.id, MemoryMB: 64, CPUPercent: 25, ProcessLimit: 64}
-		unit := renderValkeyUnit(req, tc.uid, tc.uid, "/etc/nakpanel/valkey/sub-12", "/run/nakpanel/valkey/sub-12", "registry.example.test/valkey@sha256:"+strings.Repeat("a", 64))
+		unit := renderValkeyUnit(req, tc.uid, tc.uid)
 		if err := os.WriteFile(filepath.Join(units, "nakpanel-valkey@"+strings.TrimPrefix(tc.uid, "1")+".unused"), nil, 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -49,7 +49,7 @@ func TestValkeyStartupRestoresOnlyTenantTraversalFromPersistedUnits(t *testing.T
 		}
 	}
 	// A user service or unrelated generated unit is not an ACL authority.
-	if err := os.WriteFile(filepath.Join(units, "other.service"), []byte("[Service]\nGroup=1400\nExecStart=/usr/bin/podman run --user 1400:1400 image\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(units, "other.service"), []byte("[Service]\nGroup=1400\nUser=1400\nExecStart=/usr/bin/true\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	runner := &callRunner{}
@@ -70,7 +70,7 @@ func TestValkeyStartupRestoresOnlyTenantTraversalFromPersistedUnits(t *testing.T
 }
 
 func TestValkeyStartupRejectsUntrustedUnitMetadataWithoutACLChanges(t *testing.T) {
-	valid := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12, MemoryMB: 64, CPUPercent: 25, ProcessLimit: 64}, "1200", "1200", "/etc/nakpanel/valkey/sub-12", "/run/nakpanel/valkey/sub-12", "registry.example.test/valkey@sha256:"+strings.Repeat("a", 64))
+	valid := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12, MemoryMB: 64, CPUPercent: 25, ProcessLimit: 64}, "1200", "1200")
 	for _, tc := range []struct {
 		name, contents string
 		mode           os.FileMode
@@ -80,19 +80,20 @@ func TestValkeyStartupRejectsUntrustedUnitMetadataWithoutACLChanges(t *testing.T
 		{name: "world writable", contents: valid, mode: 0666},
 		{name: "symlink", contents: valid, mode: 0644, symlink: true},
 		{name: "wrong runtime identity", contents: strings.Replace(valid, "RuntimeDirectory=nakpanel/valkey/sub-12", "RuntimeDirectory=another/private", 1), mode: 0644},
-		{name: "unsafe UID", contents: strings.Replace(valid, "--user 1200:1200", "--user root:1200", 1), mode: 0644},
-		{name: "UID zero", contents: strings.Replace(valid, "--user 1200:1200", "--user 0:1200", 1), mode: 0644},
-		{name: "group mismatch", contents: strings.Replace(valid, "Group=1200", "Group=1300", 1), mode: 0644},
-		{name: "foreign executable", contents: strings.Replace(valid, "ExecStart=/usr/bin/podman run ", "ExecStart=/home/tenant/runner ", 1), mode: 0644},
-		{name: "root group", contents: strings.Replace(strings.Replace(valid, "--user 1200:1200", "--user 1200:0", 1), "Group=1200", "Group=0", 1), mode: 0644},
-		{name: "wrong container identity", contents: strings.Replace(valid, "--name nakpanel-valkey-sub-12", "--name nakpanel-valkey-sub-13", 1), mode: 0644},
-		{name: "non-root controller", contents: strings.Replace(valid, "[Service]", "[Service]\nUser=1200", 1), mode: 0644},
+		{name: "unsafe UID", contents: strings.Replace(valid, "User=1200", "User=root", 1), mode: 0644},
+		{name: "UID zero", contents: strings.Replace(valid, "User=1200", "User=0", 1), mode: 0644},
+		{name: "root group", contents: strings.Replace(valid, "Group=1200", "Group=0", 1), mode: 0644},
+		{name: "foreign executable", contents: strings.Replace(valid, "/usr/bin/valkey-server", "/home/tenant/runner", 1), mode: 0644},
+		{name: "foreign ACL", contents: strings.Replace(valid, "sub-12/users.acl", "sub-13/users.acl", 1), mode: 0644},
+		{name: "foreign configuration", contents: strings.Replace(valid, "sub-12/valkey.conf", "sub-13/valkey.conf", 1), mode: 0644},
+		{name: "duplicate credential", contents: valid + "\n[Service]\nLoadCredential=users.acl:/etc/nakpanel/valkey/sub-12/users.acl\n", mode: 0644},
+		{name: "public runtime", contents: strings.Replace(valid, "RuntimeDirectoryMode=0700", "RuntimeDirectoryMode=0755", 1), mode: 0644},
+		{name: "duplicate user", contents: valid + "\n[Service]\nUser=1300\n", mode: 0644},
 		{name: "multiple runtime directories", contents: strings.Replace(valid, "RuntimeDirectory=nakpanel/valkey/sub-12", "RuntimeDirectory=nakpanel/valkey/sub-12 other", 1), mode: 0644},
 		{name: "duplicate group directive", contents: strings.Replace(valid, "Group=1200", "Group=1300\nGroup=1200", 1), mode: 0644},
 		{name: "duplicate executable directive", contents: valid + "\n[Service]\nExecStart=/usr/bin/true\n", mode: 0644},
-		{name: "duplicate tenant option", contents: strings.Replace(valid, "--user 1200:1200", "--user 1200:1200 --user 1300:1300", 1), mode: 0644},
-		{name: "negative tenant", contents: strings.Replace(valid, "--user 1200:1200", "--user -1:1200", 1), mode: 0644},
-		{name: "UID overflow", contents: strings.Replace(valid, "--user 1200:1200", "--user 4294967296:1200", 1), mode: 0644},
+		{name: "negative tenant", contents: strings.Replace(valid, "User=1200", "User=-1", 1), mode: 0644},
+		{name: "UID overflow", contents: strings.Replace(valid, "User=1200", "User=4294967296", 1), mode: 0644},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -114,7 +115,7 @@ func TestValkeyStartupRejectsUntrustedUnitMetadataWithoutACLChanges(t *testing.T
 				}
 			}
 			runner := &callRunner{}
-			if err := restoreValkeyRuntimeAccess(context.Background(), root, filepath.Join(root, "run", "nakpanel"), uint32(os.Geteuid()), runner); err == nil {
+			if err := restoreValkeyRuntimeAccess(context.Background(), root, root, uint32(os.Geteuid()), runner); err == nil {
 				t.Fatal("untrusted cache unit authorized runtime ACL")
 			}
 			if len(runner.calls) != 0 {
@@ -126,7 +127,7 @@ func TestValkeyStartupRejectsUntrustedUnitMetadataWithoutACLChanges(t *testing.T
 
 func TestValkeyStartupACLFailureIsReported(t *testing.T) {
 	root := t.TempDir()
-	unit := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12, MemoryMB: 64, CPUPercent: 25, ProcessLimit: 64}, "1200", "1200", "/etc/nakpanel/valkey/sub-12", "/run/nakpanel/valkey/sub-12", "image")
+	unit := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12, MemoryMB: 64, CPUPercent: 25, ProcessLimit: 64}, "1200", "1200")
 	if err := os.WriteFile(filepath.Join(root, "nakpanel-valkey@12.service"), []byte(unit), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +142,7 @@ func TestValkeyStartupRequiresRootOwnedUnitsInProduction(t *testing.T) {
 		t.Skip("fixture requires a non-root owner")
 	}
 	root := t.TempDir()
-	unit := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12}, "1200", "1200", "/etc/nakpanel/valkey/sub-12", "/run/nakpanel/valkey/sub-12", "image")
+	unit := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12}, "1200", "1200")
 	if err := os.WriteFile(filepath.Join(root, "nakpanel-valkey@12.service"), []byte(unit), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +176,7 @@ func TestValkeyStartupRejectsUnsafeRuntimeParent(t *testing.T) {
 			if err := os.Mkdir(units, 0755); err != nil {
 				t.Fatal(err)
 			}
-			unit := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12}, "1200", "1200", "/etc/nakpanel/valkey/sub-12", "/run/nakpanel/valkey/sub-12", "image")
+			unit := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12}, "1200", "1200")
 			if err := os.WriteFile(filepath.Join(units, "nakpanel-valkey@12.service"), []byte(unit), 0644); err != nil {
 				t.Fatal(err)
 			}
@@ -209,50 +210,13 @@ func TestValkeyStartupRejectsUnsafeRuntimeParent(t *testing.T) {
 	}
 }
 
-func TestValkeyPersistsSharedPodmanBootDependencyBeforeServiceEnable(t *testing.T) {
-	root := t.TempDir()
-	units := filepath.Join(root, "units")
-	runner := &toolkitRunner{}
-	p := NewHostingToolkitProvisioner(HostingToolkitOptions{SystemdUnitDir: units, ValkeyConfigRoot: filepath.Join(root, "config"), ValkeyRuntimeRoot: filepath.Join(root, "run", "valkey"), Runner: runner, ValkeyImage: "registry.example.test/valkey@sha256:" + strings.Repeat("a", 64)})
-	p.lookupUser = func(string) (*user.User, error) {
-		return &user.User{Username: "nptenant", Uid: strconv.Itoa(os.Geteuid() + 1), Gid: strconv.Itoa(os.Getgid() + 1)}, nil
-	}
-	// A disabled cache still persists its boot dependency for later activation.
-	if _, err := p.EnsureValkey(context.Background(), types.EnsureValkeyReq{SubscriptionID: 12, Username: "nptenant", State: "disabled", ACLHash: strings.Repeat("a", 64), MemoryMB: 64, MaxClients: 32, CPUPercent: 25, ProcessLimit: 64}); err != nil {
-		t.Fatal(err)
-	}
-	cache, err := os.ReadFile(filepath.Join(units, "nakpanel-valkey@12.service"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range []string{"Requires=nakpanel-podman-runtime.service", "After=podman.service nakpanel-podman-runtime.service"} {
-		if !strings.Contains(string(cache), line+"\n") {
-			t.Fatalf("cache starts without runtime directory dependency %q", line)
-		}
-	}
-	runtime, err := os.ReadFile(filepath.Join(units, "nakpanel-podman-runtime.service"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// PID 1 creates these paths before sandboxing ExecStart. No tenant owns them,
-	// and stopping a cache cannot delete the shared Podman runtime.
-	for _, line := range []string{"User=root", "Group=root", "Type=oneshot", "RemainAfterExit=yes", "RuntimeDirectory=containers libpod crun", "RuntimeDirectoryMode=0755", "RuntimeDirectoryPreserve=yes", "ExecStart=/usr/bin/true", "ProtectSystem=strict", "ReadWritePaths=/run/containers /run/libpod /run/crun"} {
-		if !strings.Contains(string(runtime), line+"\n") {
-			t.Fatalf("unsafe or incomplete Podman runtime unit: missing %q", line)
-		}
-	}
-	if strings.Contains(string(runtime), "ReadWritePaths=/run\n") {
-		t.Fatal("runtime helper exposes all /run")
-	}
-}
-
 func TestValkeyRefusesInvalidAccountIdentityBeforeMutatingHost(t *testing.T) {
 	for _, identity := range []struct{ uid, gid string }{{"0", "1200"}, {"1200", "0"}, {"root", "1200"}, {"1200", "4294967296"}} {
 		t.Run(identity.uid+":"+identity.gid, func(t *testing.T) {
 			root := t.TempDir()
 			runner := &callRunner{}
 			configRoot := filepath.Join(root, "config")
-			p := NewHostingToolkitProvisioner(HostingToolkitOptions{SystemdUnitDir: filepath.Join(root, "units"), ValkeyConfigRoot: configRoot, ValkeyRuntimeRoot: filepath.Join(root, "run", "valkey"), Runner: runner, ValkeyImage: "registry.example.test/valkey@sha256:" + strings.Repeat("a", 64)})
+			p := NewHostingToolkitProvisioner(HostingToolkitOptions{SystemdUnitDir: filepath.Join(root, "units"), ValkeyConfigRoot: configRoot, ValkeyRuntimeRoot: filepath.Join(root, "run", "valkey"), Runner: runner})
 			p.lookupUser = func(string) (*user.User, error) {
 				return &user.User{Username: "nptenant", Uid: identity.uid, Gid: identity.gid}, nil
 			}
@@ -272,7 +236,7 @@ func TestValkeyRefusesInvalidAccountIdentityBeforeMutatingHost(t *testing.T) {
 func TestValkeyStartupPreservesSystemUIDTenantAndDeduplicatesGrants(t *testing.T) {
 	root := t.TempDir()
 	for _, id := range []int64{12, 13} {
-		unit := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: id}, "997", "982", "/etc/nakpanel/valkey/sub-12", "/run/nakpanel/valkey/sub-12", "image")
+		unit := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: id}, "997", "982")
 		if err := os.WriteFile(filepath.Join(root, "nakpanel-valkey@"+strconv.FormatInt(id, 10)+".service"), []byte(unit), 0644); err != nil {
 			t.Fatal(err)
 		}

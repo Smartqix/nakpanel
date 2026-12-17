@@ -25,7 +25,7 @@ type SiteTeardownOptions struct {
 	Dependencies     interface {
 		SiteServiceDependencies(context.Context) ([]string, error)
 	}
-	CertRoot, GitRoot, StagingRoot, TaskStateRoot, PHPApplicationStateRoot, ContainerStateRoot, ContainerRuntimeRoot, StatisticsRoot, BackupRoot string
+	CertRoot, GitRoot, StagingRoot, TaskStateRoot, PHPApplicationStateRoot, StatisticsRoot, BackupRoot string
 }
 type SiteTeardownProvisioner struct{ options SiteTeardownOptions }
 type siteRemovalJournal struct {
@@ -48,8 +48,6 @@ func NewSiteTeardownProvisioner(opts SiteTeardownOptions) *SiteTeardownProvision
 	opts.StagingRoot = defaultPath(opts.StagingRoot, "/var/lib/nakpanel/staging")
 	opts.TaskStateRoot = defaultPath(opts.TaskStateRoot, "/var/lib/nakpanel/tasks")
 	opts.PHPApplicationStateRoot = defaultPath(opts.PHPApplicationStateRoot, "/var/lib/nakpanel/php-applications")
-	opts.ContainerStateRoot = defaultPath(opts.ContainerStateRoot, "/var/lib/nakpanel/containers")
-	opts.ContainerRuntimeRoot = defaultPath(opts.ContainerRuntimeRoot, "/run/nakpanel-containers")
 	opts.StatisticsRoot = defaultPath(opts.StatisticsRoot, "/var/lib/nakpanel/web-statistics")
 	opts.BackupRoot = defaultPath(opts.BackupRoot, "/var/lib/nakpanel/backups")
 	return &SiteTeardownProvisioner{options: opts}
@@ -264,15 +262,13 @@ func validateSiteTeardownRequest(req types.TeardownSiteReq) ([]types.SiteIdentit
 		if !inside {
 			return nil, errors.New("removal resource is outside the selected websites")
 		}
-		if !slices.Contains([]string{"php_application", "php_worker", "php_deployment", "php_environment", "wordpress", "git", "git_deployment", "application", "application_generation", "application_secret", "task", "ftp", "sftp_identity", "protected_directory", "mail_domain", "mailbox", "mail_alias", "webmail", "dns_zone", "dns_record", "runtime_generation", "statistics", "site_policy"}, resource.Kind) {
+		if !slices.Contains([]string{"php_application", "php_worker", "php_deployment", "php_environment", "wordpress", "git", "git_deployment", "task", "ftp", "sftp_identity", "protected_directory", "mail_domain", "mailbox", "mail_alias", "webmail", "dns_zone", "dns_record", "runtime_generation", "statistics", "site_policy"}, resource.Kind) {
 			return nil, errors.New("unrecognized website removal resource")
 		}
 		parentKind := ""
 		switch resource.Kind {
 		case "php_worker", "php_deployment":
 			parentKind = "php_application"
-		case "application_generation", "application_secret":
-			parentKind = "application"
 		case "git_deployment":
 			parentKind = "git"
 		case "mailbox", "mail_alias":

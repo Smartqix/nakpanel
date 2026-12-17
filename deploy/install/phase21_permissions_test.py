@@ -78,8 +78,6 @@ save()
 if len(a)!=2 or a[0]!='root:root':sys.exit('unexpected ownership boundary')
 owner(target(a[1]),0,0);save()
 ''',
-            'systemd-tmpfiles': common + '''if sys.argv[1:]!=['--create',str(r/'etc/tmpfiles.d/nakpanel-containers.conf')]:sys.exit('unexpected tmpfiles boundary')
-''',
             'runuser': common + '''a=sys.argv[1:]
 if len(a)!=6 or a[:4]!=['-u','www-data','--','test'] or a[4] not in ('-x','-w'):sys.exit('unexpected reader boundary')
 perm,p=a[4],target(a[5]);relative=str(p.relative_to(r));allowed=True
@@ -128,7 +126,6 @@ sys.exit(37 if forced else 0 if allowed else 1)
         for name, mode, owner in [('etc/nginx/nakpanel', 0o755, [0, 0]),
                                  ('var/cache/nginx', 0o755, [0, 0]),
                                  ('etc/nginx/nakpanel/protected', 0o710, [0, 33]),
-                                 ('etc/nginx/nakpanel/applications', 0o755, [0, 0]),
                                  ('var/cache/nginx/nakpanel', 0o750, [33, 33])]:
             path = root / name
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), mode, name)

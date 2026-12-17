@@ -101,8 +101,6 @@ BEGIN
     ELSIF table_value='wordpress_operations' THEN
         SELECT site_id INTO value FROM wordpress_instances WHERE id=NULLIF(row_value->>'instance_id','')::BIGINT;
         ids:=ARRAY[value];
-    ELSIF table_value IN ('application_ports','application_volumes','application_generations','application_secret_bindings') THEN
-        SELECT site_id INTO value FROM application_instances WHERE id=NULLIF(row_value->>'application_id','')::BIGINT;
         ids:=ARRAY[value];
     ELSIF table_value='git_deployments' THEN
         SELECT site_id INTO value FROM git_repositories WHERE id=NULLIF(row_value->>'repository_id','')::BIGINT;
@@ -250,8 +248,8 @@ DO $$
 DECLARE table_value TEXT;
 BEGIN
     FOREACH table_value IN ARRAY ARRAY['sites','databases','backups','restore_runs','webmail_hosts','dns_zones','dns_records','sftp_access_identities',
-        'ftp_accounts','scheduled_tasks','scheduled_task_runs','mail_domains','mailboxes','mail_aliases','application_instances',
-        'application_ports','application_volumes','application_generations','application_secret_bindings','protected_directories',
+        'ftp_accounts','scheduled_tasks','scheduled_task_runs','mail_domains','mailboxes','mail_aliases',
+        'protected_directories',
         'git_repositories','git_deployments','staging_operations','site_runtime_generations','site_policy_overrides',
         'php_applications','php_deployments','php_environment_bindings','php_workers','wordpress_instances','wordpress_operations',
         'site_web_statistics']

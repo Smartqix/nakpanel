@@ -188,7 +188,7 @@ func readPlanPHPTx(ctx context.Context, tx *sql.Tx, id int64) (Plan, error) {
 func rawPHPObject(raw []byte) (map[string]json.RawMessage, error) {
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &object); err != nil || object == nil {
-		return nil, errors.New("PHP version container must be an object")
+		return nil, errors.New("PHP version settings must be an object")
 	}
 	return object, nil
 }

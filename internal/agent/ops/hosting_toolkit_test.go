@@ -393,7 +393,7 @@ func TestValkeyRollbackPreservesStoppedEnabledState(t *testing.T) {
 	runner := &valkeyRollbackRunner{}
 	provisioner := NewHostingToolkitProvisioner(HostingToolkitOptions{
 		ValkeyConfigRoot: configRoot, ValkeyRuntimeRoot: runtimeRoot, SystemdUnitDir: unitRoot,
-		ValkeyImage: "registry.example.test/valkey@sha256:" + strings.Repeat("a", 64), Runner: runner,
+		Runner: runner,
 	})
 	provisioner.lookupUser = func(string) (*user.User, error) {
 		return &user.User{Username: "npaccount", Uid: "1000", Gid: "1000"}, nil
@@ -705,62 +705,21 @@ func TestScheduledPHPBinaryUsesSelectedSiteVersion(t *testing.T) {
 	}
 }
 
-func TestRenderValkeyUnitAllowsOnlyPodmanStateAndSocketWrites(t *testing.T) {
-	rendered := renderValkeyUnit(types.EnsureValkeyReq{
-		SubscriptionID: 12,
-		MemoryMB:       64,
-		CPUPercent:     25,
-		ProcessLimit:   64,
-	}, "1200", "1200", "/etc/nakpanel/valkey/sub-12", "/run/nakpanel/valkey/sub-12", "valkey@example")
-	for _, marker := range []string{
-		"Type=notify",
-		"Group=1200",
-		"RuntimeDirectory=nakpanel/valkey/sub-12",
-		"RuntimeDirectoryMode=0770",
-		"--pull=never",
-		"--rm --replace",
-		"--sdnotify=conmon",
-		"--network=none",
-		"--user 1200:1200",
-		"PrivateTmp=yes",
-		"ProtectSystem=strict",
-		"ReadWritePaths=/var/lib/containers /run/containers /run/libpod -/run/lock /run/crun /run/nakpanel/valkey/sub-12",
-		"MemoryMax=160M",
-	} {
-		if !strings.Contains(rendered, marker) {
-			t.Fatalf("Valkey unit missing %q:\n%s", marker, rendered)
-		}
-	}
-	if strings.Contains(rendered, "ExecStartPre=") {
-		t.Fatalf("Valkey unit must not rely on ownership changes that systemd reapplies before ExecStart:\n%s", rendered)
-	}
-}
-
-func TestRenderValkeyUnitStopIgnoresOnlyMissingContainer(t *testing.T) {
-	rendered := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12, MemoryMB: 64, CPUPercent: 25, ProcessLimit: 64}, "1200", "1200", "/etc/nakpanel/valkey/sub-12", "/run/nakpanel/valkey/sub-12", "valkey@example")
-	if !strings.Contains(rendered, "ExecStop=/usr/bin/podman stop --ignore --time 10 nakpanel-valkey-sub-12\n") {
-		t.Fatalf("Valkey stop must tolerate only an already removed container:\n%s", rendered)
-	}
-	for _, masked := range []string{"ExecStop=-", "SuccessExitStatus=", "RestartPreventExitStatus="} {
-		if strings.Contains(rendered, masked) {
-			t.Fatalf("Valkey unit must preserve genuine Podman failures, found %q", masked)
-		}
-	}
-	if !strings.Contains(rendered, "Restart=on-failure\n") {
-		t.Fatal("Valkey failed starts must remain restartable")
-	}
-}
-
-func TestRenderValkeyUnitBoundsContainerSeparatelyFromController(t *testing.T) {
-	for _, processes := range []int{16, 128} {
-		rendered := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12, MemoryMB: 64, CPUPercent: 10, ProcessLimit: processes}, "1200", "1200", "/etc/nakpanel/valkey/sub-12", "/run/nakpanel/valkey/sub-12", "valkey@example")
-		for _, marker := range []string{
-			fmt.Sprintf("--pids-limit %d", processes),
-			"--memory 96m", "--cpus 0.10", "MemoryMax=160M", "CPUQuota=10%",
-			fmt.Sprintf("TasksMax=%d\n", max(128, processes+64)),
+func TestRenderValkeyUnitConstrainsNativeTenantService(t *testing.T) {
+	for _, tc := range []struct{ memoryMB, ceilingMB int }{{16, 48}, {64, 96}, {1024, 1280}} {
+		rendered := renderValkeyUnit(types.EnsureValkeyReq{SubscriptionID: 12, MemoryMB: tc.memoryMB, CPUPercent: 25, ProcessLimit: 32}, "1200", "1201")
+		for _, line := range []string{
+			"Type=exec", "After=nakpanel-agent.service", "User=1200", "Group=1201", "UMask=0077",
+			"RuntimeDirectory=nakpanel/valkey/sub-12", "RuntimeDirectoryMode=0700",
+			"LoadCredential=valkey.conf:/etc/nakpanel/valkey/sub-12/valkey.conf",
+			"LoadCredential=users.acl:/etc/nakpanel/valkey/sub-12/users.acl",
+			"ExecStart=/usr/bin/valkey-server %d/valkey.conf --aclfile %d/users.acl",
+			"PrivateNetwork=yes", "RestrictAddressFamilies=AF_UNIX", "NoNewPrivileges=yes", "CapabilityBoundingSet=",
+			"PrivateTmp=yes", "ProtectSystem=strict", "ProtectHome=yes", "Restart=on-failure",
+			fmt.Sprintf("MemoryMax=%dM", tc.ceilingMB), "CPUQuota=25%", "TasksMax=32",
 		} {
-			if !strings.Contains(rendered, marker) {
-				t.Fatalf("Valkey unit missing isolated workload limit or bounded controller overhead %q:\n%s", marker, rendered)
+			if !strings.Contains(rendered, "\n"+line+"\n") {
+				t.Fatalf("cache unit missing %q:\n%s", line, rendered)
 			}
 		}
 	}

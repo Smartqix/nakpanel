@@ -20,8 +20,7 @@ import (
 // tooling can stream-preview the archive without extracting it.
 const ManifestName = "manifest.json"
 
-// UsersEntryName carries the managed system identities (numeric uid/gid and
-// subordinate id ranges) that restore must recreate before extracting trees.
+// UsersEntryName carries the managed system identities (numeric uid/gid) that restore must recreate before extracting trees.
 const UsersEntryName = "system/users.json"
 
 // PostgresDumpName is the panel database dump entry.
@@ -60,16 +59,12 @@ type SystemIdentity struct {
 }
 
 type SystemUser struct {
-	Name       string   `json:"name"`
-	UID        int      `json:"uid"`
-	GID        int      `json:"gid"`
-	Home       string   `json:"home"`
-	Shell      string   `json:"shell"`
-	Groups     []string `json:"groups,omitempty"`
-	SubUIDBase int      `json:"subuid_base,omitempty"`
-	SubUIDSize int      `json:"subuid_size,omitempty"`
-	SubGIDBase int      `json:"subgid_base,omitempty"`
-	SubGIDSize int      `json:"subgid_size,omitempty"`
+	Name   string   `json:"name"`
+	UID    int      `json:"uid"`
+	GID    int      `json:"gid"`
+	Home   string   `json:"home"`
+	Shell  string   `json:"shell"`
+	Groups []string `json:"groups,omitempty"`
 }
 
 type SystemGroup struct {

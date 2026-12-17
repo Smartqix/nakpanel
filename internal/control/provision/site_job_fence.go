@@ -113,8 +113,6 @@ func removalFenceQuery(kind string, args removalFenceArgs) (string, any) {
 		return `SELECT site.removal_state,site.created_at FROM php_applications app JOIN sites site ON site.id=app.site_id WHERE app.id=$1`, args.ApplicationID
 	case "wordpress_operation", "cleanup_wordpress_removal":
 		return `SELECT site.removal_state,site.created_at FROM wordpress_instances instance JOIN sites site ON site.id=instance.site_id WHERE instance.id=$1`, args.InstanceID
-	case "converge_application":
-		return `SELECT site.removal_state,site.created_at FROM application_instances app JOIN sites site ON site.id=app.site_id WHERE app.id=$1`, args.ApplicationID
 	case "run_staging_operation":
 		var id int64
 		_ = json.Unmarshal(args.OperationID, &id)

@@ -53,7 +53,7 @@ templ SiteRemovalPreviewContent(view WorkspaceView,model SiteRemovalView) {
 						for _,site:=range p.Snapshot.Sites {
 							<li><strong>{ site.Domain }</strong> - website files, PHP runtime, certificates and domain logs</li>
 						}
-						<li>Domain Git deployments, containers, scheduled tasks and domain-scoped access</li><li>{ formatPlanLimit(removalResourceCount(*p,"mailbox")) } domain mailboxes and their messages, aliases, signing and webmail configuration</li><li>Managed domain DNS records and statistics; external DNS must be updated separately</li></ul></section>
+						<li>Domain Git deployments, PHP releases, scheduled tasks and domain-scoped access</li><li>{ formatPlanLimit(removalResourceCount(*p,"mailbox")) } domain mailboxes and their messages, aliases, signing and webmail configuration</li><li>Managed domain DNS records and statistics; external DNS must be updated separately</li></ul></section>
 					<section class="np-domain-removal-impact is-kept"><h3>@icon("shield-check")<span>Will be kept</span></h3><p><strong>Databases and backups are kept by default.</strong></p><ul><li>{ formatPlanLimit(len(p.Snapshot.Databases)) } databases and { formatPlanLimit(len(p.Snapshot.Backups)) } backups stay in this subscription.</li><li>Sibling websites, the subscription account and shared services.</li></ul><p>Retained backups can restore to an active replacement website with the same domain.</p></section>
 					for _,group:=range removalImpactGroups(*p) {
 						<details class="np-removal-impact"><summary>{ group.Title } ({ formatPlanLimit(len(group.Items)) })</summary><ul>

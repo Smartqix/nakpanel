@@ -405,6 +405,14 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 		summary.ServicesStarted = append(summary.ServicesStarted, unit)
 	}
 	for _, unit := range enumerateInstanceUnits() {
+		// A configured cache may be disabled or suspended. The archive
+		// preserves enablement links only for subscriptions that use it.
+		if strings.HasPrefix(unit, "nakpanel-valkey@") {
+			enabled, err := exec.CommandContext(ctx, "systemctl", "is-enabled", unit).Output()
+			if err != nil || strings.TrimSpace(string(enabled)) != "enabled" {
+				continue
+			}
+		}
 		if !shouldStartRestoredInstanceUnit(unit) {
 			continue
 		}
@@ -721,12 +729,6 @@ func applySystemIdentity(ctx context.Context, identity SystemIdentity, logf func
 			}
 			_ = restoreIdentityRunQuiet(ctx, "usermod", "-aG", group, user.Name)
 		}
-		if user.SubUIDSize > 0 {
-			ensureSubIDLine("/etc/subuid", user.Name, user.SubUIDBase, user.SubUIDSize)
-		}
-		if user.SubGIDSize > 0 {
-			ensureSubIDLine("/etc/subgid", user.Name, user.SubGIDBase, user.SubGIDSize)
-		}
 	}
 	if logf != nil && len(created) > 0 {
 		logf("recreated %d system accounts", len(created))
@@ -846,28 +848,6 @@ func lookupGroupNameByGID(gid int) (string, error) {
 		return "", errors.New("malformed group entry")
 	}
 	return fields[0], nil
-}
-
-func ensureSubIDLine(path, name string, base, size int) {
-	data, _ := os.ReadFile(path)
-	prefix := name + ":"
-	for _, line := range strings.Split(string(data), "\n") {
-		if strings.HasPrefix(line, prefix) {
-			return
-		}
-	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-	// Without this, an existing file that does not end in a newline would have
-	// the new range concatenated onto its last entry, corrupting both — and
-	// rootless podman will not start without valid subordinate ranges.
-	if len(data) > 0 && !strings.HasSuffix(string(data), "\n") {
-		fmt.Fprint(file, "\n")
-	}
-	fmt.Fprintf(file, "%s:%d:%d\n", name, base, size)
 }
 
 func unitFileExists(unit string) bool {

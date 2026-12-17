@@ -151,7 +151,6 @@ func (c *Cache) Invalidate() {
 
 func clone(value types.RuntimeCapabilities) types.RuntimeCapabilities {
 	value.PHPVersions = slices.Clone(value.PHPVersions)
-	value.ApplicationHealth = slices.Clone(value.ApplicationHealth)
 	value.PHPRuntimes = slices.Clone(value.PHPRuntimes)
 	for i := range value.PHPRuntimes {
 		runtime := &value.PHPRuntimes[i]

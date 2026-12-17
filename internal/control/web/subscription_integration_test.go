@@ -26,12 +26,10 @@ func TestSubscriptionRetainsInventoryWhenPermissionsAreRevoked(t *testing.T) {
 	data.SubscriptionServices.SFTP = []dashboard.SFTPIdentity{{ID: 71, SubscriptionID: 42, Name: "Retained SFTP"}}
 	data.SubscriptionServices.FTP = []types.FTPAccount{{ID: 72, SubscriptionID: 42, Name: "retained-ftp"}}
 	data.SubscriptionServices.Tasks = []dashboard.ScheduledTask{{ID: 73, SubscriptionID: 42, SiteID: 7, Name: "Retained task"}}
-	data.SubscriptionServices.Applications = []dashboard.Application{{ID: 74, SubscriptionID: 42, SiteID: 7, Name: "Retained container"}}
 	for _, test := range []struct{ tab, name, deletePath, createPath string }{
 		{"access", "Retained SFTP", "/services/sftp/71/delete", "/42/sftp"},
 		{"access", "retained-ftp", "/services/ftp/72/delete", "/42/ftp"},
 		{"tasks", "Retained task", "/services/task/73/delete", "/42/scheduled-tasks"},
-		{"applications", "Retained container", "/services/application/74/delete", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			html := renderIntegratedSubscription(t, data, auth.RoleAdmin, test.tab, 0)
@@ -68,7 +66,7 @@ func TestSubscriptionMetersUseCollectedAggregateUsage(t *testing.T) {
 	data.SubscriptionServices.SiteUsage = []dashboard.SiteUsage{{SiteID: 7, DocumentRootBytes: 100, TrafficBytes: 200}}
 	data.SubscriptionUsage = []types.SubscriptionUsage{{SubscriptionID: 42, DiskBytes: 2 << 30, TrafficBytes: 3 << 30, Complete: true, CollectedAt: time.Now()}}
 	if subscriptionDiskUsedBytes(data.Subscriptions[0], data) != 2<<30 || subscriptionTrafficUsedBytes(data.Subscriptions[0], data) != 3<<30 {
-		t.Fatal("subscription meter excluded account/database/container or historical traffic usage")
+		t.Fatal("subscription meter excluded account/database or historical traffic usage")
 	}
 	data.SubscriptionUsage = nil
 	for _, row := range subscriptionLimitRows(data.Subscriptions[0], data) {

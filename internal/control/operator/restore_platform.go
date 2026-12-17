@@ -39,8 +39,8 @@ FROM reconciliation_runs r WHERE r.id=$1`, runID).Scan(&status, &total, &ok, &la
 			}
 			var pending, failed, attention int
 			err = s.db.QueryRowContext(ctx, `SELECT
-(SELECT count(*) FROM river_job WHERE kind IN ('reconcile_php_application','reconcile_php_workers','converge_subscription','reconcile_applications','converge_application','configure_mail') AND (created_at >= (SELECT created_at FROM reconciliation_runs WHERE id=$1) OR id IN (SELECT jsonb_array_elements_text($2::jsonb)::bigint)) AND state NOT IN ('completed','discarded','cancelled')),
-(SELECT count(*) FROM php_applications WHERE convergence_status='failed' OR last_error<>'') + (SELECT count(*) FROM php_workers WHERE convergence_status='failed' OR last_error<>'') + (SELECT count(*) FROM application_instances WHERE convergence_status='failed' OR last_error<>'') + (SELECT count(*) FROM subscription_system_accounts WHERE convergence_status='failed' OR last_error<>'') + (SELECT count(*) FROM river_job WHERE (created_at >= (SELECT created_at FROM reconciliation_runs WHERE id=$1) OR id IN (SELECT jsonb_array_elements_text($2::jsonb)::bigint)) AND kind IN ('reconcile_php_application','reconcile_php_workers','converge_subscription','converge_application','reconcile_applications') AND state IN ('discarded','cancelled')),
+(SELECT count(*) FROM river_job WHERE kind IN ('reconcile_php_application','reconcile_php_workers','converge_subscription','configure_mail') AND (created_at >= (SELECT created_at FROM reconciliation_runs WHERE id=$1) OR id IN (SELECT jsonb_array_elements_text($2::jsonb)::bigint)) AND state NOT IN ('completed','discarded','cancelled')),
+(SELECT count(*) FROM php_applications WHERE convergence_status='failed' OR last_error<>'') + (SELECT count(*) FROM php_workers WHERE convergence_status='failed' OR last_error<>'') + (SELECT count(*) FROM valkey_instances WHERE convergence_status='failed' OR last_error<>'') + (SELECT count(*) FROM subscription_system_accounts WHERE convergence_status='failed' OR last_error<>'') + (SELECT count(*) FROM river_job WHERE (created_at >= (SELECT created_at FROM reconciliation_runs WHERE id=$1) OR id IN (SELECT jsonb_array_elements_text($2::jsonb)::bigint)) AND kind IN ('reconcile_php_application','reconcile_php_workers','converge_subscription') AND state IN ('discarded','cancelled')),
 (SELECT count(*) FROM notifications WHERE resolved_at IS NULL AND dedupe_key LIKE 'maintenance:reconcile:%' AND created_at >= (SELECT created_at FROM reconciliation_runs WHERE id=$1))`, runID, string(requiredJSON)).Scan(&pending, &failed, &attention)
 			if err != nil {
 				return fmt.Errorf("read restore resource convergence: %w", err)
@@ -108,15 +108,15 @@ func (s *Service) ValidateRestoredDatabases(ctx context.Context) error {
 type restoreAccountRevision struct{ SubscriptionID, Revision int64 }
 
 func restoreResourceJobs(accounts []restoreAccountRevision) []river.JobArgs {
-	jobs := make([]river.JobArgs, 0, len(accounts)+1)
+	jobs := make([]river.JobArgs, 0, len(accounts))
 	for _, a := range accounts {
 		jobs = append(jobs, controlquota.ConvergeSubscriptionArgs{SubscriptionID: a.SubscriptionID, Revision: a.Revision})
 	}
-	return append(jobs, controlquota.ReconcileApplicationsArgs{})
+	return jobs
 }
 
 // QueueRestoreResources replays existing desired revisions through the normal
-// account and container provisioning boundaries. It never increments revisions
+// account provisioning boundaries. It never increments revisions
 // or rewrites selected PHP, grants, shell, FTPS, cache or application intent.
 func (s *Service) QueueRestoreResources(ctx context.Context) ([]int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)

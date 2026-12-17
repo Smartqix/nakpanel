@@ -54,7 +54,7 @@ same-hostname recreation, stale native RPC rejection, fixture-only failure and
 retry, CSRF, ownership, and native nginx/DNS/SSH validation.
 
 The final gate is included in `deploy/multipass/deployment-verify.sh`, which
-bootstraps using the production installer, then runs current OCI, security,
+bootstraps using the production installer, then runs native hosting, security,
 recovery, PHP, plan, WordPress, statistics and removal acceptance. Historical
 phase scripts remain available for debugging their compatibility contracts. These
 verifiers are lab tools, not production reset scripts. For optional browser QA,

@@ -11,6 +11,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${SCRIPT_DIR}/platform.sh"
 nakpanel_require_platform
 
+# Never take over a pre-existing operator cache or allow the package to
+# launch a second, TCP-enabled instance during post-installation.
+if systemctl is-active --quiet valkey-server.service; then
+  echo "Existing valkey-server.service is running. Resolve this service conflict before installation." >&2
+  exit 1
+fi
+systemctl mask valkey-server.service
 apt-get update
 apt-get install -y \
   acl \
@@ -19,15 +26,13 @@ apt-get install -y \
   netcat-openbsd \
   openssh-server \
   "php${NAKPANEL_INTERNAL_PHP_VERSION}-cli" \
-  podman \
-  uidmap \
-  slirp4netns \
-  fuse-overlayfs \
   proftpd-core \
   proftpd-mod-crypto \
-  redis-tools \
-  skopeo \
+  valkey-server \
+  valkey-tools \
   jq
+[[ "$(systemctl is-enabled valkey-server.service 2>/dev/null || true)" == masked ]]
+/usr/bin/valkey-server --version
 
 install -d -o root -g root -m 0755 /etc/nakpanel
 install -d -o root -g root -m 0700 /etc/nakpanel/proftpd
@@ -39,35 +44,7 @@ install -d -o root -g root -m 0755 /etc/nginx/nakpanel
 install -d -o root -g www-data -m 0710 /etc/nginx/nakpanel/protected
 install -d -o root -g root -m 0700 /var/lib/nakpanel/git
 install -d -o root -g root -m 0700 /var/lib/nakpanel/staging
-install -d -o root -g root -m 0711 /var/lib/nakpanel/containers
-install -d -o root -g root -m 0711 /run/nakpanel-containers
-install -d -o root -g root -m 0755 /usr/lib/nakpanel
-# Ubuntu's slirp4netns sandbox cannot remount /tmp in some nested VM
-# environments. Keep the rootless network namespace and all container
-# hardening, but omit only that helper-level sandbox flag.
-cat >/usr/lib/nakpanel/slirp4netns <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-filtered=()
-for arg in "$@"; do
-  [[ "${arg}" == "--enable-sandbox" ]] || filtered+=("${arg}")
-done
-exec /usr/bin/slirp4netns "${filtered[@]}"
-EOF
-chown root:root /usr/lib/nakpanel/slirp4netns
-chmod 0755 /usr/lib/nakpanel/slirp4netns
-cat >/etc/tmpfiles.d/nakpanel-containers.conf <<'EOF'
-d /run/nakpanel-containers 0711 root root -
-# Rootful Podman and crun keep volatile state outside /run/podman. These
-# directories must exist before hardened cache units construct their private
-# mount namespace during early boot.
-d /run/libpod 0751 root root -
-d /run/crun 0755 root root -
-EOF
-systemd-tmpfiles --create /etc/tmpfiles.d/nakpanel-containers.conf
-install -d -o root -g root -m 0755 /etc/nginx/nakpanel/applications
 install -d -o root -g root -m 0755 /var/log/nakpanel
-install -d -o root -g root -m 0755 /var/log/nakpanel/applications
 install -d -o root -g root -m 0755 /var/log/nakpanel/tasks
 install -d -o root -g root -m 0755 /var/log/php-fpm
 install -d -o root -g root -m 0755 /var/log/proftpd
@@ -129,26 +106,6 @@ set_agent_env NAKPANEL_INTERNAL_PHP_VERSION "${NAKPANEL_INTERNAL_PHP_VERSION}"
 if [[ -n "${NAKPANEL_FTPS_PUBLIC_ADDRESS:-}" ]]; then
   set_agent_env NAKPANEL_FTPS_PUBLIC_ADDRESS "${NAKPANEL_FTPS_PUBLIC_ADDRESS}"
 fi
-valkey_image="${NAKPANEL_VALKEY_IMAGE:-}"
-if [[ -z "${valkey_image}" ]]; then
-  # Re-runs reuse the digest already pinned in agent.env so upgrades never
-  # depend on registry availability for an image that is already cached.
-  valkey_image="$(sed -n 's/^NAKPANEL_VALKEY_IMAGE=//p' "${agent_env}" | head -n1)"
-fi
-if [[ -z "${valkey_image}" ]]; then
-  valkey_digest="$(skopeo inspect docker://docker.io/valkey/valkey:8.1-alpine | jq -r '.Digest')"
-  valkey_image="docker.io/valkey/valkey@${valkey_digest}"
-fi
-if [[ ! "${valkey_image}" =~ ^docker\.io/valkey/valkey@sha256:[a-f0-9]{64}$ ]]; then
-  echo "NAKPANEL_VALKEY_IMAGE must pin the official docker.io/valkey/valkey image by sha256 digest" >&2
-  exit 1
-fi
-# Resolve and cache the immutable image while installation still has an
-# operator-visible network failure path. Runtime units never pull images.
-if ! podman image exists "${valkey_image}"; then
-  podman pull "${valkey_image}"
-fi
-set_agent_env NAKPANEL_VALKEY_IMAGE "${valkey_image}"
 
 if command -v ufw >/dev/null 2>&1; then
   ufw allow 21/tcp

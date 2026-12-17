@@ -23,10 +23,10 @@ func TestArchiveRoundTrip(t *testing.T) {
 	if err := os.Symlink("file.txt", filepath.Join(tree, "sub", "link")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(tree, "skipme", ".local", "share", "containers"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(tree, "skipme", ".local", "share", "artifacts"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(tree, "skipme", ".local", "share", "containers", "big.img"), []byte("image"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(tree, "skipme", ".local", "share", "artifacts", "big.img"), []byte("image"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -91,7 +91,7 @@ func TestArchiveRoundTrip(t *testing.T) {
 	}
 	for name := range names {
 		if filepath.Base(name) == "big.img" {
-			t.Fatal("skip predicate did not prune container storage")
+			t.Fatal("skip predicate did not prune generated artifacts")
 		}
 	}
 	if _, ok := names[ManifestName]; !ok {
@@ -101,7 +101,7 @@ func TestArchiveRoundTrip(t *testing.T) {
 
 func serverStyleSkip(path string) bool {
 	return filepath.Base(filepath.Dir(filepath.Dir(path))) == ".local" ||
-		containsSegment(path, "/.local/share/containers")
+		containsSegment(path, "/.local/share/artifacts")
 }
 
 func containsSegment(path, segment string) bool {

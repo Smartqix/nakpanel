@@ -244,7 +244,7 @@ if [[ "${NAKPANEL_PHASE29_FAULT_DRILLS_ONLY:-0}" == 1 ]]; then
 fi
 
 if [[ "${NAKPANEL_SKIP_PRIOR_PHASES:-0}" != "1" ]]; then
-  "${SCRIPT_DIR}/phase28-verify.sh"
+  "${SCRIPT_DIR}/native-hosting-verify.sh"
 fi
 
 require_nakpanel_vm_name "${DR_VM_NAME}"
@@ -767,6 +767,21 @@ assert_qualification_installed_release "${DR_VM_NAME}"
 DR_IP="$(multipass info "${DR_VM_NAME}" | awk '/IPv4/{print $2; exit}')"
 [[ -n "${DR_IP}" ]] || fail "could not determine DR VM address"
 for _ in $(seq 1 90); do curl -skf "https://${DR_IP}:7443/healthz" >/dev/null && break; sleep 2; done
+# Restore must retain the disabled cache and its private configuration
+# without activating it. The separate fault companion has no cache fixture.
+assert_restored_cache() {
+  local id
+  id="$(db "SELECT subscription_id FROM valkey_instances WHERE subscription_id=${subscription_id} AND desired_state='disabled'")"
+  [[ -n "$id" ]] || return 0
+  multipass_exec_short "$DR_VM_NAME" -- sudo bash -ec '
+    test -s "/etc/nakpanel/valkey/sub-$1/users.acl"
+    test "$(stat -c %a "/etc/nakpanel/valkey/sub-$1/users.acl")" = 600
+    test -f "/etc/systemd/system/nakpanel-valkey@$1.service"
+    if systemctl is-active --quiet "nakpanel-valkey@$1.service"; then exit 1; fi
+    test ! -S "/run/nakpanel/valkey/sub-$1/valkey.sock"
+  ' _ "$id"
+}
+assert_restored_cache
 assert_baseline "disaster-recovery" "${DR_IP}" "${PHASE29_EXPECTED_VERSION}"
 assert_mariadb_canary "disaster-recovery" "${DR_VM_NAME}"
 roundcube_canary "${DR_VM_NAME}" assert
@@ -788,6 +803,7 @@ assert_vm_identity "${DR_VM_NAME}" "${IMAGE}" "${NAKPANEL_MULTIPASS_ARCH}" "${NA
 DR_IP="$(multipass info "${DR_VM_NAME}" | awk '/IPv4/{print $2; exit}')"
 for _ in $(seq 1 90); do curl -skf "https://${DR_IP}:7443/healthz" >/dev/null && break; sleep 2; done
 assert_qualification_installed_release "${DR_VM_NAME}"
+assert_restored_cache
 assert_baseline "disaster-recovery second reboot" "${DR_IP}" "${PHASE29_EXPECTED_VERSION}"
 assert_mariadb_canary "disaster-recovery second reboot" "${DR_VM_NAME}"
 roundcube_canary "${DR_VM_NAME}" assert

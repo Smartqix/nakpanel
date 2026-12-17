@@ -22,7 +22,7 @@ const (
 )
 
 var siteSections = map[string]struct{}{
-	"schema_version": {}, "permissions": {}, "web": {}, "php": {}, "mail": {}, "dns": {}, "applications": {}, "valkey": {}, "logs": {},
+	"schema_version": {}, "permissions": {}, "web": {}, "php": {}, "mail": {}, "dns": {}, "valkey": {}, "logs": {},
 }
 
 var phpVersionRE = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
@@ -177,7 +177,6 @@ func Validate(p types.HostingPolicy) error {
 		"max_mailboxes": p.Resources.MaxMailboxes, "max_mail_aliases": p.Resources.MaxMailAliases,
 		"max_sftp_identities": p.Resources.MaxSFTPIdentities, "max_scheduled_tasks": p.Resources.MaxScheduledTasks,
 		"max_backups": p.Resources.MaxBackups, "backup_storage_mb": p.Resources.BackupStorageMB,
-		"max_applications": p.Resources.MaxApplications, "container_storage_mb": p.Resources.ContainerStorageMB,
 		"max_ftp_accounts": p.Resources.MaxFTPAccounts, "valkey_memory_mb": p.Resources.ValkeyMemoryMB,
 		"max_php_workers": p.Resources.MaxPHPWorkers, "max_php_releases": p.Resources.MaxPHPReleases,
 		"max_wordpress_sites": p.Resources.MaxWordPressSites,
@@ -253,18 +252,8 @@ func Validate(p types.HostingPolicy) error {
 	if p.DNS.Mode != "" && p.DNS.Mode != "authoritative" && p.DNS.Mode != "external" {
 		return fmt.Errorf("unsupported DNS mode %q", p.DNS.Mode)
 	}
-	if p.Access.ShellMode != "" && p.Access.ShellMode != "disabled" && p.Access.ShellMode != "sftp" && p.Access.ShellMode != "nspawn" {
+	if p.Access.ShellMode != "" && p.Access.ShellMode != "disabled" && p.Access.ShellMode != "sftp" {
 		return fmt.Errorf("unsupported shell mode %q", p.Access.ShellMode)
-	}
-	for _, runtime := range p.Applications.AllowedRuntimes {
-		if runtime != "php" && runtime != "python" && runtime != "node" && runtime != "oci" {
-			return fmt.Errorf("unsupported application runtime %q", runtime)
-		}
-	}
-	for _, registry := range p.Applications.AllowedRegistries {
-		if strings.TrimSpace(registry) == "" || strings.ContainsAny(registry, "/ \\") {
-			return fmt.Errorf("invalid registry %q", registry)
-		}
 	}
 	return nil
 }
@@ -376,11 +365,7 @@ func DefaultFromEntitlements(e types.SubscriptionEntitlements) types.HostingPoli
 		DNS:     types.HostingDNSPolicy{Enabled: e.AllowDNS, Mode: dnsMode, DefaultTTL: e.ServicePresets.DNS.DefaultTTL},
 		Access:  types.HostingAccessPolicy{ShellMode: "disabled", SFTPOnly: true},
 		Backups: types.HostingBackupPolicy{Enabled: e.AllowBackups, RetentionDays: e.BackupRetentionDays},
-		Applications: types.HostingApplicationPolicy{
-			CatalogEnabled:      e.ServicePresets.Applications.CatalogEnabled,
-			AllowedCatalogSlugs: e.ServicePresets.Applications.Allowed, Rootless: true,
-		},
-		Valkey: types.HostingValkeyPolicy{EvictionPolicy: "allkeys-lru"},
+		Valkey:  types.HostingValkeyPolicy{EvictionPolicy: "allkeys-lru"},
 	}
 }
 
@@ -397,7 +382,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		child.Resources.MaxTasks, child.Resources.MaxSites, child.Resources.MaxDatabases,
 		child.Resources.MaxDatabaseUsers, child.Resources.MaxMailboxes, child.Resources.MaxMailAliases,
 		child.Resources.MaxSFTPIdentities, child.Resources.MaxScheduledTasks, child.Resources.MaxBackups,
-		child.Resources.BackupStorageMB, child.Resources.MaxApplications, child.Resources.ContainerStorageMB,
+		child.Resources.BackupStorageMB,
 		child.Resources.MaxFTPAccounts, child.Resources.ValkeyMemoryMB,
 		child.Resources.MaxPHPWorkers, child.Resources.MaxPHPReleases,
 		child.Resources.MaxWordPressSites,
@@ -408,7 +393,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		ceiling.Resources.MaxTasks, ceiling.Resources.MaxSites, ceiling.Resources.MaxDatabases,
 		ceiling.Resources.MaxDatabaseUsers, ceiling.Resources.MaxMailboxes, ceiling.Resources.MaxMailAliases,
 		ceiling.Resources.MaxSFTPIdentities, ceiling.Resources.MaxScheduledTasks, ceiling.Resources.MaxBackups,
-		ceiling.Resources.BackupStorageMB, ceiling.Resources.MaxApplications, ceiling.Resources.ContainerStorageMB,
+		ceiling.Resources.BackupStorageMB,
 		ceiling.Resources.MaxFTPAccounts, ceiling.Resources.ValkeyMemoryMB,
 		ceiling.Resources.MaxPHPWorkers, ceiling.Resources.MaxPHPReleases,
 		ceiling.Resources.MaxWordPressSites,
@@ -422,8 +407,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		child.Permissions.Hosting, child.Permissions.SSH, child.Permissions.SFTP,
 		child.Permissions.ScheduledTasks, child.Permissions.DNS, child.Permissions.TLS,
 		child.Permissions.Mail, child.Permissions.Databases, child.Permissions.Backups,
-		child.Permissions.PHPSettings, child.Permissions.CGI, child.Permissions.Applications,
-		child.Permissions.CustomOCIImages, child.Permissions.ApplicationEgress,
+		child.Permissions.PHPSettings, child.Permissions.CGI,
 		child.Permissions.FTPS, child.Permissions.Logs, child.Permissions.Git,
 		child.Permissions.Staging, child.Permissions.Valkey,
 		child.Permissions.Composer, child.Permissions.ComposerCodeExecution,
@@ -435,8 +419,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		ceiling.Permissions.Hosting, ceiling.Permissions.SSH, ceiling.Permissions.SFTP,
 		ceiling.Permissions.ScheduledTasks, ceiling.Permissions.DNS, ceiling.Permissions.TLS,
 		ceiling.Permissions.Mail, ceiling.Permissions.Databases, ceiling.Permissions.Backups,
-		ceiling.Permissions.PHPSettings, ceiling.Permissions.CGI, ceiling.Permissions.Applications,
-		ceiling.Permissions.CustomOCIImages, ceiling.Permissions.ApplicationEgress,
+		ceiling.Permissions.PHPSettings, ceiling.Permissions.CGI,
 		ceiling.Permissions.FTPS, ceiling.Permissions.Logs, ceiling.Permissions.Git,
 		ceiling.Permissions.Staging, ceiling.Permissions.Valkey,
 		ceiling.Permissions.Composer, ceiling.Permissions.ComposerCodeExecution,
@@ -501,26 +484,14 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		{"DNS service", child.DNS.Enabled, ceiling.DNS.Enabled},
 		{"DNSSEC", child.DNS.DNSSEC, ceiling.DNS.DNSSEC},
 		{"FTPS service", child.Access.FTPSEnabled, ceiling.Access.FTPSEnabled},
-		{"application catalog", child.Applications.CatalogEnabled, ceiling.Applications.CatalogEnabled},
-		{"application egress", child.Applications.EgressEnabled, ceiling.Applications.EgressEnabled},
 		{"Valkey service", child.Valkey.Enabled, ceiling.Valkey.Enabled},
 	} {
 		if flag.child && !flag.ceiling {
 			return fmt.Errorf("%s is not delegated by the provider", flag.name)
 		}
 	}
-	for _, list := range []struct {
-		name           string
-		child, ceiling []string
-	}{
-		{"PHP versions", child.PHP.AllowedVersions, ceiling.PHP.AllowedVersions},
-		{"application catalog", child.Applications.AllowedCatalogSlugs, ceiling.Applications.AllowedCatalogSlugs},
-		{"application registries", child.Applications.AllowedRegistries, ceiling.Applications.AllowedRegistries},
-		{"application runtimes", child.Applications.AllowedRuntimes, ceiling.Applications.AllowedRuntimes},
-	} {
-		if !stringSubset(list.child, list.ceiling) {
-			return fmt.Errorf("%s includes a value not delegated by the provider", list.name)
-		}
+	if !stringSubset(child.PHP.AllowedVersions, ceiling.PHP.AllowedVersions) {
+		return errors.New("PHP versions include a value not delegated by the provider")
 	}
 	if securityHeaderStrength(child.Web.SecurityHeaderPreset) < securityHeaderStrength(ceiling.Web.SecurityHeaderPreset) {
 		return errors.New("security headers cannot be weaker than the provider policy")

@@ -1052,9 +1052,9 @@ func TestAdminDashboardHidesUnavailableActionForms(t *testing.T) {
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
 	for _, tc := range []struct {
-		path      string
-		want      string
-		unwanted  string
+		path     string
+		want     string
+		unwanted string
 	}{
 		{path: "/sites", want: "example.test", unwanted: `action="/sites"`},
 		{path: "/certificates", want: "example.test", unwanted: `action="/certificates"`},
@@ -1356,6 +1356,10 @@ func TestAdminDashboardRendersPleskStyleSettingsHub(t *testing.T) {
 		"Tools &amp; Settings",
 		"General Server",
 		"PHP Runtime Inventory",
+		"PHP applications",
+		"Valkey cache",
+		`href="/sites" data-np-settings-tool`,
+		`href="/subscriptions" data-np-settings-tool`,
 		"Database Server",
 		"Backup Settings",
 		"Firewall",
@@ -2573,6 +2577,10 @@ func TestRoutedAdminWorkspacePagesAndDetailNavigation(t *testing.T) {
 		if path == "/service-plans/new" {
 			for _, want := range []string{
 				"Overview", "Resources", "Services", "Customer Permissions", "Defaults", "Advanced",
+				`name="allow_managed_php_deployments"`,
+				`name="allow_php_workers"`,
+				`name="allow_valkey"`,
+				`name="valkey_memory_mb"`,
 				`name="lifecycle_status"`, `value="draft" selected`, `data-np-plan-readiness`,
 				`data-np-enforcement="hard_limit"`, `data-np-preview-changes`,
 				`data-np-preview-impacts`, `data-np-preview-capabilities`, `data-np-preview-blockers`,

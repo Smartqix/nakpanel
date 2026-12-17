@@ -217,13 +217,6 @@ func TestValidateWithinProviderCeiling(t *testing.T) {
 		t.Fatal("undelegated SSH permission accepted")
 	}
 	child = testPolicy()
-	ceiling.Permissions.Applications = true
-	child.Permissions.Applications = true
-	child.Permissions.ApplicationEgress = true
-	if err := ValidateWithin(child, ceiling); err == nil {
-		t.Fatal("undelegated application egress accepted")
-	}
-	child = testPolicy()
 	ceiling.PHP.AllowedVersions = []string{"8.3"}
 	if err := ValidateWithin(child, ceiling); err == nil {
 		t.Fatal("undelegated PHP version accepted")

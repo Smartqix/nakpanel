@@ -87,7 +87,7 @@ func TestSubscriptionServicesRetainsLaterInventoryAfterGitFailure(t *testing.T) 
 	}
 	defer db.Close()
 	mock.MatchExpectationsInOrder(false)
-	for _, table := range []string{"subscription_system_accounts", "sites", "sftp_access_identities", "scheduled_tasks", "ftp_accounts", "git_deployments", "protected_directories", "valkey_instances", "staging_operations", "mail_domains", "mail_aliases", "webmail_hosts", "application_instances", "application_generations", "scheduled_task_runs", "site_usage_current", "application_presets"} {
+	for _, table := range []string{"subscription_system_accounts", "sites", "sftp_access_identities", "scheduled_tasks", "ftp_accounts", "git_deployments", "protected_directories", "valkey_instances", "staging_operations", "mail_domains", "mail_aliases", "webmail_hosts", "scheduled_task_runs", "site_usage_current"} {
 		mock.ExpectQuery("FROM " + table + " ").WillReturnRows(sqlmock.NewRows([]string{"unused"}))
 	}
 	mock.ExpectQuery("FROM git_repositories ").WillReturnError(errors.New("git unavailable"))

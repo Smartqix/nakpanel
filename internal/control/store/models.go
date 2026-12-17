@@ -97,108 +97,6 @@ type ApiKey struct {
 	UpdatedAt          time.Time
 }
 
-type ApplicationGeneration struct {
-	ID              int64
-	ApplicationID   int64
-	DesiredRevision int64
-	ImageRef        string
-	EndpointPort    int32
-	UnitName        string
-	ContainerName   string
-	Status          string
-	HealthMessage   string
-	StartedAt       sql.NullTime
-	HealthyAt       sql.NullTime
-	FinishedAt      sql.NullTime
-	CreatedAt       time.Time
-}
-
-type ApplicationInstance struct {
-	ID                   int64
-	SubscriptionID       int64
-	SiteID               sql.NullInt64
-	Name                 string
-	Runtime              string
-	CatalogSlug          string
-	ImageRef             string
-	DesiredState         string
-	AppliedState         string
-	Environment          json.RawMessage
-	Healthcheck          json.RawMessage
-	ConvergenceStatus    string
-	LastError            string
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-	DeleteRequested      bool
-	DesiredRevision      int64
-	AppliedRevision      int64
-	Kind                 string
-	CatalogRevision      int64
-	Manifest             json.RawMessage
-	RouteMode            string
-	RoutePrefix          string
-	ContainerPort        int32
-	EndpointPort         int32
-	HealthKind           string
-	HealthPath           string
-	HealthTimeoutSeconds int32
-	ActiveGeneration     int64
-	ObservedState        string
-	ObservedMessage      string
-	ObservedAt           sql.NullTime
-	LastReconciledAt     sql.NullTime
-}
-
-type ApplicationManifestRevision struct {
-	ID              int64
-	PresetID        int64
-	Revision        int64
-	Manifest        json.RawMessage
-	ImageRef        string
-	CreatedByUserID sql.NullInt64
-	CreatedAt       time.Time
-}
-
-type ApplicationPort struct {
-	ID            int64
-	ApplicationID int64
-	ContainerPort int32
-	HostPort      sql.NullInt32
-	Protocol      string
-	RouteHost     string
-}
-
-type ApplicationPreset struct {
-	ID               int64
-	ResellerID       sql.NullInt64
-	Slug             string
-	Name             string
-	Runtime          string
-	ImageRef         string
-	Active           bool
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	ManifestRevision int64
-	Manifest         json.RawMessage
-}
-
-type ApplicationSecretBinding struct {
-	ApplicationID int64
-	Name          string
-	SecretID      int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-}
-
-type ApplicationVolume struct {
-	ID            int64
-	ApplicationID int64
-	Name          string
-	ContainerPath string
-	SizeMb        int32
-	ReadOnly      bool
-}
-
 type AuditEvent struct {
 	ID             int64
 	ActorUserID    sql.NullInt64
@@ -949,7 +847,6 @@ type PlanServicePreset struct {
 	Dns           json.RawMessage
 	Performance   json.RawMessage
 	Logs          json.RawMessage
-	Applications  json.RawMessage
 	UpdatedAt     time.Time
 }
 

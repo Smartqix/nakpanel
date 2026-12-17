@@ -47,8 +47,7 @@ operationally sensitive areas need extra care:
 - Linux user creation, SFTP/FTPS confinement, ownership, disk quotas, and
   PHP-FPM/nginx rendering.
 - Path-derived File Manager, Git, staging, scheduled-task, and log operations.
-- Rootless Podman container generations and Valkey isolation, Unix-socket
-  ownership, subordinate-ID allocation, and ACLs.
+- Native Valkey isolation, service limits, Unix socket ownership and ACLs.
 - Current database schemas and migrations; historical backfills are not required.
 - Plan, subscription, entitlement, and oversell behavior.
 - Backup, restore, DNS, TLS, and reconciliation jobs.

@@ -14,7 +14,7 @@ if multipass info "${VM_NAME}" >/dev/null 2>&1; then
   echo "qualification requires a fresh VM name/run token" >&2
   exit 1
 fi
-# Current native PHP/container and disaster-recovery gates need build/backup headroom.
+# Current native PHP/cache and disaster-recovery gates need build/backup headroom.
 ensure_vm 4 6G 48G
 
 export NAKPANEL_MULTIPASS_VM="${VM_NAME}"
@@ -22,7 +22,8 @@ export NAKPANEL_MULTIPASS_IMAGE="${IMAGE}"
 # Install the current full stack before its operational acceptance gates.
 # Historical phase scripts remain available for debugging legacy contracts.
 "${ROOT_DIR}/deploy/multipass/current-install-verify.sh"
-NAKPANEL_SKIP_PRIOR_PHASES=1 "${ROOT_DIR}/deploy/multipass/phase28-verify.sh"
+NAKPANEL_SKIP_PRIOR_PHASES=1 "${ROOT_DIR}/deploy/multipass/native-hosting-verify.sh"
+NAKPANEL_SKIP_PRIOR_PHASES=1 "${ROOT_DIR}/deploy/multipass/valkey-platform-verify.sh"
 # Run the adversarial boundary suite against the same fully provisioned VM.
 NAKPANEL_SKIP_PRIOR_PHASES=1 "${ROOT_DIR}/deploy/multipass/security-verify.sh"
 # Phase 29 runs last: its upgrade, reboot, and disaster-recovery legs mutate

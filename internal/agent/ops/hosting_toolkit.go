@@ -35,7 +35,6 @@ var (
 	ftpAccountNameRE             = regexp.MustCompile(`^[a-z][a-z0-9._-]{2,31}$`)
 	sha512CryptRE                = regexp.MustCompile(`^\$6\$[A-Za-z0-9./]{8,16}\$[A-Za-z0-9./]{86}$`)
 	sha256HexRE                  = regexp.MustCompile(`^[a-f0-9]{64}$`)
-	pinnedImageRE                = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$`)
 	protectedDirectoryUsernameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$`)
 	bcryptPasswordHashRE         = regexp.MustCompile(`^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$`)
 )
@@ -87,7 +86,6 @@ type HostingToolkitOptions struct {
 	StagingRoot        string
 	NginxProtectedRoot string
 	MariaDefaultsFile  string
-	ValkeyImage        string
 	Runner             CommandRunner
 	FTPSPublicAddress  string
 	FTPSTLSCertPath    string
@@ -108,7 +106,6 @@ type HostingToolkitProvisioner struct {
 	stagingRoot        string
 	nginxProtectedRoot string
 	mariaDefaultsFile  string
-	valkeyImage        string
 	runner             CommandRunner
 	lookupUser         func(string) (*user.User, error)
 	ftpsPublicAddress  string
@@ -163,8 +160,7 @@ func NewHostingToolkitProvisioner(opts HostingToolkitOptions) *HostingToolkitPro
 		gitRoot:           filepath.Clean(opts.GitRoot), stagingRoot: filepath.Clean(opts.StagingRoot),
 		nginxProtectedRoot: filepath.Clean(opts.NginxProtectedRoot),
 		mariaDefaultsFile:  filepath.Clean(opts.MariaDefaultsFile),
-		valkeyImage:        strings.TrimSpace(opts.ValkeyImage), runner: opts.Runner,
-		lookupUser:        user.Lookup,
+		runner:             opts.Runner, lookupUser: user.Lookup,
 		ftpsPublicAddress: strings.TrimSpace(opts.FTPSPublicAddress),
 		ftpsTLSCertPath:   strings.TrimSpace(opts.FTPSTLSCertPath),
 		ftpsTLSKeyPath:    strings.TrimSpace(opts.FTPSTLSKeyPath),
@@ -1336,8 +1332,6 @@ func (p *HostingToolkitProvisioner) siteLogPath(req types.SiteLogRequest) (strin
 		path = filepath.Join(p.nginxLogRoot, slug+".error.log")
 	case types.SiteLogPHPFPM:
 		path = filepath.Join("/var/log/php-fpm", slug+".error.log")
-	case types.SiteLogApplication:
-		path = filepath.Join("/var/log/nakpanel/applications", "site-"+strconv.FormatInt(req.SiteID, 10)+".log")
 	case types.SiteLogTask:
 		path = filepath.Join("/var/log/nakpanel/tasks", "site-"+strconv.FormatInt(req.SiteID, 10)+".log")
 	case types.SiteLogPHPDeployment:
@@ -1462,299 +1456,4 @@ func exitCode(err error) int {
 		return exitErr.ExitCode()
 	}
 	return -1
-}
-
-func (p *HostingToolkitProvisioner) EnsureValkey(ctx context.Context, req types.EnsureValkeyReq) (types.EnsureValkeyResult, error) {
-	if req.SubscriptionID <= 0 || site.ValidateUsername(req.Username) != nil || !sha256HexRE.MatchString(req.ACLHash) {
-		return types.EnsureValkeyResult{}, errors.New("valid Valkey subscription identity and ACL hash are required")
-	}
-	if !pinnedImageRE.MatchString(p.valkeyImage) {
-		return types.EnsureValkeyResult{}, errors.New("NAKPANEL_VALKEY_IMAGE must be pinned by sha256 digest")
-	}
-	if req.State != "enabled" && req.State != "disabled" && req.State != "suspended" {
-		return types.EnsureValkeyResult{}, errors.New("invalid Valkey state")
-	}
-	if req.MemoryMB < 16 || req.MaxClients < 1 || req.IdleTimeout < 0 || req.CPUPercent < 1 || req.ProcessLimit < 8 {
-		return types.EnsureValkeyResult{}, errors.New("invalid Valkey resource limits")
-	}
-	account, err := p.lookupUser(req.Username)
-	if err != nil {
-		return types.EnsureValkeyResult{}, err
-	}
-	if _, err := valkeyTenantID(account.Uid); err != nil {
-		return types.EnsureValkeyResult{}, err
-	}
-	if _, err := valkeyTenantID(account.Gid); err != nil {
-		return types.EnsureValkeyResult{}, err
-	}
-	valkeyMutationMu.Lock()
-	defer valkeyMutationMu.Unlock()
-	base := filepath.Join(p.valkeyConfigRoot, fmt.Sprintf("sub-%d", req.SubscriptionID))
-	runtimeDir := filepath.Join(p.valkeyRuntimeRoot, fmt.Sprintf("sub-%d", req.SubscriptionID))
-	if err := os.MkdirAll(p.valkeyRuntimeRoot, 0o711); err != nil {
-		return types.EnsureValkeyResult{}, err
-	}
-	if err := os.Chmod(p.valkeyRuntimeRoot, 0o711); err != nil {
-		return types.EnsureValkeyResult{}, err
-	}
-	if err := os.MkdirAll(base, 0o750); err != nil {
-		return types.EnsureValkeyResult{}, err
-	}
-	if err := os.MkdirAll(runtimeDir, 0o700); err != nil {
-		return types.EnsureValkeyResult{}, err
-	}
-	if os.Geteuid() == 0 {
-		output, aclErr := p.runner.Run(ctx, "setfacl", "-m", "u:"+req.Username+":--x", filepath.Dir(p.valkeyRuntimeRoot))
-		if aclErr != nil {
-			return types.EnsureValkeyResult{}, fmt.Errorf("grant subscription cache traversal: %w: %s", aclErr, strings.TrimSpace(string(output)))
-		}
-		uid, _ := strconv.Atoi(account.Uid)
-		gid, _ := strconv.Atoi(account.Gid)
-		if err := os.Chown(base, 0, gid); err != nil {
-			return types.EnsureValkeyResult{}, err
-		}
-		if err := os.Chmod(base, 0o750); err != nil {
-			return types.EnsureValkeyResult{}, err
-		}
-		if err := os.Chown(runtimeDir, uid, gid); err != nil {
-			return types.EnsureValkeyResult{}, err
-		}
-	}
-	aclPath := filepath.Join(base, "users.acl")
-	configPath := filepath.Join(base, "valkey.conf")
-	unitName := fmt.Sprintf("nakpanel-valkey@%d.service", req.SubscriptionID)
-	unitPath := filepath.Join(p.systemdUnitDir, unitName)
-	acl := renderValkeyACL(req.ACLHash)
-	config := fmt.Sprintf(`port 0
-protected-mode yes
-unixsocket /run/valkey/valkey.sock
-unixsocketperm 0600
-save ""
-appendonly no
-maxmemory %dmb
-maxmemory-policy allkeys-lru
-maxclients %d
-timeout %d
-aclfile /etc/valkey/users.acl
-`, req.MemoryMB, req.MaxClients, req.IdleTimeout)
-	unit := renderValkeyUnit(req, account.Uid, account.Gid, base, runtimeDir, p.valkeyImage)
-	podmanRuntimePath := filepath.Join(p.systemdUnitDir, "nakpanel-podman-runtime.service")
-	podmanRuntimeUnit := renderValkeyPodmanRuntimeUnit()
-	snapshots, err := snapshotFiles([]string{aclPath, configPath, unitPath, podmanRuntimePath})
-	if err != nil {
-		return types.EnsureValkeyResult{}, err
-	}
-	configChanged := snapshotsDiffer(snapshots, map[string][]byte{
-		aclPath: []byte(acl), configPath: []byte(config), unitPath: []byte(unit), podmanRuntimePath: []byte(podmanRuntimeUnit),
-	})
-	hadUnit := false
-	for _, snapshot := range snapshots {
-		if snapshot.path == unitPath {
-			hadUnit = snapshot.exists
-			break
-		}
-	}
-	wasEnabled := false
-	wasActive := false
-	if hadUnit {
-		wasEnabled, wasActive, err = p.valkeyUnitState(ctx, unitName)
-		if err != nil {
-			return types.EnsureValkeyResult{}, err
-		}
-	}
-	rollback := func(cause error) (types.EnsureValkeyResult, error) {
-		var rollbackErrors []error
-		if restoreErr := restoreSnapshots(snapshots); restoreErr != nil {
-			rollbackErrors = append(rollbackErrors, restoreErr)
-		}
-		if _, reloadErr := p.runner.Run(context.Background(), "systemctl", "daemon-reload"); reloadErr != nil {
-			rollbackErrors = append(rollbackErrors, reloadErr)
-		}
-		if hadUnit {
-			enableAction := "disable"
-			if wasEnabled {
-				enableAction = "enable"
-			}
-			if _, serviceErr := p.runner.Run(context.Background(), "systemctl", enableAction, unitName); serviceErr != nil {
-				rollbackErrors = append(rollbackErrors, serviceErr)
-			}
-		}
-		action := "stop"
-		if wasActive {
-			action = "restart"
-		}
-		if _, serviceErr := p.runner.Run(context.Background(), "systemctl", action, unitName); serviceErr != nil {
-			rollbackErrors = append(rollbackErrors, serviceErr)
-		}
-		return types.EnsureValkeyResult{}, errors.Join(append([]error{cause}, rollbackErrors...)...)
-	}
-	if err := writeFileAtomic(aclPath, []byte(acl), 0o640); err != nil {
-		return rollback(err)
-	}
-	if err := writeFileAtomic(configPath, []byte(config), 0o640); err != nil {
-		return rollback(err)
-	}
-	if os.Geteuid() == 0 {
-		gid, gidErr := strconv.Atoi(account.Gid)
-		if gidErr != nil {
-			return rollback(gidErr)
-		}
-		if err := os.Chown(aclPath, 0, gid); err != nil {
-			return rollback(err)
-		}
-		if err := os.Chown(configPath, 0, gid); err != nil {
-			return rollback(err)
-		}
-	}
-	if err := writeFileAtomic(podmanRuntimePath, []byte(podmanRuntimeUnit), 0o644); err != nil {
-		return rollback(err)
-	}
-	if err := writeFileAtomic(unitPath, []byte(unit), 0o644); err != nil {
-		return rollback(err)
-	}
-	if configChanged {
-		if output, err := p.runner.Run(ctx, "systemctl", "daemon-reload"); err != nil {
-			return rollback(fmt.Errorf("reload Valkey unit: %w: %s", err, strings.TrimSpace(string(output))))
-		}
-	}
-	running := true
-	restarted := false
-	if req.State != "enabled" {
-		running = false
-		if output, err := p.runner.Run(ctx, "systemctl", "disable", "--now", unitName); err != nil {
-			return rollback(fmt.Errorf("stop Valkey service: %w: %s", err, strings.TrimSpace(string(output))))
-		}
-	} else {
-		enabledOutput, enabledErr := p.runner.Run(ctx, "systemctl", "is-enabled", unitName)
-		if enabledErr != nil || strings.TrimSpace(string(enabledOutput)) != "enabled" {
-			if output, err := p.runner.Run(ctx, "systemctl", "enable", unitName); err != nil {
-				return rollback(fmt.Errorf("enable Valkey service: %w: %s", err, strings.TrimSpace(string(output))))
-			}
-		}
-		activeOutput, activeErr := p.runner.Run(ctx, "systemctl", "is-active", unitName)
-		socketPath := filepath.Join(runtimeDir, "valkey.sock")
-		socketInfo, socketErr := os.Stat(socketPath)
-		ready := activeErr == nil && strings.TrimSpace(string(activeOutput)) == "active" &&
-			socketErr == nil && socketInfo.Mode()&os.ModeSocket != 0
-		if req.Flush || configChanged || !ready {
-			if output, err := p.runner.Run(ctx, "systemctl", "restart", unitName); err != nil {
-				return rollback(fmt.Errorf("restart Valkey service: %w: %s", err, strings.TrimSpace(string(output))))
-			}
-			restarted = true
-			if err := p.waitForValkeyReady(ctx, unitName, socketPath); err != nil {
-				return rollback(err)
-			}
-		}
-	}
-	return types.EnsureValkeyResult{
-		SocketPath: filepath.Join(runtimeDir, "valkey.sock"),
-		Changed:    configChanged || restarted,
-		Running:    running,
-		Flushed:    restarted,
-	}, nil
-}
-
-func snapshotsDiffer(snapshots []fileSnapshot, desired map[string][]byte) bool {
-	for _, snapshot := range snapshots {
-		want, ok := desired[snapshot.path]
-		if !ok || !snapshot.exists || snapshot.isSymlink || !bytes.Equal(snapshot.data, want) {
-			return true
-		}
-	}
-	return len(snapshots) != len(desired)
-}
-
-func (p *HostingToolkitProvisioner) valkeyUnitState(ctx context.Context, unitName string) (bool, bool, error) {
-	enabledOutput, enabledErr := p.runner.Run(ctx, "systemctl", "is-enabled", unitName)
-	enabledState := strings.TrimSpace(string(enabledOutput))
-	if enabledState != "enabled" && enabledState != "disabled" {
-		return false, false, fmt.Errorf("inspect Valkey enabled state: %w: %s", enabledErr, enabledState)
-	}
-	activeOutput, activeErr := p.runner.Run(ctx, "systemctl", "is-active", unitName)
-	activeState := strings.TrimSpace(string(activeOutput))
-	// systemctl reports a failed unit with exit status 3. That is observed
-	// service state, not an inspection failure: reconciliation must be able to
-	// rewrite its configuration and restart it. Unknown/malformed responses
-	// still fail closed.
-	if activeState != "active" && activeState != "inactive" && activeState != "failed" {
-		return false, false, fmt.Errorf("inspect Valkey active state: %w: %s", activeErr, activeState)
-	}
-	return enabledState == "enabled", activeState == "active", nil
-}
-
-func renderValkeyUnit(req types.EnsureValkeyReq, uid, gid, base, runtimeDir, image string) string {
-	containerMemoryMB := max(req.MemoryMB+32, req.MemoryMB*5/4)
-	// Podman and its stop command need controller headroom independently of
-	// the workload, which Podman places in a separate container cgroup.
-	controllerMemoryMB := containerMemoryMB + 64
-	controllerTasks := max(128, req.ProcessLimit+64)
-	return fmt.Sprintf(`[Unit]
-Description=Nakpanel cache for subscription %d
-Requires=nakpanel-podman-runtime.service
-After=podman.service nakpanel-podman-runtime.service
-
-[Service]
-Type=notify
-NotifyAccess=all
-Group=%s
-RuntimeDirectory=nakpanel/valkey/sub-%d
-RuntimeDirectoryMode=0770
-ExecStart=/usr/bin/podman run --pull=never --rm --replace --sdnotify=conmon --name nakpanel-valkey-sub-%d --network=none --user %s:%s --pids-limit %d --memory %dm --cpus %.2f --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m -v %s:/etc/valkey:ro,Z -v %s:/run/valkey:rw,Z %s valkey-server /etc/valkey/valkey.conf
-ExecStop=/usr/bin/podman stop --ignore --time 10 nakpanel-valkey-sub-%d
-Restart=on-failure
-NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectSystem=strict
-ProtectHome=yes
-ReadWritePaths=/var/lib/containers /run/containers /run/libpod -/run/lock /run/crun %s
-MemoryMax=%dM
-CPUQuota=%d%%
-TasksMax=%d
-
-[Install]
-WantedBy=multi-user.target
-`, req.SubscriptionID, gid, req.SubscriptionID, req.SubscriptionID, uid, gid, req.ProcessLimit, containerMemoryMB, float64(req.CPUPercent)/100, base, runtimeDir, image, req.SubscriptionID, runtimeDir, controllerMemoryMB, req.CPUPercent, controllerTasks)
-}
-
-func renderValkeyACL(hash string) string {
-	return fmt.Sprintf("user default off\nuser app on #%s ~* &* +@read +@write +ping -flushall -flushdb -config -acl -module -debug -monitor -shutdown -save -bgsave -replicaof -slaveof\n", hash)
-}
-
-func (p *HostingToolkitProvisioner) waitForValkeyReady(ctx context.Context, unitName, socketPath string) error {
-	timer := time.NewTimer(15 * time.Second)
-	defer timer.Stop()
-	ticker := time.NewTicker(250 * time.Millisecond)
-	defer ticker.Stop()
-	var lastStatus string
-	for {
-		output, activeErr := p.runner.Run(ctx, "systemctl", "is-active", unitName)
-		lastStatus = strings.TrimSpace(string(output))
-		info, socketErr := os.Stat(socketPath)
-		if activeErr == nil && lastStatus == "active" && socketErr == nil && info.Mode()&os.ModeSocket != 0 {
-			return nil
-		}
-		if lastStatus == "failed" {
-			return fmt.Errorf("Valkey service failed before its Unix socket became ready")
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-timer.C:
-			return fmt.Errorf("Valkey service did not become ready (status %q)", lastStatus)
-		case <-ticker.C:
-		}
-	}
-}
-
-func (p *HostingToolkitProvisioner) ValkeyStatus(ctx context.Context, subscriptionID int64) (types.ValkeyStatus, error) {
-	if subscriptionID <= 0 {
-		return types.ValkeyStatus{}, errors.New("subscription id is required")
-	}
-	socket := filepath.Join(p.valkeyRuntimeRoot, fmt.Sprintf("sub-%d", subscriptionID), "valkey.sock")
-	output, err := p.runner.Run(ctx, "systemctl", "is-active", fmt.Sprintf("nakpanel-valkey@%d.service", subscriptionID))
-	status := types.ValkeyStatus{Running: strings.TrimSpace(string(output)) == "active", SocketPath: socket}
-	if err != nil && !status.Running {
-		status.LastError = strings.TrimSpace(string(output))
-	}
-	return status, nil
 }

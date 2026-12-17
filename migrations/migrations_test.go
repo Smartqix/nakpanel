@@ -61,23 +61,6 @@ func TestPhase25DownRestoresExactEntitlementSnapshot(t *testing.T) {
 	}
 }
 
-func TestApplicationRevisionTriggerUsesGooseStatementBoundaries(t *testing.T) {
-	data, err := os.ReadFile("20260723000032_application_convergence_revisions.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	script := string(data)
-	begin := strings.Index(script, "-- +goose StatementBegin")
-	function := strings.Index(script, "CREATE OR REPLACE FUNCTION nakpanel_application_desired_revision()")
-	end := strings.Index(script, "-- +goose StatementEnd")
-	if begin < 0 || function < 0 || end < 0 || !(begin < function && function < end) {
-		t.Fatal("application revision trigger is not protected by Goose statement boundaries")
-	}
-	if !strings.Contains(script[function:end], "END;\n$$;") {
-		t.Fatal("application revision trigger has an unterminated PL/pgSQL body")
-	}
-}
-
 func TestAccountTeardownMutationGateSerializesAndCoversTenantIntent(t *testing.T) {
 	data, err := os.ReadFile("20260723000033_account_teardown_mutation_gate.sql")
 	if err != nil {
@@ -93,7 +76,6 @@ func TestAccountTeardownMutationGateSerializesAndCoversTenantIntent(t *testing.T
 		"old_subscription_id < new_subscription_id",
 		"sites_account_teardown_guard",
 		"mail_domains_account_teardown_guard",
-		"application_instances_account_teardown_guard",
 		"server_operations_account_teardown_guard",
 		"END;\n$$;",
 	} {
@@ -214,48 +196,6 @@ func TestDNSRootZoneModeUsesSafeDefault(t *testing.T) {
 	} {
 		if !strings.Contains(script, marker) {
 			t.Fatalf("DNS root-zone default migration is missing %q", marker)
-		}
-	}
-}
-
-func TestPhase28ApplicationRuntimeMigrationPreservesAndFencesGenerations(t *testing.T) {
-	data, err := os.ReadFile("20260724000036_phase28_application_runtime.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	script := string(data)
-	for _, marker := range []string{
-		"CREATE TABLE application_manifest_revisions",
-		"CREATE TABLE application_generations",
-		"CREATE TABLE application_secret_bindings",
-		"application_instances_endpoint_port_idx",
-		"application_instances_domain_route_idx",
-		"application_instances_prefix_route_idx",
-		"runtime <> 'oci'",
-		"Phase 28 supports OCI containers only",
-		"NEW.route_mode",
-		"-- +goose StatementBegin",
-	} {
-		if !strings.Contains(script, marker) {
-			t.Fatalf("Phase 28 application runtime migration is missing %q", marker)
-		}
-	}
-}
-
-func TestPhase28ManifestCompatibilityMigration(t *testing.T) {
-	data, err := os.ReadFile("20260724000037_phase28_manifest_compatibility.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	script := string(data)
-	for _, marker := range []string{
-		"ADD COLUMN IF NOT EXISTS catalog_revision",
-		"ADD COLUMN IF NOT EXISTS manifest",
-		"ADD COLUMN IF NOT EXISTS read_only",
-		"NEW.catalog_revision,NEW.manifest",
-	} {
-		if !strings.Contains(script, marker) {
-			t.Fatalf("Phase 28 compatibility migration is missing %q", marker)
 		}
 	}
 }

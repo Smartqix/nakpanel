@@ -18,8 +18,7 @@ func TestComposeEntitlementsAppliesAddonRules(t *testing.T) {
 		PHPAllowlist: "8.3, 8.2", PHPFPMMaxChildren: 4, PHPMemoryMB: 128,
 		SiteDiskQuotaMB: 500, MaxBackups: 2, BackupStorageMB: 250,
 		ServicePresets: types.PlanServicePresets{SchemaVersion: 1,
-			PHP:          types.PHPPreset{MaxExecutionSeconds: 30},
-			Applications: types.ApplicationsPreset{Allowed: []string{"wordpress"}}},
+			PHP: types.PHPPreset{MaxExecutionSeconds: 30}},
 	}
 	addons := []types.AddonPlan{{
 		Name: "Growth", IsActive: true, Revision: 3,
@@ -29,8 +28,7 @@ func TestComposeEntitlementsAppliesAddonRules(t *testing.T) {
 			PHPFPMMaxChildren: 12, PHPMemoryMB: 256, SiteDiskQuotaMB: 900,
 			MaxBackups: 1, BackupStorageMB: 750, AllowDNS: true,
 			ServicePresets: types.PlanServicePresets{SchemaVersion: 1,
-				PHP:          types.PHPPreset{MaxExecutionSeconds: 60, AllowURLFOpen: true},
-				Applications: types.ApplicationsPreset{Allowed: []string{"drupal", "wordpress"}}},
+				PHP: types.PHPPreset{MaxExecutionSeconds: 60, AllowURLFOpen: true}},
 		},
 	}}
 
@@ -53,9 +51,6 @@ func TestComposeEntitlementsAppliesAddonRules(t *testing.T) {
 	if got.ServicePresets.PHP.MaxExecutionSeconds != 60 || !got.ServicePresets.PHP.AllowURLFOpen {
 		t.Fatalf("PHP preset increments = %#v", got.ServicePresets.PHP)
 	}
-	if strings.Join(got.ServicePresets.Applications.Allowed, ",") != "drupal,wordpress" {
-		t.Fatalf("application preset increments = %#v", got.ServicePresets.Applications)
-	}
 }
 
 func TestComposeEntitlementsCombinesTypedAddonPolicy(t *testing.T) {
@@ -65,15 +60,13 @@ func TestComposeEntitlementsCombinesTypedAddonPolicy(t *testing.T) {
 			SchemaVersion: 2,
 			Resources: types.HostingResourcePolicy{
 				MaxDatabaseUsers: 2, MaxMailAliases: 3, MaxSFTPIdentities: 1,
-				MaxApplications: 1, ValkeyMemoryMB: 64,
+				ValkeyMemoryMB: 64,
 			},
-			Permissions:  types.HostingPermissionPolicy{Applications: true},
-			Web:          types.HostingWebPolicy{AllowedCIDRs: []string{"10.0.0.0/24"}},
-			Mail:         types.HostingMailPolicy{DMARCPolicy: "none"},
-			DNS:          types.HostingDNSPolicy{DefaultTTL: 900},
-			Backups:      types.HostingBackupPolicy{RetentionDays: 7},
-			Applications: types.HostingApplicationPolicy{AllowedRuntimes: []string{"php"}, AllowedRegistries: []string{"docker.io"}},
-			Valkey:       types.HostingValkeyPolicy{MemoryMB: 64, MaxClients: 16, EvictionPolicy: "allkeys-lru"},
+			Web:     types.HostingWebPolicy{AllowedCIDRs: []string{"10.0.0.0/24"}},
+			Mail:    types.HostingMailPolicy{DMARCPolicy: "none"},
+			DNS:     types.HostingDNSPolicy{DefaultTTL: 900},
+			Backups: types.HostingBackupPolicy{RetentionDays: 7},
+			Valkey:  types.HostingValkeyPolicy{MemoryMB: 64, MaxClients: 16, EvictionPolicy: "allkeys-lru"},
 		},
 	}
 	addon := types.AddonPlan{IsActive: true, Entitlements: types.SubscriptionEntitlements{
@@ -87,15 +80,14 @@ func TestComposeEntitlementsCombinesTypedAddonPolicy(t *testing.T) {
 			SchemaVersion: 2,
 			Resources: types.HostingResourcePolicy{
 				MaxDatabaseUsers: 4, MaxMailAliases: 2, MaxSFTPIdentities: 3,
-				MaxApplications: 2, ValkeyMemoryMB: 64,
+				ValkeyMemoryMB: 64,
 			},
-			Permissions:  types.HostingPermissionPolicy{SFTP: true, FTPS: true, ApplicationEgress: true, Valkey: true},
-			Web:          types.HostingWebPolicy{HTTPSRedirect: true, AllowedCIDRs: []string{"192.0.2.0/24"}},
-			Mail:         types.HostingMailPolicy{DMARCPolicy: "reject"},
-			DNS:          types.HostingDNSPolicy{DefaultTTL: 3600, DNSSEC: true},
-			Backups:      types.HostingBackupPolicy{Enabled: true, RetentionDays: 30},
-			Applications: types.HostingApplicationPolicy{AllowedRuntimes: []string{"node"}, AllowedRegistries: []string{"ghcr.io"}, EgressEnabled: true},
-			Valkey:       types.HostingValkeyPolicy{Enabled: true, MemoryMB: 128, MaxClients: 32, IdleTimeoutSeconds: 600, EvictionPolicy: "allkeys-lru"},
+			Permissions: types.HostingPermissionPolicy{SFTP: true, FTPS: true, Valkey: true},
+			Web:         types.HostingWebPolicy{HTTPSRedirect: true, AllowedCIDRs: []string{"192.0.2.0/24"}},
+			Mail:        types.HostingMailPolicy{DMARCPolicy: "reject"},
+			DNS:         types.HostingDNSPolicy{DefaultTTL: 3600, DNSSEC: true},
+			Backups:     types.HostingBackupPolicy{Enabled: true, RetentionDays: 30},
+			Valkey:      types.HostingValkeyPolicy{Enabled: true, MemoryMB: 128, MaxClients: 32, IdleTimeoutSeconds: 600, EvictionPolicy: "allkeys-lru"},
 		},
 	}}
 	got, err := ComposeEntitlements(base, []types.AddonPlan{addon})
@@ -103,18 +95,13 @@ func TestComposeEntitlementsCombinesTypedAddonPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.HostingPolicy.Resources.MaxDatabaseUsers != 6 || got.HostingPolicy.Resources.MaxMailAliases != 5 ||
-		got.HostingPolicy.Resources.MaxSFTPIdentities != 4 || got.HostingPolicy.Resources.MaxApplications != 3 ||
+		got.HostingPolicy.Resources.MaxSFTPIdentities != 4 ||
 		got.HostingPolicy.Resources.ValkeyMemoryMB != 128 {
 		t.Fatalf("typed additive resources = %#v", got.HostingPolicy.Resources)
 	}
 	if !got.HostingPolicy.Permissions.SFTP || !got.HostingPolicy.Permissions.FTPS ||
-		!got.HostingPolicy.Permissions.ApplicationEgress || !got.HostingPolicy.Applications.EgressEnabled ||
 		!got.HostingPolicy.Permissions.Valkey || got.HostingPolicy.Valkey.IdleTimeoutSeconds != 600 {
 		t.Fatalf("typed permissions/settings were not composed: %#v", got.HostingPolicy)
-	}
-	if strings.Join(got.HostingPolicy.Applications.AllowedRuntimes, ",") != "node,php" ||
-		strings.Join(got.HostingPolicy.Applications.AllowedRegistries, ",") != "docker.io,ghcr.io" {
-		t.Fatalf("typed allowlists were not unioned: %#v", got.HostingPolicy.Applications)
 	}
 	if !got.HostingPolicy.Web.HTTPSRedirect ||
 		strings.Join(got.HostingPolicy.Web.AllowedCIDRs, ",") != "10.0.0.0/24,192.0.2.0/24" ||
@@ -255,7 +242,7 @@ func TestEntitlementSnapshotPreservesTypedPlanPolicy(t *testing.T) {
 		HostingPolicy: types.HostingPolicy{
 			SchemaVersion: 2,
 			Resources:     types.HostingResourcePolicy{DiskMB: 1024, TrafficMB: -1, MaxSites: 2, MaxDatabases: 1, CPUPercent: 125, MaxFTPAccounts: 4, ValkeyMemoryMB: 128},
-			Permissions:   types.HostingPermissionPolicy{Hosting: true, Applications: true, FTPS: true, Git: true, Valkey: true},
+			Permissions:   types.HostingPermissionPolicy{Hosting: true, FTPS: true, Git: true, Valkey: true},
 			Web:           types.HostingWebPolicy{RequestBodyLimitMB: 64, FastCGIMicrocache: true},
 			PHP:           types.HostingPHPPolicy{DefaultVersion: "8.3", AllowedVersions: []string{"8.3"}, FPMMode: "ondemand", OPcacheEnabled: true},
 			DNS:           types.HostingDNSPolicy{Mode: "authoritative", DefaultTTL: 3600},
@@ -265,7 +252,7 @@ func TestEntitlementSnapshotPreservesTypedPlanPolicy(t *testing.T) {
 		},
 	})
 	snapshot := entitlementsFromPlan(plan)
-	if snapshot.HostingPolicy.Resources.CPUPercent != 125 || !snapshot.HostingPolicy.Permissions.Applications {
+	if snapshot.HostingPolicy.Resources.CPUPercent != 125 || !snapshot.HostingPolicy.Permissions.Valkey {
 		t.Fatalf("typed plan policy was not preserved: %#v", snapshot.HostingPolicy)
 	}
 	composed, err := ComposeEntitlements(snapshot, nil)
@@ -273,7 +260,7 @@ func TestEntitlementSnapshotPreservesTypedPlanPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if composed.HostingPolicy.Resources.CPUPercent != 125 || composed.HostingPolicy.Resources.ValkeyMemoryMB != 128 ||
-		!composed.HostingPolicy.Permissions.Applications || !composed.HostingPolicy.Permissions.Git ||
+		!composed.HostingPolicy.Permissions.Valkey || !composed.HostingPolicy.Permissions.Git ||
 		!composed.HostingPolicy.Web.FastCGIMicrocache || !composed.HostingPolicy.Valkey.Enabled {
 		t.Fatalf("typed policy was lost during composition: %#v", composed.HostingPolicy)
 	}

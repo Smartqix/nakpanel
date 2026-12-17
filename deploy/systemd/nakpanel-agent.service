@@ -8,10 +8,8 @@ Before=nakpanel.service
 Type=simple
 User=root
 Group=root
-RuntimeDirectory=nakpanel
-RuntimeDirectoryMode=0750
-ExecStartPre=/bin/chown root:nakpanel /run/nakpanel
-ExecStartPre=/bin/chmod 0750 /run/nakpanel
+# Keep independent subscription sockets and their ownership across agent restarts.
+ExecStartPre=/usr/bin/install -d -o root -g nakpanel -m 0750 /run/nakpanel
 EnvironmentFile=-/etc/nakpanel/agent.env
 ExecStart=/usr/local/bin/nakpanel-agent
 Restart=on-failure

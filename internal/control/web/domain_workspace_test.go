@@ -102,7 +102,7 @@ func TestDomainDesignChildContextAndSupportRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := out.String()
-	for _, want := range []string{"Parent domain:", "/support/customers/88/sites/1", "/support/customers/88/sites/7?tab=ssl", "np-domain-parent-context", "np-domain-overview-tools", "data-np-domain-ssl-review", "SSL validation", "HTTP validation returned 403", "/support/customers/88/sites/7/setup/retry-ssl"} {
+	for _, want := range []string{"Parent domain:", "/support/customers/88/sites/1", "/support/customers/88/sites/7?tab=ssl", "np-domain-parent-context", "np-domain-overview-tools", "/support/customers/88/sites/7/applications", "/support/customers/88/sites/7/redis", "data-np-domain-ssl-review", "SSL validation", "HTTP validation returned 403", "/support/customers/88/sites/7/setup/retry-ssl"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -245,7 +245,7 @@ func TestDomainQuickSwitcherAndCardToolsFragment(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := toolsOut.String()
-	for _, want := range []string{`class="np-domain-card-tools"`, `Files &amp; access`, `Hosting &amp; security`, `Applications &amp; data`, `Domain services`, `256 MB / 1 GB`, `1/5`} {
+	for _, want := range []string{`class="np-domain-card-tools"`, `href="/sites/1/applications"`, `href="/sites/1/redis"`, `Files &amp; access`, `Hosting &amp; security`, `Applications &amp; data`, `Domain services`, `256 MB / 1 GB`, `1/5`} {
 		if !strings.Contains(tools, want) {
 			t.Errorf("domainCardToolsFragment missing %q", want)
 		}

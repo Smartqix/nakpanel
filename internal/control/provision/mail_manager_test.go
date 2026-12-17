@@ -55,13 +55,6 @@ func (s *fakeMailServiceStore) DeleteMailAlias(context.Context, int64, int64) er
 	s.deleteCalls = append(s.deleteCalls, "mail_alias")
 	return nil
 }
-func (s *fakeMailServiceStore) UpsertApplication(context.Context, int64, int64, types.ApplicationInput) (int64, error) {
-	return 1, nil
-}
-func (s *fakeMailServiceStore) UpsertApplicationPreset(context.Context, int64, string, types.ApplicationPresetInput) (int64, error) {
-	return 1, nil
-}
-func (s *fakeMailServiceStore) DeleteApplication(context.Context, int64, int64) error { return nil }
 func (s *fakeMailServiceStore) UpsertProtectedDirectory(context.Context, int64, int64, types.ProtectedDirectoryInput, string) (int64, error) {
 	return 1, nil
 }

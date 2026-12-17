@@ -47,7 +47,7 @@ func TestEveryServiceQueryIncludesSubscriptionAndRoleScope(t *testing.T) {
 			mock.MatchExpectationsInOrder(false)
 			id := int64(42)
 			where, _, _ := subscriptionServicesScope(auth.SessionUser{ID: 7, Role: role}, &id)
-			tables := []string{"subscription_system_accounts", "sites", "sftp_access_identities", "scheduled_tasks", "ftp_accounts", "git_repositories", "git_deployments", "protected_directories", "valkey_instances", "staging_operations", "mail_domains", "mailboxes", "mail_aliases", "webmail_hosts", "application_instances", "application_generations", "scheduled_task_runs", "site_usage_current", "application_presets"}
+			tables := []string{"subscription_system_accounts", "sites", "sftp_access_identities", "scheduled_tasks", "ftp_accounts", "git_repositories", "git_deployments", "protected_directories", "valkey_instances", "staging_operations", "mail_domains", "mailboxes", "mail_aliases", "webmail_hosts", "scheduled_task_runs", "site_usage_current"}
 			for _, table := range tables {
 				query := mock.ExpectQuery(`(?s)FROM ` + table + ` .*WHERE ` + regexp.QuoteMeta(where))
 				if role == auth.RoleAdmin {

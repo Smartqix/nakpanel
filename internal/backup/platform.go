@@ -37,7 +37,6 @@ type PlatformProvenance struct {
 	MariaDBDumpVersion            string                        `json:"mariadb_dump_version,omitempty"`
 	MariaDBClientVersion          string                        `json:"mariadb_client_version,omitempty"`
 	StalwartVersion               string                        `json:"stalwart_version,omitempty"`
-	ImageDigests                  map[string]string             `json:"image_digests,omitempty"`
 }
 
 // JSON null is not a completeness assertion. Missing/false markers retain
@@ -396,46 +395,5 @@ func collectPlatform(ctx context.Context, dsn string, probe platformProbe) (Plat
 		return p, err
 	}
 	p = observed
-	p.ImageDigests = collectImageDigests(ctx, dsn, probe)
 	return p, nil
-}
-
-// Only store a digest actually observed in the managed rootless image store.
-// Missing/purged image caches are expected on fresh targets and stay unknown.
-func collectImageDigests(ctx context.Context, dsn string, probe platformProbe) map[string]string {
-	const query = `SELECT COALESCE(json_agg(json_build_object('username',account.username,'subscription_id',app.subscription_id,'image_ref',app.image_ref)),'[]'::json) FROM application_instances app JOIN subscription_system_accounts account ON account.subscription_id=app.subscription_id WHERE app.runtime='oci' AND NOT app.delete_requested AND app.image_ref<>''`
-	out, err := probe.command(ctx, "runuser", "-u", "nakpanel", "--", "psql", "-Atq", dsn, "-c", query)
-	if err != nil || len(out) > 4<<20 {
-		return nil
-	}
-	var images []struct {
-		Username       string `json:"username"`
-		SubscriptionID int64  `json:"subscription_id"`
-		ImageRef       string `json:"image_ref"`
-	}
-	if json.Unmarshal(out, &images) != nil || len(images) > 10000 {
-		return nil
-	}
-	digests := map[string]string{}
-	imageRefRE := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{1,447}@sha256:[a-f0-9]{64}$`)
-	usernameRE := regexp.MustCompile(`^[a-z][a-z0-9_-]{2,31}$`)
-	digestRE := regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
-	for _, image := range images {
-		if !usernameRE.MatchString(image.Username) || image.SubscriptionID <= 0 || !imageRefRE.MatchString(image.ImageRef) {
-			continue
-		}
-		base := fmt.Sprintf("/var/lib/nakpanel/containers/sub-%d", image.SubscriptionID)
-		observed, err := probe.command(ctx, "runuser", "-u", image.Username, "--", "env", "HOME="+base+"/home", "XDG_DATA_HOME="+base+"/data", "XDG_CONFIG_HOME="+base+"/config", fmt.Sprintf("XDG_RUNTIME_DIR=/run/nakpanel-containers/sub-%d", image.SubscriptionID), "podman", "image", "inspect", "--format", "{{.Digest}}", image.ImageRef)
-		if err != nil {
-			continue
-		}
-		digest := strings.TrimSpace(string(observed))
-		if digestRE.MatchString(digest) {
-			digests[image.ImageRef] = digest
-		}
-	}
-	if len(digests) == 0 {
-		return nil
-	}
-	return digests
 }

@@ -937,7 +937,7 @@ class CanonicalExecutionTest(unittest.TestCase):
 
     def test_actual_gate_loop_records_internal_tools_once(self):
         text = (HERE / "ubuntu-platform-verify.sh").read_text()
-        loop = "for gate in phase28" + text.split("for gate in phase28", 1)[1].split("\ndone", 1)[0] + "\ndone"
+        loop = "for gate in native-hosting" + text.split("for gate in native-hosting", 1)[1].split("\ndone", 1)[0] + "\ndone"
         shell = '''set -euo pipefail
 run_gate(){ python3 -c 'import json,sys;print(json.dumps(sys.argv[1:]))' "$@"; }
 SCRIPT_DIR="$1"

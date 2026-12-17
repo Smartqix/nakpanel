@@ -57,7 +57,7 @@ func TestPhase30VerifierCoversProductionPHPAcceptance(t *testing.T) {
 			"system_database_mutation",
 		},
 		"ui_contract": {
-			"PHP Application", "Classic", "Managed", "/tools-settings/php", "/tools-settings/applications", "Runtime inventory",
+			"PHP Application", "Classic", "Managed", "/tools-settings/php", "/wordpress", "Runtime inventory",
 			"Managed PHP deployments", "PHP workers", "Node.js", "Python", "WordPress Toolkit",
 		},
 	})
@@ -89,7 +89,7 @@ func TestPHPCompatibilityGateAllowsImplementedWordPressNavigation(t *testing.T) 
 	if strings.Contains(script, "WordPress Toolkit, Node.js, and Python are not implemented") || strings.Contains(script, "'Deploy WordPress' 'WordPress Toolkit'") {
 		t.Fatal("current implemented WordPress navigation must not be rejected as a stale runtime promise")
 	}
-	if !strings.Contains(script, "Node.js and Python adapters remain unavailable") {
+	if !strings.Contains(script, "'Node.js application' 'Python application'") {
 		t.Fatal("unimplemented adapter boundary must stay explicit")
 	}
 }

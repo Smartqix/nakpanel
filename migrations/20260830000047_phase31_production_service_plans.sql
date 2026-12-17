@@ -68,8 +68,7 @@ WITH revision_definitions AS (
                    'mail', COALESCE(ps.mail, '{}'::jsonb),
                    'dns', COALESCE(ps.dns, '{}'::jsonb),
                    'performance', COALESCE(ps.performance, '{}'::jsonb),
-                   'logs', COALESCE(ps.logs, '{}'::jsonb),
-                   'applications', COALESCE(ps.applications, '{}'::jsonb)
+                   'logs', COALESCE(ps.logs, '{}'::jsonb)
                )
            ) AS definition
     FROM plans p

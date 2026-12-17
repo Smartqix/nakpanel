@@ -30,7 +30,7 @@ deploy/multipass/deployment-verify.sh
 
 This creates a fresh, uniquely named owned Ubuntu 26.04 Multipass VM,
 installs the service stack, runs migrations, builds the
-panel, agent, and CLI, installs systemd units, and retains the Phase 28 and
+panel, agent, and CLI, installs systemd units, and runs native hosting, subscription cache and
 adversarial security gates before Phase 29 reliability/disaster recovery.
 Phase 30 then installs the current worktree and proves
 the detailed PHP runtime inventory, a real Classic WordPress 7.1 site, native

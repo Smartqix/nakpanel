@@ -89,7 +89,6 @@ type WorkspaceView struct {
 	SiteSetup             *types.SiteSetupStatus
 	SiteSetupTimedOut     bool
 	DetailID              int64
-	ContainerID           int64
 	SelectedSubscription  int64
 	SelectedMailDomain    int64
 	CSRFToken             string
@@ -282,7 +281,7 @@ func phpApplicationReadyRuntimes(workspace controlphpapp.Workspace) []types.PHPR
 func siteLogSource(value string) types.SiteLogSource {
 	source := types.SiteLogSource(strings.ToLower(strings.TrimSpace(value)))
 	switch source {
-	case types.SiteLogNginxAccess, types.SiteLogNginxError, types.SiteLogPHPFPM, types.SiteLogApplication, types.SiteLogTask, types.SiteLogPHPDeployment, types.SiteLogPHPWorker:
+	case types.SiteLogNginxAccess, types.SiteLogNginxError, types.SiteLogPHPFPM, types.SiteLogTask, types.SiteLogPHPDeployment, types.SiteLogPHPWorker:
 		return source
 	default:
 		return types.SiteLogNginxAccess
@@ -452,7 +451,7 @@ func settingsFocusTrail(focus string) string {
 		return "Monitoring & Logs"
 	case "mail":
 		return "Mail"
-	case "databases", "applications":
+	case "databases":
 		return "Applications & Databases"
 	default:
 		return "Tools & Settings"
@@ -845,7 +844,7 @@ func domainTabActive(current, candidate string) string {
 
 func domainMoreActive(current string) string {
 	switch current {
-	case "files", "access", "databases", "backups", "logs", "scheduled-tasks", "statistics", "git", "applications", "wordpress", "containers", "staging", "redis":
+	case "files", "access", "databases", "backups", "logs", "scheduled-tasks", "statistics", "git", "applications", "wordpress", "staging", "redis":
 		return "is-active"
 	default:
 		return ""
@@ -880,11 +879,9 @@ func domainToolLabel(current string) string {
 	case "git":
 		return "Git"
 	case "applications":
-		return "Applications"
+		return "PHP applications"
 	case "wordpress":
 		return "WordPress"
-	case "containers":
-		return "Containers"
 	case "staging":
 		return "Staging"
 	case "redis":
@@ -1257,7 +1254,7 @@ func planInputEnforcement(name string) string {
 	switch name {
 	case "disk_mb", "bandwidth_mb":
 		return string(types.PlanEnforcementMeasuredLimit)
-	case "max_sites", "max_subdomains", "max_domain_aliases", "max_databases", "max_mailboxes", "max_ftp_accounts", "max_backups", "backup_storage_mb", "max_tasks", "max_database_users", "max_mail_aliases", "max_scheduled_tasks", "max_applications", "container_storage_mb", "valkey_memory_mb", "max_php_workers", "max_php_releases", "max_wordpress_sites":
+	case "max_sites", "max_subdomains", "max_domain_aliases", "max_databases", "max_mailboxes", "max_ftp_accounts", "max_backups", "backup_storage_mb", "max_tasks", "max_database_users", "max_mail_aliases", "max_scheduled_tasks", "valkey_memory_mb", "max_php_workers", "max_php_releases", "max_wordpress_sites":
 		return string(types.PlanEnforcementHardLimit)
 	case "site_disk_quota_mb", "cpu_percent", "memory_limit_mb", "io_read_mbps", "io_write_mbps", "php_max_children", "php_memory_mb":
 		return string(types.PlanEnforcementCreationDefault)
@@ -2008,32 +2005,11 @@ func stagingForSite(items []types.StagingOperation, siteID int64) []types.Stagin
 	return result
 }
 
-func applicationPresetsForPolicy(items []types.ApplicationPreset, policy types.HostingPolicy) []types.ApplicationPreset {
-	result := make([]types.ApplicationPreset, 0)
-	for _, preset := range items {
-		if preset.Active && stringInSlice(policy.Applications.AllowedCatalogSlugs, preset.Slug) &&
-			stringInSlice(policy.Applications.AllowedRuntimes, preset.Runtime) {
-			result = append(result, preset)
-		}
-	}
-	return result
-}
-
 func formatMailboxQuota(quotaMB int) string {
 	if quotaMB <= 0 {
 		return "Unlimited"
 	}
 	return fmt.Sprintf("%d MB", quotaMB)
-}
-
-func applicationsForSubscription(items []dashboard.Application, subscriptionID int64) []dashboard.Application {
-	var out []dashboard.Application
-	for _, item := range items {
-		if item.SubscriptionID == subscriptionID {
-			out = append(out, item)
-		}
-	}
-	return out
 }
 
 func subscriptionTabPath(view WorkspaceView, subscriptionID int64, tab string) templ.SafeURL {
@@ -2516,57 +2492,11 @@ func inheritanceBadgeClass(customized bool) string {
 
 func siteServiceTab(tab string) bool {
 	switch tab {
-	case "access", "web-server", "php", "logs", "scheduled-tasks", "statistics", "git", "applications", "containers", "staging", "redis", "mail":
+	case "access", "web-server", "php", "logs", "scheduled-tasks", "statistics", "git", "applications", "staging", "redis", "mail":
 		return true
 	default:
 		return false
 	}
-}
-
-func applicationForID(items []dashboard.Application, id int64) (dashboard.Application, bool) {
-	for _, item := range items {
-		if item.ID == id {
-			return item, true
-		}
-	}
-	return dashboard.Application{}, false
-}
-
-func applicationsForSite(items []dashboard.Application, siteID int64) []dashboard.Application {
-	var result []dashboard.Application
-	for _, item := range items {
-		if item.SiteID == siteID && item.Runtime == "oci" {
-			result = append(result, item)
-		}
-	}
-	return result
-}
-
-func containerPresetsForPolicy(items []types.ApplicationPreset, policy types.HostingPolicy) []types.ApplicationPreset {
-	var result []types.ApplicationPreset
-	for _, item := range applicationPresetsForPolicy(items, policy) {
-		if item.Runtime == "oci" {
-			result = append(result, item)
-		}
-	}
-	return result
-}
-
-func applicationGenerationsFor(items []types.ApplicationGeneration, applicationID int64) []types.ApplicationGeneration {
-	var result []types.ApplicationGeneration
-	for _, item := range items {
-		if item.ApplicationID == applicationID {
-			result = append(result, item)
-		}
-	}
-	return result
-}
-
-func shortImageReference(value string) string {
-	if marker := strings.LastIndex(value, "@sha256:"); marker >= 0 && len(value) >= marker+20 {
-		return value[:marker] + "@" + value[marker+8:marker+20]
-	}
-	return value
 }
 
 func statusPillClass(state string) string {

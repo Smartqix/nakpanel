@@ -69,8 +69,8 @@ func TestKeyringRotatesFromRetainedOldKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	aad := []byte("registry:docker")
-	oldEnvelope, err := oldRing.Seal([]byte("registry-token"), aad)
+	aad := []byte("mail:smarthost")
+	oldEnvelope, err := oldRing.Seal([]byte("smarthost-token"), aad)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestKeyringRotatesFromRetainedOldKey(t *testing.T) {
 		t.Fatalf("rotated key version = %d", rotated.KeyVersion)
 	}
 	opened, err := rotatingRing.Open(rotated, aad)
-	if err != nil || string(opened) != "registry-token" {
+	if err != nil || string(opened) != "smarthost-token" {
 		t.Fatalf("Open rotated = %q, %v", opened, err)
 	}
 

@@ -25,64 +25,58 @@ const ErrorACMEChallengePending = "acme_challenge_pending"
 var ErrACMEChallengePending = errors.New("ACME challenge is not publicly reachable yet")
 
 const (
-	OpPing                        = "ping"
-	OpReloadService               = "reload_service"
-	OpCreateSystemUser            = "create_system_user"
-	OpCreateSite                  = "create_site"
-	OpIssueCert                   = "issue_cert"
-	OpInstallCustomCert           = "install_custom_cert"
-	OpCreateDatabase              = "create_database"
-	OpCreateBackup                = "create_backup"
-	OpDeleteBackup                = "delete_backup"
-	OpRestoreBackup               = "restore_backup"
-	OpConfigureWebmail            = "configure_webmail"
-	OpConfigureDNSZone            = "configure_dns_zone"
-	OpReconcileSystem             = "reconcile_system"
-	OpSetHostingState             = "set_hosting_state"
-	OpApplySiteRuntime            = "apply_site_runtime"
-	OpCollectUsage                = "collect_usage"
-	OpRuntimeCapabilities         = "runtime_capabilities"
-	OpListFiles                   = "list_files"
-	OpSearchFiles                 = "search_files"
-	OpReadFile                    = "read_file"
-	OpWriteFile                   = "write_file"
-	OpCreateFileEntry             = "create_file_entry"
-	OpCopyFiles                   = "copy_files"
-	OpMoveFiles                   = "move_files"
-	OpDeleteFiles                 = "delete_files"
-	OpArchiveFiles                = "archive_files"
-	OpExtractArchive              = "extract_archive"
-	OpSetFileMode                 = "set_file_mode"
-	OpImportFileTransfer          = "import_file_transfer"
-	OpExportFileTransfer          = "export_file_transfer"
-	OpEnsureSubscriptionAccount   = "ensure_subscription_account"
-	OpApplyScheduledTasks         = "apply_scheduled_tasks"
-	OpConfigureMail               = "configure_mail"
-	OpCollectMailQueue            = "collect_mail_queue"
-	OpGetMailStatus               = "get_mail_status"
-	OpEnsureApplication           = "ensure_application"
-	OpDeployApplicationGeneration = "deploy_application_generation"
-	OpGetApplicationStatus        = "get_application_status"
-	OpReadApplicationLog          = "read_application_log"
-	OpControlApplication          = "control_application"
-	OpReconcileApplications       = "reconcile_applications"
-	OpMigrateSubscriptionAccount  = "migrate_subscription_account"
-	OpCleanupLegacyHomes          = "cleanup_legacy_homes"
-	OpTeardownSubscription        = "teardown_subscription"
-	OpEnsureFTPS                  = "ensure_ftps"
-	OpFTPSStatus                  = "ftps_status"
-	OpReadSiteLog                 = "read_site_log"
-	OpRunScheduledTask            = "run_scheduled_task"
-	OpEnsureValkey                = "ensure_valkey"
-	OpValkeyStatus                = "valkey_status"
-	OpEnsureGitRepository         = "ensure_git_repository"
-	OpEnsureProtectedDirectories  = "ensure_protected_directories"
-	OpRunStagingOperation         = "run_staging_operation"
-	OpDeployPHPRelease            = "deploy_php_release"
-	OpRollbackPHPRelease          = "rollback_php_release"
-	OpReconcilePHPApplication     = "reconcile_php_application"
-	OpReconcilePHPWorkers         = "reconcile_php_workers"
-	OpRunWordPress                = "run_wordpress"
+	OpPing                       = "ping"
+	OpReloadService              = "reload_service"
+	OpCreateSystemUser           = "create_system_user"
+	OpCreateSite                 = "create_site"
+	OpIssueCert                  = "issue_cert"
+	OpInstallCustomCert          = "install_custom_cert"
+	OpCreateDatabase             = "create_database"
+	OpCreateBackup               = "create_backup"
+	OpDeleteBackup               = "delete_backup"
+	OpRestoreBackup              = "restore_backup"
+	OpConfigureWebmail           = "configure_webmail"
+	OpConfigureDNSZone           = "configure_dns_zone"
+	OpReconcileSystem            = "reconcile_system"
+	OpSetHostingState            = "set_hosting_state"
+	OpApplySiteRuntime           = "apply_site_runtime"
+	OpCollectUsage               = "collect_usage"
+	OpRuntimeCapabilities        = "runtime_capabilities"
+	OpListFiles                  = "list_files"
+	OpSearchFiles                = "search_files"
+	OpReadFile                   = "read_file"
+	OpWriteFile                  = "write_file"
+	OpCreateFileEntry            = "create_file_entry"
+	OpCopyFiles                  = "copy_files"
+	OpMoveFiles                  = "move_files"
+	OpDeleteFiles                = "delete_files"
+	OpArchiveFiles               = "archive_files"
+	OpExtractArchive             = "extract_archive"
+	OpSetFileMode                = "set_file_mode"
+	OpImportFileTransfer         = "import_file_transfer"
+	OpExportFileTransfer         = "export_file_transfer"
+	OpEnsureSubscriptionAccount  = "ensure_subscription_account"
+	OpApplyScheduledTasks        = "apply_scheduled_tasks"
+	OpConfigureMail              = "configure_mail"
+	OpCollectMailQueue           = "collect_mail_queue"
+	OpGetMailStatus              = "get_mail_status"
+	OpMigrateSubscriptionAccount = "migrate_subscription_account"
+	OpCleanupLegacyHomes         = "cleanup_legacy_homes"
+	OpTeardownSubscription       = "teardown_subscription"
+	OpEnsureFTPS                 = "ensure_ftps"
+	OpFTPSStatus                 = "ftps_status"
+	OpReadSiteLog                = "read_site_log"
+	OpRunScheduledTask           = "run_scheduled_task"
+	OpEnsureValkey               = "ensure_valkey"
+	OpValkeyStatus               = "valkey_status"
+	OpEnsureGitRepository        = "ensure_git_repository"
+	OpEnsureProtectedDirectories = "ensure_protected_directories"
+	OpRunStagingOperation        = "run_staging_operation"
+	OpDeployPHPRelease           = "deploy_php_release"
+	OpRollbackPHPRelease         = "rollback_php_release"
+	OpReconcilePHPApplication    = "reconcile_php_application"
+	OpReconcilePHPWorkers        = "reconcile_php_workers"
+	OpRunWordPress               = "run_wordpress"
 )
 
 type TeardownSubscriptionReq struct {
@@ -97,18 +91,12 @@ type TeardownSubscriptionReq struct {
 	PHPApplicationIDs   []int64                 `json:"php_application_ids,omitempty"`
 	PHPWorkerIDs        []int64                 `json:"php_worker_ids,omitempty"`
 	PHPDeployments      []TeardownPHPDeployment `json:"php_deployments,omitempty"`
-	Applications        []TeardownApplication   `json:"applications,omitempty"`
 	ValkeyPresent       bool                    `json:"valkey_present,omitempty"`
 }
 
 type TeardownPHPDeployment struct {
 	SiteID       int64 `json:"site_id"`
 	DeploymentID int64 `json:"deployment_id"`
-}
-
-type TeardownApplication struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
 }
 
 type TeardownSubscriptionResult struct {
@@ -721,14 +709,13 @@ type PlanPermissions struct {
 }
 
 type PlanServicePresets struct {
-	SchemaVersion int                `json:"schema_version"`
-	Hosting       HostingPreset      `json:"hosting"`
-	PHP           PHPPreset          `json:"php"`
-	Mail          MailPreset         `json:"mail"`
-	DNS           DNSPreset          `json:"dns"`
-	Performance   PerformancePreset  `json:"performance"`
-	Logs          LogsPreset         `json:"logs"`
-	Applications  ApplicationsPreset `json:"applications"`
+	SchemaVersion int               `json:"schema_version"`
+	Hosting       HostingPreset     `json:"hosting"`
+	PHP           PHPPreset         `json:"php"`
+	Mail          MailPreset        `json:"mail"`
+	DNS           DNSPreset         `json:"dns"`
+	Performance   PerformancePreset `json:"performance"`
+	Logs          LogsPreset        `json:"logs"`
 }
 
 type HostingPreset struct {
@@ -771,11 +758,6 @@ type LogsPreset struct {
 	RotationEnabled   bool   `json:"rotation_enabled"`
 	RetentionDays     int    `json:"retention_days"`
 	StatisticsEnabled bool   `json:"statistics_enabled"`
-}
-
-type ApplicationsPreset struct {
-	CatalogEnabled bool     `json:"catalog_enabled"`
-	Allowed        []string `json:"allowed"`
 }
 
 type SubscriptionUsage struct {
@@ -836,30 +818,23 @@ type SiteUsageResult struct {
 }
 
 type CollectUsageResult struct {
-	Sites          []SiteUsageResult `json:"sites"`
-	AccountBytes   int64             `json:"account_bytes"`
-	ContainerBytes int64             `json:"container_bytes"`
-	DatabaseBytes  int64             `json:"database_bytes"`
+	Sites         []SiteUsageResult `json:"sites"`
+	AccountBytes  int64             `json:"account_bytes"`
+	DatabaseBytes int64             `json:"database_bytes"`
 }
 
 type RuntimeCapabilities struct {
-	ACMEAvailable        bool                   `json:"acme_available"`
-	GoAccessAvailable    bool                   `json:"goaccess_available"`
-	GoAccessVersion      string                 `json:"goaccess_version,omitempty"`
-	PHPVersions          []string               `json:"php_versions"`
-	PHPRuntimes          []PHPRuntimeCapability `json:"php_runtimes,omitempty"`
-	ComposerAvailable    bool                   `json:"composer_available"`
-	ComposerVersion      string                 `json:"composer_version,omitempty"`
-	WPCLIAvailable       bool                   `json:"wp_cli_available"`
-	WPCLIVersion         string                 `json:"wp_cli_version,omitempty"`
-	DiskQuota            bool                   `json:"disk_quota"`
-	PodmanVersion        string                 `json:"podman_version,omitempty"`
-	RootlessPodman       bool                   `json:"rootless_podman"`
-	SubordinateIDSupport bool                   `json:"subordinate_id_support"`
-	CgroupVersion        int                    `json:"cgroup_version"`
-	ApplicationHealth    []string               `json:"application_health_checks,omitempty"`
-	ApplicationPortFrom  int                    `json:"application_port_from,omitempty"`
-	ApplicationPortTo    int                    `json:"application_port_to,omitempty"`
+	ACMEAvailable     bool                   `json:"acme_available"`
+	GoAccessAvailable bool                   `json:"goaccess_available"`
+	GoAccessVersion   string                 `json:"goaccess_version,omitempty"`
+	PHPVersions       []string               `json:"php_versions"`
+	PHPRuntimes       []PHPRuntimeCapability `json:"php_runtimes,omitempty"`
+	ComposerAvailable bool                   `json:"composer_available"`
+	ComposerVersion   string                 `json:"composer_version,omitempty"`
+	WPCLIAvailable    bool                   `json:"wp_cli_available"`
+	WPCLIVersion      string                 `json:"wp_cli_version,omitempty"`
+	DiskQuota         bool                   `json:"disk_quota"`
+	ValkeyAvailable   bool                   `json:"valkey_available"`
 }
 
 type AddonPlan struct {

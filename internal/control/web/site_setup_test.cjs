@@ -26,6 +26,15 @@ function harness(responses, options = {}) {
   return {unmount:()=>context.testLifecycle.unmount(panel),init:()=>context.initSiteSetupProgress(dialog),begin,tick,panel,requests,navigations,nodes,timers,dialog,data,setTime:value=>{now=value;},close:()=>{closed=true;dialog.open=false;dialog.close?.();},get closed(){return closed;}};
 }
 
+test('setup rechecks and SSL retries preserve the next tool in support view', () => {
+  const h = harness([]);
+  const base = '/support/customers/88/sites/7/setup';
+  h.data.status_url = base + '/status?next=git';
+  h.begin();
+  assert.equal(h.nodes['[data-np-setup-check]'].href, base + '?next=git');
+  assert.equal(h.nodes['[data-np-setup-retry]'].action, base + '/retry-ssl?next=git');
+});
+
 test('queued setup waits and redirects only to the ready child',async()=>{
   const h=harness([{ok:true,site_id:7,state:'pending',message:'Applying DNS',steps:[]},{ok:true,site_id:7,state:'ready',message:'Created',steps:[],redirect:'/sites/7?tab=overview'}]);
   h.begin();assert.equal(h.navigations.length,0);await h.tick();assert.equal(h.navigations.length,0);await h.tick();assert.equal(new URL(h.navigations[0]).pathname,'/sites/7');assert(h.requests.every(r=>r.init.method==='GET'));

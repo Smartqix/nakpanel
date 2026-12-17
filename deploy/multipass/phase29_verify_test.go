@@ -34,7 +34,7 @@ func TestPhase29VerifierCoversTheReliabilityGate(t *testing.T) {
 		"common.sh",
 		`VM_NAME="${NAKPANEL_MULTIPASS_VM}"`,
 		`IMAGE="${NAKPANEL_MULTIPASS_IMAGE}"`,
-		"phase28-verify.sh",
+		"native-hosting-verify.sh",
 		// Upgrade leg with both rollback drills.
 		"deploy/install/install.sh --yes",
 		"NAKPANEL_INSTALL_FAULT=before-migrate",

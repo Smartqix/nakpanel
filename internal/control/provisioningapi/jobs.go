@@ -119,9 +119,6 @@ const accountChildJobPredicate = `(
 		JOIN sites site ON site.id=zone.site_id
 		WHERE site.subscription_id=$1::bigint
 	))
-	OR (j.kind='converge_application' AND j.args->>'application_id' IN (
-		SELECT id::text FROM application_instances WHERE subscription_id=$1::bigint
-	))
 	OR (j.kind IN ('deploy_php_release','rollback_php_release','reconcile_php_application','reconcile_php_workers')
 		AND j.args->>'application_id' IN (
 			SELECT id::text FROM php_applications WHERE subscription_id=$1::bigint
@@ -265,23 +262,6 @@ WHERE deployment.subscription_id=$1 ORDER BY deployment.id`, subscriptionID)
 	if err = w.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM valkey_instances WHERE subscription_id=$1)`, subscriptionID).Scan(&snapshot.ValkeyPresent); err != nil {
 		return err
 	}
-	applicationRows, err := w.db.QueryContext(ctx, `SELECT id,name FROM application_instances WHERE subscription_id=$1 ORDER BY id`, subscriptionID)
-	if err != nil {
-		return err
-	}
-	for applicationRows.Next() {
-		var application types.TeardownApplication
-		if err = applicationRows.Scan(&application.ID, &application.Name); err != nil {
-			applicationRows.Close()
-			return err
-		}
-		snapshot.Applications = append(snapshot.Applications, application)
-	}
-	if err = applicationRows.Err(); err != nil {
-		applicationRows.Close()
-		return err
-	}
-	applicationRows.Close()
 	backupPaths, err := stringColumn(ctx, w.db, `SELECT archive_path FROM backups WHERE subscription_id=$1 AND archive_path<>'' ORDER BY id`, subscriptionID)
 	if err != nil {
 		return err
@@ -320,7 +300,6 @@ WHERE deployment.subscription_id=$1 ORDER BY deployment.id`, subscriptionID)
 		`DELETE FROM ftp_accounts WHERE subscription_id=$1`,
 		`DELETE FROM valkey_instances WHERE subscription_id=$1`,
 		`DELETE FROM scheduled_tasks WHERE subscription_id=$1`,
-		`DELETE FROM application_instances WHERE subscription_id=$1`,
 		`DELETE FROM mail_domains WHERE subscription_id=$1`,
 		`DELETE FROM databases WHERE subscription_id=$1`,
 		`DELETE FROM sites WHERE subscription_id=$1`,

@@ -806,7 +806,7 @@ func TestRequiredSecurityGateUsesDisposableHostedRunnerWithoutSkippingBuildFailu
 		t.Fatal("strict build dependency or reusable hosted preparation missing")
 	}
 	last := -1
-	for _, script := range []string{"current-install-verify.sh", "phase28-verify.sh", "security-verify.sh", "phase29-verify.sh"} {
+	for _, script := range []string{"current-install-verify.sh", "native-hosting-verify.sh", "security-verify.sh", "phase29-verify.sh"} {
 		next := strings.Index(sequence, script)
 		if next <= last {
 			t.Fatalf("required security/reliability sequence omitted or reordered %s", script)

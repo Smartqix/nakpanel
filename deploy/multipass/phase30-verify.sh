@@ -831,8 +831,9 @@ curl --connect-timeout 5 --max-time 30 -sk --fail -b "${tmpdir}/admin.cookies" "
 MANAGED_APPLICATION_HTML="$(curl --connect-timeout 5 --max-time 30 -sk --fail \
   -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/sites/${managed_site_id}/applications")"
 curl --connect-timeout 5 --max-time 30 -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/tools-settings/php" -o "${tmpdir}/php-runtime.html"
-curl --connect-timeout 5 --max-time 30 -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/tools-settings/applications" -o "${tmpdir}/application-catalog.html"
 curl --connect-timeout 5 --max-time 30 -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/service-plans/${plan_id}" -o "${tmpdir}/plan.html"
+curl --connect-timeout 5 --max-time 30 -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/sites/${classic_site_id}/wordpress" -o "${tmpdir}/wordpress.html"
+grep -Fq 'WordPress Toolkit' "${tmpdir}/wordpress.html" || fail "Classic WordPress Toolkit missing"
 for marker in 'PHP Application' 'Classic'; do grep -Fq "${marker}" "${tmpdir}/classic-app.html" || fail "Classic PHP UI is missing ${marker}"; done
 for marker in 'PHP Application' 'Managed' 'Workers'; do grep -Fq "${marker}" <<<"${MANAGED_APPLICATION_HTML}" || fail "Managed PHP UI is missing ${marker}"; done
 # Runtime inventory is provider-only and must expose detailed readiness.
@@ -845,15 +846,9 @@ done
 grep -Eq "Composer ${EXPECTED_COMPOSER_VERSION//./\.}([[:space:]<]|$)" "${tmpdir}/php-runtime.html" || fail "runtime inventory is missing the selected Composer version"
 grep -Eq "WP-CLI ${EXPECTED_WPCLI_VERSION//./\.}([[:space:]<]|$)" "${tmpdir}/php-runtime.html" || fail "runtime inventory is missing the selected WP-CLI version"
 for marker in 'Managed PHP deployments' 'PHP workers'; do grep -Fq "${marker}" "${tmpdir}/plan.html" || fail "plan controls are missing ${marker}"; done
-for marker in 'Provider Application Catalog' 'OCI catalog' 'value="oci"' 'WordPress Toolkit live in their domain workspaces' 'Node.js and Python adapters remain unavailable'; do
-  grep -Fq "${marker}" "${tmpdir}/application-catalog.html" || fail "application catalog boundary is missing ${marker}"
-done
-for stale_promise in 'Deploy WordPress' 'Node.js application' 'Python application'; do
+for stale_promise in 'Deploy container' 'Provider Application Catalog' 'Deploy WordPress' 'Node.js application' 'Python application'; do
   if grep -Fq "${stale_promise}" <<<"${MANAGED_APPLICATION_HTML}"; then
     fail "PHP application UI advertises stale runtime promise: ${stale_promise}"
-  fi
-  if grep -Fq "${stale_promise}" "${tmpdir}/application-catalog.html"; then
-    fail "application catalog advertises stale runtime promise: ${stale_promise}"
   fi
 done
 

@@ -397,7 +397,7 @@ func TestPlanPHPVersionsRawShapesPostgreSQL(t *testing.T) {
 		{"sparse", `UPDATE plan_service_presets SET hosting='{}',php='{}',mail='{"future":{"keep":null}}' WHERE plan_id=$1`, false},
 		{"missing presets", `DELETE FROM plan_service_presets WHERE plan_id=$1`, false},
 		{"legacy mirrors", `UPDATE plan_service_presets SET php=jsonb_build_object('allowed_versions',(SELECT php_allowlist FROM plans WHERE id=$1),'default_version',(SELECT default_php_version FROM plans WHERE id=$1),'unknown',NULL) WHERE plan_id=$1`, false},
-		{"malformed PHP container", `UPDATE plans SET hosting_policy=jsonb_set(hosting_policy,'{php}','null') WHERE id=$1`, true},
+		{"malformed PHP settings", `UPDATE plans SET hosting_policy=jsonb_set(hosting_policy,'{php}','null') WHERE id=$1`, true},
 		{"contradictory hosting mirror", `UPDATE plan_service_presets SET hosting=hosting||'{"allowed_php_versions":["9.9"],"default_php_version":"9.9"}' WHERE plan_id=$1`, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -175,7 +175,6 @@ func main() {
 		DatabaseAdmin:              databaseAdminManager,
 		DatabaseManager:            databaseManager,
 		DNSTemplates:               dnsTemplateManager,
-		ApplicationLogs:            agentCapabilities,
 		PHPApplications:            phpApplicationManager,
 		WordPress:                  wordpressManager,
 		MailImports:                mailImportManager,
@@ -288,15 +287,12 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	river.AddWorker(workers, convergenceWorker)
 	configureMailWorker := provision.NewConfigureMailWorker(db, agent, serverAdminStore)
 	river.AddWorker(workers, configureMailWorker)
-	river.AddWorker(workers, controlquota.NewConvergeApplicationWorker(db, agent, serverAdminStore))
 	river.AddWorker(workers, controlquota.NewStagingOperationWorker(db, agent))
 	scheduledTaskSweepWorker := controlquota.NewSweepScheduledTasksWorker(db)
 	river.AddWorker(workers, scheduledTaskSweepWorker)
 	river.AddWorker(workers, controlquota.NewRunScheduledTaskWorker(db, agent))
 	pendingConvergenceWorker := controlquota.NewConvergePendingSubscriptionsWorker(db)
 	river.AddWorker(workers, pendingConvergenceWorker)
-	applicationReconcileWorker := controlquota.NewReconcileApplicationsWorker(db, agent)
-	river.AddWorker(workers, applicationReconcileWorker)
 	migrationSweepWorker := controlquota.NewSweepLegacyAccountMigrationsWorker(db)
 	migrationWorker := controlquota.NewMigrateSubscriptionAccountWorker(db, agent)
 	cleanupSweepWorker := controlquota.NewSweepLegacyAccountCleanupWorker(db)
@@ -384,9 +380,6 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 			river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) {
 				return controlquota.ConvergePendingSubscriptionsArgs{}, nil
 			}, &river.PeriodicJobOpts{RunOnStart: true}),
-			river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) {
-				return controlquota.ReconcileApplicationsArgs{}, nil
-			}, &river.PeriodicJobOpts{RunOnStart: true}),
 			river.NewPeriodicJob(river.PeriodicInterval(5*time.Minute), func() (river.JobArgs, *river.InsertOpts) {
 				return controlquota.NewConfigureMailArgs(), nil
 			}, &river.PeriodicJobOpts{RunOnStart: true}),
@@ -438,7 +431,6 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	removalService.SetRiverClient(client)
 	removalShared.SetRiverClient(client)
 	pendingConvergenceWorker.SetRiverClient(client)
-	applicationReconcileWorker.SetRiverClient(client)
 	migrationSweepWorker.SetRiverClient(client)
 	cleanupSweepWorker.SetRiverClient(client)
 	migrationWorker.SetRiverClient(client)

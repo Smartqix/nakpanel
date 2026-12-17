@@ -102,7 +102,7 @@ for (const variant of ['np-drawer', 'np-mail-dialog']) test(variant + ' error re
     {name:'resource_id',type:'hidden',value:'12'}, {name:'enabled',type:'checkbox',value:'true',checked:false},
     {name:'destinations',type:'select-multiple',multiple:true,options:[{value:'a',selected:true},{value:'b',selected:false}]},
     {name:'environment',type:'textarea',value:'{"MODE":"production"}'},
-    {name:'secrets',type:'textarea',value:'private-container-value'},
+    {name:'secrets',type:'textarea',value:'private-service-value'},
     {name:'relay_password',type:'text',value:'revealed-private-password'}
   ];
   const changed = [];
@@ -113,7 +113,7 @@ for (const variant of ['np-drawer', 'np-mail-dialog']) test(variant + ' error re
   const form = {elements:fields, closest: selector => dialog.matches(selector) ? dialog : null};
   const snapshot = f.controller.capture(form);
   assert.ok(!JSON.stringify(snapshot).includes('secret')); assert.ok(!JSON.stringify(snapshot).includes('old-csrf'));
-  assert.ok(!JSON.stringify(snapshot).includes('private-container-value'));
+  assert.ok(!JSON.stringify(snapshot).includes('private-service-value'));
   assert.ok(!JSON.stringify(snapshot).includes('revealed-private-password'));
   // Shell drawers survive swaps, including their original sensitive controls.
   fields[0].value = ''; fields[3].value = 'fresh-csrf'; fields[4].value = ''; fields[5].checked = true;

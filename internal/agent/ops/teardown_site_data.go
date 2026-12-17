@@ -44,7 +44,6 @@ func (p *SiteTeardownProvisioner) removalArtifacts(req types.TeardownSiteReq) ([
 			removalArtifact{root: paths.ACMEChallengeRoot, path: plan.ACMEWebroot, directory: true},
 			removalArtifact{root: paths.NginxCacheDir, path: plan.NginxCachePath, directory: true},
 			removalArtifact{root: paths.NginxProtectedDir, path: filepath.Dir(plan.NginxProtectedConfig), directory: true},
-			removalArtifact{root: filepath.Dir(paths.NginxProtectedDir), path: plan.NginxApplicationConfig},
 			removalArtifact{root: opts.GitRoot, path: filepath.Join(opts.GitRoot, "site-"+siteRemovalID(item.SiteID)), directory: true},
 		)
 		legacyPlans, err := legacySiteCleanupPlans(types.SiteIdentity{Username: item.Username, Domain: item.Domain}, item.PHPVersion, paths)
@@ -79,8 +78,6 @@ func (p *SiteTeardownProvisioner) removalArtifacts(req types.TeardownSiteReq) ([
 		for _, path := range reports {
 			artifacts = append(artifacts, removalArtifact{root: opts.StatisticsRoot, path: path, directory: true})
 		}
-		appConfigRoot := filepath.Dir(plan.NginxApplicationConfig)
-		artifacts = append(artifacts, removalArtifact{root: appConfigRoot, path: filepath.Join(appConfigRoot, "site-"+siteRemovalID(item.SiteID)+".d"), directory: true}, removalArtifact{root: appConfigRoot, path: filepath.Join(appConfigRoot, "site-"+siteRemovalID(item.SiteID)+".domain")})
 	}
 	for _, resource := range req.Snapshot.Resources {
 		switch resource.Kind {
@@ -88,8 +85,6 @@ func (p *SiteTeardownProvisioner) removalArtifacts(req types.TeardownSiteReq) ([
 			artifacts = append(artifacts, removalArtifact{root: opts.PHPApplicationStateRoot, path: filepath.Join(opts.PHPApplicationStateRoot, "app-"+siteRemovalID(resource.ID)), directory: true}, removalArtifact{root: paths.SystemdUnitDir, path: filepath.Join(paths.SystemdUnitDir, fmt.Sprintf("nakpanel-php-app-%d.slice", resource.ID))})
 		case "git":
 			artifacts = append(artifacts, removalArtifact{root: opts.PHPApplicationStateRoot, path: filepath.Join(opts.PHPApplicationStateRoot, "repositories", siteRemovalID(resource.ID)+".site")})
-		case "application":
-			artifacts = append(artifacts, removalArtifact{root: opts.ContainerStateRoot, path: filepath.Join(opts.ContainerStateRoot, "sub-"+siteRemovalID(req.SubscriptionID), "apps", siteRemovalID(resource.ID)), directory: true})
 		case "staging":
 			if resource.ParentID <= 0 {
 				return nil, errors.New("staging journal has no validated destination")
@@ -152,7 +147,7 @@ func (p *SiteTeardownProvisioner) excludeSurvivingArtifacts(req types.TeardownSi
 				return nil, errors.New("surviving website paths cannot be verified")
 			}
 		}
-		for _, path := range []string{plan.NginxConfig, plan.NginxEnabled, plan.NginxPolicyConfig, plan.NginxCachePath, plan.NginxProtectedConfig, plan.NginxApplicationConfig, plan.PHPFPMConfig, plan.PHPFPMSocket} {
+		for _, path := range []string{plan.NginxConfig, plan.NginxEnabled, plan.NginxPolicyConfig, plan.NginxCachePath, plan.NginxProtectedConfig, plan.PHPFPMConfig, plan.PHPFPMSocket} {
 			protected[path] = true
 		}
 		for _, version := range historicalPHPVersions(p.options.Paths.HomeRoot) {
@@ -239,7 +234,7 @@ func validateRemovalArtifact(artifact removalArtifact) error {
 	return nil
 }
 func (p *SiteTeardownProvisioner) validateRemovalArtifacts(ctx context.Context, req types.TeardownSiteReq, checkpoints []string) error {
-	for _, root := range []string{p.options.Paths.HomeRoot, p.options.CertRoot, p.options.GitRoot, p.options.StagingRoot, p.options.TaskStateRoot, p.options.PHPApplicationStateRoot, p.options.ContainerStateRoot, p.options.ContainerRuntimeRoot, p.options.StatisticsRoot} {
+	for _, root := range []string{p.options.Paths.HomeRoot, p.options.CertRoot, p.options.GitRoot, p.options.StagingRoot, p.options.TaskStateRoot, p.options.PHPApplicationStateRoot, p.options.StatisticsRoot} {
 		if !filepath.IsAbs(root) || root == string(filepath.Separator) {
 			return errors.New("unsafe website removal state root")
 		}
@@ -299,9 +294,6 @@ func (p *SiteTeardownProvisioner) validateRemovalArtifacts(ctx context.Context, 
 }
 func (p *SiteTeardownProvisioner) removeHostingArtifacts(ctx context.Context, req types.TeardownSiteReq, journalPath string, journal *siteRemovalJournal) error {
 	if err := p.removeSelectedDatabases(ctx, req, journalPath, journal); err != nil {
-		return err
-	}
-	if err := p.removalContainers(ctx, req, journalPath, journal, true); err != nil {
 		return err
 	}
 	artifacts, err := p.removalArtifacts(req)

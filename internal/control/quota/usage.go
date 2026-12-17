@@ -168,7 +168,7 @@ collected_at=EXCLUDED.collected_at,last_error=''`,
 	}
 	usage := types.SubscriptionUsage{SubscriptionID: subscriptionID, PeriodStart: period,
 		SiteBytes: result.AccountBytes, DatabaseBytes: result.DatabaseBytes, BackupBytes: backupBytes,
-		DiskBytes:    result.AccountBytes + result.ContainerBytes + result.DatabaseBytes + backupBytes,
+		DiskBytes:    result.AccountBytes + result.DatabaseBytes + backupBytes,
 		TrafficBytes: previousTraffic + trafficDelta,
 		Complete:     true, CollectedAt: now}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO subscription_usage_current

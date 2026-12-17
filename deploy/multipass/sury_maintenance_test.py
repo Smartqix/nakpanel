@@ -17,7 +17,7 @@ from unittest.mock import patch
 HERE = Path(__file__).resolve().parent
 HELPER = HERE / 'sury-maintenance-drill.py'
 MODE = 'SAME_VERSION_REINSTALL_AND_FAILED_CONFIGURATION_RECOVERY'
-GATES = ['bundle','fresh-install','inventory','phase28','valkey-platform','security','phase29','phase30','phase31','phase32','internal-tools','mail-workspace','phase33','phase34','domain-removal','release-artifacts']
+GATES = ['bundle','fresh-install','inventory','native-hosting','valkey-platform','security','phase29','phase30','phase31','phase32','internal-tools','mail-workspace','phase33','phase34','domain-removal','release-artifacts']
 
 class MaintenanceTests(unittest.TestCase):
     def test_failed_remote_retains_reviewed_locations_without_private_values(self):

@@ -97,47 +97,14 @@ func TestEnsureSiteBelongsTxRejectsCrossSubscriptionDomain(t *testing.T) {
 	}
 }
 
-func TestEnsureApplicationIdentityRejectsSiteOrNameMutation(t *testing.T) {
-	for _, input := range []types.ApplicationInput{
-		{ID: 7, SiteID: 50, Name: "stable-name"},
-		{ID: 7, SiteID: 49, Name: "renamed"},
-	} {
-		db, mock, err := sqlmock.New()
-		if err != nil {
-			t.Fatal(err)
-		}
-		mock.ExpectBegin()
-		tx, err := db.BeginTx(context.Background(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		mock.ExpectQuery(`SELECT site_id,name FROM application_instances`).
-			WithArgs(int64(7), int64(83)).
-			WillReturnRows(sqlmock.NewRows([]string{"site_id", "name"}).AddRow(int64(49), "stable-name"))
-		err = ensureApplicationIdentityTx(context.Background(), tx, 83, input)
-		if err == nil || !strings.Contains(err.Error(), "cannot be changed") {
-			t.Fatalf("ensureApplicationIdentityTx(%+v) error = %v", input, err)
-		}
-		mock.ExpectRollback()
-		_ = tx.Rollback()
-		if err := mock.ExpectationsWereMet(); err != nil {
-			t.Fatal(err)
-		}
-		_ = db.Close()
-	}
-}
-
 func TestDeleteExternalServicesMarksCleanupBeforeConvergence(t *testing.T) {
 	for _, test := range []struct {
-		name                  string
-		query                 string
-		returning             bool
-		convergesSubscription bool
-		call                  func(*SQLStore) error
+		name  string
+		query string
+		call  func(*SQLStore) error
 	}{
-		{name: "mail", query: `UPDATE mail_domains SET enabled=false,delete_requested=true`, convergesSubscription: true, call: func(store *SQLStore) error { return store.DeleteMailDomain(context.Background(), 83, 7) }},
-		{name: "application", query: `UPDATE application_instances`, returning: true, call: func(store *SQLStore) error { return store.DeleteApplication(context.Background(), 83, 7) }},
-		{name: "ftp", query: `DELETE FROM ftp_accounts`, convergesSubscription: true, call: func(store *SQLStore) error { return store.DeleteFTPAccount(context.Background(), 83, 7) }},
+		{name: "mail", query: `UPDATE mail_domains SET enabled=false,delete_requested=true`, call: func(store *SQLStore) error { return store.DeleteMailDomain(context.Background(), 83, 7) }},
+		{name: "ftp", query: `DELETE FROM ftp_accounts`, call: func(store *SQLStore) error { return store.DeleteFTPAccount(context.Background(), 83, 7) }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db, mock, err := sqlmock.New()
@@ -151,17 +118,10 @@ func TestDeleteExternalServicesMarksCleanupBeforeConvergence(t *testing.T) {
 				WithArgs(int64(83)).
 				WillReturnRows(sqlmock.NewRows([]string{"subscription_status", "customer_status", "reseller_id"}).
 					AddRow("active", "active", nil))
-			if test.returning {
-				mock.ExpectQuery(test.query).WithArgs(int64(7), int64(83)).
-					WillReturnRows(sqlmock.NewRows([]string{"desired_revision"}).AddRow(int64(5)))
-			} else {
-				mock.ExpectExec(test.query).WithArgs(int64(7), int64(83)).WillReturnResult(sqlmock.NewResult(0, 1))
-			}
-			if test.convergesSubscription {
-				mock.ExpectQuery(`UPDATE subscription_system_accounts\s+SET desired_revision=desired_revision\+1`).
-					WithArgs(int64(83)).
-					WillReturnRows(sqlmock.NewRows([]string{"desired_revision"}).AddRow(int64(4)))
-			}
+			mock.ExpectExec(test.query).WithArgs(int64(7), int64(83)).WillReturnResult(sqlmock.NewResult(0, 1))
+			mock.ExpectQuery(`UPDATE subscription_system_accounts\s+SET desired_revision=desired_revision\+1`).
+				WithArgs(int64(83)).
+				WillReturnRows(sqlmock.NewRows([]string{"desired_revision"}).AddRow(int64(4)))
 			mock.ExpectCommit()
 			if err := test.call(NewSQLStore(db)); err != nil {
 				t.Fatal(err)

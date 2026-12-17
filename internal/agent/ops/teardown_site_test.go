@@ -30,7 +30,7 @@ func newSiteTeardownFixture(t *testing.T) siteTeardownFixture {
 	paths := SitePathConfig{HomeRoot: filepath.Join(root, "home"), NginxAvailableDir: filepath.Join(root, "nginx", "available"), NginxEnabledDir: filepath.Join(root, "nginx", "enabled"), NginxConfDir: filepath.Join(root, "nginx", "conf.d"), NginxLogDir: filepath.Join(root, "logs", "nginx"), NginxCacheDir: filepath.Join(root, "cache"), NginxProtectedDir: filepath.Join(root, "nginx", "protected"), ACMEChallengeRoot: filepath.Join(root, "acme"), PHPFPMPoolDir: filepath.Join(root, "php", "pools"), PHPFPMDedicatedDir: filepath.Join(root, "php", "sites"), PHPFPMDedicatedRunDir: filepath.Join(root, "run", "php"), PHPFPMLogDir: filepath.Join(root, "logs", "php"), SystemdUnitDir: filepath.Join(root, "systemd")}
 	registry := NewSiteIdentityRegistry(filepath.Join(root, "identities"))
 	runner := &teardownRunner{outputs: map[string][]byte{"systemctl": []byte("LoadState=loaded\nActiveState=active\n")}}
-	opts := SiteTeardownOptions{Paths: paths, IdentityRegistry: registry, Runner: runner, CertRoot: filepath.Join(root, "certs"), GitRoot: filepath.Join(root, "git"), StagingRoot: filepath.Join(root, "staging"), TaskStateRoot: filepath.Join(root, "tasks"), PHPApplicationStateRoot: filepath.Join(root, "php-applications"), ContainerStateRoot: filepath.Join(root, "containers"), ContainerRuntimeRoot: filepath.Join(root, "container-run"), StatisticsRoot: filepath.Join(root, "statistics")}
+	opts := SiteTeardownOptions{Paths: paths, IdentityRegistry: registry, Runner: runner, CertRoot: filepath.Join(root, "certs"), GitRoot: filepath.Join(root, "git"), StagingRoot: filepath.Join(root, "staging"), TaskStateRoot: filepath.Join(root, "tasks"), PHPApplicationStateRoot: filepath.Join(root, "php-applications"), StatisticsRoot: filepath.Join(root, "statistics")}
 	fixture := siteTeardownFixture{opts: opts, runner: runner}
 	identities := []types.SiteIdentity{{SiteID: 1, SubscriptionID: 2, Username: "nps2", Domain: "primary.test"}, {SiteID: 2, SubscriptionID: 2, Username: "nps2", Domain: "addon.test"}, {SiteID: 3, SubscriptionID: 3, Username: "nps3", Domain: "foreign.test"}}
 	if err := registry.WithCreation(context.Background(), identities, func(context.Context) error { return nil }); err != nil {
@@ -60,7 +60,7 @@ func newSiteTeardownFixture(t *testing.T) siteTeardownFixture {
 			fixture.foreign = plan
 		}
 	}
-	for _, path := range []string{filepath.Join(paths.HomeRoot, "nps2", ".primary-access"), filepath.Join(opts.ContainerStateRoot, "sub-2", "data", "shared"), filepath.Join(root, "valkey", "sub-2", "config"), filepath.Join(root, "backups", "retained.tar.gz")} {
+	for _, path := range []string{filepath.Join(paths.HomeRoot, "nps2", ".primary-access"), filepath.Join(root, "valkey", "sub-2", "config"), filepath.Join(root, "backups", "retained.tar.gz")} {
 		writeRemovalFixture(t, path)
 		fixture.kept = append(fixture.kept, path)
 	}
@@ -160,27 +160,17 @@ func TestTeardownSiteDoesNotDeleteBeforeServicesStop(t *testing.T) {
 
 func TestTeardownSiteStopsOnlyApprovedUnits(t *testing.T) {
 	fixture := newSiteTeardownFixture(t)
-	fixture.request.Snapshot.Resources = []types.SiteRemovalResource{{Kind: "php_application", ID: 10, SiteID: 2}, {Kind: "php_worker", ID: 20, SiteID: 2, ParentID: 10}, {Kind: "php_deployment", ID: 30, SiteID: 2, ParentID: 10}, {Kind: "application", ID: 40, SiteID: 2, Name: "test-app"}, {Kind: "application_generation", ID: 41, SiteID: 2, ParentID: 40, Revision: 1}, {Kind: "task", ID: 50, SiteID: 2}}
-	for _, unit := range []string{"nakpanel-php-worker@20.service", "nakpanel-php-worker@20-2.service", "nakpanel-php-worker@201.service", "nakpanel-php-fpm-candidate@2-30.service", "nakpanel-app-40-g1.service", "nakpanel-task-50.timer", "nakpanel-task-50.service"} {
+	fixture.request.Snapshot.Resources = []types.SiteRemovalResource{{Kind: "php_application", ID: 10, SiteID: 2}, {Kind: "php_worker", ID: 20, SiteID: 2, ParentID: 10}, {Kind: "php_deployment", ID: 30, SiteID: 2, ParentID: 10}, {Kind: "task", ID: 50, SiteID: 2}}
+	for _, unit := range []string{"nakpanel-php-worker@20.service", "nakpanel-php-worker@20-2.service", "nakpanel-php-worker@201.service", "nakpanel-php-fpm-candidate@2-30.service", "nakpanel-task-50.timer", "nakpanel-task-50.service"} {
 		writeRemovalFixture(t, filepath.Join(fixture.opts.Paths.SystemdUnitDir, unit))
 	}
 	if _, err := NewSiteTeardownProvisioner(fixture.opts).TeardownSite(context.Background(), fixture.request); err != nil {
 		t.Fatal(err)
 	}
-	for _, unit := range []string{"nakpanel-php-worker@20.service", "nakpanel-php-worker@20-2.service", "nakpanel-php-fpm-candidate@2-30.service", "nakpanel-app-40-g1.service", "nakpanel-task-50.timer", "nakpanel-task-50.service"} {
+	for _, unit := range []string{"nakpanel-php-worker@20.service", "nakpanel-php-worker@20-2.service", "nakpanel-php-fpm-candidate@2-30.service", "nakpanel-task-50.timer", "nakpanel-task-50.service"} {
 		if !fixture.runner.saw("systemctl", "disable", "--now", unit) {
 			t.Errorf("selected service not stopped: %s", unit)
 		}
-	}
-	foundContainerStop := false
-	for _, call := range fixture.runner.calls {
-		joined := strings.Join(call, " ")
-		if strings.Contains(joined, "/usr/bin/podman stop --ignore nakpanel-app-40-g1") {
-			foundContainerStop = true
-		}
-	}
-	if !foundContainerStop {
-		t.Fatal("candidate/unsupervised application container was not stopped")
 	}
 	if fixture.runner.saw("systemctl", "disable", "--now", "nakpanel-php-worker@201.service") {
 		t.Fatal("worker ID prefix confused with sibling ID")
@@ -221,15 +211,15 @@ func TestTeardownSiteRetryKeepsApprovalAndContentOnStopFailure(t *testing.T) {
 
 func TestTeardownSiteRemovesOnlySelectedRuntimeArtifacts(t *testing.T) {
 	fixture := newSiteTeardownFixture(t)
-	fixture.request.Snapshot.Resources = []types.SiteRemovalResource{{Kind: "php_application", ID: 10, SiteID: 2}, {Kind: "php_worker", ID: 20, SiteID: 2, ParentID: 10}, {Kind: "php_deployment", ID: 30, SiteID: 2, ParentID: 10}, {Kind: "application", ID: 40, SiteID: 2, Name: "test-app"}, {Kind: "application_generation", ID: 41, SiteID: 2, ParentID: 40, Revision: 1}, {Kind: "git", ID: 60, SiteID: 2}, {Kind: "staging", ID: 70, SiteID: 2, ParentID: 1}, {Kind: "statistics", ID: 2, SiteID: 2, Revision: 1}}
-	removed := []string{filepath.Join(fixture.opts.PHPApplicationStateRoot, "app-10", "environments", "environment.conf"), filepath.Join(fixture.opts.ContainerStateRoot, "sub-2", "apps", "40", "volumes", "data", "content"), filepath.Join(fixture.opts.GitRoot, "site-2", "deploy-key"), filepath.Join(fixture.opts.StatisticsRoot, "site-2-generation-1", "report.html"), filepath.Join(fixture.opts.StagingRoot, "site-1-operation-70-100.tar.gz"), filepath.Join(fixture.opts.Paths.NginxConfDir, "90-nakpanel-php-candidate-2-30.conf"), filepath.Join(fixture.opts.Paths.PHPFPMDedicatedRunDir, "candidate-2-30.sock"), filepath.Join(fixture.opts.Paths.NginxLogDir, filepath.Base(fixture.target.NginxAccessLog)+".1.gz")}
+	fixture.request.Snapshot.Resources = []types.SiteRemovalResource{{Kind: "php_application", ID: 10, SiteID: 2}, {Kind: "php_worker", ID: 20, SiteID: 2, ParentID: 10}, {Kind: "php_deployment", ID: 30, SiteID: 2, ParentID: 10}, {Kind: "git", ID: 60, SiteID: 2}, {Kind: "staging", ID: 70, SiteID: 2, ParentID: 1}, {Kind: "statistics", ID: 2, SiteID: 2, Revision: 1}}
+	removed := []string{filepath.Join(fixture.opts.PHPApplicationStateRoot, "app-10", "environments", "environment.conf"), filepath.Join(fixture.opts.GitRoot, "site-2", "deploy-key"), filepath.Join(fixture.opts.StatisticsRoot, "site-2-generation-1", "report.html"), filepath.Join(fixture.opts.StagingRoot, "site-1-operation-70-100.tar.gz"), filepath.Join(fixture.opts.Paths.NginxConfDir, "90-nakpanel-php-candidate-2-30.conf"), filepath.Join(fixture.opts.Paths.PHPFPMDedicatedRunDir, "candidate-2-30.sock"), filepath.Join(fixture.opts.Paths.NginxLogDir, filepath.Base(fixture.target.NginxAccessLog)+".1.gz")}
 	for _, path := range removed {
 		writeRemovalFixture(t, path)
 	}
 	if err := os.WriteFile(removed[0], []byte("runtime-test-secret"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	kept := []string{filepath.Join(fixture.opts.PHPApplicationStateRoot, "app-11", "environments", "environment.conf"), filepath.Join(fixture.opts.ContainerStateRoot, "sub-2", "apps", "401", "volumes", "data", "content"), filepath.Join(fixture.opts.StatisticsRoot, "site-21-generation-1", "report.html"), filepath.Join(fixture.opts.StagingRoot, "site-1-operation-71-100.tar.gz")}
+	kept := []string{filepath.Join(fixture.opts.PHPApplicationStateRoot, "app-11", "environments", "environment.conf"), filepath.Join(fixture.opts.StatisticsRoot, "site-21-generation-1", "report.html"), filepath.Join(fixture.opts.StagingRoot, "site-1-operation-71-100.tar.gz")}
 	for _, path := range kept {
 		writeRemovalFixture(t, path)
 	}

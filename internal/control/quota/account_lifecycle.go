@@ -13,7 +13,6 @@ import (
 	"time"
 
 	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
-	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
@@ -31,13 +30,6 @@ type ConvergeSubscriptionArgs struct {
 }
 
 type ConvergePendingSubscriptionsArgs struct{}
-type ReconcileApplicationsArgs struct{}
-type ConvergeApplicationArgs struct {
-	ApplicationID        int64 `json:"application_id" river:"unique"`
-	Revision             int64 `json:"revision" river:"unique"`
-	SubscriptionRevision int64 `json:"subscription_revision" river:"unique"`
-}
-
 type SweepLegacyAccountMigrationsArgs struct{}
 type SweepLegacyAccountCleanupArgs struct{}
 type MigrateSubscriptionAccountArgs struct {
@@ -81,14 +73,6 @@ func (ConvergePendingSubscriptionsArgs) InsertOpts() river.InsertOpts {
 	}}}
 }
 
-func (ReconcileApplicationsArgs) Kind() string { return "reconcile_applications" }
-func (ReconcileApplicationsArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: SystemQueue, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
-		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRetryable,
-		rivertype.JobStateRunning, rivertype.JobStateScheduled,
-	}}}
-}
-
 func (ConvergeSubscriptionArgs) Kind() string { return "converge_subscription" }
 func (ConvergeSubscriptionArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
@@ -99,7 +83,6 @@ func (ConvergeSubscriptionArgs) InsertOpts() river.InsertOpts {
 
 var mutationRevision atomic.Int64
 var subscriptionConvergenceLocks sync.Map
-var applicationConvergenceLocks sync.Map
 
 func lockSubscriptionConvergence(subscriptionID int64) func() {
 	return LockSubscriptionRuntime(subscriptionID)
@@ -109,13 +92,6 @@ func lockSubscriptionConvergence(subscriptionID int64) func() {
 // installation, so a captured pre-certificate snapshot cannot win afterward.
 func LockSubscriptionRuntime(subscriptionID int64) func() {
 	value, _ := subscriptionConvergenceLocks.LoadOrStore(subscriptionID, &sync.Mutex{})
-	mutex := value.(*sync.Mutex)
-	mutex.Lock()
-	return mutex.Unlock
-}
-
-func lockApplicationConvergence(applicationID int64) func() {
-	value, _ := applicationConvergenceLocks.LoadOrStore(applicationID, &sync.Mutex{})
 	mutex := value.(*sync.Mutex)
 	mutex.Lock()
 	return mutex.Unlock
@@ -170,18 +146,9 @@ func NewConfigureMailArgs() ConfigureMailArgs {
 	return ConfigureMailArgs{Revision: nextMutationRevision()}
 }
 
-func (ConvergeApplicationArgs) Kind() string { return "converge_application" }
-func (ConvergeApplicationArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: HeavyQueue, MaxAttempts: 3, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
-		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRetryable,
-		rivertype.JobStateRunning, rivertype.JobStateScheduled,
-	}}}
-}
-
 type SubscriptionConvergenceAgent interface {
 	EnsureSubscriptionAccount(context.Context, types.EnsureSubscriptionAccountReq) (types.Response, error)
 	ApplyScheduledTasks(context.Context, types.ApplyScheduledTasksReq) (types.Response, error)
-	EnsureApplication(context.Context, types.EnsureApplicationReq) (types.Response, error)
 	MigrateSubscriptionAccount(context.Context, types.MigrateSubscriptionAccountReq) (types.Response, error)
 	CleanupLegacyHomes(context.Context, types.CleanupLegacyHomesReq) (types.Response, error)
 	EnsureFTPS(context.Context, types.EnsureFTPSReq) (types.EnsureFTPSResult, error)
@@ -194,14 +161,6 @@ type GitConvergenceAgent interface {
 
 type ProtectedDirectoryConvergenceAgent interface {
 	EnsureProtectedDirectories(context.Context, types.EnsureProtectedDirectoriesReq) (types.EnsureProtectedDirectoriesResult, error)
-}
-
-type ApplicationGenerationAgent interface {
-	DeployApplicationGeneration(context.Context, types.EnsureApplicationReq) (types.DeployApplicationGenerationResult, error)
-}
-
-type ApplicationInspectionAgent interface {
-	ApplicationStatus(context.Context, types.ApplicationControlReq) (types.ApplicationObservedState, error)
 }
 
 type ConvergeSubscriptionWorker struct {
@@ -253,213 +212,6 @@ func (w *ConvergeSubscriptionWorker) reconcileSuspendedManagedDomains(ctx contex
 	return w.reconcileManagedDomains(ctx, domains)
 }
 
-type ConvergeApplicationWorker struct {
-	river.WorkerDefaults[ConvergeApplicationArgs]
-	db      *sql.DB
-	agent   SubscriptionConvergenceAgent
-	secrets *serveradmin.Store
-}
-
-func NewConvergeApplicationWorker(db *sql.DB, agent SubscriptionConvergenceAgent, secrets ...*serveradmin.Store) *ConvergeApplicationWorker {
-	worker := &ConvergeApplicationWorker{db: db, agent: agent}
-	if len(secrets) > 0 {
-		worker.secrets = secrets[0]
-	}
-	return worker
-}
-
-func (w *ConvergeApplicationWorker) Work(ctx context.Context, job *river.Job[ConvergeApplicationArgs]) error {
-	if w.db == nil || w.agent == nil {
-		return errors.New("application convergence is not configured")
-	}
-	if job.Args.ApplicationID <= 0 || job.Args.Revision <= 0 {
-		return errors.New("application convergence requires an id and revision")
-	}
-	unlock := lockApplicationConvergence(job.Args.ApplicationID)
-	defer unlock()
-	var subscriptionID, appliedRevision int64
-	var convergenceStatus string
-	if err := w.db.QueryRowContext(ctx, `SELECT subscription_id,applied_revision,convergence_status
-FROM application_instances WHERE id=$1`, job.Args.ApplicationID).
-		Scan(&subscriptionID, &appliedRevision, &convergenceStatus); err != nil {
-		return err
-	}
-	if job.Args.SubscriptionRevision == 0 &&
-		applicationObservationJobAlreadyConverged(job.Args.Revision, appliedRevision, convergenceStatus) {
-		return nil
-	}
-	snapshot, err := loadSubscriptionConvergence(ctx, w.db, subscriptionID)
-	if err != nil {
-		return err
-	}
-	for _, application := range snapshot.Applications {
-		if application.Request.ApplicationID != job.Args.ApplicationID {
-			continue
-		}
-		if application.Revision != job.Args.Revision {
-			// A newer desired revision superseded this job while it was queued.
-			return nil
-		}
-		application.Request.DesiredRevision = application.Revision
-		if err = w.loadApplicationSecrets(ctx, &application.Request); err != nil {
-			return w.failApplicationGeneration(ctx, job.Args, err)
-		}
-		if _, err = w.db.ExecContext(ctx, `INSERT INTO application_generations(
-application_id,desired_revision,image_ref,endpoint_port,status,started_at)
-VALUES($1,$2,$3,$4,'starting',now())
-ON CONFLICT(application_id,desired_revision) DO UPDATE
-SET status='starting',health_message='',started_at=now(),finished_at=NULL`,
-			job.Args.ApplicationID, job.Args.Revision, application.Request.ImageRef, application.Request.Endpoint.HostPort); err != nil {
-			return err
-		}
-
-		var result types.DeployApplicationGenerationResult
-		var workErr error
-		if generationAgent, ok := w.agent.(ApplicationGenerationAgent); ok {
-			result, workErr = generationAgent.DeployApplicationGeneration(ctx, application.Request)
-		} else {
-			var resp types.Response
-			resp, workErr = w.agent.EnsureApplication(ctx, application.Request)
-			if workErr == nil && !resp.OK {
-				workErr = errors.New(resp.Error)
-			}
-			if workErr == nil {
-				observed := "stopped"
-				if application.Request.DesiredState == "running" {
-					observed = "healthy"
-				}
-				result = types.DeployApplicationGenerationResult{ApplicationObservedState: types.ApplicationObservedState{
-					ApplicationID:  application.Request.ApplicationID,
-					ActiveRevision: application.Revision,
-					EndpointPort:   application.Request.Endpoint.HostPort,
-					ObservedState:  observed,
-					DesiredState:   application.Request.DesiredState,
-					ObservedAt:     time.Now().UTC(),
-				}, Changed: true}
-			}
-		}
-		if workErr != nil {
-			// A generation failure has already been rolled back by the agent.
-			// Cancel this River attempt so an unhealthy immutable revision is
-			// not recreated immediately. A user reconciliation or the periodic
-			// observer may enqueue a fresh attempt later.
-			return terminalApplicationConvergenceError(w.failApplicationGeneration(ctx, job.Args, workErr))
-		}
-		if application.Request.Remove {
-			_, err = w.db.ExecContext(ctx, `DELETE FROM application_instances
-WHERE id=$1 AND delete_requested=true AND desired_revision=$2`, job.Args.ApplicationID, job.Args.Revision)
-			return err
-		}
-		return w.completeApplicationGeneration(ctx, job.Args, application.Request, result)
-	}
-	return sql.ErrNoRows
-}
-
-func applicationObservationJobAlreadyConverged(desiredRevision, appliedRevision int64, status string) bool {
-	return desiredRevision > 0 && desiredRevision == appliedRevision && status == "in_sync"
-}
-
-func terminalApplicationConvergenceError(err error) error {
-	return river.JobCancel(err)
-}
-
-func (w *ConvergeApplicationWorker) loadApplicationSecrets(ctx context.Context, request *types.EnsureApplicationReq) error {
-	rows, err := w.db.QueryContext(ctx, `SELECT name FROM application_secret_bindings WHERE application_id=$1 ORDER BY name`, request.ApplicationID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var names []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return err
-		}
-		names = append(names, name)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if len(names) == 0 {
-		return nil
-	}
-	if w.secrets == nil {
-		return errors.New("application secret decryption is not configured")
-	}
-	request.Secrets = make(map[string]string, len(names))
-	for _, name := range names {
-		secretName := "app-" + fmt.Sprintf("%d", request.ApplicationID) + "-env-" +
-			strings.ToLower(strings.ReplaceAll(name, "_", "-"))
-		plaintext, _, err := w.secrets.GetSecret(ctx, "application", secretName)
-		if err != nil {
-			return err
-		}
-		request.Secrets[name] = string(plaintext)
-	}
-	return nil
-}
-
-func (w *ConvergeApplicationWorker) failApplicationGeneration(ctx context.Context, args ConvergeApplicationArgs, cause error) error {
-	message := truncateConvergenceOutput(cause.Error())
-	_, generationErr := w.db.ExecContext(ctx, `UPDATE application_generations
-SET status='failed',health_message=$3,finished_at=now()
-WHERE application_id=$1 AND desired_revision=$2`, args.ApplicationID, args.Revision, message)
-	_, markErr := w.db.ExecContext(ctx, `UPDATE application_instances
-SET convergence_status='failed',observed_state='failed',observed_message=$2,observed_at=now(),
-last_reconciled_at=now(),last_error=$2,updated_at=now()
-WHERE id=$1 AND desired_revision=$3`, args.ApplicationID, message, args.Revision)
-	return errors.Join(cause, generationErr, markErr)
-}
-
-func (w *ConvergeApplicationWorker) completeApplicationGeneration(
-	ctx context.Context,
-	args ConvergeApplicationArgs,
-	request types.EnsureApplicationReq,
-	result types.DeployApplicationGenerationResult,
-) error {
-	tx, err := w.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	status := "healthy"
-	if request.DesiredState != "running" {
-		status = "retired"
-	}
-	endpointPort := applicationGenerationEndpointPort(request, result)
-	if _, err = tx.ExecContext(ctx, `UPDATE application_generations
-SET endpoint_port=$3,unit_name=$4,container_name=$5,status=$6,health_message=$7,
-healthy_at=CASE WHEN $6='healthy' THEN now() ELSE healthy_at END,finished_at=CASE WHEN $6='retired' THEN now() ELSE NULL END
-WHERE application_id=$1 AND desired_revision=$2`, args.ApplicationID, args.Revision, endpointPort,
-		result.UnitName, result.ContainerName, status, result.Message); err != nil {
-		return err
-	}
-	if status == "healthy" {
-		if _, err = tx.ExecContext(ctx, `UPDATE application_generations
-SET status='retired',finished_at=now()
-WHERE application_id=$1 AND desired_revision<>$2 AND status='healthy'`, args.ApplicationID, args.Revision); err != nil {
-			return err
-		}
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE application_instances
-SET endpoint_port=$3,active_generation=$4,applied_state=$5,applied_revision=$2,
-convergence_status='in_sync',observed_state=$6,observed_message=$7,observed_at=now(),
-last_reconciled_at=now(),last_error='',updated_at=now()
-WHERE id=$1 AND desired_revision=$2`, args.ApplicationID, args.Revision, endpointPort,
-		result.ActiveRevision, request.DesiredState, result.ObservedState, result.Message)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func applicationGenerationEndpointPort(request types.EnsureApplicationReq, result types.DeployApplicationGenerationResult) int {
-	if result.EndpointPort >= 20000 && result.EndpointPort <= 29999 {
-		return result.EndpointPort
-	}
-	return request.Endpoint.HostPort
-}
-
 func NewConvergeSubscriptionWorker(db *sql.DB, agent SubscriptionConvergenceAgent) *ConvergeSubscriptionWorker {
 	return &ConvergeSubscriptionWorker{db: db, agent: agent}
 }
@@ -468,103 +220,6 @@ type ConvergePendingSubscriptionsWorker struct {
 	river.WorkerDefaults[ConvergePendingSubscriptionsArgs]
 	db    *sql.DB
 	river *river.Client[*sql.Tx]
-}
-
-type ReconcileApplicationsWorker struct {
-	river.WorkerDefaults[ReconcileApplicationsArgs]
-	db    *sql.DB
-	agent ApplicationInspectionAgent
-	river *river.Client[*sql.Tx]
-}
-
-func NewReconcileApplicationsWorker(db *sql.DB, agent ApplicationInspectionAgent) *ReconcileApplicationsWorker {
-	return &ReconcileApplicationsWorker{db: db, agent: agent}
-}
-
-func (w *ReconcileApplicationsWorker) SetRiverClient(client *river.Client[*sql.Tx]) {
-	w.river = client
-}
-
-func (w *ReconcileApplicationsWorker) Work(ctx context.Context, _ *river.Job[ReconcileApplicationsArgs]) error {
-	if w.db == nil || w.agent == nil || w.river == nil {
-		return errors.New("application observation is not configured")
-	}
-	rows, err := w.db.QueryContext(ctx, `SELECT application.id,application.subscription_id,account.username,
-CASE WHEN application.desired_state='running' AND account.desired_state='active' AND site.desired_status='active'
-     THEN 'running' ELSE 'stopped' END,
-application.desired_revision,application.convergence_status,
-application.active_generation,application.endpoint_port,application.container_port,application.health_kind,application.health_path,site.id,site.domain
-FROM application_instances application
-JOIN subscription_system_accounts account ON account.subscription_id=application.subscription_id
-JOIN sites site ON site.id=application.site_id AND site.subscription_id=application.subscription_id
-WHERE application.runtime='oci' AND NOT application.delete_requested AND site.removal_state='none'
-ORDER BY application.id LIMIT 250`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	type candidate struct {
-		id, subscriptionID, revision, activeRevision int64
-		username, desired, convergence               string
-		endpointPort, containerPort                  int
-		healthKind, healthPath                       string
-		siteID                                       int64
-		domain                                       string
-	}
-	var candidates []candidate
-	for rows.Next() {
-		var item candidate
-		if err := rows.Scan(&item.id, &item.subscriptionID, &item.username, &item.desired,
-			&item.revision, &item.convergence, &item.activeRevision, &item.endpointPort, &item.containerPort,
-			&item.healthKind, &item.healthPath, &item.siteID, &item.domain); err != nil {
-			return err
-		}
-		candidates = append(candidates, item)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for _, item := range candidates {
-		observed, inspectErr := w.agent.ApplicationStatus(ctx, types.ApplicationControlReq{
-			SiteID: item.siteID, Domain: item.domain,
-			ApplicationID: item.id, SubscriptionID: item.subscriptionID, Username: item.username,
-			ActiveRevision: item.activeRevision,
-			Endpoint:       types.ApplicationEndpointSpec{HostPort: item.endpointPort, ContainerPort: item.containerPort},
-			Health:         types.ApplicationHealthSpec{Kind: item.healthKind, Path: item.healthPath, TimeoutSeconds: 2},
-		})
-		if inspectErr != nil {
-			_, _ = w.db.ExecContext(ctx, `UPDATE application_instances
-SET observed_state='failed',observed_message=$2,observed_at=now(),last_reconciled_at=now()
-WHERE id=$1`, item.id, truncateConvergenceOutput(inspectErr.Error()))
-			continue
-		}
-		_, err = w.db.ExecContext(ctx, `UPDATE application_instances
-SET observed_state=$2,observed_message=$3,observed_at=now(),last_reconciled_at=now()
-WHERE id=$1`, item.id, observed.ObservedState, truncateConvergenceOutput(observed.Message))
-		if err != nil {
-			return err
-		}
-		drifted := item.desired == "running" && observed.ObservedState != "healthy"
-		drifted = drifted || item.desired == "stopped" && observed.ObservedState != "stopped" && observed.ObservedState != "missing"
-		if drifted || item.convergence == "pending" || item.convergence == "failed" {
-			if drifted {
-				if _, err = w.db.ExecContext(ctx, `UPDATE application_instances
-SET convergence_status='pending',last_error='',updated_at=now()
-WHERE id=$1 AND desired_revision=$2`, item.id, item.revision); err != nil {
-					return err
-				}
-			}
-			if _, err = w.river.Insert(ctx, ConvergeApplicationArgs{
-				ApplicationID: item.id, Revision: item.revision,
-			}, nil); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 func NewConvergePendingSubscriptionsWorker(db *sql.DB) *ConvergePendingSubscriptionsWorker {
@@ -999,15 +654,6 @@ RETURNING deployment.id,deployment.action,deployment.revision,deployment.confirm
 			return errors.Join(err, w.markAccountConvergence(ctx, job.Args.SubscriptionID, snapshot.DesiredRevision, "failed", err.Error(), result.LinuxUID, snapshot.Account.State))
 		}
 	}
-	for _, application := range snapshot.Applications {
-		if _, err = w.river.Insert(ctx, ConvergeApplicationArgs{
-			ApplicationID:        application.Request.ApplicationID,
-			Revision:             application.Revision,
-			SubscriptionRevision: snapshot.DesiredRevision,
-		}, nil); err != nil {
-			return errors.Join(err, w.markAccountConvergence(ctx, job.Args.SubscriptionID, snapshot.DesiredRevision, "failed", err.Error(), result.LinuxUID, snapshot.Account.State))
-		}
-	}
 	return w.markAccountConvergence(ctx, job.Args.SubscriptionID, snapshot.DesiredRevision, "in_sync", "", result.LinuxUID, snapshot.Account.State)
 }
 
@@ -1028,23 +674,10 @@ type convergenceSnapshot struct {
 	DesiredRevision       int64
 	Account               types.EnsureSubscriptionAccountReq
 	MailDomainCount       int
-	Applications          []applicationConvergence
 	Valkey                *types.EnsureValkeyReq
 	ValkeyAllocationError error
 	Git                   []types.EnsureGitRepositoryReq
 	ProtectedDirectories  []types.EnsureProtectedDirectoriesReq
-}
-
-type applicationConvergence struct {
-	Request  types.EnsureApplicationReq
-	Revision int64
-}
-
-func effectiveApplicationState(accountState, desiredState string, permitted bool) string {
-	if permitted && accountState == "active" && desiredState == "running" {
-		return "running"
-	}
-	return "stopped"
 }
 
 func effectiveValkeyState(accountState, desiredState string, policy types.HostingPolicy) string {
@@ -1215,68 +848,6 @@ WHERE instance.subscription_id=$1`, subscriptionID).Scan(
 		return convergenceSnapshot{}, err
 	}
 	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM mail_domains WHERE subscription_id=$1`, subscriptionID).Scan(&snapshot.MailDomainCount); err != nil {
-		return convergenceSnapshot{}, err
-	}
-	rows, err = tx.QueryContext(ctx, `SELECT application.id,application.subscription_id,application.site_id,site.domain,application.name,
-application.runtime,application.image_ref,application.desired_state,
-application.delete_requested,application.environment,application.desired_revision,
-application.route_mode,application.route_prefix,application.container_port,application.endpoint_port,
-application.health_kind,application.health_path,application.health_timeout_seconds,site.desired_status
-FROM application_instances application
-JOIN sites site ON site.id=application.site_id AND site.subscription_id=application.subscription_id
-WHERE application.subscription_id=$1 AND site.removal_state='none' ORDER BY application.id`, subscriptionID)
-	if err != nil {
-		return convergenceSnapshot{}, err
-	}
-	for rows.Next() {
-		var item applicationConvergence
-		var environment []byte
-		var applicationDesiredState, siteDesiredState string
-		if err := rows.Scan(
-			&item.Request.ApplicationID, &item.Request.SubscriptionID, &item.Request.SiteID, &item.Request.Domain, &item.Request.Name,
-			&item.Request.Runtime, &item.Request.ImageRef, &applicationDesiredState,
-			&item.Request.Remove, &environment, &item.Revision,
-			&item.Request.Endpoint.RouteMode, &item.Request.Endpoint.RoutePrefix, &item.Request.Endpoint.ContainerPort,
-			&item.Request.Endpoint.HostPort, &item.Request.Health.Kind, &item.Request.Health.Path,
-			&item.Request.Health.TimeoutSeconds, &siteDesiredState,
-		); err != nil {
-			rows.Close()
-			return convergenceSnapshot{}, err
-		}
-		if err := json.Unmarshal(environment, &item.Request.Environment); err != nil {
-			rows.Close()
-			return convergenceSnapshot{}, err
-		}
-		item.Request.DesiredState = effectiveApplicationState(desiredState, applicationDesiredState,
-			account.Policy.Permissions.Applications && siteDesiredState == "active")
-		item.Request.Username, item.Request.Policy = account.Username, account.Policy
-		snapshot.Applications = append(snapshot.Applications, item)
-	}
-	if err := rows.Close(); err != nil {
-		return convergenceSnapshot{}, err
-	}
-	applicationIndex := make(map[int64]int, len(snapshot.Applications))
-	for index := range snapshot.Applications {
-		applicationIndex[snapshot.Applications[index].Request.ApplicationID] = index
-	}
-	rows, err = tx.QueryContext(ctx, `SELECT volume.application_id,volume.name,volume.container_path,volume.size_mb,volume.read_only
-FROM application_volumes volume JOIN application_instances application ON application.id=volume.application_id
-WHERE application.subscription_id=$1 ORDER BY volume.application_id,volume.id`, subscriptionID)
-	if err != nil {
-		return convergenceSnapshot{}, err
-	}
-	for rows.Next() {
-		var applicationID int64
-		var volume types.ApplicationVolumeSpec
-		if err := rows.Scan(&applicationID, &volume.Name, &volume.Target, &volume.SizeMB, &volume.ReadOnly); err != nil {
-			rows.Close()
-			return convergenceSnapshot{}, err
-		}
-		if index, ok := applicationIndex[applicationID]; ok {
-			snapshot.Applications[index].Request.Volumes = append(snapshot.Applications[index].Request.Volumes, volume)
-		}
-	}
-	if err := rows.Close(); err != nil {
 		return convergenceSnapshot{}, err
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT repository.id,site.id,account.username,site.domain,repository.mode,

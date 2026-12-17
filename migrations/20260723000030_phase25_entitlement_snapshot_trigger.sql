@@ -28,8 +28,7 @@ BEGIN
                    'mail', COALESCE(ps.mail, '{}'::jsonb),
                    'dns', COALESCE(ps.dns, '{}'::jsonb),
                    'performance', COALESCE(ps.performance, '{}'::jsonb),
-                   'logs', COALESCE(ps.logs, '{}'::jsonb),
-                   'applications', COALESCE(ps.applications, '{}'::jsonb)
+                   'logs', COALESCE(ps.logs, '{}'::jsonb)
                ),
                p.hosting_policy
         FROM plans p
@@ -99,8 +98,7 @@ BEGIN
                    'mail', COALESCE(ps.mail, '{}'::jsonb),
                    'dns', COALESCE(ps.dns, '{}'::jsonb),
                    'performance', COALESCE(ps.performance, '{}'::jsonb),
-                   'logs', COALESCE(ps.logs, '{}'::jsonb),
-                   'applications', COALESCE(ps.applications, '{}'::jsonb)
+                   'logs', COALESCE(ps.logs, '{}'::jsonb)
                )
         FROM plans p
         LEFT JOIN plan_service_presets ps ON ps.plan_id = p.id

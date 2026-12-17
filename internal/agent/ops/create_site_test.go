@@ -38,14 +38,12 @@ func (m *recordingOwnershipManager) ChownRecursive(_ context.Context, path, _ st
 }
 
 type linuxUserTestRunner struct {
-	home       string
-	username   string
-	uid        int
-	gid        int
-	subUIDPath string
-	subGIDPath string
-	exists     bool
-	calls      []string
+	home     string
+	username string
+	uid      int
+	gid      int
+	exists   bool
+	calls    []string
 }
 
 func (r *linuxUserTestRunner) Run(_ context.Context, name string, args ...string) ([]byte, error) {
@@ -63,27 +61,6 @@ func (r *linuxUserTestRunner) Run(_ context.Context, name string, args ...string
 	case "useradd":
 		r.exists = true
 		return nil, nil
-	case "usermod":
-		if len(args) != 3 {
-			return nil, errors.New("unexpected usermod arguments")
-		}
-		path := r.subUIDPath
-		if args[0] == "--add-subgids" {
-			path = r.subGIDPath
-		}
-		bounds := strings.Split(args[1], "-")
-		if len(bounds) != 2 {
-			return nil, errors.New("unexpected subordinate range")
-		}
-		start, err := strconv.ParseUint(bounds[0], 10, 64)
-		if err != nil {
-			return nil, err
-		}
-		end, err := strconv.ParseUint(bounds[1], 10, 64)
-		if err != nil || end < start {
-			return nil, errors.New("invalid subordinate range")
-		}
-		return nil, os.WriteFile(path, []byte(fmt.Sprintf("%s:%d:%d\n", args[2], start, end-start+1)), 0o600)
 	case "userdel":
 		r.exists = false
 		return nil, nil
@@ -235,42 +212,6 @@ func TestLinuxUserManagerReusesExistingLowIDWithoutMutation(t *testing.T) {
 	}
 	if !slices.Equal(runner.calls, []string{"getent passwd npsold", "getent passwd npsold"}) {
 		t.Fatalf("existing identity was mutated: %v", runner.calls)
-	}
-}
-
-// At UID 59999 both generated subordinate ranges end at 4032159999, below
-// Linux's last usable UID/GID (4294967294), and retain all 65536 IDs.
-func TestLinuxUserManagerMaximumNewUIDHasUsableSubordinateRange(t *testing.T) {
-	home := t.TempDir()
-	subUIDPath, subGIDPath := filepath.Join(t.TempDir(), "subuid"), filepath.Join(t.TempDir(), "subgid")
-	for _, path := range []string{subUIDPath, subGIDPath} {
-		if err := os.WriteFile(path, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	runner := &linuxUserTestRunner{home: home, username: "npsmax", uid: 59999, subUIDPath: subUIDPath, subGIDPath: subGIDPath}
-	manager := NewLinuxUserManager(LinuxUserManagerOptions{HomeRoot: home, MarkerDir: t.TempDir(), Runner: runner, ManageSubIDs: true, SubUIDPath: subUIDPath, SubGIDPath: subGIDPath})
-	if err := manager.EnsureUser(context.Background(), runner.username); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{subUIDPath, subGIDPath} {
-		got, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != "npsmax:4032094464:65536\n" {
-			t.Fatalf("subordinate range = %q", got)
-		}
-	}
-	for _, kind := range []string{"--add-subuids", "--add-subgids"} {
-		want := "usermod " + kind + " 4032094464-4032159999 npsmax"
-		if !slices.Contains(runner.calls, want) {
-			t.Fatalf("maximum subordinate allocation was not usable: %v", runner.calls)
-		}
-	}
-	const lastMappedID uint64 = 4032159999
-	if lastMappedID > uint64(4294967294) {
-		t.Fatal("subordinate mapping exceeds the Linux UID/GID limit")
 	}
 }
 
@@ -670,10 +611,9 @@ func TestApplySiteRuntimeInitializesManagedIncludesForExistingSite(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{plan.NginxProtectedConfig, plan.NginxApplicationConfig} {
-		if content, err := os.ReadFile(path); err != nil || !strings.Contains(string(content), "Managed by Nakpanel") {
-			t.Fatalf("managed include %s = %q, %v", path, content, err)
-		}
+	path := plan.NginxProtectedConfig
+	if content, err := os.ReadFile(path); err != nil || !strings.Contains(string(content), "Managed by Nakpanel") {
+		t.Fatalf("managed include %s = %q, %v", path, content, err)
 	}
 }
 
@@ -879,36 +819,6 @@ func TestSiteProvisionerMakesSharedAccountPathTraversableByNginx(t *testing.T) {
 		}
 		if got := info.Mode().Perm(); got != want {
 			t.Fatalf("%s mode = %o, want %o", path, got, want)
-		}
-	}
-}
-
-func TestSubordinateIDRangeReadyRequiresFullAllocation(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "subuid")
-	content := strings.Join([]string{
-		"other:100000:65536",
-		"short:200000:4096",
-		"malformed:not-a-number:65536",
-		"ready:300000:65536",
-	}, "\n")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, test := range []struct {
-		username string
-		want     bool
-	}{
-		{username: "ready", want: true},
-		{username: "short", want: false},
-		{username: "malformed", want: false},
-		{username: "missing", want: false},
-	} {
-		got, err := subordinateIDRangeReady(path, test.username, 65536)
-		if err != nil {
-			t.Fatalf("subordinateIDRangeReady(%q): %v", test.username, err)
-		}
-		if got != test.want {
-			t.Fatalf("subordinateIDRangeReady(%q) = %v, want %v", test.username, got, test.want)
 		}
 	}
 }

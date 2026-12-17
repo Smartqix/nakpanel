@@ -187,7 +187,7 @@ func TestSiteRemovalCredentialBackedPendingDatabaseIsRequeuedWithoutSecret(t *te
 	}
 }
 
-func TestSiteRemovalClearsDeploymentCyclesAndKeepsSharedSecret(t *testing.T) {
+func TestSiteRemovalClearsDeploymentCyclesAndKeepsSiblingPHPSecret(t *testing.T) {
 	db, s, actor, req := removalServiceFixture(t)
 	var appID, previous, current, outsideID int64
 	if err := db.QueryRow(`INSERT INTO php_applications(subscription_id,site_id,php_version) VALUES(1,$1,'8.4') ON CONFLICT(site_id) DO UPDATE SET php_version=EXCLUDED.php_version RETURNING id`, req.SiteID).Scan(&appID); err != nil {
@@ -206,19 +206,23 @@ func TestSiteRemovalClearsDeploymentCyclesAndKeepsSharedSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, err := serveradmin.NewStore(db, keyring).PutSecret(context.Background(), serveradmin.PutSecretParams{Scope: fmt.Sprintf("php.application.%d", appID), Name: "env-db-password", Plaintext: []byte("test-only-shared-secret"), ActorUserID: actor.ID})
-	if err != nil {
+	if err = db.QueryRow(`SELECT id FROM php_applications WHERE site_id=(SELECT id FROM sites WHERE domain='primary.test')`).Scan(&outsideID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec(`INSERT INTO php_environment_bindings(subscription_id,application_id,name,secret_id) VALUES(1,$1,'DB_PASSWORD',$2)`, appID, secret.ID); err != nil {
-		t.Fatal(err)
+	secrets := serveradmin.NewStore(db, keyring)
+	bindSecret := func(id int64) int64 {
+		t.Helper()
+		secret, err := secrets.PutSecret(context.Background(), serveradmin.PutSecretParams{Scope: fmt.Sprintf("php.application.%d", id), Name: "env-db-password", Plaintext: []byte("test-only-secret"), ActorUserID: actor.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(`INSERT INTO php_environment_bindings(subscription_id,application_id,name,secret_id) VALUES(1,$1,'DB_PASSWORD',$2)`, id, secret.ID); err != nil {
+			t.Fatal(err)
+		}
+		return secret.ID
 	}
-	if err = db.QueryRow(`INSERT INTO application_instances(subscription_id,site_id,name,runtime,image_ref,endpoint_port) VALUES(1,1,'sibling-app','oci',$1,20010) RETURNING id`, "example.test/image@sha256:"+strings.Repeat("a", 64)).Scan(&outsideID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.Exec(`INSERT INTO application_secret_bindings(application_id,name,secret_id) VALUES($1,'DB_PASSWORD',$2)`, outsideID, secret.ID); err != nil {
-		t.Fatal(err)
-	}
+	removedSecretID := bindSecret(appID)
+	siblingSecretID := bindSecret(outsideID)
 	preview, err := s.PreviewSiteRemoval(context.Background(), actor, req.SiteID)
 	if err != nil {
 		t.Fatal(err)
@@ -235,8 +239,11 @@ func TestSiteRemovalClearsDeploymentCyclesAndKeepsSharedSecret(t *testing.T) {
 		t.Fatal("deployment cycle finalization", err)
 	}
 	var kept int
-	if err = db.QueryRow("SELECT count(*) FROM service_secrets WHERE id=$1", secret.ID).Scan(&kept); err != nil || kept != 1 {
-		t.Fatal("shared secret removed", kept, err)
+	if err = db.QueryRow("SELECT count(*) FROM service_secrets WHERE id=$1", removedSecretID).Scan(&kept); err != nil || kept != 0 {
+		t.Fatal("deleted site's secret remains", kept, err)
+	}
+	if err = db.QueryRow("SELECT count(*) FROM service_secrets WHERE id=$1", siblingSecretID).Scan(&kept); err != nil || kept != 1 {
+		t.Fatal("sibling site's secret removed", kept, err)
 	}
 	if err = db.QueryRow("SELECT count(*) FROM php_deployments WHERE application_id=$1", appID).Scan(&kept); err != nil || kept != 0 {
 		t.Fatal("deployment cycle remains", kept, err)

@@ -34,7 +34,6 @@ func TestAccountChildJobPredicateCoversIndirectResourceJobs(t *testing.T) {
 		"j.kind='restore_backup' AND j.args->>'restore_id'",
 		"j.kind='configure_webmail' AND j.args->>'webmail_id'",
 		"j.kind='configure_dns_zone' AND j.args->>'zone_id'",
-		"j.kind='converge_application' AND j.args->>'application_id'",
 		"j.kind='run_staging_operation' AND j.args->>'operation_id'",
 		"j.kind='run_scheduled_task' AND j.args->>'run_id'",
 		"j.kind='finalize_billing_account' AND j.args->>'billing_account_id'",

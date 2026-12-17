@@ -19,7 +19,6 @@ import (
 var (
 	databaseIdentifierRE  = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 	phpVersionDirectoryRE = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
-	teardownOCIUnitRE     = regexp.MustCompile(`^(nakpanel-app-[1-9][0-9]*(-g[1-9][0-9]*|-candidate|-previous)?|nakpanel-[1-9][0-9]*-[a-z][a-z0-9-]{1,47})\.service$`)
 )
 
 type SubscriptionTeardownOptions struct {
@@ -35,9 +34,6 @@ type SubscriptionTeardownOptions struct {
 	GitRoot                 string
 	StagingRoot             string
 	PHPApplicationStateRoot string
-	PodmanBinary            string
-	ContainerStateRoot      string
-	ContainerRuntimeRoot    string
 	Runner                  CommandRunner
 }
 type SubscriptionTeardownProvisioner struct {
@@ -53,9 +49,6 @@ type SubscriptionTeardownProvisioner struct {
 	gitRoot                 string
 	stagingRoot             string
 	phpApplicationStateRoot string
-	podmanBinary            string
-	containerStateRoot      string
-	containerRuntimeRoot    string
 	runner                  CommandRunner
 }
 
@@ -92,16 +85,10 @@ func NewSubscriptionTeardownProvisioner(opts SubscriptionTeardownOptions) *Subsc
 		if opts.AuthorizedKeysDir == "" {
 			authorizedKeysDir = filepath.Join(filepath.Dir(root), "ssh", "authorized_keys")
 		}
-		if opts.ContainerStateRoot == "" {
-			opts.ContainerStateRoot = filepath.Join(filepath.Dir(root), "containers")
-		}
-		if opts.ContainerRuntimeRoot == "" {
-			opts.ContainerRuntimeRoot = filepath.Join(filepath.Dir(root), "container-run")
-		}
 	}
 	return &SubscriptionTeardownProvisioner{
-		identityRegistry: opts.IdentityRegistry,
-		homeRoot:         root, paths: paths, systemdUnitDir: systemdUnitDir,
+		identityRegistry: opts.IdentityRegistry, runner: runner,
+		homeRoot: root, paths: paths, systemdUnitDir: systemdUnitDir,
 		taskStateDir: taskStateDir,
 		sshConfigDir: filepath.Clean(sshConfigDir), authorizedKeysDir: filepath.Clean(authorizedKeysDir),
 		valkeyConfigRoot:        defaultPath(opts.ValkeyConfigRoot, "/etc/nakpanel/valkey"),
@@ -109,9 +96,6 @@ func NewSubscriptionTeardownProvisioner(opts SubscriptionTeardownOptions) *Subsc
 		gitRoot:                 defaultPath(opts.GitRoot, "/var/lib/nakpanel/git"),
 		stagingRoot:             defaultPath(opts.StagingRoot, "/var/lib/nakpanel/staging"),
 		phpApplicationStateRoot: defaultPath(opts.PHPApplicationStateRoot, "/var/lib/nakpanel/php-applications"),
-		podmanBinary:            defaultPath(opts.PodmanBinary, "/usr/bin/podman"), runner: runner,
-		containerStateRoot:   defaultPath(opts.ContainerStateRoot, "/var/lib/nakpanel/containers"),
-		containerRuntimeRoot: defaultPath(opts.ContainerRuntimeRoot, "/run/nakpanel-containers"),
 	}
 }
 
@@ -178,12 +162,7 @@ func (p *SubscriptionTeardownProvisioner) validateAccountRemovalIntent(req types
 			return errors.New("invalid account PHP deployment identity")
 		}
 	}
-	for _, app := range req.Applications {
-		if app.ID <= 0 || !applicationNameRE.MatchString(app.Name) {
-			return errors.New("invalid account application identity")
-		}
-	}
-	for _, root := range []string{p.systemdUnitDir, p.containerStateRoot, p.containerRuntimeRoot} {
+	for _, root := range []string{p.systemdUnitDir, p.valkeyConfigRoot, p.valkeyRuntimeRoot} {
 		if !filepath.IsAbs(root) || root == string(filepath.Separator) {
 			return errors.New("invalid account removal state root")
 		}
@@ -199,7 +178,7 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 	if req.SubscriptionID <= 0 || !accountUsernameRE.MatchString(req.Username) {
 		return result, errors.New("invalid subscription account identity")
 	}
-	for _, root := range []string{p.systemdUnitDir, p.containerStateRoot, p.containerRuntimeRoot} {
+	for _, root := range []string{p.systemdUnitDir, p.valkeyConfigRoot, p.valkeyRuntimeRoot} {
 		if !filepath.IsAbs(root) || root == string(filepath.Separator) {
 			return result, errors.New("teardown state roots must be absolute non-root directories")
 		}
@@ -245,11 +224,6 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 		}
 		if _, exists := siteIDs[deployment.SiteID]; !exists {
 			return result, errors.New("PHP deployment teardown site is outside the subscription snapshot")
-		}
-	}
-	for _, application := range req.Applications {
-		if application.ID <= 0 || !applicationNameRE.MatchString(application.Name) {
-			return result, errors.New("invalid teardown application identity")
 		}
 	}
 	info, err := os.Lstat(home)
@@ -313,76 +287,6 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 		if !commandExitedWith(lookupErr, 2) || len(strings.TrimSpace(string(output))) != 0 {
 			return result, fmt.Errorf("confirm missing subscription user: %w", userLookupErr)
 		}
-	}
-	ociUnits, err := p.accountOCIUnits(ctx, req.Username)
-	if err != nil {
-		return result, err
-	}
-	for _, unit := range ociUnits {
-		if output, stopErr := p.runner.Run(ctx, "systemctl", "disable", "--now", unit); stopErr != nil {
-			return result, fmt.Errorf("stop subscription OCI unit %s: %w: %s", unit, stopErr, strings.TrimSpace(string(output)))
-		}
-		if err = os.Remove(filepath.Join(p.systemdUnitDir, unit)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return result, fmt.Errorf("remove subscription OCI unit %s: %w", unit, err)
-		}
-		result.Removed = append(result.Removed, "oci-unit:"+unit)
-	}
-	if len(ociUnits) > 0 {
-		if _, err = p.runner.Run(ctx, "systemctl", "daemon-reload"); err != nil {
-			return result, fmt.Errorf("reload removed OCI units: %w", err)
-		}
-	}
-	base := filepath.Join(p.containerStateRoot, "sub-"+strconv.FormatInt(req.SubscriptionID, 10))
-	identity := applicationIdentity{
-		stateHome: filepath.Join(base, "home"), dataHome: filepath.Join(base, "data"),
-		configHome:  filepath.Join(base, "config"),
-		runtimeHome: filepath.Join(p.containerRuntimeRoot, "sub-"+strconv.FormatInt(req.SubscriptionID, 10)),
-	}
-	for _, path := range []string{identity.stateHome, identity.dataHome, identity.configHome} {
-		if err = ensureNoSymlinkComponents(p.containerStateRoot, path); err != nil {
-			return result, fmt.Errorf("validate rootless container state: %w", err)
-		}
-	}
-	if err = ensureNoSymlinkComponents(p.containerRuntimeRoot, identity.runtimeHome); err != nil {
-		return result, fmt.Errorf("validate rootless container runtime: %w", err)
-	}
-	podman := (&PodmanProvisioner{binary: p.podmanBinary, runner: p.runner}).rootlessRunner(req.Username, identity)
-	rootlessStateExists := true
-	for _, path := range []string{base, identity.runtimeHome} {
-		if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
-			rootlessStateExists = false
-		} else if statErr != nil {
-			return result, statErr
-		}
-	}
-	for _, application := range req.Applications {
-		if !userExists || !rootlessStateExists {
-			continue
-		}
-		stableContainer := applicationContainerName(application.ID)
-		output, inspectErr := podman(ctx, "ps", "-a", "--filter", "label=io.nakpanel.application-id="+strconv.FormatInt(application.ID, 10), "--format", "{{.Names}}")
-		if inspectErr != nil {
-			return result, fmt.Errorf("inspect application containers %s: %w: %s", application.Name, inspectErr, strings.TrimSpace(string(output)))
-		}
-		containers := []string{
-			stableContainer,
-			stableContainer + "-candidate",
-			stableContainer + "-previous",
-			fmt.Sprintf("nakpanel-%d-%s", application.ID, application.Name),
-		}
-		for _, container := range applicationContainerNames(output, application.ID) {
-			if _, revisionErr := applicationContainerRevision(container, application.ID); revisionErr != nil {
-				return result, revisionErr
-			}
-			containers = append(containers, container)
-		}
-		for _, container := range containers {
-			output, runErr := podman(ctx, "rm", "--force", "--ignore", container)
-			if runErr != nil {
-				return result, fmt.Errorf("remove application %s: %w: %s", application.Name, runErr, strings.TrimSpace(string(output)))
-			}
-		}
-		result.Removed = append(result.Removed, "application:"+application.Name)
 	}
 	for _, deployment := range req.PHPDeployments {
 		unit := fmt.Sprintf("nakpanel-php-fpm-candidate@%d-%d.service", deployment.SiteID, deployment.DeploymentID)
@@ -567,6 +471,10 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 		return result, fmt.Errorf("remove scheduled task state: %w", err)
 	}
 	if req.ValkeyPresent {
+		// Serialize removal through account deletion with cache reconciliation
+		// and startup ACL replay so neither can re-enable a retired identity.
+		valkeyMutationMu.Lock()
+		defer valkeyMutationMu.Unlock()
 		valkeyUnit := fmt.Sprintf("nakpanel-valkey@%d.service", req.SubscriptionID)
 		valkeyUnitPath := filepath.Join(p.systemdUnitDir, valkeyUnit)
 		if _, statErr := os.Stat(valkeyUnitPath); statErr == nil {
@@ -575,9 +483,6 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 			}
 		} else if !errors.Is(statErr, os.ErrNotExist) {
 			return result, statErr
-		}
-		if output, runErr := p.runner.Run(ctx, p.podmanBinary, "rm", "--force", "--ignore", fmt.Sprintf("nakpanel-valkey-sub-%d", req.SubscriptionID)); runErr != nil {
-			return result, fmt.Errorf("remove Valkey container: %w: %s", runErr, strings.TrimSpace(string(output)))
 		}
 		for _, path := range []string{
 			filepath.Join(p.systemdUnitDir, valkeyUnit),
@@ -627,21 +532,6 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 			return result, err
 		}
 	}
-	for _, root := range []string{p.containerStateRoot, p.containerRuntimeRoot} {
-		path := filepath.Join(root, "sub-"+strconv.FormatInt(req.SubscriptionID, 10))
-		if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
-			continue
-		} else if statErr != nil {
-			return result, statErr
-		}
-		if err = ensureNoSymlinkComponents(root, path); err != nil {
-			return result, fmt.Errorf("validate rootless account state: %w", err)
-		}
-		if err = os.RemoveAll(path); err != nil {
-			return result, fmt.Errorf("remove rootless account state: %w", err)
-		}
-		result.Removed = append(result.Removed, "rootless-state:"+path)
-	}
 	if homeExists {
 		if err = os.RemoveAll(home); err != nil {
 			return result, fmt.Errorf("remove account home: %w", err)
@@ -665,53 +555,6 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 	}
 	result.Removed = append(result.Removed, "user:"+req.Username)
 	return result, nil
-}
-
-// Inventory systemd as well as files: removed application records can leave loaded
-// generation units behind, and their Restart policy must not survive UID shutdown.
-func (p *SubscriptionTeardownProvisioner) accountOCIUnits(ctx context.Context, username string) ([]string, error) {
-	names := map[string]struct{}{}
-	for _, pattern := range []string{"nakpanel-app-*.service", "nakpanel-*.service"} {
-		files, err := filepath.Glob(filepath.Join(p.systemdUnitDir, pattern))
-		if err != nil {
-			return nil, err
-		}
-		for _, path := range files {
-			unit := filepath.Base(path)
-			if teardownOCIUnitRE.MatchString(unit) {
-				info, statErr := os.Lstat(path)
-				if statErr != nil {
-					return nil, statErr
-				}
-				if !info.Mode().IsRegular() {
-					return nil, fmt.Errorf("OCI unit %s is not a regular file", unit)
-				}
-				names[unit] = struct{}{}
-			}
-		}
-		output, err := p.runner.Run(ctx, "systemctl", "list-units", "--all", "--type=service", "--no-legend", "--plain", "--no-pager", pattern)
-		if err != nil {
-			return nil, fmt.Errorf("inventory subscription OCI units: %w: %s", err, strings.TrimSpace(string(output)))
-		}
-		for _, line := range strings.Split(string(output), "\n") {
-			fields := strings.Fields(line)
-			if len(fields) > 0 && teardownOCIUnitRE.MatchString(fields[0]) {
-				names[fields[0]] = struct{}{}
-			}
-		}
-	}
-	var units []string
-	for unit := range names {
-		output, err := p.runner.Run(ctx, "systemctl", "show", "--property=User", "--value", "--no-pager", unit)
-		if err != nil {
-			return nil, fmt.Errorf("inspect OCI unit ownership %s: %w: %s", unit, err, strings.TrimSpace(string(output)))
-		}
-		if strings.TrimSpace(string(output)) == username {
-			units = append(units, unit)
-		}
-	}
-	sort.Strings(units)
-	return units, nil
 }
 
 func commandExitedWith(err error, code int) bool {
@@ -771,8 +614,6 @@ func (p *SubscriptionTeardownProvisioner) stopAccountProcesses(ctx context.Conte
 		return errors.New("subscription UID changed before process shutdown")
 	}
 	value := strconv.FormatUint(uid, 10)
-	// A rootless pause may outlive its recorded containers and may not be
-	// registered with logind. Session shutdown is followed by UID verification.
 	_, _ = p.runner.Run(ctx, "loginctl", "disable-linger", value)
 	_, _ = p.runner.Run(ctx, "loginctl", "terminate-user", value)
 	_, _ = p.runner.Run(ctx, "systemctl", "stop", "user@"+value+".service")

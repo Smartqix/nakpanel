@@ -18,7 +18,6 @@ type phase26Operations interface {
 	InspectUpdates(context.Context) (types.UpdateState, error)
 	ApplyUpdates(context.Context, types.ApplyUpdatesReq, int64) error
 	ControlHostPower(context.Context, types.HostPowerReq) error
-	ApplicationCatalogInventory(context.Context) ([]types.ApplicationCatalogInventory, error)
 }
 
 type phase26UpdateInput struct {
@@ -40,7 +39,6 @@ type phase26HostPowerInput struct {
 func (s *Server) registerPhase26OperationsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tools-settings/operations/updates", s.handlePhase26UpdateInventory)
 	mux.HandleFunc("POST /tools-settings/operations/updates", s.handlePhase26ApplyUpdates)
-	mux.HandleFunc("GET /tools-settings/operations/application-catalog", s.handlePhase26ApplicationCatalog)
 	mux.HandleFunc("POST /tools-settings/operations/power", s.handlePhase26HostPower)
 	mux.HandleFunc("GET /tools-settings/operations/{operationID}", s.handlePhase26OperationStatus)
 }
@@ -59,22 +57,6 @@ func (s *Server) handlePhase26UpdateInventory(w http.ResponseWriter, r *http.Req
 		return
 	}
 	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "updates": state})
-}
-
-func (s *Server) handlePhase26ApplicationCatalog(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
-		return
-	}
-	operations, ok := s.phase26Operations(w)
-	if !ok {
-		return
-	}
-	inventory, err := operations.ApplicationCatalogInventory(r.Context())
-	if err != nil {
-		writeSPAError(w, http.StatusBadGateway, "Application catalog inventory could not be collected")
-		return
-	}
-	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "catalog": inventory})
 }
 
 func (s *Server) handlePhase26ApplyUpdates(w http.ResponseWriter, r *http.Request) {

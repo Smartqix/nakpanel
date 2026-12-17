@@ -29,8 +29,6 @@ func TestPlanContractClassifiesEveryHostingPolicyLeaf(t *testing.T) {
 		"php.default_version":                 types.PlanEnforcementCreationDefault,
 		"mail.autoresponders":                 types.PlanEnforcementStoredOnly,
 		"dns.dnssec":                          types.PlanEnforcementStoredOnly,
-		"applications.allowed_runtimes":       types.PlanEnforcementServicePermission,
-		"applications.allowed_registries":     types.PlanEnforcementServicePermission,
 		"permissions.managed_php_deployments": types.PlanEnforcementServicePermission,
 		"resources.max_php_releases":          types.PlanEnforcementHardLimit,
 	} {
@@ -46,7 +44,7 @@ func TestValidatePlanCapabilitiesReportsEveryBlockingRuntimeGap(t *testing.T) {
 		Resources:     types.HostingResourcePolicy{DiskMB: 1024},
 		Permissions: types.HostingPermissionPolicy{
 			Hosting: true, Composer: true, ManagedPHPDeployments: true,
-			Applications: true, CustomOCIImages: true, Valkey: true,
+			Valkey: true,
 		},
 		PHP:    types.HostingPHPPolicy{DefaultVersion: "8.5", AllowedVersions: []string{"8.4", "8.5"}},
 		Valkey: types.HostingValkeyPolicy{Enabled: true, MemoryMB: 64},
@@ -60,8 +58,7 @@ func TestValidatePlanCapabilitiesReportsEveryBlockingRuntimeGap(t *testing.T) {
 	}
 	for _, code := range []string{
 		"php_default_unavailable", "php_version_unavailable", "disk_quota_unavailable",
-		"composer_unavailable", "podman_unavailable", "rootless_podman_unavailable",
-		"subordinate_ids_unavailable", "valkey_runtime_unavailable",
+		"composer_unavailable", "valkey_runtime_unavailable",
 	} {
 		if !got[code] {
 			t.Errorf("missing blocking capability issue %q in %+v", code, issues)
@@ -87,6 +84,16 @@ func TestValidatePlanCapabilitiesAcceptsReadyProductionPHPPlan(t *testing.T) {
 		if issue.Blocking {
 			t.Fatalf("ready plan produced blocking issue: %+v", issue)
 		}
+	}
+}
+
+func TestValidatePlanCapabilitiesAcceptsNativeValkey(t *testing.T) {
+	policy := types.HostingPolicy{
+		Permissions: types.HostingPermissionPolicy{Valkey: true},
+		Valkey:      types.HostingValkeyPolicy{Enabled: true, MemoryMB: 64},
+	}
+	if issues := ValidatePlanCapabilities(policy, types.RuntimeCapabilities{ValkeyAvailable: true}); len(issues) != 0 {
+		t.Fatalf("ready Valkey plan issues = %+v", issues)
 	}
 }
 

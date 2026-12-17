@@ -72,9 +72,7 @@ func TestValkeyShutdownPrecedesFailingAccountConvergence(t *testing.T) {
 			mock.ExpectQuery("SELECT instance.subscription_id").WithArgs(int64(42)).WillReturnRows(sqlmock.NewRows([]string{"sub", "user", "state", "memory", "clients", "idle", "cpu", "process", "acl", "flush"}).AddRow(42, "npaccount", "enabled", 128, 64, 300, 25, 64, strings.Repeat("a", 64), false))
 			mock.ExpectQuery("SELECT valkey_capacity_mb").WillReturnRows(sqlmock.NewRows([]string{"capacity"}).AddRow(0))
 			mock.ExpectQuery("SELECT COUNT").WithArgs(int64(42)).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
-			for _, query := range []string{"SELECT application.id", "SELECT volume.application_id", "SELECT repository.id"} {
-				mock.ExpectQuery(query).WillReturnRows(sqlmock.NewRows([]string{"empty"}))
-			}
+			mock.ExpectQuery("SELECT repository.id").WillReturnRows(sqlmock.NewRows([]string{"empty"}))
 			mock.ExpectCommit()
 			mock.ExpectExec(`(?s)UPDATE valkey_instances.*desired_revision=\$2`).WillReturnResult(sqlmock.NewResult(0, 1))
 			if !test.failCache {

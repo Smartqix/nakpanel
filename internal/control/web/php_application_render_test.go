@@ -41,7 +41,7 @@ func TestHostingAndResellerPlanEditorsRenderPHPV3Entitlements(t *testing.T) {
 }
 
 func TestPHPApplicationNavigationHelperAllowsOnlyKnownTabs(t *testing.T) {
-	for input, want := range map[string]string{"": "overview", "DEPLOYMENT": "deployment", "environment": "environment", "../../secret": "overview", "containers": "overview"} {
+	for input, want := range map[string]string{"": "overview", "DEPLOYMENT": "deployment", "environment": "environment", "../../secret": "overview", "unknown": "overview"} {
 		if got := phpApplicationTab(input); got != want {
 			t.Fatalf("phpApplicationTab(%q) = %q, want %q", input, got, want)
 		}

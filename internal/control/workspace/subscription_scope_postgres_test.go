@@ -69,7 +69,6 @@ CREATE TABLE sites(id bigint,subscription_id bigint);
 CREATE TABLE php_applications(site_id bigint,hosting_mode text,php_version text);
 CREATE TABLE subscription_system_accounts(id bigint,subscription_id bigint,username text,home_path text,linux_uid bigint,shell_mode text,desired_state text,applied_state text,convergence_status text,last_error text,migration_status text,migration_error text);
 CREATE TABLE sftp_access_identities(id bigint,subscription_id bigint,name text,relative_root text,enabled boolean);
-CREATE TABLE application_presets(id bigint,reseller_id bigint,slug text,name text,runtime text,image_ref text,active boolean,created_at timestamptz);
 INSERT INTO reseller_accounts VALUES(1,100),(2,200);
 INSERT INTO customers VALUES(10,11,1),(20,22,2);
 INSERT INTO subscriptions VALUES(42,10),(43,10),(99,20);

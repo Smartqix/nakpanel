@@ -127,25 +127,22 @@ type Data struct {
 }
 
 type SubscriptionServicesData struct {
-	Accounts               []types.SubscriptionSystemAccount
-	SFTP                   []SFTPIdentity
-	Tasks                  []ScheduledTask
-	MailDomains            []MailDomain
-	Mailboxes              []Mailbox
-	MailAliases            []MailAlias
-	WebmailHosts           []WebmailHost
-	Applications           []Application
-	ApplicationGenerations []types.ApplicationGeneration
-	ApplicationPresets     []types.ApplicationPreset
-	ProtectedDirectories   []types.ProtectedDirectory
-	SitePolicies           []SitePolicy
-	FTP                    []types.FTPAccount
-	Git                    []types.GitRepository
-	GitDeployments         []types.GitDeployment
-	Valkey                 []types.ValkeyInstance
-	Staging                []types.StagingOperation
-	TaskRuns               []types.ScheduledTaskRun
-	SiteUsage              []SiteUsage
+	Accounts             []types.SubscriptionSystemAccount
+	SFTP                 []SFTPIdentity
+	Tasks                []ScheduledTask
+	MailDomains          []MailDomain
+	Mailboxes            []Mailbox
+	MailAliases          []MailAlias
+	WebmailHosts         []WebmailHost
+	ProtectedDirectories []types.ProtectedDirectory
+	SitePolicies         []SitePolicy
+	FTP                  []types.FTPAccount
+	Git                  []types.GitRepository
+	GitDeployments       []types.GitDeployment
+	Valkey               []types.ValkeyInstance
+	Staging              []types.StagingOperation
+	TaskRuns             []types.ScheduledTaskRun
+	SiteUsage            []SiteUsage
 }
 
 type SitePolicy struct {
@@ -223,29 +220,6 @@ type MailAlias struct {
 	MailDomainID   int64
 	Address        string
 	Destinations   string
-}
-
-type Application struct {
-	ID              int64
-	SubscriptionID  int64
-	SiteID          int64
-	Name            string
-	Runtime         string
-	ImageRef        string
-	DesiredState    string
-	AppliedState    string
-	Status          string
-	LastError       string
-	RouteMode       string
-	RoutePrefix     string
-	ContainerPort   int
-	EndpointPort    int
-	HealthKind      string
-	HealthPath      string
-	ActiveRevision  int64
-	ObservedState   string
-	ObservedMessage string
-	ObservedAt      NullableTime
 }
 
 type Site struct {

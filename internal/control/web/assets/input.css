@@ -830,8 +830,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-routed .np-usage-list small,
   .np-routed .np-tool-grid a span,
   .np-routed .np-settings-tool-copy > span,
-  .np-routed .np-form-help,
-  .np-routed .np-container-deploy-form label small {
+  .np-routed .np-form-help {
     color: var(--np-muted);
     font-size: 12px;
     line-height: 1.45;
@@ -945,9 +944,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-routed .np-dns-advanced-state,
   .np-routed .np-zone-summary small,
   .np-routed .np-inheritance-badge,
-  .np-routed .np-settings-tool-meta small,
-  .np-routed .np-container-resource-summary span,
-  .np-routed .np-container-resource-summary small {
+  .np-routed .np-settings-tool-meta small {
     color: var(--np-muted);
     font-size: 12px;
     line-height: 1.35;
@@ -3302,22 +3299,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-dialog .np-dialog-form > .np-dialog-actions { bottom: -20px; padding: 16px 0 0; }
   .np-dialog-actions button { width: auto; }
   .np-dialog-wide { max-width: 820px; }
-  .np-dialog .np-container-deploy-form { display: block; padding: 0; }
-  .np-container-deploy-form > .np-form-grid { padding: 20px 20px 8px; }
-  .np-container-deploy-form > .np-gate { margin: 20px; }
-  .np-container-deploy-form > .np-form-help { margin: 14px 20px; }
-  .np-dialog .np-container-deploy-form > .np-dialog-actions { border-top: 1px solid var(--np-border-soft); bottom: 0; padding: 16px 20px 20px; }
-  .np-container-deploy-form label small { color: var(--np-muted); font-size: 11px; font-weight: 500; line-height: 1.45; }
-  .np-container-empty { align-items: center; color: var(--np-muted); display: flex; gap: 14px; min-height: 128px; padding: 24px; }
-  .np-container-empty .np-empty-icon { align-items: center; background: var(--np-hover); border-radius: var(--np-radius); color: var(--np-ink-soft); display: inline-flex; flex: 0 0 44px; height: 44px; justify-content: center; }
-  .np-container-empty h3 { color: var(--np-ink); font-size: 14px; margin: 0 0 4px; }
-  .np-container-empty p { margin: 0; max-width: 580px; }
-  .np-container-resource-summary { background: var(--np-surface-2); border-bottom: 1px solid var(--np-border-soft); border-top: 1px solid var(--np-border-soft); display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 12px; }
-  .np-container-resource-summary > div { border-right: 1px solid var(--np-border-soft); display: grid; gap: 4px; padding: 12px 20px; }
-  .np-container-resource-summary > div:last-child { border-right: 0; }
-  .np-container-resource-summary span { color: var(--np-faint); font-size: var(--np-text-label, 12px); font-weight: 600; text-transform: uppercase; }
-  .np-container-resource-summary strong { color: var(--np-ink-soft); font-size: 14px; }
-  .np-container-resource-summary small { color: var(--np-faint); font-size: var(--np-text-label, 12px); }
   .np-dialog.np-confirmation-dialog { margin:auto; max-width:520px; }
   @media (max-width:760px) {
     .np-dialog.np-confirmation-dialog { margin-bottom:0; }
@@ -6009,13 +5990,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-domain-tool-groups { grid-template-columns: 1fr; }
     .np-domain-overview-band { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .np-domain-overview-band > div { border-bottom: 1px solid var(--np-border-soft); }
-    .np-container-summary .np-panel-title { align-items: stretch; flex-direction: column; }
-    .np-container-summary .np-panel-title > button { min-height: 44px; width: 100%; }
-    .np-container-empty { align-items: flex-start; min-height: 0; padding: 20px 16px; }
-    .np-container-resource-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .np-container-resource-summary > div { border-bottom: 1px solid var(--np-border-soft); padding: 12px 16px; }
-    .np-container-resource-summary > div:nth-child(2n) { border-right: 0; }
-    .np-container-resource-summary > div:nth-last-child(-n+2) { border-bottom: 0; }
     .np-domain-usage-row { grid-template-columns: 1fr; }
     .np-domain-tool-group .np-tool-grid { grid-template-columns: 1fr; }
     .np-log-filter { grid-template-columns: 1fr; }

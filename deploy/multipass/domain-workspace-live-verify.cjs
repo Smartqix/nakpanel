@@ -91,7 +91,7 @@ let browser;
     assert.equal(await page.locator('.np-domain-header-actions button:has-text("Add subdomain")').count(),0);
     assert.equal((await context.request.get('https://'+child)).status(),200);
     await post(`/sites/${childID}/subdomains`,{label:'nested',secure_with_ssl:'false'},[400]);
-    for(const suffix of ['?tab=overview','/web-server','?tab=php','?tab=mail','?tab=dns','?tab=ssl','?tab=databases','?tab=backups','/files','/access','/logs','/scheduled-tasks','/statistics','/git','/wordpress','/applications','/containers','/staging','/redis']){
+    for(const suffix of ['?tab=overview','/web-server','?tab=php','?tab=mail','?tab=dns','?tab=ssl','?tab=databases','?tab=backups','/files','/access','/logs','/scheduled-tasks','/statistics','/git','/wordpress','/applications','/staging','/redis']){
       const response=await page.goto(base+'/sites/'+site+suffix);assert.equal(response.status(),200,suffix+' inaccessible');
       assert.equal(await page.locator('.np-domain-primary-nav').count(),1,suffix+' lost navigation');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,suffix+' overflow');

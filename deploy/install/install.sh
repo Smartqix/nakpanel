@@ -118,6 +118,11 @@ run_verified_bundle_installer() {
 
 source "${SCRIPT_DIR}/platform.sh"
 nakpanel_require_platform "${REQUESTED_PHP_PROVIDER}"
+# Refuse to strand workloads or replace the runtime on an incompatible host.
+if [[ -e /var/lib/nakpanel/containers || -e /etc/systemd/system/nakpanel-podman-runtime.service ]]; then
+  echo "This release requires a fresh native hosting installation. See docs/NATIVE_HOSTING.md." >&2
+  exit 1
+fi
 PLATFORM_BOOTSTRAP_PENDING="$(nakpanel_platform_bootstrap_pending)"
 
 if [[ -n "${BUNDLE_DIR}" ]]; then
