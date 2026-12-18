@@ -385,7 +385,7 @@ func TestFileManagerCopyMoveSaveRejectMalformedAndOversizedForms(t *testing.T) {
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: &fakeDashboardReader{}, FileManager: files})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	for _, action := range []string{"copy", "move", "save"} {
+	for _, action := range []string{"copy", "move", "save", "rename"} {
 		t.Run(action+"/malformed", func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/"+action, strings.NewReader("paths=%GG"))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -443,5 +443,25 @@ func TestFileManagerBusyDoesNotPromptForOverwrite(t *testing.T) {
 	writeFileManagerError(w, req, types.ErrSiteFilesBusy)
 	if w.Code != http.StatusLocked || !strings.Contains(w.Body.String(), "try again") {
 		t.Fatalf("expected retry guidance, got %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestFileRenameUsesManagedParentDirectory(t *testing.T) {
+	files := &fakeFileManagerService{site: controlfiles.Site{ID: 7, Username: "npdemo", Domain: "owned.test"}, batches: map[string]types.FileBatchReq{}}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: &fakeDashboardReader{}, FileManager: files})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+	for _, tc := range []struct{ source, parent string }{
+		{"old.txt", ""}, {"images/sub/old.txt", "images/sub"},
+	} {
+		form := url.Values{"file_path": {tc.source}, "name": {"new.txt"}}
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/rename", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		got := files.batches["move"]
+		if rec.Code != http.StatusSeeOther || got.Destination != tc.parent || got.NewName != "new.txt" || !reflect.DeepEqual(got.Paths, []string{tc.source}) {
+			t.Errorf("%s: status %d, rename request %+v, expected parent %q", tc.source, rec.Code, got, tc.parent)
+		}
 	}
 }

@@ -297,11 +297,18 @@ func (s *Server) handleFileSave(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleFileRename(w http.ResponseWriter, r *http.Request) {
 	request, ok := s.currentFileRequest(w, r)
-	if !ok {
+	if !ok || !parseFileManagerForm(w, r) {
 		return
 	}
 	filePath := r.FormValue("file_path")
-	_, err := s.files.Move(r.Context(), request.user, request.siteID, types.FileBatchReq{Paths: []string{filePath}, Destination: path.Dir(filePath), NewName: strings.TrimSpace(r.FormValue("name"))})
+	name := strings.TrimSpace(r.FormValue("name"))
+	// The managed document root is the empty path. A dot is an invalid segment.
+	parent, _ := path.Split(filePath)
+	destination := strings.TrimSuffix(parent, "/")
+	_, err := joinManagedFilePath(destination, name, false)
+	if err == nil {
+		_, err = s.files.Move(r.Context(), request.user, request.siteID, types.FileBatchReq{Paths: []string{filePath}, Destination: destination, NewName: name})
+	}
 	s.finishFileMutation(w, r, request, r.FormValue("path"), "file-renamed", err)
 }
 
