@@ -1143,8 +1143,9 @@
       return;
     }
     const key = window.location.pathname + window.location.search;
-    if (key === current && shell === currentShell) return;
-    ensureToasts();
+    const identity = (doc.body.dataset.npOperationsActor || doc.body.dataset.npRole) + '|' + scopeQuery();
+    const identityChanged = identity !== mountedIdentity;
+    if (key === current && shell === currentShell && !identityChanged) return;
     pagination.cancel();
     if (modal()?.open) closeDetail(false);
     current = key;
@@ -1152,8 +1153,13 @@
     notificationViews.forEach(controller => controller.destroy());
     notificationViews.clear();
     shellObserver?.disconnect();
-    const identity = (doc.body.dataset.npOperationsActor || doc.body.dataset.npRole) + '|' + scopeQuery();
-    const identityChanged = identity !== mountedIdentity;
+    // The shared stack lives outside the swapped fragment, including queued
+    // actions and screen reader announcements from the previous customer.
+    if (identityChanged && mountedIdentity !== undefined) {
+      toastManager?.destroy();
+      toastManager = null;
+    }
+    ensureToasts();
     if (identityChanged) {
       retainedResults.clear();
       handledToastIDs.clear();

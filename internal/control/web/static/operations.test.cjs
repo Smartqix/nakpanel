@@ -363,8 +363,20 @@ test('browser runtime keeps SSE alive across #main-content unmount and wires toa
  // Remount and verify pagehide destroys toastManager & taskDock
  lifecycle.mount(topbar);
  assert.equal(sources.length,2);
- (winListeners.get('pagehide')||[]).forEach(fn=>fn());
+ assert.ok(doc.body.querySelector('[data-np-toast-id="op-event-202"]'), 'same scope retains notifications');
+ dialog.open=true;
+ sources[1].emit('operation_event',{id:203,cursor:17,kind:'task.failed',operation_id:42,summary:'Private task'});
+ shell.dataset.npOperationsScope='resource_kind=customer&resource_id=99';
+ lifecycle.mount(main);
+ dialog.close();
+ doc.dispatchEvent({type:'close',target:dialog});
+ await Promise.resolve();
+ assert.equal(doc.body.querySelector('[data-np-toast-id="op-event-202"]'),null,'visible result left the customer scope');
+ assert.equal(doc.body.querySelector('[data-np-toast-id="op-event-203"]'),null,'queued result left the customer scope');
  assert.equal(sources[1].closed,true);
+ assert.equal(sources.length,3);
+ (winListeners.get('pagehide')||[]).forEach(fn=>fn());
+ assert.equal(sources[2].closed,true);
  assert.equal(doc.body.querySelector('.np-toast-stack'),null);
  assert.equal(doc.body.querySelector('.np-task-dock'),null);
 });

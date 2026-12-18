@@ -122,16 +122,27 @@ does not authorize PR creation, required PR CI, merge, external mail or deployme
 ## Local browser acceptance
 
 The opt-in `TestOperationsBrowserPreview` fixture uses fictional data and does
-not access PostgreSQL, the agent or external recipients. Run the browser check
+not access PostgreSQL, the agent or external recipients. Start it with instant
+navigation enabled for the fragment and draft-preservation checks.
+
+```sh
+NAKPANEL_OPERATIONS_UI_PREVIEW=1 NAKPANEL_OPERATIONS_UI_NAVIGATION=1 \
+  go test ./internal/control/web -run '^TestOperationsBrowserPreview$' -count=1 -v
+```
+
+Run the browser checks
 with `NP_OPERATIONS_PREVIEW_URL` pointing to its printed loopback URL,
 `NP_PLAYWRIGHT_MODULE` pointing to an installed Playwright module and
-`NP_CHROME_BINARY` pointing to Chrome:
+`NP_CHROME_BINARY` pointing to Chrome.
 
 ```sh
 node internal/control/web/operations_browser_acceptance.cjs
+node internal/control/web/operations_fragment_acceptance.cjs
 ```
 
-The script verifies all terminal outcomes beyond the quick-view window, cursor
+The streaming check sends twelve results to the notification stack, scrolls
+to both ends on desktop and mobile and changes customer scope. The polling
+checks simulate a missing toast script and verify the fallback list, cursor
 continuity, replay deduplication, scope clearing, delayed preference loading and
 mobile overflow. Backend authorization, transaction and delivery checks use
 separate PostgreSQL/River/SMTP fixtures.

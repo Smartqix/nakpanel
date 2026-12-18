@@ -22,6 +22,7 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
    await page.goto(new URL('/activity?tab=inbox'+(status?'&status='+status:''),base).href);
    await page.getByRole('button',{name:'Show more',exact:true}).click();
    const rows=page.locator('[data-np-notification-density="full"] [data-np-notification-id]');
+   await rows.nth(status?46:49).waitFor({state:'attached'});
    assert.equal(await rows.count(),status?47:50);
    await page.getByRole('button',{name:'Mark all read',exact:true}).click();
    await page.locator('[data-np-notification-density="full"] .np-notification-unread').first().waitFor({state:'detached'});
@@ -31,7 +32,7 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
    await fetch(new URL('/__reset?mode=pagination-slow',base),{method:'POST'});
    await page.goto(new URL('/activity?tab=inbox&subscription_id=41',base).href);
    await page.getByRole('button',{name:'Show more',exact:true}).click();
-   await page.getByRole('link',{name:'Activity 2',exact:true}).click();
+   await page.getByRole('link',{name:'Activity',exact:true}).click();
    await page.getByRole('link',{name:'Notifications',exact:true}).click();
    await page.waitForTimeout(2750);
    assert.equal(await page.locator('main').innerText().then(text=>text.includes('Old scope A')),false);
@@ -44,6 +45,7 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
    await page.locator('#np-op-inbox [data-np-notification-open="18"]').click();
    await page.locator('#np-operation-detail').getByRole('button',{name:'Done',exact:true}).waitFor();
    await page.keyboard.press('Escape');
+   await page.waitForFunction(()=>document.activeElement.matches('[data-np-op-toggle="inbox"]'),null,{timeout:1500});
    assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-np-op-toggle="inbox"]')),true);
   });
   await run('cancelled inbox navigation preserves draft and reachable focus',async page=>{

@@ -7390,8 +7390,9 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     background: transparent;
     color: var(--np-ink);
     width: min(380px, calc(100vw - 24px));
-    overflow: visible;
-    pointer-events: none;
+    max-height: min(45dvh, calc(100dvh - 40px - var(--np-task-dock-offset, 0px)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: none;
     flex-direction: column;
     gap: 10px;
@@ -7415,7 +7416,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   }
 
   .np-toast {
-    pointer-events: auto;
+    flex: none;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: start;
