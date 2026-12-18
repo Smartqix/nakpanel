@@ -843,9 +843,16 @@ func domainTabActive(current, candidate string) string {
 	return ""
 }
 
+func domainMoreLabel(current string) string {
+	if domainMoreActive(current) == "" {
+		return "More"
+	}
+	return domainToolLabel(current)
+}
+
 func domainMoreActive(current string) string {
 	switch current {
-	case "files", "access", "databases", "backups", "logs", "scheduled-tasks", "statistics", "git", "applications", "wordpress", "staging", "redis":
+	case "access", "backups", "logs", "scheduled-tasks", "statistics", "git", "applications", "wordpress", "staging", "redis":
 		return "is-active"
 	default:
 		return ""

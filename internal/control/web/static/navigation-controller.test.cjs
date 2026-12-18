@@ -689,6 +689,24 @@ test('persistent shell syncs sidebar and topbar in-place on same scope and swaps
  assert.ok(h.body.querySelector('.np-support-banner'));
 });
 
+test('same-site links replace different headers and update delivery tabs', async () => {
+ const body = '<div data-np-nav-scope-body data-np-site-scope="7">Tools</div>';
+ const h = domHarness('<main id="main-content"><header data-np-domain-context><h1>example.test</h1></header>' + body + '</main>', '/sites/7');
+ for (const [path, heading, tab] of [['/files','File Manager','Files'], ['?tab=dns','example.test','DNS'], ['?tab=ssl','example.test','SSL']]) {
+  const url = 'https://panel.test/sites/7' + path;
+  h.ui.fetch = async () => ({
+   ok:true, status:200, url, redirected:false,
+   headers:{get:n => n === 'Content-Type' ? 'text/html' : null},
+   text:async () => `<template data-np-shell="meta" data-keep-shell="true" data-title="${tab}" data-body-class="np-domain" data-route="site-detail"></template>
+    <div data-np-fragment="main"><header ${tab === 'Files' ? '' : 'data-np-domain-context'}><h1>${heading}</h1></header>
+    ${tab === 'Files' ? '' : '<nav class="np-delivery-tabs">' + tab + '</nav>'}${body}</div>`
+  });
+  await h.ui.navigate(url);
+  assert.equal(h.main.querySelector('h1').textContent, heading);
+  if (tab !== 'Files') assert.equal(h.main.querySelector('.np-delivery-tabs').textContent, tab);
+ }
+});
+
 test('same-site targeted swap replaces only domain body on tab switch and morphs on refresh', async () => {
  const domainPage = (tab, bodyHTML) => `<header data-np-domain-context><a href="/${tab}">${tab}</a></header><div class="np-domain-status-strip"><span>${tab}</span></div>` +
   `<nav class="np-domain-tabs np-domain-primary-nav"><a class="${tab === 'dns' ? 'is-active' : ''}" href="/sites/7?tab=dns" ${tab === 'dns' ? 'aria-current="page"' : ''}>DNS</a><a class="${tab === 'php' ? 'is-active' : ''}" href="/sites/7/php" ${tab === 'php' ? 'aria-current="page"' : ''}>PHP</a></nav>` +

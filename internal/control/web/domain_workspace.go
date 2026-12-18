@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -110,6 +111,38 @@ func pluralDomain(count int, noun string) string {
 		return noun
 	}
 	return noun + "s"
+}
+
+// Only carry the tool to another domain, never resource IDs, paths or filters.
+func domainSwitchTool(site dashboard.Site, view WorkspaceView, actions DashboardActions) string {
+	if removalBusy(site) {
+		return "overview"
+	}
+	tool := view.Tab
+	switch tool {
+	case "mail-imports":
+		tool = "mail"
+	case "web-server":
+		if site.Delivery.Mode != "" {
+			tool = "hosting"
+		}
+	case "files":
+		if !actions.CanUseFileManager {
+			return "overview"
+		}
+	case "wordpress":
+		if !actions.CanUseWordPress {
+			return "overview"
+		}
+	case "hosting", "php", "mail", "dns", "ssl", "databases", "backups", "access",
+		"git", "logs", "scheduled-tasks", "statistics", "staging", "redis", "applications":
+	default:
+		return "overview"
+	}
+	if site.Delivery.Mode != "" && !slices.Contains(site.Delivery.DomainTools(actions.CanUseFileManager), tool) {
+		return "overview"
+	}
+	return tool
 }
 
 func domainToolURL(siteID int64, tool string, view WorkspaceView) string {

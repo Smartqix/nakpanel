@@ -1582,7 +1582,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 
   @media (max-width: 900px) {
     .np-file-toolbar { align-items: stretch; flex-direction: column; }
-    .np-file-toolbar-actions { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+    .np-file-toolbar-actions { padding-bottom: 2px; }
     .np-file-toolbar-actions button { flex: none; }
     .np-file-search { flex-basis: auto; width: 100%; }
     .np-file-layout { display: block; min-height: 470px; }
@@ -1619,8 +1619,11 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-file-toolbar .np-toolbar-primary span,
     .np-file-toolbar .np-toolbar-button span { display: none; }
     .np-file-toolbar .np-toolbar-primary,
-    .np-file-toolbar .np-toolbar-button { width: 38px; padding: 0; }
-    .np-file-toolbar-actions { justify-content: space-between; }
+    .np-file-toolbar .np-toolbar-button { width: 100%; min-height: 44px; padding: 0; }
+    .np-file-toolbar-actions { display: grid; grid-template-columns: repeat(4,minmax(44px,1fr)); gap: 6px; }
+    .np-file-toolbar-actions .np-toolbar-primary { grid-column: span 2; }
+    .np-file-toolbar-actions .np-toolbar-primary span { display: inline; }
+    .np-file-toolbar-actions .np-toolbar-button[data-np-dialog-open] span { display: inline; }
     .np-file-breadcrumbs { padding-inline: 11px; }
     .np-file-table th, .np-file-table td { padding-inline: 7px; }
     .np-file-check { width: 34px; }
@@ -8846,7 +8849,6 @@ dialog.np-dialog.np-drawer.np-editor-drawer .np-drawer-body.np-editor-drawer-bod
   .np-delivery-tabs { display:flex; gap:16px; overflow-x:auto; border-bottom:1px solid var(--np-border); margin-bottom:16px; }
   .np-delivery-tabs a { display:flex; align-items:center; min-height:44px; white-space:nowrap; color:var(--np-muted); font-weight:600; border-bottom:3px solid transparent; }
   @media (max-width: 760px) {
-    .np-delivery-tabs { flex-wrap: wrap; gap: 0 16px; }
     .np-v2-create-form .np-v2-create-actions > button { min-height: 44px; }
   }
   .np-delivery-tabs a[aria-current="page"] { color:var(--np-primary-ink); border-color:var(--np-primary); }

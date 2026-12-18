@@ -27,26 +27,30 @@ templ domainInventory(sites []dashboard.Site, subscriptions []types.Subscription
 	} else {
 		<section class="np-domain-inventory np-list" data-np-list data-np-list-page-size="25" data-np-list-noun="websites" data-np-list-noun-one="website">
 			<div class="np-domain-list-filters">
-				<label>
-					Subscription
-					<select data-np-list-filter="subscription">
-						<option value="">All subscriptions</option>
-						for _, subscription := range subscriptions {
-							<option value={ formatJobID(subscription.ID) } selected?={ subscription.ID == view.SelectedSubscription }>{ subscription.SubscriptionName }</option>
-						}
-					</select>
-				</label>
-				<label>
-					Status
-					<select data-np-list-filter="status">
-						<option value="">All statuses</option>
-						for _, status := range siteStatusOptions(sites) {
-							<option value={ status }>{ status }</option>
-						}
-					</select>
-				</label>
 				<label class="np-domain-find">Find a domain<input type="search" placeholder="Search domain name..." autocomplete="off" data-np-list-search/></label>
-				<label class="np-domain-health-filter">Health<select data-np-list-filter="health"><option value="">All websites</option><option value="attention">Needs attention</option><option value="healthy">Healthy</option></select></label>
+				<button class="np-secondary-button np-domain-filter-toggle" type="button" aria-controls="domain-filters" aria-expanded="false" data-np-domain-filters>Filters<span data-np-domain-filter-count></span>@icon("chevron-down")</button>
+				<div id="domain-filters" class="np-domain-facets">
+					<label>
+						Subscription
+						<select data-np-list-filter="subscription">
+							<option value="">All subscriptions</option>
+							for _, subscription := range subscriptions {
+								<option value={ formatJobID(subscription.ID) } selected?={ subscription.ID == view.SelectedSubscription }>{ subscription.SubscriptionName }</option>
+							}
+						</select>
+					</label>
+					<label>
+						Status
+						<select data-np-list-filter="status">
+							<option value="">All statuses</option>
+							for _, status := range siteStatusOptions(sites) {
+								<option value={ status }>{ status }</option>
+							}
+						</select>
+					</label>
+					<label>Health<select data-np-list-filter="health"><option value="">All websites</option><option value="attention">Needs attention</option><option value="healthy">Healthy</option></select></label>
+				</div>
+				<button type="button" class="np-secondary-button" data-np-domain-clear hidden>Reset</button>
 				<div class="np-domain-view-switch" role="group" aria-label="Domain view">
 					<button type="button" class="np-secondary-button is-active" data-np-domain-view="cards" aria-pressed="true">@icon("layout-grid")
 <span>Cards</span></button>
@@ -113,9 +117,7 @@ templ domainInventory(sites []dashboard.Site, subscriptions []types.Subscription
 								if item.Delivery.Mode!="dns" && !item.Delivery.Redirect() {
 									<a class="np-secondary-link" href={ templ.SafeURL(siteQuickToolURL(item.ID, "mail", view)) }>Mail</a>
 								}
-								if item.Delivery.NoWebsite() || item.Delivery.Redirect() {
-									<a class="np-secondary-link" href={ templ.SafeURL(domainToolURL(item.ID, "dns", view)) }>DNS</a>
-								}
+								<a class="np-secondary-link" href={ templ.SafeURL(domainToolURL(item.ID, "dns", view)) }>DNS</a>
 							</div>
 						</summary>
 						<div class="np-domain-card-body" data-np-domain-card-body>

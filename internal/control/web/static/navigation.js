@@ -668,6 +668,11 @@
     var nextBody = content.querySelector ? content.querySelector('[data-np-nav-scope-body]') : null;
     var liveSiteScope = siteScopeOfContainer(main, currentURL), nextSiteScope = siteScopeOfContainer(content, finalURL);
     var sameSiteScope = Boolean(liveBody && nextBody && liveSiteScope && nextSiteScope && liveSiteScope === nextSiteScope);
+    // File Manager has a different heading. Delivery tabs also carry their
+    // own active state. Replace the main region when the chrome cannot sync.
+    var reuseDomainBody = sameSiteScope &&
+      Boolean(main.querySelector('[data-np-domain-context]')) === Boolean(content.querySelector('[data-np-domain-context]')) &&
+      !main.querySelector('.np-delivery-tabs') && !content.querySelector('.np-delivery-tabs');
     var samePathRefresh = false;
     try { samePathRefresh = Boolean(options.refresh && ui.morph && new URL(finalURL, currentURL).pathname === new URL(currentURL).pathname); } catch (_) {}
 
@@ -682,7 +687,7 @@
       finish(true);
       document.querySelectorAll('dialog[open]').forEach(function (dialog) { if (ui.dialogs) ui.dialogs.close(dialog); });
       var incomingNotice = null;
-      if (sameSiteScope) {
+      if (reuseDomainBody) {
         Array.from(main.childNodes || []).forEach(function (child) {
           if (child !== liveBody && hasClass(child, 'np-notice') && typeof child.remove === 'function') {
             child.remove();
@@ -751,12 +756,12 @@
         if (renderedIndex !== null) currentState.npIndex = renderedIndex;
         writeHistory(options.replace || options.pop || options.refresh ? 'replaceState' : 'pushState', currentState, finalURL);
       }
-      if (!sameSiteScope) { scopeDomainBody(); lifecycle.mount(main); }
+      if (!reuseDomainBody) { scopeDomainBody(); lifecycle.mount(main); }
       regions.forEach(function (region) { if (region) lifecycle.mount(region); });
       currentURL = window.location.href; currentState = history.state || currentState;
       var reopened = options.drawer && ui.dialogs && ui.dialogs.restore(options.drawer, main);
-      var focusRoot = sameSiteScope ? liveBody : main;
-      var target = options.post && ((sameSiteScope && incomingNotice) || focusRoot.querySelector('.np-notice, [role="alert"], [role="status"]') || focusRoot.querySelector('[aria-invalid="true"]')) || focusRoot.querySelector('h1') || (sameSiteScope ? focusRoot.querySelector('h2') || main.querySelector('h1') : null) || focusRoot;
+      var focusRoot = reuseDomainBody ? liveBody : main;
+      var target = options.post && ((reuseDomainBody && incomingNotice) || focusRoot.querySelector('.np-notice, [role="alert"], [role="status"]') || focusRoot.querySelector('[aria-invalid="true"]')) || focusRoot.querySelector('h1') || (reuseDomainBody ? focusRoot.querySelector('h2') || main.querySelector('h1') : null) || focusRoot;
       if (!reopened && !options.preserveFocus) {
         if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1'); target.focus({preventScroll:true});
       }

@@ -1773,3 +1773,34 @@ test('navigation.js intent skips prefetching [data-np-dialog-open] triggers', as
   await new Promise((r) => setTimeout(r, 90));
   assert.equal(prefetchCount, 1);
 });
+
+test('collapsed domain filters reflect selections and clear a stale Add domain subscription', () => {
+  const add = { href: 'https://panel.test/sites/new?type=php' };
+  const subscription = { value: '7' }, health = { value: 'attention' };
+  const clear = {}, count = {}, search = { value: '' };
+  const elements = {
+    '[data-np-domain-cards-panel]': { querySelectorAll: () => [] },
+    '[data-np-domain-clear]': clear,
+    '[data-np-domain-filter-count]': count,
+    '[data-np-list-search]': search,
+    '[data-np-list-filter="subscription"]': subscription
+  };
+  const inventory = {
+    ownerDocument: { querySelector: () => add },
+    querySelector: selector => elements[selector],
+    querySelectorAll: selector => selector === '[data-np-list-filter]' ? [subscription, health] : []
+  };
+  syncDomainCards(inventory);
+  assert.equal(count.textContent, '(2)');
+  assert.equal(clear.hidden, false);
+  assert.equal(new URL(add.href).searchParams.get('subscription_id'), '7');
+  subscription.value = health.value = '';
+  search.value = 'example';
+  syncDomainCards(inventory);
+  assert.equal(count.textContent, '');
+  assert.equal(clear.hidden, false);
+  assert.equal(add.href, 'https://panel.test/sites/new?type=php');
+  search.value = '';
+  syncDomainCards(inventory);
+  assert.equal(clear.hidden, true);
+});

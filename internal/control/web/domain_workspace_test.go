@@ -198,6 +198,11 @@ func TestDomainInventoryDynamicCardsAndViewSwitcher(t *testing.T) {
 	}
 	body := out.String()
 	for _, want := range []string{
+		`data-np-domain-filters`,
+		`data-np-domain-clear`,
+		`aria-controls="domain-filters"`,
+		`id="domain-filters"`,
+		`>DNS</a>`,
 		`data-np-domain-view="cards"`,
 		`data-np-domain-view="table"`,
 		`class="np-domain-dynamic-list"`,
@@ -621,5 +626,25 @@ func TestServiceToolsAcrossDomainEntryPoints(t *testing.T) {
 				t.Errorf("wrong SSL eligibility for %s", mode)
 			}
 		})
+	}
+}
+
+func TestDomainSwitchStaysInSupportedTool(t *testing.T) {
+	for _, tt := range []struct{ mode, from, want string }{
+		{"static", "dns", "dns"}, {"static", "php", "overview"}, {"static", "web-server", "hosting"},
+		{"mail", "mail-imports", "mail"}, {"dns", "ssl", "overview"}, {"forward", "mail", "overview"},
+		{"", "databases", "databases"}, {"", "../../files", "overview"}, {"", "files", "overview"},
+		{"", "wordpress", "overview"}, {"", "redis", "redis"},
+	} {
+		site := dashboard.Site{ID: 42, Delivery: types.WebDelivery{Mode: tt.mode}}
+		view := WorkspaceView{Tab: tt.from, SupportCustomerID: 88}
+		if got := domainSwitchTool(site, view, DashboardActions{}); got != tt.want {
+			t.Errorf("switch from %q to mode %q = %s, want %s", tt.from, tt.mode, got, tt.want)
+		}
+	}
+	view := WorkspaceView{Tab: "files", SupportCustomerID: 88}
+	tool := domainSwitchTool(dashboard.Site{}, view, DashboardActions{CanUseFileManager: true})
+	if got := domainToolURL(42, tool, view); got != "/support/customers/88/sites/42/files" {
+		t.Fatalf("switch lost support context: %s", got)
 	}
 }

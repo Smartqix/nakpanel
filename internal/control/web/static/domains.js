@@ -45,6 +45,12 @@
     if (!inventory || !inventory.querySelectorAll) return;
     var cardsPanel = inventory.querySelector('[data-np-domain-cards-panel]');
     if (!cardsPanel) return;
+    var clear = inventory.querySelector('[data-np-domain-clear]');
+    if (clear) {
+      var count = Array.from(inventory.querySelectorAll('[data-np-list-filter]')).filter(function (select) { return select.value; }).length;
+      inventory.querySelector('[data-np-domain-filter-count]').textContent = count ? '(' + count + ')' : '';
+      clear.hidden = !count && !inventory.querySelector('[data-np-list-search]').value;
+    }
     var filter = inventory.querySelector('[data-np-list-filter="subscription"]');
     var add = filter && inventory.ownerDocument.querySelector('[data-np-add-domain]');
     if (filter && add && add.href) {
@@ -183,6 +189,17 @@
         handleCardHeadLinkClick(link, event);
       });
     });
+  }
+
+  function revealDeliveryTab(root) {
+    var tab = root.querySelector && root.querySelector('.np-delivery-tabs a[aria-current="page"]');
+    if (!tab || !tab.parentElement) return;
+    var row = tab.parentElement;
+    if (row.scrollWidth <= row.clientWidth) return;
+    var selected = tab.getBoundingClientRect(), bounds = row.getBoundingClientRect();
+    if (selected.left < bounds.left || selected.right > bounds.right) {
+      row.scrollLeft += selected.left - bounds.left - (row.clientWidth - selected.width) / 2;
+    }
   }
 
   function mountDomainInventories(root) {
@@ -326,6 +343,21 @@
       handleCardHeadLinkClick(cardHeadLink, event);
       return;
     }
+    var toggle = event.target.closest && event.target.closest('[data-np-domain-filters]');
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+      return;
+    }
+    var clear = event.target.closest && event.target.closest('[data-np-domain-clear]');
+    if (clear) {
+      var list = clear.closest('[data-np-list]');
+      list.querySelectorAll('[data-np-list-filter]').forEach(function (select) { select.value = ''; });
+      var search = list.querySelector('[data-np-list-search]');
+      search.value = '';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      search.focus();
+      return;
+    }
     var viewBtn = event.target.closest && event.target.closest('[data-np-domain-view]');
     if (viewBtn) {
       var nextView = viewBtn.getAttribute('data-np-domain-view');
@@ -401,9 +433,11 @@
   if (window.NakpanelUI && window.NakpanelUI.lifecycle && typeof window.NakpanelUI.lifecycle.onMount === 'function') {
     window.NakpanelUI.lifecycle.onMount(function (root) {
       updateRemovalGate(root);
+      revealDeliveryTab(root);
       mountDomainInventories(root);
     });
   }
   updateRemovalGate(document);
+  revealDeliveryTab(document);
   mountDomainInventories(document);
 })();

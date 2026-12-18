@@ -1591,20 +1591,20 @@ templ domainNavigation(siteID int64, current string, view WorkspaceView, canUseF
 		<div class="np-domain-primary-links">
 			@domainTab(siteID, "overview", "Overview", current, view)
 			<a class={ domainHostingActive(current) } href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(siteID)+"/web-server")) } aria-current={ ariaCurrent(domainHostingActive(current)) }>Hosting</a>
+			if canUseFileManager {
+				<a class={ domainTabActive(current,"files") } href={ templ.SafeURL(fileBasePath(view,siteID)) } aria-current={ ariaCurrent(domainTabActive(current,"files")) }>Files</a>
+			}
+			@domainTab(siteID,"databases","Databases",current,view)
 			@domainTab(siteID, "php", "PHP", current, view)
 			@domainTab(siteID, "mail", "Mail", current, view)
 			@domainTab(siteID, "dns", "DNS", current, view)
 			@domainTab(siteID, "ssl", "SSL/TLS", current, view)
 			<details class="np-domain-more" data-np-domain-menu>
-				<summary class={ domainMoreActive(current) }>{ domainToolLabel(current) } @icon("chevron-right")</summary>
+				<summary class={ domainMoreActive(current) }>{ domainMoreLabel(current) } @icon("chevron-right")</summary>
 				<div class="np-domain-more-menu">
-					<strong>Files &amp; Access</strong>
-					if canUseFileManager {
-						<a class={ domainTabActive(current,"files") } href={ templ.SafeURL(fileBasePath(view,siteID)) }>File Manager</a>
-					}
+					<strong>Access</strong>
 					@domainDeepTab(siteID,"access","FTP & SFTP",current,view)
 					<strong>Data &amp; Recovery</strong>
-					@domainTab(siteID,"databases","Databases",current,view)
 					@domainTab(siteID,"backups","Backups",current,view)
 					<strong>Developer Tools</strong>
 					@domainDeepTab(siteID,"logs","Logs",current,view)
@@ -1849,10 +1849,6 @@ templ routedFileManager(view WorkspaceView) {
 		@pageHead("Website files", "File Manager", data.Domain + " · public_html") {
 			@backLink(workspacePath(view,"/sites/"+formatJobID(data.SiteID)), "Back to website")
 		}
-		<div class="np-domain-commandbar">
-			<div>@statusPill("active")<span>{ data.Domain }</span><span>public_html</span></div>
-			<a href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(data.SiteID))) }>@icon("arrow-left")<span>Website overview</span></a>
-		</div>
 		@hostingNavigation(data.SiteID,data.Domain,view.FileDelivery,"files",view,true)
 		<div data-np-nav-scope-body data-np-site-scope={ formatJobID(data.SiteID) }>
 		<section class="np-file-manager" data-np-file-manager data-np-file-unavailable?={ data.Error != "" }>
@@ -1898,7 +1894,14 @@ templ routedFileManager(view WorkspaceView) {
 					}
 				</aside>
 				<div class="np-file-content">
-					<div class="np-file-mobile-head"><button type="button" class="np-toolbar-button" data-np-file-tree-open>@icon("folders")<span>Folders</span></button><span>{ formatPlanLimit(data.Total) } items</span></div>
+					<div class="np-file-mobile-head">
+						<button type="button" class="np-toolbar-button" data-np-file-tree-open>@icon("folders")<span>Folders</span></button>
+						if data.Total == 1 {
+							<span>1 item</span>
+						} else {
+							<span>{ formatPlanLimit(data.Total) } items</span>
+						}
+					</div>
 					if data.Error != "" {
 						<div class="np-file-state np-file-state-error">@icon("triangle-alert")<div><strong>File Manager unavailable</strong><p>{ data.Error }</p></div></div>
 					} else if len(data.Entries) == 0 {
@@ -1991,10 +1994,6 @@ templ routedFileEditor(view WorkspaceView) {
 		@pageHead("File Manager", data.Name, data.Domain + " · public_html/" + data.Path) {
 			@backLink(fileManagerPath(view,data.SiteID,fileParent(data.Path)), "Back to files")
 		}
-		<div class="np-domain-commandbar">
-			<div>@statusPill("active")<span>{ data.Domain }</span><span>public_html/{ data.Path }</span></div>
-			<a href={ templ.SafeURL(fileManagerPath(view,data.SiteID,fileParent(data.Path))) }>@icon("arrow-left")<span>File Manager</span></a>
-		</div>
 		@hostingNavigation(data.SiteID,data.Domain,view.FileDelivery,"files",view,true)
 		<form class="np-code-editor" method="post" action={ templ.SafeURL(fileBasePath(view,data.SiteID)+"/save") } data-np-editor-form data-np-read-only={ formatBool(data.ReadOnly) }>
 			@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><input type="hidden" name="sha256" value={ data.SHA256 }/>

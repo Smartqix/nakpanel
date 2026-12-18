@@ -267,7 +267,10 @@ func TestSitePolicyScopeCustomized(t *testing.T) {
 	if got := domainToolLabel("scheduled-tasks"); got != "Scheduled Tasks" {
 		t.Fatalf("domainToolLabel() = %q", got)
 	}
-	if got := domainMoreActive("databases"); got != "is-active" {
+	if domainMoreActive("backups") != "is-active" || domainMoreLabel("files") != "More" {
+		t.Fatal("only secondary tools should select the More menu")
+	}
+	if got := domainMoreActive("databases"); got != "" {
 		t.Fatalf("domainMoreActive() = %q", got)
 	}
 }

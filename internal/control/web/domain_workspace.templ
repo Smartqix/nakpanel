@@ -25,15 +25,16 @@ templ domainWorkspaceHeader(item dashboard.Site, subscription types.Subscription
 						<summary class="np-secondary-button" aria-label="Switch domain">
 							<span>Switch domain</span>@icon("chevron-down")
 						</summary>
-						<div class="np-domain-switcher-menu np-domain-more-menu" role="menu">
+						<div class="np-domain-switcher-menu np-domain-more-menu">
 							for _, candidate := range customerSites {
-								<a class={ activeClass(candidate.ID == item.ID) } href={ templ.SafeURL(workspacePath(view, "/sites/"+formatJobID(candidate.ID))) } role="menuitem">
+								{{ destination := domainSwitchTool(candidate, view, actions) }}
+								<a class={ activeClass(candidate.ID == item.ID) } href={ templ.SafeURL(siteQuickToolURL(candidate.ID, destination, view)) } aria-current={ ariaCurrent(activeClass(candidate.ID == item.ID)) }>
 									if candidate.ParentSiteID > 0 {
 										@icon("git-branch")
 									} else {
 										@icon("globe")
 									}
-									<span>{ candidate.Domain }</span>
+									<span>{ candidate.Domain }</span><small>{ domainCurrentLabel(destination) }</small>
 								</a>
 							}
 						</div>
@@ -219,6 +220,8 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 				}
 				@domainWorkspaceTool(item.ID, "php", "PHP settings", "file-code", view)
 				@domainWorkspaceTool(item.ID, "ssl", "SSL/TLS", "shield-check", view)
+				@domainWorkspaceTool(item.ID, "dns", "DNS settings", "globe", view)
+				@domainWorkspaceTool(item.ID, "mail", "Mail accounts", "mail", view)
 				@domainWorkspaceTool(item.ID, "databases", "Databases", "database", view)
 				if actions.CanUseWordPress {
 					@domainWorkspaceTool(item.ID, "wordpress", "WordPress Toolkit", "layers", view)
