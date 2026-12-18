@@ -34,9 +34,10 @@ func checkWebsiteHTTPS(ctx context.Context, domain, address string, roots *x509.
 		MaxResponseHeaderBytes: 32 << 10,
 	}
 	defer transport.CloseIdleConnections()
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
 	client := &http.Client{
 		Transport: transport,
-		Timeout:   8 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) > 3 || req.URL.Scheme != "https" || req.URL.User != nil ||
 				!strings.EqualFold(req.URL.Hostname(), domain) || (req.URL.Port() != "" && req.URL.Port() != "443") {
@@ -51,6 +52,9 @@ func checkWebsiteHTTPS(ctx context.Context, domain, address string, roots *x509.
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		if cause := ctx.Err(); cause != nil {
+			return cause
+		}
 		// A malformed Location can include private application data in a client error.
 		var certErr *tls.CertificateVerificationError
 		switch {
@@ -68,6 +72,15 @@ func checkWebsiteHTTPS(ctx context.Context, domain, address string, roots *x509.
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("website returned HTTP %d", resp.StatusCode)
 	}
-	_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	return readWebsiteSample(ctx, resp.Body)
+}
+
+func readWebsiteSample(ctx context.Context, body io.Reader) error {
+	_, err := io.Copy(io.Discard, io.LimitReader(body, 4096))
+	// Cancellation can close a stalled connection with a clean EOF. io.Copy
+	// treats EOF as success, so check the request deadline before accepting it.
+	if cause := ctx.Err(); cause != nil {
+		return cause
+	}
 	return err
 }

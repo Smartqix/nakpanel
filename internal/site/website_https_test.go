@@ -101,3 +101,18 @@ func TestWebsiteHTTPSBoundsBodyAndHonorsDeadline(t *testing.T) {
 		})
 	}
 }
+
+type cancelAtEOF struct{ cancel context.CancelFunc }
+
+func (r cancelAtEOF) Read([]byte) (int, error) {
+	r.cancel()
+	return 0, io.EOF
+}
+
+func TestWebsiteHTTPSDoesNotAcceptCanceledEOF(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := readWebsiteSample(ctx, cancelAtEOF{cancel}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation even when the body ends cleanly, got %v", err)
+	}
+}
