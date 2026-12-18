@@ -345,6 +345,11 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 	if err := riverHygiene(ctx); err != nil {
 		return summary, err
 	}
+	// The archive contains measured totals but no nginx access logs. Continue
+	// accounting from the start of the target's log, never a source inode.
+	if _, err := psqlSuper(ctx, resetRestoredTrafficCursors); err != nil {
+		return summary, fmt.Errorf("reset restored traffic log positions: %w", err)
+	}
 	// The stalwart_directory role lives in the Postgres cluster, not in the
 	// dumped database: realign its password with the restored credential file
 	// so the mail server's SQL directory works on the rebuilt host.
@@ -488,6 +493,9 @@ func restorePostgres(ctx context.Context, dsn, dumpPath string) error {
 	}
 	return runQuiet(ctx, "runuser", "-u", "nakpanel", "--", "pg_restore", "--exit-on-error", "-d", dsn, dumpPath)
 }
+
+const resetRestoredTrafficCursors = `UPDATE site_traffic_cursors
+SET device_id=0, inode=0, byte_offset=0, updated_at=now()`
 
 func riverHygiene(ctx context.Context) error {
 	// In-flight pre-disaster jobs are stale: periodic jobs re-arm when the
@@ -893,11 +901,32 @@ func shouldStartRestoredInstanceUnit(unit string) bool {
 	return true
 }
 
+// Database manager installation creates the bridge key and its matching
+// private runtime together. Never transfer either half to another machine.
+var databaseManagerLocalPaths = [...]string{
+	"/etc/nakpanel/database-manager.key",
+	"/etc/systemd/system/multi-user.target.wants/nakpanel-database-manager.service",
+	"/etc/systemd/system/multi-user.target.wants/nakpanel-database-manager-http.service",
+}
+
+func DatabaseManagerLocalPaths() []string {
+	return append([]string(nil), databaseManagerLocalPaths[:]...)
+}
+
+func IsDatabaseManagerLocalPath(path string) bool {
+	for _, local := range databaseManagerLocalPaths {
+		if path == local {
+			return true
+		}
+	}
+	return false
+}
+
 // Native package/application configuration is regenerated from restored intent.
 // The installer-owned platform identity is never restored, including legacy mode.
 func preserveTargetNativeEntry(name string, mode RestoreMode) bool {
 	path := filepath.Clean("/" + strings.TrimPrefix(name, TreePrefix))
-	if path == "/etc/nakpanel/platform.json" {
+	if path == "/etc/nakpanel/platform.json" || IsDatabaseManagerLocalPath(path) {
 		return true
 	}
 	if mode != RestoreForwardMigration {

@@ -264,3 +264,16 @@ func TestRestoreRejectsRetiredUbuntuEvenForSamePlatform(t *testing.T) {
 		t.Fatal("retired same-platform Ubuntu 24.04 restore accepted")
 	}
 }
+
+func TestRestoreKeepsDatabaseManagerPairedWithTarget(t *testing.T) {
+	for _, path := range DatabaseManagerLocalPaths() {
+		if !preserveTargetNativeEntry("files"+path, RestoreSamePlatform) {
+			t.Fatalf("overwrote host-local %s", path)
+		}
+	}
+	for _, path := range []string{"files/etc/nakpanel/secret-keys.json", "files/etc/systemd/system/multi-user.target.wants/nakpanel-valkey@12.service"} {
+		if preserveTargetNativeEntry(path, RestoreSamePlatform) {
+			t.Fatalf("lost %s", path)
+		}
+	}
+}

@@ -762,6 +762,15 @@ install_phase29_fresh_dr || fail "fresh disaster-recovery installation failed"
 multipass transfer "${tmpdir}/phase29-archive.nkbk" "${DR_VM_NAME}:/tmp/phase29-archive.nkbk"
 multipass transfer "${tmpdir}/phase29-backup.key" "${DR_VM_NAME}:/tmp/phase29-backup.key"
 restore_entrypoint || fail "restore-server failed on the DR VM"
+# The optional phpMyAdmin bridge is installed and keyed per host. The
+# clean restore must boot without the source's group, token or service links.
+multipass_exec_short "${DR_VM_NAME}" -- sudo bash -ec '
+  test ! -e /etc/nakpanel/database-manager.key
+  for unit in nakpanel-database-manager.service nakpanel-database-manager-http.service; do
+    test ! -L "/etc/systemd/system/multi-user.target.wants/$unit"
+  done
+  systemctl is-active --quiet nakpanel.service
+'
 assert_qualification_installed_release "${DR_VM_NAME}"
 
 DR_IP="$(multipass info "${DR_VM_NAME}" | awk '/IPv4/{print $2; exit}')"

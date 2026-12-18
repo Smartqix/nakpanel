@@ -71,7 +71,7 @@ func NewServerBackupProvisioner(opts ServerBackupProvisionerOptions) *ServerBack
 	return &ServerBackupProvisioner{roundcubeConfigDir: "/etc/roundcube", spoolDir: spool, postgresDSN: dsn, runner: runner, now: now}
 }
 
-// serverBackupTrees are archived verbatim. Missing roots are skipped so the
+// serverBackupTrees omit host-local bridge credentials. Missing roots are skipped so the
 // same inventory serves installs without optional components.
 var serverBackupTrees = []string{
 	"/var/lib/nakpanel-agent",
@@ -97,13 +97,13 @@ var serverBackupTrees = []string{
 }
 
 // serverBackupExcluded documents what is deliberately absent.
-var serverBackupExcluded = []string{
+var serverBackupExcluded = append([]string{
 	"/var/lib/nakpanel/backups",
 	"/var/lib/nakpanel/server-backups",
 	"/var/lib/nakpanel/staging",
 	"/var/lib/nakpanel/tls-staging",
 	"/var/lib/nakpanel/security-stages",
-}
+}, backup.DatabaseManagerLocalPaths()...)
 
 const stalwartDataDir = "/var/lib/stalwart/data"
 
@@ -295,7 +295,7 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 			}
 		}
 		for _, tree := range manifest.Trees {
-			if err := writer.AddTreeMapped(tree, tree, nil); err != nil {
+			if err := writer.AddTreeMapped(tree, tree, backup.IsDatabaseManagerLocalPath); err != nil {
 				return fmt.Errorf("archive %s: %w", tree, err)
 			}
 		}
@@ -454,13 +454,18 @@ func serviceIsActive(ctx context.Context, unit string) bool {
 
 func collectNakpanelUnits(systemdDir string) ([]string, error) {
 	var units []string
+	systemdDir = filepath.Clean(systemdDir)
 	for _, pattern := range nakpanelUnitPatterns() {
 		pattern = filepath.Join(systemdDir, strings.TrimPrefix(pattern, "/etc/systemd/system/"))
 		matches, err := filepath.Glob(pattern)
 		if err != nil {
 			return nil, err
 		}
-		units = append(units, matches...)
+		for _, match := range matches {
+			if !backup.IsDatabaseManagerLocalPath("/etc/systemd/system/" + strings.TrimPrefix(match, systemdDir+"/")) {
+				units = append(units, match)
+			}
+		}
 	}
 	return units, nil
 }

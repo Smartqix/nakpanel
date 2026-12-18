@@ -52,3 +52,19 @@ and reactivation, absence of obsolete runtime dependencies, cache authentication
 access restrictions, service limits, idempotence, agent restart and reboot.
 The recovery drill restores configuration and service state on a fresh VM.
 Cache entries are disposable and are excluded from recovery.
+
+## Recovery on a fresh host
+
+The optional database manager uses a key paired with its local PHP service.
+Server archives exclude this key and the two service enablement links. Restoring
+onto a host with the manager installed preserves its own credentials. For a
+fresh target that needs phpMyAdmin, run the matching verified release's
+`deploy/install/database-manager-install.sh --yes` as root and restart
+`nakpanel.service`. Verify the restricted database sign-in before cutover.
+
+Restore retains measured monthly traffic and resets the log position because
+nginx access logs belong to the individual host. Provision any private CA
+trust required by hosted mail or web certificates on the target independently.
+A normal restore requires the panel health check, agent ping and reconciliation
+queue to succeed. Check the completed reconciliation and hosted sites before
+directing users to the recovered server.

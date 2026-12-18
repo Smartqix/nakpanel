@@ -420,25 +420,18 @@ func runRestoreServerPost(ctx context.Context, service *operator.Service, args [
 	warnings = append(warnings, credWarnings...)
 
 	fmt.Fprintln(stderr, "step: wait for the panel to become healthy")
+	// The panel owns the reconciliation worker. Queuing a job against a
+	// stopped panel or agent cannot complete a restore.
 	if err := waitPanelHealthy(ctx, 120*time.Second); err != nil {
-		if *strict {
-			return err
-		}
-		warnings = append(warnings, err.Error())
+		return err
 	}
 	if err := service.AgentPing(ctx); err != nil {
-		if *strict {
-			return err
-		}
-		warnings = append(warnings, fmt.Sprintf("agent ping failed: %v", err))
+		return fmt.Errorf("agent ping failed: %w", err)
 	}
 
 	fmt.Fprintln(stderr, "step: queue system reconciliation")
 	if runID, err := service.ReconcileSystem(ctx); err != nil {
-		if *strict {
-			return err
-		}
-		warnings = append(warnings, fmt.Sprintf("queue reconcile: %v", err))
+		return fmt.Errorf("queue reconcile: %w", err)
 	} else {
 		fmt.Fprintf(stderr, "reconciliation run %d queued\n", runID)
 		if *strict {

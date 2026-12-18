@@ -72,3 +72,66 @@ func TestServerBackupArchivesValkeyUnit(t *testing.T) {
 		t.Fatal("cache unit did not survive encrypted archive")
 	}
 }
+
+func TestServerBackupKeepsDatabaseManagerLocal(t *testing.T) {
+	root := t.TempDir()
+	wants := filepath.Join(root, "multi-user.target.wants")
+	if err := os.Mkdir(wants, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, unit := range []string{"nakpanel-database-manager.service", "nakpanel-database-manager-http.service", "nakpanel-valkey@42.service"} {
+		if err := os.Symlink("../"+unit, filepath.Join(wants, unit)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	units, err := collectNakpanelUnits(root)
+	if err != nil || !slices.Equal(units, []string{filepath.Join(wants, "nakpanel-valkey@42.service")}) {
+		t.Fatalf("unexpected enablement inventory: %v %v", units, err)
+	}
+	if !slices.Contains(serverBackupExcluded, "/etc/nakpanel/database-manager.key") {
+		t.Fatal("missing bridge key exclusion")
+	}
+	config := t.TempDir()
+	for _, name := range []string{"database-manager.key", "secret-keys.json"} {
+		if err := os.WriteFile(filepath.Join(config, name), []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	writer, err := backup.NewArchiveWriter(&buf, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = writer.AddTreeMapped(config, "/etc/nakpanel", backup.IsDatabaseManagerLocalPath); err != nil {
+		t.Fatal(err)
+	}
+	if err = writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := backup.NewArchiveReader(&buf, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept bool
+	for {
+		h, err := reader.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch h.Name {
+		case "files/etc/nakpanel/database-manager.key":
+			t.Fatal("copied the source bridge key")
+		case "files/etc/nakpanel/secret-keys.json":
+			kept = true
+		}
+	}
+	if !kept {
+		t.Fatal("lost panel encryption keys")
+	}
+	if err = reader.Finish(); err != nil {
+		t.Fatal(err)
+	}
+}

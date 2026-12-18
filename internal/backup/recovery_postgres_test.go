@@ -48,6 +48,10 @@ func TestEncryptedRemotePostgresRecovery(t *testing.T) {
 		defer run(nil, "dropdb", name)
 	}
 	run(nil, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-d", src, "-c", "CREATE TABLE tenants(id int primary key, domain text); INSERT INTO tenants VALUES (1,'one.test'),(2,'two.test')")
+	run(nil, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-d", src, "-c", `CREATE TABLE site_traffic_cursors(
+site_id bigint PRIMARY KEY, device_id bigint, inode bigint, byte_offset bigint,
+period_start date, traffic_bytes bigint, updated_at timestamptz);
+INSERT INTO site_traffic_cursors VALUES(1,2,3,4,'2026-12-01',98765,now())`)
 	dump := run(nil, "pg_dump", "-Fc", src)
 	key := testKey(t)
 	var buf bytes.Buffer
@@ -100,6 +104,11 @@ func TestEncryptedRemotePostgresRecovery(t *testing.T) {
 			run(recovered, "pg_restore", "--exit-on-error", "-d", dst)
 			break
 		}
+	}
+	run(nil, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-d", dst, "-c", resetRestoredTrafficCursors)
+	cursor := run(nil, "psql", "-X", "-At", "-d", dst, "-c", "SELECT device_id,inode,byte_offset,period_start,traffic_bytes FROM site_traffic_cursors")
+	if strings.TrimSpace(string(cursor)) != "0|0|0|2026-12-01|98765" {
+		t.Fatalf("restore must retain measured traffic but drop source log identity: %s", cursor)
 	}
 	got := run(nil, "psql", "-X", "-At", "-d", dst, "-c", "SELECT id,domain FROM tenants ORDER BY id")
 	if string(got) != "1|one.test\n2|two.test\n" {
