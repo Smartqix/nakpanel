@@ -306,23 +306,49 @@ func (s *Server) handleFTPAccount(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("<!doctype html><meta name=\"robots\" content=\"noindex\"><title>FTPS credential</title><h1>FTPS account created</h1><p>This password is shown once.</p><pre>" + html.EscapeString(password) + "</pre><p><a href=\"" + html.EscapeString(continuePath) + "\">Continue</a></p>"))
 }
 
+func valkeyForm(r *http.Request) (types.ValkeyInput, error) {
+	var input types.ValkeyInput
+	rotate := parseFormBool(r, "rotate_credential")
+	if parseFormBool(r, "flush") {
+		if rotate || r.PostForm.Get("confirm") != "flush" {
+			return input, errors.New("Type flush to clear the cache separately from credential rotation")
+		}
+		return types.ValkeyInput{Flush: true}, nil
+	}
+	input.RotateCredential = rotate
+	input.DesiredState = formStringDefault(r, "desired_state", "enabled")
+	for _, field := range []struct {
+		name                   string
+		dest                   *int
+		fallback, lower, upper int
+	}{
+		{"memory_mb", &input.MemoryMB, 64, 16, 2147483647},
+		{"max_clients", &input.MaxClients, 64, 1, 10000},
+		{"idle_timeout_seconds", &input.IdleTimeoutSeconds, 300, 0, 86400},
+		{"cpu_percent", &input.CPUPercent, 25, 1, 1000},
+		{"process_limit", &input.ProcessLimit, 64, 8, 4096},
+	} {
+		if !r.PostForm.Has(field.name) {
+			*field.dest = field.fallback
+			continue
+		}
+		value, err := strconv.Atoi(r.PostForm.Get(field.name))
+		if err != nil || value < field.lower || value > field.upper {
+			return input, fmt.Errorf("%s must be between %d and %d", strings.ReplaceAll(field.name, "_", " "), field.lower, field.upper)
+		}
+		*field.dest = value
+	}
+	return input, nil
+}
+
 func (s *Server) handleValkey(w http.ResponseWriter, r *http.Request) {
 	user, subscriptionID, services, ok := s.subscriptionServiceRequest(w, r)
 	if !ok {
 		return
 	}
-	input := types.ValkeyInput{
-		DesiredState:       formStringDefault(r, "desired_state", "enabled"),
-		MemoryMB:           int(parseFormInt64Default(r, "memory_mb", 64)),
-		MaxClients:         int(parseFormInt64Default(r, "max_clients", 64)),
-		IdleTimeoutSeconds: int(parseFormInt64Default(r, "idle_timeout_seconds", 300)),
-		CPUPercent:         int(parseFormInt64Default(r, "cpu_percent", 25)),
-		ProcessLimit:       int(parseFormInt64Default(r, "process_limit", 64)),
-		RotateCredential:   formBoolDefault(r, "rotate_credential", false),
-		Flush:              formBoolDefault(r, "flush", false),
-	}
-	if input.Flush && r.Form.Get("confirm") != "flush" {
-		http.Error(w, "Type flush to confirm clearing the cache", http.StatusBadRequest)
+	input, err := valkeyForm(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	credential, err := services.ConfigureValkey(r.Context(), user, subscriptionID, input)
@@ -330,7 +356,13 @@ func (s *Server) handleValkey(w http.ResponseWriter, r *http.Request) {
 		writeQuotaError(w, r, "Could not save cache settings", err)
 		return
 	}
-	s.recordAudit(r.Context(), user, 0, subscriptionID, "valkey.saved", "subscription", subscriptionID, map[string]any{"state": input.DesiredState, "memory_mb": input.MemoryMB, "flush": input.Flush, "credential_rotated": input.RotateCredential})
+	notice := "cache-saved"
+	if input.Flush {
+		notice = "cache-flush"
+		s.recordAudit(r.Context(), user, 0, subscriptionID, "valkey.flushed", "subscription", subscriptionID, nil)
+	} else {
+		s.recordAudit(r.Context(), user, 0, subscriptionID, "valkey.saved", "subscription", subscriptionID, map[string]any{"state": input.DesiredState, "memory_mb": input.MemoryMB, "credential_rotated": input.RotateCredential})
+	}
 	continuePath := "/subscriptions/" + strconv.FormatInt(subscriptionID, 10) + "/cache"
 	if r.Form.Get("return_to") == "site-redis" {
 		if siteID := parseFormInt64Default(r, "site_id", 0); siteID > 0 {
@@ -339,23 +371,31 @@ func (s *Server) handleValkey(w http.ResponseWriter, r *http.Request) {
 	}
 	continuePath = supportRedirectPath(r, user, continuePath)
 	if credential == "" {
-		http.Redirect(w, r, continuePath+"?notice=service-saved", http.StatusSeeOther)
+		http.Redirect(w, r, continuePath+"?notice="+notice, http.StatusSeeOther)
 		return
 	}
+	const note = "This password is shown once. Save it now and update every application using this subscription’s cache. Connect as app over the private socket."
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Robots-Tag", "noindex")
 	if r.Header.Get("X-Nakpanel-Fragment") == "main" {
 		w.Header().Add("Vary", "X-Nakpanel-Fragment")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		_ = web.OneTimeSecretFragment("Cache credential", "Cache credential rotated", "This password is shown once.", credential, continuePath).Render(r.Context(), w)
+		_ = web.OneTimeSecretFragment("Cache credential", "Cache credential rotated", note, credential, continuePath).Render(r.Context(), w)
 		return
 	}
 	if strings.Contains(r.Header.Get("Accept"), "application/json") {
 		writeSPAJSON(w, http.StatusOK, map[string]string{"username": "app", "password": credential})
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte("<!doctype html><meta name=\"robots\" content=\"noindex\"><title>Cache credential</title><h1>Cache credential rotated</h1><p>This password is shown once.</p><pre>" + html.EscapeString(credential) + "</pre><p><a href=\"" + html.EscapeString(continuePath) + "\">Continue</a></p>"))
+	view := web.WorkspaceView{Route: "subscription-detail", DetailID: subscriptionID, Tab: "cache", CSRFToken: csrfToken(r),
+		OneTimeSecret: web.OneTimeSecretPanel("Cache credential rotated", note, credential, continuePath)}
+	if user.Role == auth.RoleAdmin {
+		view.SupportCustomerID = parseFormInt64Default(r, "support_customer_id", 0)
+	}
+	// A sidebar load failure must not lose the only copy of the credential.
+	data, _ := s.loadDashboardSections(r.Context(), user, workspaceSections(r, view.Route, view.Tab, view.SupportCustomerID, true))
+	renderPage(w, r, web.RoutedDashboardPage("Cache credential", user, data, s.dashboardActions(user), view))
 }
 
 func (s *Server) handleGitRepository(w http.ResponseWriter, r *http.Request) {

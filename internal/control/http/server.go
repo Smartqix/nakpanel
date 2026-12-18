@@ -3887,6 +3887,8 @@ var noticeCatalogue = map[string]noticeEntry{
 	"mail-restarted":          {"Stalwart mail service restarted.", dashboard.NoticeSuccess},
 
 	// Accounts, plans and policy
+	"cache-saved":                   {"Valkey settings saved. Refresh to check the service status.", dashboard.NoticeSuccess},
+	"cache-flush":                   {"Cache flush requested for all sites in this subscription.", dashboard.NoticeSuccess},
 	"service-saved":                 {"Hosting service settings saved and reconciliation queued.", dashboard.NoticeSuccess},
 	"quota-saved":                   {"Account quota saved.", dashboard.NoticeSuccess},
 	"plan-saved":                    {"Plan saved.", dashboard.NoticeSuccess},
@@ -4193,7 +4195,7 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 			Enabled: parseFormBool(r, "allow_valkey"), MemoryMB: parseFormIntDefault(r, "valkey_memory_mb", 0),
 			MaxClients:         parseFormIntDefault(r, "valkey_max_clients", 64),
 			IdleTimeoutSeconds: parseFormIntDefault(r, "valkey_idle_timeout_seconds", 300),
-			EvictionPolicy:     "allkeys-lru", CPUPercent: parseFormIntDefault(r, "valkey_cpu_percent", 25),
+			EvictionPolicy:     formStringDefault(r, "valkey_eviction_policy", "allkeys-lru"), CPUPercent: parseFormIntDefault(r, "valkey_cpu_percent", 25),
 			ProcessLimit: parseFormIntDefault(r, "valkey_process_limit", 64),
 		},
 	}
@@ -4212,6 +4214,9 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 			return controlquota.Plan{}, parseErr
 		}
 		*target = value
+	}
+	if !types.ValidValkeyEvictionPolicy(plan.HostingPolicy.Valkey.EvictionPolicy) {
+		return controlquota.Plan{}, errors.New("unsupported Valkey eviction policy")
 	}
 	return plan, nil
 }

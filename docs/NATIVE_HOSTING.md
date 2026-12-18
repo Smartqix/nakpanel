@@ -26,6 +26,14 @@ sites requiring separate trust boundaries.
 
 Use the socket shown in the panel, the user **app** and the credential revealed
 at rotation. Store it privately. Rotation affects every client in the subscription.
+From **Websites → Valkey cache**, follow the subscription link to manage the
+same service. **Copy socket** is available once the service is running.
+Changes to limits and credential rotation can restart the service and empty it.
+**Flush cache** clears every site's keys without changing settings. A stopped
+or pending cache cannot be flushed. Zero disables idle expiry when the plan
+permits it. The native service uses the plan's eviction policy (allkeys-lru by
+default, allkeys-lfu or volatile-lru).
+
 There is no TCP listener. Database dumps and append-only files are disabled.
 Entries can be evicted or lost at any time. Keep persistent sessions, queues and
 authoritative records elsewhere.

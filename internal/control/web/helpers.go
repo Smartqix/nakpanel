@@ -56,6 +56,7 @@ type DashboardActions struct {
 type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPolicy string }
 
 type WorkspaceView struct {
+	OneTimeSecret         templ.Component
 	DNSAnswers            []DNSAnswer
 	DNSReplication        string
 	DNSInSync             bool
@@ -885,7 +886,7 @@ func domainToolLabel(current string) string {
 	case "staging":
 		return "Staging"
 	case "redis":
-		return "Cache"
+		return "Valkey cache"
 	default:
 		return "More"
 	}
@@ -1853,15 +1854,9 @@ func accountForSubscription(items []types.SubscriptionSystemAccount, subscriptio
 
 func subscriptionValkeyUnavailable(items []types.SubscriptionSystemAccount, subscriptionID int64) bool {
 	account, found := accountForSubscription(items, subscriptionID)
-	policy := account.EffectivePolicy
-	return !found || !policy.Permissions.Valkey || !policy.Valkey.Enabled ||
-		(policy.Resources.ValkeyMemoryMB != -1 && policy.Resources.ValkeyMemoryMB < 16) ||
-		(policy.Valkey.MemoryMB != -1 && policy.Valkey.MemoryMB < 16) ||
-		(policy.Valkey.MaxClients != -1 && policy.Valkey.MaxClients < 1) ||
-		(policy.Valkey.CPUPercent != -1 && policy.Valkey.CPUPercent < 1) ||
-		(policy.Resources.CPUPercent != -1 && policy.Resources.CPUPercent < 1) ||
-		(policy.Valkey.ProcessLimit != -1 && policy.Valkey.ProcessLimit < 8) ||
-		(policy.Resources.MaxTasks != -1 && policy.Resources.MaxTasks < 8)
+	limits := account.EffectivePolicy.ValkeyLimits()
+	return !found || !account.EffectivePolicy.Permissions.Valkey || !limits.Enabled ||
+		limits.MemoryMB < 16 || limits.MaxClients < 1 || limits.CPUPercent < 1 || limits.ProcessLimit < 8
 }
 
 func sftpForSubscription(items []dashboard.SFTPIdentity, subscriptionID int64) []dashboard.SFTPIdentity {
@@ -2756,22 +2751,24 @@ func formatPlanLimitFormValue(value int) string {
 }
 
 func defaultValkeyInstance(policy types.HostingPolicy) types.ValkeyInstance {
-	bounded := func(value int, limits ...int) int {
-		for _, limit := range limits {
-			if limit >= 0 && value > limit {
-				value = limit
-			}
-		}
-		return value
+	return boundedCacheForm(types.ValkeyInstance{
+		DesiredState: "enabled", MemoryMB: 64, MaxClients: 64, IdleTimeoutSeconds: 300, CPUPercent: 25, ProcessLimit: 64,
+	}, policy)
+}
+
+// A stopped cache may retain settings from a larger plan. Show those in the
+// inventory while offering valid choices in the form.
+func boundedCacheForm(instance types.ValkeyInstance, policy types.HostingPolicy) types.ValkeyInstance {
+	limits := policy.ValkeyLimits()
+	instance.MemoryMB = min(instance.MemoryMB, limits.MemoryMB)
+	instance.MaxClients = min(instance.MaxClients, limits.MaxClients)
+	instance.CPUPercent = min(instance.CPUPercent, limits.CPUPercent)
+	instance.ProcessLimit = min(instance.ProcessLimit, limits.ProcessLimit)
+	if instance.IdleTimeoutSeconds == 0 && policy.Valkey.IdleTimeoutSeconds > 0 {
+		instance.IdleTimeoutSeconds = limits.IdleTimeoutSeconds
 	}
-	return types.ValkeyInstance{
-		DesiredState:       "enabled",
-		MemoryMB:           bounded(64, policy.Resources.ValkeyMemoryMB, policy.Valkey.MemoryMB),
-		MaxClients:         bounded(64, policy.Valkey.MaxClients),
-		IdleTimeoutSeconds: bounded(300, policy.Valkey.IdleTimeoutSeconds),
-		CPUPercent:         bounded(25, policy.Valkey.CPUPercent, policy.Resources.CPUPercent),
-		ProcessLimit:       bounded(64, policy.Valkey.ProcessLimit, policy.Resources.MaxTasks),
-	}
+	instance.IdleTimeoutSeconds = min(instance.IdleTimeoutSeconds, limits.IdleTimeoutSeconds)
+	return instance
 }
 
 func formatPlanPriceCents(value sql.NullInt64) string {

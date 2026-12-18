@@ -335,32 +335,46 @@ func requireGitPermission(policy types.HostingPolicy) error {
 
 func (s *SQLStore) UpsertValkey(ctx context.Context, subscriptionID, actorID int64, input types.ValkeyInput, aclHash string) error {
 	input.DesiredState = strings.ToLower(strings.TrimSpace(input.DesiredState))
-	if input.DesiredState != "enabled" && input.DesiredState != "disabled" {
-		return errors.New("Valkey state must be enabled or disabled")
-	}
-	if input.MemoryMB < 16 || input.MaxClients < 1 || input.IdleTimeoutSeconds < 0 || input.CPUPercent < 1 || input.ProcessLimit < 8 {
-		return errors.New("invalid Valkey limits")
-	}
-	returnedID, err := s.upsertAccountService(ctx, subscriptionID, func(tx *sql.Tx, policy types.HostingPolicy) (int64, error) {
-		if !policy.Permissions.Valkey || !policy.Valkey.Enabled {
+	_, err := s.upsertAccountService(ctx, subscriptionID, func(tx *sql.Tx, policy types.HostingPolicy) (int64, error) {
+		if valkeyDisabledByPolicy(policy) {
 			return 0, errors.New("Valkey is disabled by the subscription policy")
 		}
-		if exceedsFiniteLimit(input.MemoryMB, policy.Resources.ValkeyMemoryMB) {
-			return 0, fmt.Errorf("%w: Valkey memory exceeds the subscription limit", ErrExceeded)
+		if input.Flush {
+			if input.RotateCredential || aclHash != "" {
+				return 0, errors.New("flush and credential rotation must be requested separately")
+			}
+			// An old tab must never re-enable a cache or restore obsolete limits.
+			var id int64
+			err := tx.QueryRowContext(ctx, `UPDATE valkey_instances SET flush_requested=true,
+convergence_status='pending',last_error='',updated_at=now()
+WHERE subscription_id=$1 AND desired_state='enabled' AND applied_state='running' AND convergence_status='in_sync'
+RETURNING id`, subscriptionID).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				return 0, errors.New("only a running Valkey cache can be flushed")
+			}
+			return id, err
 		}
-		if exceedsFiniteLimit(input.MemoryMB, policy.Valkey.MemoryMB) {
-			return 0, fmt.Errorf("%w: Valkey memory exceeds the policy limit", ErrExceeded)
+		if input.DesiredState != "enabled" && input.DesiredState != "disabled" {
+			return 0, errors.New("Valkey state must be enabled or disabled")
+		}
+		if input.MemoryMB < 16 || input.MaxClients < 1 || input.IdleTimeoutSeconds < 0 || input.CPUPercent < 1 || input.ProcessLimit < 8 {
+			return 0, errors.New("invalid Valkey limits")
+		}
+		limits := policy.ValkeyLimits()
+		if policy.Valkey.IdleTimeoutSeconds > 0 && input.IdleTimeoutSeconds == 0 {
+			return 0, fmt.Errorf("%w: this plan requires a positive Valkey idle timeout", ErrExceeded)
 		}
 		for _, limit := range []struct {
 			name           string
 			value, ceiling int
 		}{
-			{"maximum clients", input.MaxClients, policy.Valkey.MaxClients},
-			{"idle timeout", input.IdleTimeoutSeconds, policy.Valkey.IdleTimeoutSeconds},
-			{"CPU quota", input.CPUPercent, policy.Valkey.CPUPercent},
-			{"process limit", input.ProcessLimit, policy.Valkey.ProcessLimit},
+			{"memory", input.MemoryMB, limits.MemoryMB},
+			{"maximum clients", input.MaxClients, limits.MaxClients},
+			{"idle timeout", input.IdleTimeoutSeconds, limits.IdleTimeoutSeconds},
+			{"CPU quota", input.CPUPercent, limits.CPUPercent},
+			{"process limit", input.ProcessLimit, limits.ProcessLimit},
 		} {
-			if exceedsFiniteLimit(limit.value, limit.ceiling) {
+			if limit.value > limit.ceiling {
 				return 0, fmt.Errorf("%w: Valkey %s exceeds the policy limit", ErrExceeded, limit.name)
 			}
 		}
@@ -383,20 +397,15 @@ func (s *SQLStore) UpsertValkey(ctx context.Context, subscriptionID, actorID int
 			}
 		}
 		var id int64
-		err := tx.QueryRowContext(ctx, `INSERT INTO valkey_instances(subscription_id,desired_state,memory_mb,max_clients,idle_timeout_seconds,cpu_percent,process_limit,acl_hash,flush_requested)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		err := tx.QueryRowContext(ctx, `INSERT INTO valkey_instances(subscription_id,desired_state,memory_mb,max_clients,idle_timeout_seconds,cpu_percent,process_limit,acl_hash)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8)
 ON CONFLICT(subscription_id) DO UPDATE SET desired_state=EXCLUDED.desired_state,memory_mb=EXCLUDED.memory_mb,
 max_clients=EXCLUDED.max_clients,idle_timeout_seconds=EXCLUDED.idle_timeout_seconds,cpu_percent=EXCLUDED.cpu_percent,
 process_limit=EXCLUDED.process_limit,acl_hash=EXCLUDED.acl_hash,
-flush_requested=valkey_instances.flush_requested OR EXCLUDED.flush_requested,
+flush_requested=valkey_instances.flush_requested AND EXCLUDED.desired_state='enabled',
 convergence_status='pending',last_error='',updated_at=now()
-RETURNING id`, subscriptionID, input.DesiredState, input.MemoryMB, input.MaxClients, input.IdleTimeoutSeconds, input.CPUPercent, input.ProcessLimit, aclHash, input.Flush).Scan(&id)
+RETURNING id`, subscriptionID, input.DesiredState, input.MemoryMB, input.MaxClients, input.IdleTimeoutSeconds, input.CPUPercent, input.ProcessLimit, aclHash).Scan(&id)
 		return id, err
 	})
-	_ = returnedID
 	return err
-}
-
-func exceedsFiniteLimit(value, limit int) bool {
-	return limit != -1 && value > limit
 }

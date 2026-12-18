@@ -352,6 +352,7 @@ type ValkeyStatusReq struct {
 }
 
 type EnsureValkeyReq struct {
+	EvictionPolicy string `json:"eviction_policy"`
 	SubscriptionID int64  `json:"subscription_id"`
 	Username       string `json:"username"`
 	State          string `json:"state"`

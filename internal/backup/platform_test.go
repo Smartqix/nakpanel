@@ -198,7 +198,7 @@ func TestCheckArchiveIntegrityDetectsTruncatedTailBeforeRestore(t *testing.T) {
 }
 
 func TestForwardAgentEnvKeepsNativeSelectorAndSourceSettings(t *testing.T) {
-	source := []byte("# recovered settings\nNAKPANEL_INTERNAL_PHP_VERSION=8.3\nNAKPANEL_VALKEY_IMAGE=registry.test/cache@sha256:abc\nNAKPANEL_FTPS_PUBLIC_ADDRESS=192.0.2.1\n")
+	source := []byte("# recovered settings\nNAKPANEL_INTERNAL_PHP_VERSION=8.3\nNAKPANEL_FTPS_PUBLIC_ADDRESS=192.0.2.1\n")
 	got, err := forwardAgentEnvironment(source, "8.5")
 	if err != nil {
 		t.Fatal(err)

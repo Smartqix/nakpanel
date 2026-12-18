@@ -28,6 +28,7 @@ func TestParsePlanAcceptsPleskStyleGroupedProperties(t *testing.T) {
 		"dns_mode": {"primary"}, "dns_default_ttl": {"3600"}, "logs_retention_days": {"14"},
 		"cpu_percent": {"200"}, "cpu_percent_unit": {"percent"},
 		"io_read_mbps": {"50"}, "io_read_mbps_unit": {"MBps"},
+		"valkey_eviction_policy": {"allkeys-lfu"}, "valkey_idle_timeout_seconds": {"0"},
 		"io_write_mbps": {"25"}, "io_write_mbps_unit": {"MBps"},
 	}
 	req := httptest.NewRequest("POST", "https://panel.test/plans", strings.NewReader(form.Encode()))
@@ -38,6 +39,13 @@ func TestParsePlanAcceptsPleskStyleGroupedProperties(t *testing.T) {
 	plan, err := parsePlan(req)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if plan.HostingPolicy.Valkey.EvictionPolicy != "allkeys-lfu" || plan.HostingPolicy.Valkey.IdleTimeoutSeconds != 0 {
+		t.Fatalf("lost cache policy: %+v", plan.HostingPolicy.Valkey)
+	}
+	req.Form.Set("valkey_eviction_policy", "unknown")
+	if _, err := parsePlan(req); err == nil {
+		t.Fatal("invalid eviction policy accepted")
 	}
 	if plan.DiskMB != 25*1024 || plan.SiteDiskQuotaMB != 10*1024 || plan.BandwidthMB != -1 {
 		t.Fatalf("parsed size limits = disk:%d site:%d traffic:%d", plan.DiskMB, plan.SiteDiskQuotaMB, plan.BandwidthMB)

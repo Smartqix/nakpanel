@@ -31,6 +31,11 @@ func TestValkeyReconcilePreservesWarmCacheAndRotatesACL(t *testing.T) {
 	}
 	req := types.EnsureValkeyReq{SubscriptionID: 12, Username: "nptenant", State: "disabled", ACLHash: strings.Repeat("a", 64), MemoryMB: 64, MaxClients: 32, CPUPercent: 25, ProcessLimit: 64, IdleTimeout: 300}
 	ctx := context.Background()
+	req.EvictionPolicy = "allkeys-lru\nport 6379"
+	if _, err := p.EnsureValkey(ctx, req); err == nil {
+		t.Fatal("accepted invalid eviction policy")
+	}
+	req.EvictionPolicy = "allkeys-lfu"
 	result, err := p.EnsureValkey(ctx, req)
 	if err != nil || result.Running || !result.Changed {
 		t.Fatalf("prepare disabled cache: %+v, %v", result, err)
@@ -47,7 +52,7 @@ func TestValkeyReconcilePreservesWarmCacheAndRotatesACL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []string{"port 0", "unixsocket " + result.SocketPath, "unixsocketperm 0600", `save ""`, "appendonly no", "maxmemory 64mb", "maxclients 32", "timeout 300"} {
+	for _, line := range []string{"port 0", "unixsocket " + result.SocketPath, "unixsocketperm 0600", `save ""`, "appendonly no", "maxmemory 64mb", "maxmemory-policy allkeys-lfu", "maxclients 32", "timeout 300"} {
 		if !strings.Contains(string(data), line+"\n") {
 			t.Fatalf("config lacks %q: %s", line, data)
 		}

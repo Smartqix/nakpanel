@@ -34,7 +34,7 @@ db "UPDATE settings SET valkey_capacity_mb=1024 WHERE id;
 UPDATE subscription_entitlements SET hosting_policy=jsonb_set(jsonb_set(jsonb_set(
 COALESCE(hosting_policy,'{}'::jsonb),
 '{permissions}',COALESCE(hosting_policy->'permissions','{}'::jsonb)||jsonb_build_object('valkey',true)),
-'{valkey}',jsonb_build_object('enabled',true,'memory_mb',64,'max_clients',32,'idle_timeout_seconds',300,'cpu_percent',25,'process_limit',64)),
+'{valkey}',jsonb_build_object('enabled',true,'eviction_policy','allkeys-lfu','memory_mb',64,'max_clients',32,'idle_timeout_seconds',300,'cpu_percent',25,'process_limit',64)),
 '{resources}',COALESCE(hosting_policy->'resources','{}'::jsonb)||jsonb_build_object('valkey_memory_mb',64,'memory_mb',256,'cpu_percent',50,'max_tasks',128)) WHERE subscription_id=${subscription_id}" >/dev/null
 curl -sk --fail -b "${tmpdir}/admin.cookies" -H "X-Nakpanel-CSRF: ${csrf}" -H 'Accept: application/json' -H 'X-Nakpanel-SPA: true' \
   -d 'desired_state=enabled' -d 'memory_mb=64' -d 'max_clients=32' -d 'idle_timeout_seconds=300' \
@@ -56,8 +56,16 @@ assert_valkey_traversal() {
   [[ "$(multipass_exec_short "${VM_NAME}" -- sudo stat -c '%a %U:%G' /run/nakpanel | tr -d '\r')" == "750 root:nakpanel" ]] || fail "agent socket directory permissions changed"
 }
 assert_valkey_traversal
-multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" valkey-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning ping | grep -Fq PONG || fail "subscription account cannot authenticate to Valkey"
-multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" valkey-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning set valkey-platform-idempotency retained | grep -Fq OK || fail "Valkey fixture could not be written"
+valkey_command() {
+  # Keep the one-time credential out of host and guest command lines.
+  printf '%s' "${credential}" | multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" bash -ec '
+    VALKEYCLI_AUTH="$(cat)"
+    export VALKEYCLI_AUTH
+    exec valkey-cli --user app -s "$1" "${@:2}"
+  ' _ "${socket}" "$@"
+}
+valkey_command ping | grep -Fq PONG || fail "subscription account cannot authenticate to Valkey"
+valkey_command set valkey-platform-idempotency retained | grep -Fq OK || fail "Valkey fixture could not be written"
 started_before="$(multipass_exec_short "${VM_NAME}" -- sudo systemctl show -p InvocationID --value "nakpanel-valkey@${subscription_id}.service" | tr -d '\r')"
 curl -sk --fail -b "${tmpdir}/admin.cookies" -H "X-Nakpanel-CSRF: ${csrf}" \
   -d 'desired_state=enabled' -d 'memory_mb=64' -d 'max_clients=32' -d 'idle_timeout_seconds=300' \
@@ -66,8 +74,8 @@ curl -sk --fail -b "${tmpdir}/admin.cookies" -H "X-Nakpanel-CSRF: ${csrf}" \
 wait_for "SELECT convergence_status FROM valkey_instances WHERE subscription_id=${subscription_id}" "in_sync"
 started_after="$(multipass_exec_short "${VM_NAME}" -- sudo systemctl show -p InvocationID --value "nakpanel-valkey@${subscription_id}.service" | tr -d '\r')"
 [[ -n "${started_before}" && "${started_before}" == "${started_after}" ]] || fail "idempotent Valkey convergence restarted the cache"
-[[ "$(multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" valkey-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning get valkey-platform-idempotency | tr -d '\r')" == "retained" ]] || fail "idempotent Valkey convergence flushed cache data"
-flush_output="$(multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" valkey-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning FLUSHALL 2>&1 || true)"
+[[ "$(valkey_command get valkey-platform-idempotency | tr -d '\r')" == "retained" ]] || fail "idempotent Valkey convergence flushed cache data"
+flush_output="$(valkey_command FLUSHALL 2>&1 || true)"
 grep -Fq 'NOPERM' <<<"${flush_output}" || fail "dangerous Valkey command was not denied"
 multipass_exec_short "${VM_NAME}" -- sudo systemctl show --value -p PrivateNetwork "nakpanel-valkey@${subscription_id}.service" | grep -Fx yes || fail "Valkey needs private networking"
 if multipass_exec_short "${VM_NAME}" -- sudo ss -ltnp | grep -E 'valkey|redis'; then
@@ -97,6 +105,7 @@ test "$(awk "/^Uid:/{print \$2}" /proc/"$pid"/status)" = "$(id -u "$2")"
 cgroup=$(awk -F: "\$1==0 {print \$3}" /proc/"$pid"/cgroup)
 # Cache maxmemory is 64 MiB. Reserve another 32 MiB in
 # the service for allocator overhead. Enforce both distinct budgets.
+grep -Fxq "maxmemory-policy allkeys-lfu" "/etc/nakpanel/valkey/sub-$1/valkey.conf"
 grep -Fxq "maxmemory 64mb" "/etc/nakpanel/valkey/sub-$1/valkey.conf"
 test "$(cat /sys/fs/cgroup"$cgroup"/memory.max)" = 100663296
 test "$(cat /sys/fs/cgroup"$cgroup"/pids.max)" = 64
@@ -122,11 +131,23 @@ assert_current_vm_identity
 multipass_exec_short "${VM_NAME}" -- sudo systemctl is-active --quiet "nakpanel-valkey@${subscription_id}.service"
 assert_valkey_boundary
 assert_valkey_traversal
-multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" valkey-cli -s "${socket}" --user app --pass "${credential}" --no-auth-warning ping | grep -Fq PONG
+valkey_command ping | grep -Fq PONG
 VM_IP="$(vm_ip)"
 curl -skfL -c "${tmpdir}/admin.cookies" -d email=admin@nakpanel.test -d 'password=NakpanelAdmin!2026' "https://${VM_IP}:7443/login" >/dev/null
 csrf="$(csrf_token "${tmpdir}/admin.cookies")"
+request_flush() {
+  curl -sk -o /dev/null -w '%{http_code}' -b "${tmpdir}/admin.cookies" -H "X-Nakpanel-CSRF: ${csrf}" \
+    -H 'X-Nakpanel-SPA: true' -d flush=true -d confirm=flush -d desired_state=enabled -d memory_mb=24 \
+    "https://${VM_IP}:7443/subscriptions/${subscription_id}/valkey"
+}
+valkey_command set flush-marker retained | grep -Fq OK
+[[ "$(request_flush)" == 303 ]] || fail "running Valkey flush rejected"
+wait_for "SELECT convergence_status FROM valkey_instances WHERE subscription_id=${subscription_id}" in_sync
+[[ "$(valkey_command exists flush-marker | tr -d '\r')" == 0 ]] || fail "flush retained test key"
+[[ "$(db "SELECT memory_mb FROM valkey_instances WHERE subscription_id=${subscription_id}")" == 64 ]] || fail "flush changed memory"
 curl -skf -b "${tmpdir}/admin.cookies" -H "X-Nakpanel-CSRF: ${csrf}" -d desired_state=disabled -d memory_mb=64 -d max_clients=32 -d cpu_percent=25 -d process_limit=64 -d idle_timeout_seconds=300 "https://${VM_IP}:7443/subscriptions/${subscription_id}/valkey" >/dev/null
 wait_for "SELECT convergence_status FROM valkey_instances WHERE subscription_id=${subscription_id}" in_sync
 multipass_exec_short "${VM_NAME}" -- sudo bash -c 'set -e; if systemctl is-active --quiet "nakpanel-valkey@$1.service"; then exit 1; fi; test ! -S "/run/nakpanel/valkey/sub-$1/valkey.sock"' _ "${subscription_id}"
+[[ "$(request_flush)" == 400 ]] || fail "stale flush was accepted"
+[[ "$(db "SELECT desired_state FROM valkey_instances WHERE subscription_id=${subscription_id}")" == disabled ]] || fail "stale flush re-enabled Valkey"
 echo "Native subscription Valkey cache verification passed for ${VM_NAME} (${VM_IP})."

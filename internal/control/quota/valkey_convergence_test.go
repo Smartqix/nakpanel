@@ -38,8 +38,12 @@ func TestFailedValkeyAllocationStopsPreviousOverCeilingRuntime(t *testing.T) {
 
 func TestValkeyConvergenceBoundsStoredAllocation(t *testing.T) {
 	policy := runnableValkeyPolicy()
+	policy.Valkey.EvictionPolicy = "volatile-lru"
 	request := types.EnsureValkeyReq{SubscriptionID: 42, Username: "npaccount", State: "enabled", MemoryMB: 512, MaxClients: 200, CPUPercent: 100, ProcessLimit: 200, IdleTimeout: 0, ACLHash: strings.Repeat("a", 64), Flush: true}
 	got, err := boundedValkeyRequest("active", request, policy, 96)
+	if got.EvictionPolicy != policy.Valkey.EvictionPolicy {
+		t.Fatalf("lost eviction policy: %q", got.EvictionPolicy)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

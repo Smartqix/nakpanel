@@ -275,9 +275,9 @@ func auditActionLabel(action string) string {
 	case "subscription.addons_saved":
 		return "Add-ons applied"
 	case "valkey.saved":
-		return "Cache configuration applied"
+		return "Cache settings saved"
 	case "valkey.flushed":
-		return "Cache flushed"
+		return "Cache flush requested"
 	case "site.created":
 		return "Website added"
 	case "site.deleted":
@@ -509,11 +509,19 @@ func valkeyStateWord(instance types.ValkeyInstance) string {
 		return "Failed"
 	}
 	switch strings.ToLower(strings.TrimSpace(instance.ConvergenceStatus)) {
-	case "in_sync", "ok", "ready":
-		if strings.EqualFold(instance.DesiredState, "enabled") {
+	case "failed":
+		return "Failed"
+	case "in_sync":
+		switch instance.AppliedState {
+		case "running":
 			return "Running"
+		case "stopped":
+			return "Stopped"
+		case "failed":
+			return "Failed"
+		default:
+			return "Not recorded"
 		}
-		return "Stopped"
 	case "":
 		return "Not recorded"
 	default:

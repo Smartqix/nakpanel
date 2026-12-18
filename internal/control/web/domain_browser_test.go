@@ -37,6 +37,16 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 	data.Sites[1].TLSLastError = "HTTP-01 validation returned HTTP 403. Check challenge routing and permissions."
 	data.Sites = append(data.Sites, dashboard.Site{ID: 9, Domain: "example.net", SubscriptionID: 20, Status: "active", DesiredStatus: "active", PHPVersion: "8.5", TLSStatus: "active", TLSExpiresAt: expiry})
 	data.Subscriptions[0].DiskMB, data.Subscriptions[0].DomainsUsed = 8192, 2
+	data.SubscriptionServices.Accounts = []types.SubscriptionSystemAccount{{SubscriptionID: 20, EffectivePolicy: types.HostingPolicy{
+		Permissions: types.HostingPermissionPolicy{Valkey: true},
+		Resources:   types.HostingResourcePolicy{ValkeyMemoryMB: 64, CPUPercent: 50, MaxTasks: 128},
+		Valkey:      types.HostingValkeyPolicy{Enabled: true, MemoryMB: 64, MaxClients: 32, IdleTimeoutSeconds: 300, CPUPercent: 25, ProcessLimit: 64},
+	}}}
+	data.SubscriptionServices.Valkey = []types.ValkeyInstance{{
+		SubscriptionID: 20, DesiredState: "enabled", AppliedState: "running", ConvergenceStatus: "in_sync",
+		SocketPath: "/run/nakpanel/valkey/sub-20/valkey.sock", CredentialSet: true, MemoryMB: 64,
+		MaxClients: 32, IdleTimeoutSeconds: 300, CPUPercent: 25, ProcessLimit: 64,
+	}}
 	data.Subscriptions[0].AllowBackups = true
 	data.Subscriptions[0].MaxDomainAliases = 2
 	data.Subscriptions[0].MaxMailboxes = 10

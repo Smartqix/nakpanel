@@ -4333,6 +4333,17 @@
         passwordToggle.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
       }
     }
+    var socketCopy = event.target.closest("[data-np-copy-socket]");
+    if (socketCopy) {
+      var socket = socketCopy.parentElement.querySelector("[data-np-socket]");
+      var feedback = function (text) {
+        socketCopy.textContent = text;
+        later(socketCopy, function () { socketCopy.textContent = "Copy socket"; }, 3000);
+      };
+      if (socket && navigator.clipboard) {
+        navigator.clipboard.writeText(socket.textContent).then(function () { feedback("Copied"); }, function () { feedback("Select the path to copy"); });
+      } else feedback("Select the path to copy");
+    }
     var secretCopy = event.target.closest("[data-np-copy-secret]");
     if (secretCopy) {
       var secret = secretCopy.closest("[data-np-secret-panel]").querySelector("pre");

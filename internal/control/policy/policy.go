@@ -243,7 +243,7 @@ func Validate(p types.HostingPolicy) error {
 			return fmt.Errorf("invalid custom error document %q", candidate)
 		}
 	}
-	if p.Valkey.EvictionPolicy != "" && p.Valkey.EvictionPolicy != "allkeys-lru" && p.Valkey.EvictionPolicy != "allkeys-lfu" && p.Valkey.EvictionPolicy != "volatile-lru" {
+	if !types.ValidValkeyEvictionPolicy(p.Valkey.EvictionPolicy) {
 		return fmt.Errorf("unsupported Valkey eviction policy %q", p.Valkey.EvictionPolicy)
 	}
 	if p.Mail.DMARCPolicy != "" && p.Mail.DMARCPolicy != "none" && p.Mail.DMARCPolicy != "quarantine" && p.Mail.DMARCPolicy != "reject" {

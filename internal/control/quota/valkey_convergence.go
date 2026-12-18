@@ -59,6 +59,7 @@ func applyValkeyConvergence(ctx context.Context, agent valkeyConvergenceAgent, r
 }
 
 func boundedValkeyRequest(accountState string, stored types.EnsureValkeyReq, policy types.HostingPolicy, providerMemoryHeadroom int) (types.EnsureValkeyReq, error) {
+	stored.EvictionPolicy = policy.Valkey.EvictionPolicy
 	req := stored
 	req.State = effectiveValkeyState(accountState, stored.State, policy)
 	// Even stop requests must satisfy the agent's configuration validator.
@@ -75,21 +76,17 @@ func boundedValkeyRequest(accountState string, stored types.EnsureValkeyReq, pol
 	if req.State != "enabled" {
 		return stop(), nil
 	}
-	capValue := func(value int, ceilings ...int) int {
-		for _, ceiling := range ceilings {
-			if ceiling >= 0 {
-				value = min(value, ceiling)
-			}
-		}
-		return value
+	limits := policy.ValkeyLimits()
+	req.MemoryMB = min(req.MemoryMB, limits.MemoryMB)
+	if providerMemoryHeadroom >= 0 {
+		req.MemoryMB = min(req.MemoryMB, providerMemoryHeadroom)
 	}
-	req.MemoryMB = capValue(req.MemoryMB, policy.Resources.ValkeyMemoryMB, policy.Valkey.MemoryMB, providerMemoryHeadroom)
-	req.MaxClients = capValue(req.MaxClients, policy.Valkey.MaxClients)
-	req.CPUPercent = capValue(req.CPUPercent, policy.Valkey.CPUPercent, policy.Resources.CPUPercent)
-	req.ProcessLimit = capValue(req.ProcessLimit, policy.Valkey.ProcessLimit, policy.Resources.MaxTasks)
+	req.MaxClients = min(req.MaxClients, limits.MaxClients)
+	req.CPUPercent = min(req.CPUPercent, limits.CPUPercent)
+	req.ProcessLimit = min(req.ProcessLimit, limits.ProcessLimit)
 	// Zero timeout means no idle expiry, not a tighter finite timeout.
-	if policy.Valkey.IdleTimeoutSeconds > 0 && (req.IdleTimeout == 0 || req.IdleTimeout > policy.Valkey.IdleTimeoutSeconds) {
-		req.IdleTimeout = policy.Valkey.IdleTimeoutSeconds
+	if policy.Valkey.IdleTimeoutSeconds >= 0 && (req.IdleTimeout == 0 || req.IdleTimeout > limits.IdleTimeoutSeconds) {
+		req.IdleTimeout = limits.IdleTimeoutSeconds
 	}
 	if req.MemoryMB < 16 || req.MaxClients < 1 || req.CPUPercent < 1 || req.ProcessLimit < 8 || req.IdleTimeout < 0 {
 		req.State = "disabled"

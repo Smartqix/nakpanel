@@ -3171,6 +3171,24 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-usage-list small { display: block; }
   .np-usage-list small { color: var(--np-faint); font-size: 12px; }
 
+  .np-cache-scope { margin: 0; padding: 10px 16px; overflow-wrap: anywhere; }
+  .np-cache-scope a { color: var(--np-primary-ink); text-decoration: underline; text-underline-offset: 3px; }
+  .np-cache .np-action-form { display: grid; gap: 12px; justify-items: start; }
+  .np-cache .np-form-grid { padding: 0; width: 100%; align-items: start; }
+  .np-cache-connection, .np-form.np-cache-flush {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+    justify-content: space-between; padding: 16px; border-top: 1px solid var(--np-border-soft);
+  }
+  .np-cache-connection > div, .np-cache-flush label { min-width: 0; flex: 1 1 340px; }
+  .np-cache-connection [data-np-socket] { display: block; overflow-wrap: anywhere; user-select: all; margin-top: 4px; }
+  .np-form.np-cache-flush { align-items: end; }
+  .np-cache-flush input { display: block; margin-top: 6px; }
+  .np-cache .np-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 960px) {
+    .np-cache .np-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .np-cache .np-form-grid label { min-width: 0; }
+  .np-cache .np-form-help { display: block; }
   .np-facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -78,10 +78,40 @@ func TestSecretPOSTRepresentations(t *testing.T) {
 					if strings.Contains(body, "<!doctype") || strings.Contains(body, `data-np-shell="sidebar"`) {
 						t.Fatal("fragment replaced shell")
 					}
+				} else if strings.HasSuffix(tc.path, "/valkey") {
+					if !strings.Contains(body, "data-np-copy-secret") || !strings.Contains(body, "np-routed-layout") || rec.Header().Get("X-Robots-Tag") != "noindex" {
+						t.Fatal("cache credential must use the authenticated shell and stay private")
+					}
 				} else if !strings.HasPrefix(body, "<!doctype html><meta name=\"robots\" content=\"noindex\">") || strings.Contains(body, "data-np-fragment") {
 					t.Fatal("legacy full page changed")
 				}
 			})
+		}
+	}
+}
+
+func TestValkeyFormKeepsZeroAndSeparatesFlush(t *testing.T) {
+	for _, tc := range []struct {
+		form         string
+		valid, flush bool
+	}{
+		{"idle_timeout_seconds=0", true, false},
+		{"idle_timeout_seconds=invalid", false, false},
+		{"cpu_percent=-1", false, false},
+		{"max_clients=0", false, false},
+		{"process_limit=4097", false, false},
+		{"flush=true&confirm=flush&desired_state=enabled&memory_mb=24", true, true},
+		{"flush=true&confirm=flush&rotate_credential=true", false, false},
+		{"flush=true", false, false},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.form))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if err := req.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := valkeyForm(req)
+		if (err == nil) != tc.valid || (tc.valid && got.IdleTimeoutSeconds != 0) || (tc.flush && got != (types.ValkeyInput{Flush: true})) {
+			t.Errorf("%s: got %+v, %v", tc.form, got, err)
 		}
 	}
 }

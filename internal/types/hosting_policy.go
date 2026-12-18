@@ -416,3 +416,30 @@ type CleanupLegacyHomesReq struct {
 type CleanupLegacyHomesResult struct {
 	Deleted []string `json:"deleted"`
 }
+
+// ValkeyLimits combines the host's supported ranges with subscription ceilings.
+func (p HostingPolicy) ValkeyLimits() HostingValkeyPolicy {
+	limit := func(maximum int, ceilings ...int) int {
+		for _, ceiling := range ceilings {
+			if ceiling != -1 {
+				maximum = min(maximum, ceiling)
+			}
+		}
+		return maximum
+	}
+	v := p.Valkey
+	v.MemoryMB = limit(2147483647, v.MemoryMB, p.Resources.ValkeyMemoryMB)
+	v.MaxClients = limit(10000, v.MaxClients)
+	v.CPUPercent = limit(1000, v.CPUPercent, p.Resources.CPUPercent)
+	v.ProcessLimit = limit(4096, v.ProcessLimit, p.Resources.MaxTasks)
+	v.IdleTimeoutSeconds = limit(86400, v.IdleTimeoutSeconds)
+	return v
+}
+
+func ValidValkeyEvictionPolicy(policy string) bool {
+	switch policy {
+	case "", "allkeys-lru", "allkeys-lfu", "volatile-lru":
+		return true
+	}
+	return false
+}

@@ -23,7 +23,13 @@ func (p *HostingToolkitProvisioner) EnsureValkey(ctx context.Context, req types.
 	if req.State != "enabled" && req.State != "disabled" && req.State != "suspended" {
 		return types.EnsureValkeyResult{}, errors.New("invalid Valkey state")
 	}
-	if req.MemoryMB < 16 || req.MemoryMB > math.MaxInt32 || req.MaxClients < 1 || req.IdleTimeout < 0 || req.CPUPercent < 1 || req.ProcessLimit < 8 {
+	if !types.ValidValkeyEvictionPolicy(req.EvictionPolicy) {
+		return types.EnsureValkeyResult{}, errors.New("invalid Valkey eviction policy")
+	}
+	if req.EvictionPolicy == "" {
+		req.EvictionPolicy = "allkeys-lru"
+	}
+	if req.MemoryMB < 16 || req.MemoryMB > math.MaxInt32 || req.MaxClients < 1 || req.MaxClients > 10000 || req.IdleTimeout < 0 || req.IdleTimeout > 86400 || req.CPUPercent < 1 || req.CPUPercent > 1000 || req.ProcessLimit < 8 || req.ProcessLimit > 4096 {
 		return types.EnsureValkeyResult{}, errors.New("invalid Valkey resource limits")
 	}
 	valkeyMutationMu.Lock()
@@ -79,10 +85,10 @@ unixsocketperm 0600
 save ""
 appendonly no
 maxmemory %dmb
-maxmemory-policy allkeys-lru
+maxmemory-policy %s
 maxclients %d
 timeout %d
-`, socketPath, req.MemoryMB, req.MaxClients, req.IdleTimeout)
+`, socketPath, req.MemoryMB, req.EvictionPolicy, req.MaxClients, req.IdleTimeout)
 	unit := renderValkeyUnit(req, account.Uid, account.Gid)
 	paths := []string{aclPath, configPath, unitPath}
 	for _, path := range paths {

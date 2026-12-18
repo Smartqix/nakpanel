@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Invoke only inside a disposable native Resolute VM/container with preinstalled
+# Invoke only inside a disposable native Resolute VM with preinstalled
 # dependencies. No APT changes, global PHP alternatives, or service activation.
 set -euo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

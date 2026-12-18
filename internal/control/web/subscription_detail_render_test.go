@@ -263,9 +263,9 @@ func TestValkeyStateReadsConvergenceNotStateEquality(t *testing.T) {
 	if got := valkeyStateWord(pending); got != "Applying" {
 		t.Fatalf("a pending cache = %q, want Applying", got)
 	}
-	stopped := types.ValkeyInstance{DesiredState: "disabled", AppliedState: "stopped", ConvergenceStatus: "in_sync"}
+	stopped := types.ValkeyInstance{DesiredState: "enabled", AppliedState: "stopped", ConvergenceStatus: "in_sync"}
 	if got := valkeyStateWord(stopped); got != "Stopped" {
-		t.Fatalf("a settled disabled cache = %q, want Stopped", got)
+		t.Fatalf("a stopped cache with desired state enabled = %q, want Stopped", got)
 	}
 	failed := types.ValkeyInstance{DesiredState: "enabled", ConvergenceStatus: "in_sync", LastError: "boom"}
 	if got := valkeyStateWord(failed); got != "Failed" {

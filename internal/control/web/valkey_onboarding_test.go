@@ -37,7 +37,7 @@ func TestNewCacheFormUsesSubscriptionCeilings(t *testing.T) {
 func TestExistingCacheDoesNotRotateCredentialsByDefault(t *testing.T) {
 	var body bytes.Buffer
 	instance := types.ValkeyInstance{DesiredState: "enabled", MemoryMB: 32, MaxClients: 16, IdleTimeoutSeconds: 120, CPUPercent: 10, ProcessLimit: 16}
-	if err := valkeyConfigurationForms(types.SubscriptionSummary{ID: 42}, WorkspaceView{}, 0, instance, true).Render(context.Background(), &body); err != nil {
+	if err := valkeyConfigurationForms(types.SubscriptionSummary{ID: 42}, WorkspaceView{}, 0, instance, true, types.HostingPolicy{}).Render(context.Background(), &body); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(body.String(), `type="hidden" name="rotate_credential"`) || strings.Contains(body.String(), `value="true" checked`) {
@@ -102,5 +102,35 @@ func TestCacheUnlimitedAllocationUsesFiniteDefaults(t *testing.T) {
 	policy.Resources.CPUPercent = 0
 	if !subscriptionValkeyUnavailable([]types.SubscriptionSystemAccount{{SubscriptionID: 42, EffectivePolicy: policy}}, 42) {
 		t.Fatal("zero account CPU allocation must block creation")
+	}
+}
+
+func TestOnlyRunningCacheOffersFlushAndCopy(t *testing.T) {
+	data := detailFixture()
+	data.SubscriptionServices.Accounts[0].EffectivePolicy = types.HostingPolicy{
+		Permissions: types.HostingPermissionPolicy{Valkey: true},
+		Resources:   types.HostingResourcePolicy{ValkeyMemoryMB: 64, CPUPercent: 25, MaxTasks: 64},
+		Valkey:      types.HostingValkeyPolicy{Enabled: true, MemoryMB: 64, MaxClients: 32, CPUPercent: 50, ProcessLimit: 100, IdleTimeoutSeconds: 300},
+	}
+	for _, state := range []string{"running", "pending", "stopped", "failed"} {
+		instance := types.ValkeyInstance{SubscriptionID: 42, DesiredState: "enabled", AppliedState: state, ConvergenceStatus: "in_sync", SocketPath: "/run/nakpanel/valkey/sub-42/valkey.sock", MemoryMB: 128, MaxClients: 32, ProcessLimit: 100, CPUPercent: 50}
+		if state == "pending" {
+			instance.ConvergenceStatus = "pending"
+		}
+		data.SubscriptionServices.Valkey = []types.ValkeyInstance{instance}
+		body := renderIntegratedSubscription(t, data, auth.RoleAdmin, "cache", 0)
+		for _, label := range []string{"Flush cache", "Copy socket"} {
+			if strings.Contains(body, label) != (state == "running") {
+				t.Errorf("%s: incorrect visibility of %s", state, label)
+			}
+		}
+		for _, marker := range []string{`name="cpu_percent" value="25" min="1" max="25"`, `name="process_limit" value="64" min="8" max="64"`, `name="idle_timeout_seconds" value="300" min="1" max="300"`} {
+			if !strings.Contains(body, marker) {
+				t.Errorf("missing bounded input %s", marker)
+			}
+		}
+		if strings.Count(body, `name="memory_mb"`) != 1 {
+			t.Fatal("flush must not submit cache settings")
+		}
 	}
 }

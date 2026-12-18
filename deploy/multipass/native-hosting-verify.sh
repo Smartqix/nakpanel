@@ -27,7 +27,7 @@ assert_qualification_bundle_staged
 
 assert_current_vm_identity
 multipass_exec_short "${VM_NAME}" -- sudo bash -ec '
-for runtime in podman docker skopeo slirp4netns; do
+for runtime in podman docker skopeo slirp4netns containerd runc crun buildah; do
   if command -v "$runtime" >/dev/null; then echo "Unexpected runtime $runtime" >&2; exit 1; fi
 done
 test ! -e /var/lib/nakpanel/containers
@@ -60,6 +60,11 @@ domain="$(db "SELECT domain FROM sites WHERE id=${site_id}")"
 php_version="$(db "SELECT desired_php_version FROM sites WHERE id=${site_id}")"
 username="$(db "SELECT username FROM subscription_system_accounts WHERE subscription_id=${subscription_id}")"
 [[ "${site_id}" =~ ^[0-9]+$ && "${subscription_id}" =~ ^[0-9]+$ ]] || fail "site fixture is unavailable"
+
+for route in /containers /tools-settings/containers "/sites/${site_id}/containers"; do
+  code="$(curl -sk -b "${tmpdir}/admin.cookies" -o /dev/null -w '%{http_code}' "${BASE_URL}${route}")"
+  [[ "${code}" == 404 ]] || fail "retired route ${route} returned ${code}"
+done
 
 docroot="$(db "SELECT document_root FROM sites WHERE id=${site_id}")"
 [[ "$docroot" == "/home/$username/domains/$domain/public_html" ]] || fail "unexpected fixture root"
