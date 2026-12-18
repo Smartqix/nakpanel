@@ -170,11 +170,18 @@ func (s *Store) Page(ctx context.Context, actor auth.SessionUser, view string, f
 	}
 	return result, tx.Commit()
 }
+
+// Retain incidents for audit without treating a deleted site or cancelled
+// subscription as an ongoing outage. Reactivation restores outstanding issues.
+const currentIssueSQL = `(i.resource_kind <> 'site' OR EXISTS (
+ SELECT 1 FROM sites current_site JOIN subscriptions current_sub ON current_sub.id=current_site.subscription_id
+ WHERE current_site.id=i.resource_id AND current_sub.status <> 'cancelled'))`
+
 func counts(ctx context.Context, q queryer, actor auth.SessionUser, f Filter) (Counts, error) {
 	var c Counts
 	args := []any{actor.ID, string(actor.Role)}
 	where := resourcePredicate("i", 1, 2) + resourceFilter("i", f, &args)
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM issues i WHERE resolved_at IS NULL AND `+where, args...).Scan(&c.OpenIssues); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM issues i WHERE resolved_at IS NULL AND `+currentIssueSQL+` AND `+where, args...).Scan(&c.OpenIssues); err != nil {
 		return c, err
 	}
 	args = []any{actor.ID, string(actor.Role)}
@@ -194,7 +201,7 @@ func listIssues(ctx context.Context, q queryer, actor auth.SessionUser, f Filter
 	if f.Status == "resolved" {
 		where += ` AND resolved_at IS NOT NULL`
 	} else if f.Status != "all" {
-		where += ` AND resolved_at IS NULL`
+		where += ` AND resolved_at IS NULL AND ` + currentIssueSQL
 	}
 	if f.Status == "acknowledged" {
 		where += ` AND acknowledged_at IS NOT NULL`

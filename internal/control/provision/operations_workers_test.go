@@ -55,3 +55,24 @@ func TestOperationsSweepQueuesBoundedIndependentChecks(t *testing.T) {
 		t.Fatal(status, err)
 	}
 }
+
+func TestOperationsSweepSkipsCancelledSites(t *testing.T) {
+	db, m, _, _, siteID := operationsFixture(t)
+	ctx := context.Background()
+	if _, err := db.Exec(`UPDATE sites SET created_at=now()-interval '3 days' WHERE id=$1`, siteID); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DetectConditions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE subscriptions SET status='cancelled' WHERE id=(SELECT subscription_id FROM sites WHERE id=$1)`, siteID); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SweepChecks(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var issues, jobs int
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM issues WHERE resolved_at IS NULL), (SELECT count(*) FROM river_job WHERE kind='verify_operation_issue')`).Scan(&issues, &jobs); err != nil || issues == 0 || jobs != 0 {
+		t.Fatalf("issues=%d jobs=%d err=%v", issues, jobs, err)
+	}
+}

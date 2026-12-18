@@ -53,6 +53,7 @@ if view.SelectedSubscription>0 {
 }
 <label>Search<input type="search" name="q" value={ view.SearchQuery } maxlength="200" placeholder="Search this activity"/></label><label>Status<select name="status"><option value="">All current</option>
 if view.OperationsTab=="issues" {
+<option value="all" selected?={ view.StatusFilter=="all" }>All including past issues</option>
 <option value="open" selected?={ view.StatusFilter=="open" }>Open</option><option value="acknowledged" selected?={ view.StatusFilter=="acknowledged" }>Acknowledged</option><option value="resolved" selected?={ view.StatusFilter=="resolved" }>Resolved</option>
 } else if view.OperationsTab=="tasks" {
 <option value="active" selected?={ view.StatusFilter=="active" }>Active</option><option value="finished" selected?={ view.StatusFilter=="finished" }>Finished</option>

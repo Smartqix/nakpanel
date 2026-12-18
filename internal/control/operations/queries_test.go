@@ -250,3 +250,29 @@ func TestScopeSearchAndUnreadCounts(t *testing.T) {
 		t.Fatalf("search: %#v %v", p, err)
 	}
 }
+
+func TestCurrentIssuesExcludeRetiredSitesWithoutClaimingRecovery(t *testing.T) {
+	db := testDB(t)
+	s := operations.NewStore(db)
+	for _, id := range []int64{51, 52, 91} {
+		if _, err := s.ObserveIssue(ctx, observation(fmt.Sprintf("protection-%d", id), id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`DELETE FROM sites WHERE id=51; UPDATE subscriptions SET status='cancelled' WHERE id=99; UPDATE sites SET status='suspended' WHERE id=52`); err != nil {
+		t.Fatal(err)
+	}
+	for status, want := range map[string]int{"": 1, "open": 1, "resolved": 0, "all": 3} {
+		p, err := s.Page(ctx, admin, "issues", operations.Filter{Status: status})
+		if err != nil || p.Counts.OpenIssues != 1 || len(p.Issues) != want || (want == 1 && p.Issues[0].Resource.ID != 52) {
+			t.Fatalf("status=%q counts=%v issues=%d err=%v", status, p.Counts, len(p.Issues), err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE subscriptions SET status='active' WHERE id=99`); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Page(ctx, admin, "issues", operations.Filter{})
+	if err != nil || p.Counts.OpenIssues != 2 || len(p.Issues) != 2 {
+		t.Fatalf("reactivation counts=%v err=%v", p.Counts, err)
+	}
+}

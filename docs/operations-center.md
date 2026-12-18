@@ -52,6 +52,13 @@ support links keep their customer context. Removed resources have an unavailable
 settings state, and each destination checks current access again.
 Restores have no generic retry.
 
+The current issue count and list exclude sites that were removed or whose
+subscription was cancelled. Choose **All including past issues** under
+**Activity → Issues** to inspect retained incidents within your access scope.
+Their recovery state stays unchanged. Reactivating a subscription brings its
+outstanding issues back into the current list. Scheduled site verification
+waits until the site and its subscription are active.
+
 Scheduled observation checks certificates within 14 days of expiry and overdue
 backup protection, with UTC schedule evaluation and 30 minutes of grace. A
 current independent probe must verify recovery. Queue completion, metadata,

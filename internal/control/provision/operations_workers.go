@@ -96,7 +96,14 @@ func (m *OperationsManager) SweepChecks(ctx context.Context) error {
 		return err
 	}
 	// Bound each sweep. Heavy archive hashing uses the serial backup queue.
-	rows, err := m.db.QueryContext(ctx, `SELECT id FROM issues WHERE resolved_at IS NULL AND kind IN ('backup','tls','hosting','mail') AND (last_check_at IS NULL OR last_check_at<now()-interval '15 minutes') ORDER BY last_check_at NULLS FIRST,id LIMIT 100`)
+	rows, err := m.db.QueryContext(ctx, `SELECT i.id FROM issues i
+ WHERE i.resolved_at IS NULL AND i.kind IN ('backup','tls','hosting','mail')
+ AND (i.last_check_at IS NULL OR i.last_check_at<now()-interval '15 minutes')
+ AND (i.resource_kind='server' OR (i.resource_kind='site' AND EXISTS (
+   SELECT 1 FROM sites s JOIN subscriptions sub ON sub.id=s.subscription_id
+   WHERE s.id=i.resource_id AND s.status='active' AND s.desired_status='active'
+   AND s.removal_state='none' AND sub.status='active')))
+ ORDER BY i.last_check_at NULLS FIRST,i.id LIMIT 100`)
 	if err != nil {
 		return err
 	}
