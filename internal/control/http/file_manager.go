@@ -520,6 +520,8 @@ func writeFileManagerError(w http.ResponseWriter, r *http.Request, err error) {
 		status = http.StatusNotFound
 	case errors.Is(err, controlfiles.ErrForbidden):
 		status = http.StatusForbidden
+	case errors.Is(err, types.ErrSiteFilesBusy):
+		status = http.StatusLocked
 	case errors.Is(err, controlfiles.ErrConflict):
 		status = http.StatusConflict
 	case errors.Is(err, controlfiles.ErrTooLarge):
@@ -542,6 +544,8 @@ func publicFileManagerError(err error) string {
 		return "File Manager site was not found."
 	case errors.Is(err, controlfiles.ErrForbidden):
 		return "You do not have permission to perform this file operation."
+	case errors.Is(err, types.ErrSiteFilesBusy):
+		return "Another operation is using this website. Wait for it to finish and try again."
 	case errors.Is(err, controlfiles.ErrConflict):
 		return "The file changed or the destination already exists. Refresh and try again."
 	case errors.Is(err, controlfiles.ErrTooLarge):

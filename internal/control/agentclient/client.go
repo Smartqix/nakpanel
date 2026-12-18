@@ -608,6 +608,9 @@ func (c *Client) doResultWithID(ctx context.Context, op, requestID string, paylo
 		return fmt.Errorf("%s response id mismatch", op)
 	}
 	if !response.OK {
+		if response.ErrorCode == types.ErrorSiteFilesBusy {
+			return types.ErrSiteFilesBusy
+		}
 		return errors.New(response.Error)
 	}
 	if err := json.Unmarshal(response.Data, result); err != nil {

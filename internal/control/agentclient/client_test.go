@@ -361,3 +361,34 @@ func (testServerAdmin) InspectTime(context.Context) (types.TimeState, error) {
 func (testServerAdmin) InspectPHP(context.Context) ([]types.PHPHandlerState, error) {
 	return []types.PHPHandlerState{{ID: "php82", Version: "8.2", ServiceID: "php-8.2"}}, nil
 }
+
+func TestFileBusyCodeSurvivesAgentTransport(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "npbusy-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "agent.sock")
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		var req types.Request
+		if json.NewDecoder(c).Decode(&req) == nil {
+			_ = json.NewEncoder(c).Encode(types.Response{ID: req.ID, ErrorCode: "site_files_busy", Error: "private agent detail"})
+		}
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	_, err = New(path).CreateFileEntry(ctx, types.FileCreateReq{SiteID: 1})
+	if !errors.Is(err, types.ErrSiteFilesBusy) {
+		t.Fatalf("expected safe busy error, got %v", err)
+	}
+}

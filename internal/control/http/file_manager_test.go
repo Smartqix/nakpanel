@@ -435,3 +435,13 @@ func TestMultipartFileBatchRetainsAllPaths(t *testing.T) {
 		t.Fatalf("batch paths = %v", got)
 	}
 }
+
+func TestFileManagerBusyDoesNotPromptForOverwrite(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/sites/7/files/upload", nil)
+	req.Header.Set("Accept", "application/json")
+	w := httptest.NewRecorder()
+	writeFileManagerError(w, req, types.ErrSiteFilesBusy)
+	if w.Code != http.StatusLocked || !strings.Contains(w.Body.String(), "try again") {
+		t.Fatalf("expected retry guidance, got %d %s", w.Code, w.Body.String())
+	}
+}

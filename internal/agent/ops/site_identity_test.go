@@ -205,3 +205,29 @@ func TestSiteIdentityInvalidAccountIntentDoesNotFenceLiveSite(t *testing.T) {
 		})
 	}
 }
+
+func TestSiteOperationRequiresActiveOwnerAndRespectsAccountRemoval(t *testing.T) {
+	r, id := registryFixture(t)
+	unexpected := func(context.Context) error { t.Fatal("protected operation ran"); return nil }
+	wrong := id
+	wrong.Username = "nps99"
+	if err := r.WithSiteOperation(t.Context(), wrong, true, unexpected); err == nil {
+		t.Fatal("wrong owner accepted")
+	}
+	file := types.SiteIdentity{SiteID: id.SiteID, Domain: id.Domain, Username: id.Username}
+	err := r.WithSiteOperation(t.Context(), file, true, func(context.Context) error {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		sibling := types.SiteIdentity{SiteID: 2, SubscriptionID: id.SubscriptionID, Username: id.Username, Domain: "sibling.test"}
+		return r.WithAccountRemoval(ctx, id.SubscriptionID, []types.SiteIdentity{sibling}, unexpected)
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("account removal passed open file lease: %v", err)
+	}
+	if err = r.MarkRemoved(t.Context(), 1, 1, []types.SiteIdentity{id}); err != nil {
+		t.Fatal(err)
+	}
+	if err = r.WithSiteOperation(t.Context(), file, true, unexpected); !errors.Is(err, ErrSiteIdentityRemoved) {
+		t.Fatalf("removed site: %v", err)
+	}
+}

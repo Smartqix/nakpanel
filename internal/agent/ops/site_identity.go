@@ -50,6 +50,21 @@ func (r *SiteIdentityRegistry) Initialize() error { return r.ensureRoot() }
 func (r *SiteIdentityRegistry) WithSites(ctx context.Context, identities []types.SiteIdentity, fn func(context.Context) error) error {
 	return r.withSites(ctx, identities, "existing", 0, 0, fn)
 }
+
+// A deployment or file operation touches one existing site. Keep the domain
+// and site exclusive, but allow another site in this subscription to proceed.
+// Provisioning, shared configuration and teardown retain exclusive leases.
+func (r *SiteIdentityRegistry) WithSiteOperation(ctx context.Context, id types.SiteIdentity, interactive bool, fn func(context.Context) error) error {
+	if id.SiteID <= 0 {
+		return ErrSiteIdentityUnknown
+	}
+	mode := "deployment"
+	if interactive {
+		mode = "files"
+	}
+	return r.withSites(ctx, []types.SiteIdentity{id}, mode, 0, 0, fn)
+}
+
 func (r *SiteIdentityRegistry) WithCreation(ctx context.Context, identities []types.SiteIdentity, fn func(context.Context) error) error {
 	return r.withSites(ctx, identities, "create", 0, 0, fn)
 }
@@ -130,6 +145,14 @@ func (r *SiteIdentityRegistry) withSites(ctx context.Context, identities []types
 			files[index].Close()
 		}
 	}()
+	// Bound only lock acquisition. A disconnected RPC client must not leave a
+	// file mutation queued behind a long deployment.
+	waitCtx := ctx
+	if mode == "files" {
+		var cancel context.CancelFunc
+		waitCtx, cancel = context.WithTimeoutCause(ctx, time.Second, types.ErrSiteFilesBusy)
+		defer cancel()
+	}
 	for _, key := range locks {
 		file, err := openSiteIdentityLock(filepath.Join(r.root, key+".lock"))
 		if err != nil {
@@ -137,7 +160,14 @@ func (r *SiteIdentityRegistry) withSites(ctx context.Context, identities []types
 		}
 		files = append(files, file)
 		for {
-			err = lockSiteIdentityFile(file)
+			if waitCtx.Err() != nil {
+				return context.Cause(waitCtx)
+			}
+			if (mode == "files" || mode == "deployment") && strings.HasPrefix(key, "0-sub-") {
+				err = lockSharedSiteIdentityFile(file)
+			} else {
+				err = lockSiteIdentityFile(file)
+			}
 			if err == nil {
 				break
 			}
@@ -145,8 +175,7 @@ func (r *SiteIdentityRegistry) withSites(ctx context.Context, identities []types
 				return err
 			}
 			select {
-			case <-ctx.Done():
-				return ctx.Err()
+			case <-waitCtx.Done():
 			case <-time.After(10 * time.Millisecond):
 			}
 		}

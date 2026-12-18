@@ -11,6 +11,7 @@ import (
 )
 
 type SiteIdentityGuard interface {
+	WithSiteOperation(ctx context.Context, id types.SiteIdentity, interactive bool, fn func(context.Context) error) error
 	WithSites(context.Context, []types.SiteIdentity, func(context.Context) error) error
 	WithCreation(context.Context, []types.SiteIdentity, func(context.Context) error) error
 	Removed(types.SiteIdentity) (bool, error)
@@ -401,10 +402,23 @@ func (d *Dispatcher) dispatch(ctx context.Context, req types.Request) types.Resp
 	if len(prepared.identities) == 0 {
 		return d.dispatchUnchecked(ctx, prepared.request)
 	}
-	if prepared.create {
-		err = d.siteGuard.WithCreation(ctx, prepared.identities, work)
-	} else {
-		err = d.siteGuard.WithSites(ctx, prepared.identities, work)
+	switch req.Op {
+	case types.OpListFiles, types.OpSearchFiles, types.OpReadFile, types.OpWriteFile, types.OpCreateFileEntry,
+		types.OpCopyFiles, types.OpMoveFiles, types.OpDeleteFiles, types.OpArchiveFiles, types.OpExtractArchive,
+		types.OpSetFileMode, types.OpImportFileTransfer, types.OpExportFileTransfer, types.OpDeployPHPRelease:
+		if len(prepared.identities) != 1 || prepared.create {
+			return validationResponse(req.ID, "one existing website is required")
+		}
+		err = d.siteGuard.WithSiteOperation(ctx, prepared.identities[0], req.Op != types.OpDeployPHPRelease, work)
+		if errors.Is(err, types.ErrSiteFilesBusy) {
+			return types.Response{ID: req.ID, ErrorCode: types.ErrorSiteFilesBusy, Error: err.Error()}
+		}
+	default:
+		if prepared.create {
+			err = d.siteGuard.WithCreation(ctx, prepared.identities, work)
+		} else {
+			err = d.siteGuard.WithSites(ctx, prepared.identities, work)
+		}
 	}
 	if err != nil {
 		return validationResponse(req.ID, err.Error())

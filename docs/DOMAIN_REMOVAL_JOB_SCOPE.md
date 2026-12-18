@@ -49,6 +49,12 @@ under `/var/lib/nakpanel-agent/sites`. Ordered subscription/domain/site leases u
 cross-process locks. Nested provisioner calls reuse the validated lease context.
 Weaker legacy references cannot replace the positive identity in that context.
 
+A PHP deployment and file operations on different sites can share the subscription
+lock. Each still takes exclusive domain and site locks. Creation, removal, account
+teardown and shared configuration retain exclusive subscription locks. File Manager
+waits up to one second for the locks and reports HTTP 423 if busy. A rejected
+operation is never queued for later. HTTP 409 still signals a file conflict.
+
 Removal keeps the hostname reserved at the agent until cleanup completes. Whole
 account teardown has a separate tombstone namespace so replaying an old account
 operation cannot erase another subscription's replacement hostname.

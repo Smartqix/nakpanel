@@ -26,6 +26,9 @@ func openSiteIdentityRead(path string) (*os.File, error) {
 func lockSiteIdentityFile(file *os.File) error {
 	return unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 }
+func lockSharedSiteIdentityFile(file *os.File) error {
+	return unix.Flock(int(file.Fd()), unix.LOCK_SH|unix.LOCK_NB)
+}
 func unlockSiteIdentityFile(file *os.File) { _ = unix.Flock(int(file.Fd()), unix.LOCK_UN) }
 func siteIdentityLockBusy(err error) bool {
 	return errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN)

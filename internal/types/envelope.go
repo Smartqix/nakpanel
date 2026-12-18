@@ -24,6 +24,10 @@ const ErrorACMEChallengePending = "acme_challenge_pending"
 
 var ErrACMEChallengePending = errors.New("ACME challenge is not publicly reachable yet")
 
+const ErrorSiteFilesBusy = "site_files_busy"
+
+var ErrSiteFilesBusy = errors.New("website files busy")
+
 const (
 	OpPing                       = "ping"
 	OpReloadService              = "reload_service"

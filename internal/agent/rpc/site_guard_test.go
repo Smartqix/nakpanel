@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/nakroteck/nakpanel/internal/agent/ops"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"go/ast"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSiteGuardUnknownOperationPreservesValidationContract(t *testing.T) {
@@ -99,5 +101,75 @@ func TestSiteGuardClassifiesAllRegisteredOperations(t *testing.T) {
 		if !classifications[name] {
 			t.Errorf("registered RPC %s has no removal classification", name)
 		}
+	}
+}
+
+type heldDeployment struct {
+	fakePHPApplicationProvisioner
+	started chan struct{}
+	release chan struct{}
+}
+
+func (p *heldDeployment) DeployPHPRelease(ctx context.Context, req types.DeployPHPReleaseReq) (types.DeployPHPReleaseResult, error) {
+	close(p.started)
+	<-p.release
+	return p.fakePHPApplicationProvisioner.DeployPHPRelease(ctx, req)
+}
+
+func TestFileOperationsDuringDeployment(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	registry := ops.NewSiteIdentityRegistry(filepath.Join(root, "sites"))
+	a := types.SiteIdentity{SiteID: 1, SubscriptionID: 2, Username: "nps2", Domain: "app.test"}
+	b := types.SiteIdentity{SiteID: 2, SubscriptionID: 2, Username: "nps2", Domain: "static.test"}
+	noop := func(context.Context) error { return nil }
+	if err := registry.WithCreation(t.Context(), []types.SiteIdentity{a, b}, noop); err != nil {
+		t.Fatal(err)
+	}
+	p := &heldDeployment{started: make(chan struct{}), release: make(chan struct{})}
+	d := NewDispatcher(nil, Options{SiteGuard: registry, PHPApplications: p, FileManager: &fakeRPCFileManager{}})
+	payload, err := json.Marshal(types.DeployPHPReleaseReq{Application: types.PHPApplicationSpec{ApplicationID: 1, SiteID: a.SiteID, SubscriptionID: a.SubscriptionID, Domain: a.Domain, Username: a.Username}, Deployment: types.PHPDeployment{ID: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan types.Response, 1)
+	go func() {
+		done <- d.Dispatch(t.Context(), types.Request{Op: types.OpDeployPHPRelease, ID: "deploy", Data: payload})
+	}()
+	select {
+	case <-p.started:
+	case resp := <-done:
+		t.Fatalf("deployment rejected: %v", resp.Error)
+	case <-time.After(3 * time.Second):
+		t.Fatal("deployment never started")
+	}
+	defer func() {
+		close(p.release)
+		if resp := <-done; !resp.OK {
+			t.Errorf("deployment failed: %v", resp.Error)
+		}
+	}()
+	create := func(id types.SiteIdentity, request string) types.Response {
+		t.Helper()
+		data, err := json.Marshal(types.FileCreateReq{SiteID: id.SiteID, Username: id.Username, Domain: id.Domain, Path: "check.txt", Kind: types.FileKindFile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		return d.Dispatch(ctx, types.Request{Op: types.OpCreateFileEntry, ID: request, Data: data})
+	}
+	if resp := create(b, "sibling"); !resp.OK {
+		t.Errorf("sibling blocked: %s", resp.Error)
+	}
+	if resp := create(a, "busy"); resp.OK || resp.ErrorCode != types.ErrorSiteFilesBusy {
+		t.Errorf("same site should return busy before the client deadline: %+v", resp)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := registry.WithRemoval(ctx, 4, 1, []types.SiteIdentity{b}, noop); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("site removal fence lost: %v", err)
 	}
 }
