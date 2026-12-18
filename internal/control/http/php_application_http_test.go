@@ -667,6 +667,7 @@ func TestPHPApplicationErrorsAreMappedWithoutDetails(t *testing.T) {
 		{controlphpapp.ErrInactive, http.StatusConflict},
 		{controlphpapp.ErrRuntimeUnavailable, http.StatusConflict},
 		{controlphpapp.ErrRevisionConflict, http.StatusConflict},
+		{controlphpapp.ErrManagedRequired, http.StatusConflict},
 		{controlphpapp.ErrInvalidInput, http.StatusBadRequest},
 		{controlquota.ErrExceeded, http.StatusBadRequest},
 		{errors.New("database password=never-render"), http.StatusInternalServerError},
@@ -681,6 +682,9 @@ func TestPHPApplicationErrorsAreMappedWithoutDetails(t *testing.T) {
 		addAuthenticatedCookie(req, cookie)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
+		if tc.err == controlphpapp.ErrManagedRequired && !strings.Contains(rec.Body.String(), "Set up managed hosting") {
+			t.Fatalf("missing setup guidance: %s", rec.Body.String())
+		}
 		if rec.Code != tc.want || strings.Contains(rec.Body.String(), "password") || strings.Contains(rec.Body.String(), tc.err.Error()) {
 			t.Fatalf("error %v = %d body=%s", tc.err, rec.Code, rec.Body.String())
 		}

@@ -14,6 +14,7 @@ var (
 	ErrInactive           = errors.New("PHP application subscription is inactive")
 	ErrRuntimeUnavailable = errors.New("PHP runtime is unavailable")
 	ErrRevisionConflict   = errors.New("PHP application revision conflict")
+	ErrManagedRequired    = errors.New("managed PHP deployment is not configured")
 	ErrManagedToClassic   = errors.New("managed-to-classic conversion is not supported")
 	ErrInvalidInput       = errors.New("invalid PHP application input")
 )

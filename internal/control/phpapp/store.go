@@ -278,7 +278,7 @@ func persistedApplicationConfiguration(record applicationRecord) ConfigureApplic
 
 func validatePersistedManagedApplication(record applicationRecord, runtime types.PHPRuntimeCapability) error {
 	if record.spec.HostingMode != types.PHPHostingModeManaged {
-		return errors.New("managed PHP deployment is not configured")
+		return ErrManagedRequired
 	}
 	if _, err := validateApplicationConfiguration(persistedApplicationConfiguration(record), record.spec.Policy, record.spec.HostingMode); err != nil {
 		return err

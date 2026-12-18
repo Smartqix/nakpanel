@@ -1,6 +1,7 @@
 package phpapp
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -102,5 +103,13 @@ func TestRollbackTargetMustDifferFromCurrentActiveRelease(t *testing.T) {
 	target.ID, target.Status = 16, "retired"
 	if err := validateRollbackTarget(record, target); err != nil {
 		t.Fatalf("retained rollback target rejected: %v", err)
+	}
+}
+
+func TestClassicSiteCannotQueueManagedRelease(t *testing.T) {
+	record := applicationRecord{spec: types.PHPApplicationSpec{HostingMode: types.PHPHostingModeClassic}}
+	err := validatePersistedManagedApplication(record, types.PHPRuntimeCapability{Version: "8.4", Ready: true})
+	if !errors.Is(err, ErrManagedRequired) {
+		t.Fatalf("expected a hosting mode conflict before deployment or rollback, got %v", err)
 	}
 }

@@ -503,6 +503,9 @@ func (s *Server) writePHPApplicationError(w http.ResponseWriter, r *http.Request
 	case errors.Is(err, controlphpapp.ErrNotFound):
 		http.NotFound(w, r)
 		return
+	case errors.Is(err, controlphpapp.ErrManagedRequired):
+		status = http.StatusConflict
+		message = "Set up managed hosting in Applications before deploying or rolling back a release."
 	case errors.Is(err, controlphpapp.ErrInactive), errors.Is(err, controlphpapp.ErrRuntimeUnavailable),
 		errors.Is(err, controlphpapp.ErrRevisionConflict), errors.Is(err, controlphpapp.ErrManagedToClassic):
 		status = http.StatusConflict
