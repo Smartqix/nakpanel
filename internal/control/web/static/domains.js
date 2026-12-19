@@ -101,6 +101,34 @@
   }
   if (typeof window === 'undefined') return;
   var document = window.document;
+  function updateNativeEditor(form) {
+    var source = form.elements.namedItem('source');
+    var bytes = new TextEncoder().encode(source.value).byteLength;
+    var limit = 65536;
+    source.setCustomValidity(bytes > limit ? 'Reduce the source to 64 KiB or less.' : '');
+    form.querySelector('[data-np-native-count]').textContent =
+      bytes > limit ? (bytes-limit).toLocaleString() + ' bytes over the limit' :
+        bytes.toLocaleString() + ' of 65,536 bytes';
+    form.querySelector('[data-np-native-example]').disabled = source.value.length > 0;
+  }
+
+  document.addEventListener('input', function (event) {
+    if (event.target.matches('.np-native-source textarea')) updateNativeEditor(event.target.form);
+  });
+
+  document.addEventListener('click', function (event) {
+    var insert = event.target.closest('[data-np-native-example]');
+    if (!insert || !insert.form) return;
+    var form = insert.form;
+    var source = form.elements.namedItem('source');
+    if (source.value) return;
+    source.value = form.elements.namedItem('runtime').value === 'python' ?
+      "import http.server\nimport os\nimport socket\nimport socketserver\n\n\nclass Handler(http.server.BaseHTTPRequestHandler):\n    def do_GET(self):\n        if self.path not in (\"/\", \"/healthz\"):\n            self.send_error(404)\n            return\n        body = f\"ok {release}\\n\".encode() if self.path == \"/healthz\" else b\"Hello from Python!\"\n        self.send_response(200)\n        self.send_header(\"Content-Type\", \"text/plain\")\n        self.send_header(\"Content-Length\", str(len(body)))\n        self.end_headers()\n        self.wfile.write(body)\n\n    def log_message(self, *args):\n        pass\n\n\nrelease = int(os.environ[\"NAKPANEL_RELEASE_ID\"])\nif os.getuid() == 0 or release <= 0:\n    raise SystemExit(1)\n\nwith socketserver.UnixStreamServer(\"\", Handler, bind_and_activate=False) as server:\n    server.socket.close()\n    server.socket = socket.socket(fileno=3)\n    server.serve_forever()\n" :
+      "import http from 'node:http';\n\nconst id = process.env.NAKPANEL_RELEASE_ID;\nhttp.createServer((req, res) => {\n  const health = req.url === '/healthz';\n  res.writeHead(health || req.url === '/' ? 200 : 404, {'Content-Type': 'text/plain'});\n  res.end(health ? 'ok ' + id + '\\n' : req.url === '/' ? 'Hello from Node.js!' : 'Not found');\n}).listen({fd: 3});\n";
+    source.dispatchEvent(new Event('input',{bubbles:true}));
+    source.focus();
+  });
+
   var VIEW_STORAGE_KEY = 'nakpanel:sites-view';
 
   function readStoredView() {

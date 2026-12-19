@@ -1,0 +1,48 @@
+// Run against the role-scoped TestDomainWorkspaceBrowserPreview.
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const origin = new URL(process.env.NP_DOMAIN_PREVIEW_URL);
+assert.equal(origin.hostname,'127.0.0.1');
+(async()=>{
+ const browser = await chromium.launch({executablePath:process.env.NP_CHROME_BINARY,headless:true});
+ try {
+  for (const width of [320,390,1024,1440]) for (const theme of ['light','dark']) {
+   const page = await browser.newPage({viewport:{width,height:860},colorScheme:theme});
+   page.setDefaultTimeout(5500);
+   const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   page.on('request',r=>{if(r.method()==='POST')errors.push('unexpected submission')});
+   await page.addInitScript(t=>localStorage.setItem('np-theme',t),theme);
+   const visit=role=>page.goto(new URL('/sites/7/applications?native=yes&role='+role,origin).href);
+   for(const role of ['client','reseller','support']){
+    await visit(role);
+    assert.equal(await page.locator('.np-native-source').count(),0);
+   }
+   await visit('admin');
+   const form=page.locator('.np-native-source');
+   await page.getByText('Deploy a single-file application',{exact:true}).press('Enter');
+   const insert=form.getByRole('button',{name:'Insert example'});
+   const source=form.getByLabel('Source code');
+   await insert.press('Enter');
+   assert.match(await source.inputValue(),/node:http/);
+   assert.ok(await insert.isDisabled());
+   await source.fill('');
+   await form.locator('select').selectOption('python');
+   await insert.click();
+   assert.match(await source.inputValue(),/import socket/);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   assert.equal(await page.evaluate(()=>document.documentElement.dataset.npTheme),theme);
+   await source.fill('ü'.repeat(33000));
+   assert.ok(!await source.evaluate(e=>e.validity.valid));
+   await source.fill('print(1)');
+   assert.ok(await source.evaluate(e=>e.validity.valid));
+   await form.getByRole('button',{name:'Deploy application'}).click();
+   await page.locator('[data-np-confirmation-accept]').waitFor();
+   await page.keyboard.press('Escape');
+   assert.equal(await source.inputValue(),'print(1)');
+   assert.deepEqual(errors,[]);
+   console.log('Native editor passed',theme,width);
+   await page.close();
+  }
+ } finally { await browser.close() }
+})().catch(e=>{console.error(e);process.exitCode=1;});

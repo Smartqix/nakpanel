@@ -61,7 +61,12 @@ templ nativeApplication(item dashboard.Site, view WorkspaceView, status types.Na
 						<input type="hidden" name="action" value="deploy"/>
 						<input type="hidden" name="revision" value={ formatJobID(status.Revision) }/>
 						<label>Runtime<select name="runtime" required><option value="node">Node.js · app.mjs</option><option value="python">Python · app.py</option></select></label>
-						<label>Source code<textarea name="source" rows="9" spellcheck="false" required maxlength="65536" aria-describedby="native-help"></textarea></label>
+						<div class="np-row-actions">
+							<button type="button" class="np-btn np-btn-secondary" data-np-native-example>@icon("file-code") Insert example</button>
+							<span class="np-muted">Start with a working homepage or paste your own code. Clear the editor to insert another example.</span>
+						</div>
+						<label>Source code<textarea name="source" rows="9" spellcheck="false" required maxlength="65536" aria-describedby="native-help native-count"></textarea></label>
+						<span class="np-muted" id="native-count" data-np-native-count>0 of 65,536 bytes</span>
 						<p class="np-form-help" id="native-help">Use up to 64 KiB and standard libraries only. Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. Keep secrets out of the source.</p>
 						<p class="np-form-help">The app replaces the public website after a health check. Protected directories keep their current handlers. Keep a separate copy of the code. Website backups exclude native releases.</p>
 						<div class="np-row-actions"><button type="submit" class="np-btn np-btn-primary" data-np-confirm="Publish this application on the website?">Deploy application</button></div>
