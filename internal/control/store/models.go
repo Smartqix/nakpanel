@@ -1267,6 +1267,18 @@ type SiteWebStatistic struct {
 	LastError        string
 }
 
+type SiteWebhookDelivery struct {
+	Binding       []byte
+	SiteID        int64
+	UserID        int64
+	Digest        []byte
+	DeliveryID    string
+	Failures      int32
+	State         string
+	NextAttemptAt time.Time
+	UpdatedAt     time.Time
+}
+
 type SiteWebsiteCheck struct {
 	SiteID           int64
 	Domain           string
