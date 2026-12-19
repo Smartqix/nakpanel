@@ -1,4 +1,11 @@
 @layer features {
+.np-native { margin-block-end: 24px; overflow-wrap: anywhere; }
+.np-native .np-native-source { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 16px; }
+.np-native .np-native-source select { max-width: 24rem; }
+.np-native .np-native-source textarea { font-family: ui-monospace, monospace; line-height: 1.5; width: 100%; }
+.np-native .np-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; }
+.np-native .np-row-actions button { min-height: 44px; }
+
 /* Domain workspace styles scoped to domain components (never global shell). */
 .np-domain-breadcrumbs { align-items: center; color: var(--np-muted); display: flex; flex-wrap: wrap; font-size: 12px; gap: 8px; margin-bottom: 18px; min-height: 24px; }
 .np-domain-breadcrumbs a { color: var(--np-primary-ink); }

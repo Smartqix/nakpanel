@@ -173,3 +173,43 @@ func TestFileOperationsDuringDeployment(t *testing.T) {
 		t.Fatalf("site removal fence lost: %v", err)
 	}
 }
+
+func TestNativeAppUsesOneMatchingExistingSite(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	registry := ops.NewSiteIdentityRegistry(filepath.Join(root, "ids"))
+	id := types.SiteIdentity{SiteID: 11, SubscriptionID: 2, Username: "nps2", Domain: "native.example.test"}
+	if err := registry.WithCreation(t.Context(), []types.SiteIdentity{id}, func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	dispatch := NewDispatcher(nil, Options{SiteGuard: registry, SiteProvisioner: ops.NewSiteProvisioner(ops.SiteProvisionerOptions{})})
+	account := types.EnsureSubscriptionAccountReq{SubscriptionID: 2, Username: id.Username, Domains: []types.SubscriptionDomain{{SiteID: 11, Domain: id.Domain}}}
+	invoke := func(requestID string) types.Response {
+		data, err := json.Marshal(types.NativeRequest{Account: account, Command: types.NativeCommand{Action: "deploy"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dispatch.Dispatch(t.Context(), types.Request{ID: requestID, Op: types.OpNativeApp, Data: data})
+	}
+	// Invalid source is rejected after acquiring the lease, before any mutation.
+	if response := invoke("matching"); response.OK || !strings.Contains(response.Error, "invalid native application action") {
+		t.Fatal(response)
+	}
+	account.SubscriptionID = 3
+	if response := invoke("other"); response.OK || strings.Contains(response.Error, "invalid native application action") {
+		t.Fatal(response)
+	}
+	account.SubscriptionID = 2
+	if err := registry.MarkRemoved(t.Context(), 5, 1, []types.SiteIdentity{id}); err != nil {
+		t.Fatal(err)
+	}
+	if response := invoke("removed"); response.OK || strings.Contains(response.Error, "invalid native application action") {
+		t.Fatal(response)
+	}
+	account.Domains = append(account.Domains, account.Domains[0])
+	if response := invoke("ambiguous"); response.OK || !strings.Contains(response.Error, "one managed website") {
+		t.Fatal(response)
+	}
+}

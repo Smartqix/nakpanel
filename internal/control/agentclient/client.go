@@ -626,3 +626,9 @@ func newID() string {
 	}
 	return hex.EncodeToString(b[:])
 }
+
+func (c *Client) NativeApp(ctx context.Context, req types.NativeRequest) (types.NativeStatus, error) {
+	var result types.NativeStatus
+	err := c.doResult(ctx, types.OpNativeApp, req, &result)
+	return result, err
+}

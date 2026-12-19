@@ -22,7 +22,7 @@ func TestApplicationSelectCarriesTrustedHTTPSRedirectIntent(t *testing.T) {
 	}
 	defer db.Close()
 	values := []driver.Value{int64(7), int64(4), int64(3), int64(5), "npaccount", "example.test", "managed", "8.4", int64(1), "main", "custom", "public", "/up", []byte(`[]`), false, false, false, 3, "active", "healthy", int64(22), int64(0), int64(2), int64(2), "in_sync", "", "", "active", "active", "active", true, true}
-	values = append(values, time.Now())
+	values = append(values, time.Now(), false)
 	columns := make([]string, len(values))
 	for i := range columns {
 		columns[i] = fmt.Sprintf("column_%d", i)

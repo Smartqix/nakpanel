@@ -56,6 +56,8 @@ type DashboardActions struct {
 type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPolicy string }
 
 type WorkspaceView struct {
+	NativeApp             *types.NativeStatus
+	NativeUnavailable     bool
 	OneTimeSecret         templ.Component
 	DNSAnswers            []DNSAnswer
 	DNSReplication        string
@@ -888,7 +890,7 @@ func domainToolLabel(current string) string {
 	case "git":
 		return "Git"
 	case "applications":
-		return "PHP applications"
+		return "Applications"
 	case "wordpress":
 		return "WordPress"
 	case "staging":

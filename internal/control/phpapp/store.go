@@ -88,6 +88,7 @@ JOIN php_applications application ON application.site_id=site.id WHERE site.id=$
 }
 
 type applicationRecord struct {
+	nativeReserved       bool
 	spec                 types.PHPApplicationSpec
 	customerID           int64
 	observedState        string
@@ -127,7 +128,7 @@ func scanApplication(row interface{ Scan(...any) error }) (applicationRecord, er
 		&record.activeDeploymentID, &record.previousDeploymentID,
 		&record.spec.DesiredRevision, &record.appliedRevision, &record.convergenceStatus,
 		&record.observedMessage, &record.lastError, &record.subscriptionStatus,
-		&record.customerStatus, &record.siteStatus, &record.providerActive, &record.spec.HTTPSRedirect, &record.siteUpdatedAt,
+		&record.customerStatus, &record.siteStatus, &record.providerActive, &record.spec.HTTPSRedirect, &record.siteUpdatedAt, &record.nativeReserved,
 	)
 	if err != nil {
 		return record, err
@@ -153,7 +154,7 @@ customer.status,site.desired_status,
 CASE WHEN customer.reseller_id IS NULL THEN TRUE ELSE EXISTS (
  SELECT 1 FROM reseller_accounts reseller JOIN reseller_subscriptions allocation
  ON allocation.reseller_id=reseller.id AND allocation.status='active'
- WHERE reseller.id=customer.reseller_id AND reseller.status='active') END,site.desired_https_redirect,site.updated_at
+ WHERE reseller.id=customer.reseller_id AND reseller.status='active') END,site.desired_https_redirect,site.updated_at,application.native_reserved
 FROM php_applications application
 JOIN sites site ON site.id=application.site_id AND site.web_mode=''
 JOIN subscriptions subscription ON subscription.id=application.subscription_id
@@ -185,7 +186,8 @@ func (s *SQLStore) Workspace(ctx context.Context, siteID int64) (Workspace, erro
 		return Workspace{}, err
 	}
 	workspace := Workspace{
-		Application: record.spec, Policy: record.spec.Policy, ObservedState: record.observedState,
+		NativeReserved: record.nativeReserved,
+		Application:    record.spec, Policy: record.spec.Policy, ObservedState: record.observedState,
 		ConvergenceStatus: record.convergenceStatus, ObservedMessage: record.observedMessage,
 		LastError: record.lastError, AppliedRevision: record.appliedRevision,
 		ActiveDeploymentID: record.activeDeploymentID, PreviousDeploymentID: record.previousDeploymentID,
@@ -318,6 +320,9 @@ func (s *SQLStore) ConfigureApplication(ctx context.Context, actorID, siteID int
 	}
 	if err = requireActive(record); err != nil {
 		return types.PHPApplicationSpec{}, err
+	}
+	if record.nativeReserved {
+		return types.PHPApplicationSpec{}, ErrRevisionConflict
 	}
 	input, err = validateApplicationConfiguration(input, record.spec.Policy, record.spec.HostingMode)
 	if err != nil {

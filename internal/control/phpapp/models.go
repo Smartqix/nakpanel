@@ -40,6 +40,7 @@ type LifecycleState struct {
 }
 
 type Workspace struct {
+	NativeReserved       bool
 	Application          types.PHPApplicationSpec
 	Deployments          []types.PHPDeployment
 	Environment          []types.PHPEnvironmentVariable

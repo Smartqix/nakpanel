@@ -36,6 +36,14 @@ func (s *Server) loadPHPApplicationWorkspace(w http.ResponseWriter, r *http.Requ
 	}
 	workspace = sanitizedPHPWorkspace(workspace)
 	view.PHPApplication = &workspace
+	if actor.Role == auth.RoleAdmin && view.SupportCustomerID == 0 && s.nativeApps != nil && workspace.Application.HostingMode == types.PHPHostingModeClassic {
+		status, err := s.nativeApps.Run(r.Context(), actor, siteID, types.NativeCommand{Action: "status"})
+		if err != nil {
+			view.NativeUnavailable = true
+		} else {
+			view.NativeApp = &status
+		}
+	}
 	return true
 }
 

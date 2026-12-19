@@ -1,4 +1,4 @@
-// Package nativeapp is an opt-in, unconnected hosting pilot. Plans contain only
+// Package nativeapp plans isolated, opt-in application releases. Plans contain only
 // derived paths and fixed commands. This package does not install or start units.
 package nativeapp
 
@@ -117,6 +117,7 @@ func (p Plan) Units() (socket, service string, err error) {
 	}
 	socket = fmt.Sprintf(`[Unit]
 Description=Nakpanel private application socket %s
+ConditionPathExists=/etc/nakpanel/native-apps.enabled
 
 [Socket]
 ListenStream=%s
@@ -126,6 +127,9 @@ SocketMode=0660
 DirectoryMode=0755
 Accept=no
 RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
 `, p.unit, p.socket)
 	service = fmt.Sprintf(`[Unit]
 Description=Nakpanel native application %[1]s
@@ -171,7 +175,9 @@ AmbientCapabilities=
 InaccessiblePaths=-/run -/etc/nakpanel -/var/lib/nakpanel
 Restart=on-failure
 RestartSec=2
-TimeoutStopSec=10
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=100
+TimeoutStopSec=3
 KillMode=control-group
 `, p.unit, p.owner.UID, p.owner.GID, p.directory, p.command, p.releaseID, p.cpu, p.memory, p.tasks)
 	return socket, service, nil

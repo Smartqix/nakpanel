@@ -13,6 +13,11 @@ import (
 )
 
 func (p *SiteTeardownProvisioner) stopRemovalServices(ctx context.Context, req types.TeardownSiteReq, journalPath string, journal *siteRemovalJournal) error {
+	for _, item := range req.Snapshot.Sites {
+		if err := disableNative(ctx, p.options.Runner, item.SiteID, item.SubscriptionID, item.Username, item.Domain, true); err != nil {
+			return err
+		}
+	}
 	units, err := p.removalUnits(ctx, req, true)
 	if err != nil {
 		return err

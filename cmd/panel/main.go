@@ -176,6 +176,7 @@ func main() {
 		DatabaseAdmin:              databaseAdminManager,
 		DatabaseManager:            databaseManager,
 		DNSTemplates:               dnsTemplateManager,
+		NativeApps:                 controlphpapp.NativeManager{Store: phpApplicationStore, Agent: agentCapabilities},
 		PHPApplications:            phpApplicationManager,
 		WordPress:                  wordpressManager,
 		MailImports:                mailImportManager,

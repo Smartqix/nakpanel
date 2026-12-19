@@ -177,6 +177,16 @@ func prepareSiteGuard(req types.Request, registry SiteIdentityGuard) (preparedSi
 		return guardOne[types.FileTransferExportReq](req, func(p types.FileTransferExportReq) types.SiteIdentity {
 			return guardIdentity(p.SiteID, 0, p.Username, p.Domain)
 		}, false)
+	case types.OpNativeApp:
+		var p types.NativeRequest
+		if err := decodeStrict(req.Data, &p); err != nil {
+			return preparedSiteGuard{}, err
+		}
+		if len(p.Account.Domains) != 1 || p.Account.SubscriptionID <= 0 || p.Account.Domains[0].SiteID <= 0 {
+			return preparedSiteGuard{}, errors.New("one managed website required")
+		}
+		d := p.Account.Domains[0]
+		return preparedSiteGuard{request: req, identities: []types.SiteIdentity{guardIdentity(d.SiteID, p.Account.SubscriptionID, p.Account.Username, d.Domain)}}, nil
 	case types.OpDeployPHPRelease:
 		return guardOne[types.DeployPHPReleaseReq](req, func(p types.DeployPHPReleaseReq) types.SiteIdentity {
 			return guardIdentity(p.Application.SiteID, p.Application.SubscriptionID, p.Application.Username, p.Application.Domain)

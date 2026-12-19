@@ -4452,7 +4452,7 @@ func routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashbo
 						return templ_7745c5c3_Err
 					}
 				} else if view.Tab == "applications" {
-					templ_7745c5c3_Err = domainPHPApplication(item, subscription, data, view).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = domainApplications(item, subscription, data, view).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -5004,7 +5004,7 @@ func domainOverview(item dashboard.Site, subscription types.SubscriptionSummary,
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = domainDeepTool(item.ID, "applications", "package-open", "PHP applications", "Classic PHP, managed releases and Laravel", view).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = domainDeepTool(item.ID, "applications", "package-open", "Applications", "PHP, Laravel, Node.js and Python", view).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

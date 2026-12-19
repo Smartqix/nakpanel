@@ -141,7 +141,7 @@ templ domainDrawerGroups(siteID int64, current string, view WorkspaceView, canUs
 		@domainDrawerTool(siteID, "wordpress", "WordPress Toolkit", "layers", current, view)
 		@domainDrawerTool(siteID, "databases", "Databases", "database", current, view)
 		@domainDrawerTool(siteID, "backups", "Backups & restore", "archive", current, view)
-		@domainDrawerTool(siteID, "applications", "PHP applications", "file-code", current, view)
+		@domainDrawerTool(siteID, "applications", "Applications", "file-code", current, view)
 		@domainDrawerTool(siteID, "staging", "Staging", "git-branch", current, view)
 		@domainDrawerTool(siteID, "redis", "Valkey cache", "database", current, view)
 	</section>
@@ -227,7 +227,7 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 				if actions.CanUseWordPress {
 					@domainWorkspaceTool(item.ID, "wordpress", "WordPress Toolkit", "layers", view)
 				}
-				@domainWorkspaceTool(item.ID, "applications", "PHP applications", "file-code", view)
+				@domainWorkspaceTool(item.ID, "applications", "Applications", "file-code", view)
 				@domainWorkspaceTool(item.ID, "redis", "Valkey cache", "layers", view)
 				@domainWorkspaceTool(item.ID, "backups", "Backups", "archive", view)
 				<button type="button" class="np-domain-all-tools" data-np-dialog-open={ "domain-tools-" + formatJobID(item.ID) }>
@@ -255,7 +255,7 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 					if actions.CanUseWordPress {
 						@domainWorkspaceTool(item.ID, "wordpress", "WordPress Toolkit", "layers", view)
 					}
-					@domainWorkspaceTool(item.ID, "applications", "PHP applications", "file-code", view)
+					@domainWorkspaceTool(item.ID, "applications", "Applications", "file-code", view)
 					@domainWorkspaceTool(item.ID, "databases", "Databases", "database", view)
 					@domainWorkspaceTool(item.ID, "redis", "Valkey cache", "layers", view)
 					@domainWorkspaceTool(item.ID, "backups", "Backups & restore", "archive", view)
@@ -389,7 +389,7 @@ templ domainCardToolsFragment(item dashboard.Site, subscription types.Subscripti
 					if actions.CanUseWordPress {
 						@domainWorkspaceTool(item.ID, "wordpress", "WordPress Toolkit", "layers", view)
 					}
-					@domainWorkspaceTool(item.ID, "applications", "PHP applications", "file-code", view)
+					@domainWorkspaceTool(item.ID, "applications", "Applications", "file-code", view)
 					@domainWorkspaceTool(item.ID, "databases", "Databases", "database", view)
 					@domainWorkspaceTool(item.ID, "redis", "Valkey cache", "layers", view)
 					@domainWorkspaceTool(item.ID, "backups", "Backups & restore", "archive", view)

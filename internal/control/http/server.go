@@ -264,6 +264,7 @@ type ServerOptions struct {
 	DatabaseAdmin              DatabaseAdminService
 	DatabaseManager            *DatabaseManagerProxy
 	DNSTemplates               DNSTemplateManager
+	NativeApps                 NativeAppService
 	PHPApplications            PHPApplicationService
 	WordPress                  WordPressService
 	MailImports                MailImportService
@@ -301,6 +302,7 @@ type Server struct {
 	databaseAdmin      DatabaseAdminService
 	databaseManager    *DatabaseManagerProxy
 	dnsTemplates       DNSTemplateManager
+	nativeApps         NativeAppService
 	phpApplications    PHPApplicationService
 	wordpress          WordPressService
 	mailImports        MailImportService
@@ -339,6 +341,7 @@ func NewServer(users UserStore, sessions *auth.SessionManager, options ...Server
 		databaseAdmin:      opts.DatabaseAdmin,
 		databaseManager:    opts.DatabaseManager,
 		dnsTemplates:       opts.DNSTemplates,
+		nativeApps:         opts.NativeApps,
 		phpApplications:    opts.PHPApplications,
 		wordpress:          opts.WordPress,
 		mailImports:        opts.MailImports,
@@ -453,6 +456,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /sites/{id}/git/webhook", s.handleGitWebhookRotate)
 	mux.HandleFunc("POST /git/hooks/{siteID}/{token}", s.handleGitWebhook)
 	mux.HandleFunc("POST /sites/{id}/staging", s.handleStagingOperation)
+	mux.HandleFunc("POST /sites/{id}/native-app", s.handleNativeApp)
 	mux.HandleFunc("POST /sites/{id}/php-application", s.handleConfigurePHPApplication)
 	mux.HandleFunc("POST /sites/{id}/php-application/deployments", s.handleQueuePHPDeployment)
 	mux.HandleFunc("POST /sites/{id}/php-application/deployments/{deploymentID}/rollback", s.handleQueuePHPRollback)
@@ -4018,6 +4022,7 @@ var noticeCatalogue = map[string]noticeEntry{
 	"file-archived":              {"ZIP archive created.", dashboard.NoticeSuccess},
 	"file-extracted":             {"Archive extracted.", dashboard.NoticeSuccess},
 	"file-permissions":           {"Permissions updated.", dashboard.NoticeSuccess},
+	"native-app-updated":         {"Application updated.", dashboard.NoticeSuccess},
 	"php-application-saved":      {"PHP application settings saved and reconciliation queued.", dashboard.NoticeSuccess},
 	"php-deployment-queued":      {"PHP release deployment queued.", dashboard.NoticeSuccess},
 	"php-rollback-queued":        {"PHP release rollback queued.", dashboard.NoticeSuccess},

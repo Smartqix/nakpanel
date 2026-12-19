@@ -288,6 +288,11 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 			return result, fmt.Errorf("confirm missing subscription user: %w", userLookupErr)
 		}
 	}
+	for i, id := range req.SiteIDs {
+		if err = disableNative(ctx, p.runner, id, req.SubscriptionID, req.Username, req.Domains[i], true); err != nil {
+			return result, err
+		}
+	}
 	for _, deployment := range req.PHPDeployments {
 		unit := fmt.Sprintf("nakpanel-php-fpm-candidate@%d-%d.service", deployment.SiteID, deployment.DeploymentID)
 		output, inspectErr := p.runner.Run(ctx, "systemctl", "show", "--property=LoadState", "--value", "--no-pager", unit)

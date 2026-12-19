@@ -1,39 +1,39 @@
-# Phase 9 · Optional native Node.js and Python hosting pilot
+# Optional Node.js and Python hosting
 
-## Scope
+Administrators can publish one self-contained HTTP application per classic website. The service is off by default. Enabling the server feature leaves all existing websites unchanged. Customers, resellers and Support View cannot deploy applications or read source in the panel.
 
-`internal/nativeapp` is an isolated, default-off proof. No control-panel route, RPC, installer flag, service, package source, public listener or proxy route enables it. Existing hosted sites keep their current runtime. The pilot does not install a language runtime or modify a host. It can render service plans and test a local release switch. Do not advertise Node.js or Python hosting as available to customers.
+## Enable a server
 
-## Runtime contract
+On an installed Ubuntu 26.04 server using the signed Resolute Surý profile, run `sudo deploy/install/enable-native-apps.sh` from a trusted copy of the release source. The helper checks the existing installation, validates the Ubuntu APT candidates for Node.js and Python 3, installs them and creates the root-only marker `/etc/nakpanel/native-apps.enabled`. Maintain both runtimes through Ubuntu package updates. Restart the application after a runtime update using Stop and Start.
 
-A trusted caller must explicitly enable the pilot and supply a current subscription account snapshot and a separately verified managed Linux identity. Derive those values from the server. A request from a customer cannot establish ownership or choose a UID. Planning checks the subscription and site IDs, username, dedicated tenant UID/GID range, canonical home and website paths, active status, hosting permission and resource limits. It rejects redirects, static or mail/DNS-only domains, existing managed PHP deployments and ambiguous website ownership.
+Choose an active subscription and website with hosting permission. The CPU quota must be positive, memory at least 64 MB and the process limit at least 8. Unlimited (-1) also works. Zero disables the resource. Allow headroom in the subscription for the old and candidate processes to run together. The application caps are 100% CPU, 512 MiB and 64 tasks, further restricted by the effective site and subscription policies.
 
-The account remains the trust boundary. Sites sharing one subscription share an identity and its aggregate systemd user slice. Use separate subscriptions for mutually untrusted sites. The per-release limits take the smallest applicable account, site and pilot ceilings. The pilot caps CPU at one core, memory at 512 MiB and tasks at 64. It rejects disabled or insufficient resources.
+## Deploy and operate
 
-Only fixed entry points are supported.
+1. Open **Websites → Applications → Node.js and Python** as a provider administrator. Select **Deploy a single-file application**. Managed PHP releases, static sites, redirects, mail and DNS names are ineligible.
+2. Choose a runtime, paste reviewed UTF-8 source up to 64 KiB and select **Deploy application**. Keep the original in version control. Never include credentials. There is no package installation, build step, external network access, shell command field or secrets service.
+3. Implement HTTP on inherited file descriptor 3. For `GET /healthz`, return HTTP 200 and the exact text `ok `, the decimal value of the environment variable `NAKPANEL_RELEASE_ID`, and one newline. The probe has a two-second deadline and follows no redirects. Working examples are [app.mjs](../internal/nativeapp/testdata/app.mjs) and [app.py](../internal/nativeapp/testdata/app.py). Add your own handlers for public paths. The examples intentionally return 404 on other paths.
+4. Refresh Applications to check the selected release and health. For diagnostics run `sudo journalctl -u UNIT -n 100 --no-pager` with the service name shown in the panel. Treat application output as untrusted and private. Failed candidates are retired. Their journal records remain subject to server retention.
+5. **Roll back** probes the previous retained release and publishes it on success. **Stop** disables the socket and returns 503 on the application route. **Start** checks the release again. **Remove application** deletes both retained releases and restores the classic website. Remove all apps before deleting the enable marker.
 
-| Runtime | Command | HTTP interface |
-| --- | --- | --- |
-| Node.js | `/usr/bin/node ./app.mjs` | Inherited Unix listener on descriptor 3 |
-| Python | `/usr/bin/python3 -I -B ./app.py` | Inherited Unix listener on descriptor 3 |
+The native route preserves TLS, redirects, ACME, request limits, address rules and protected-directory handlers. Existing protected paths continue to use classic hosting. A graceful nginx reload changes routing after configuration validation. Long-running connections can end during retirement. The admin form is synchronous. A stale revision is rejected. If a request times out, refresh the page and check the actual route before retrying.
 
-The systemd plan derives every path from positive server IDs. A root-owned socket with group `www-data` and mode `0660` allows the web proxy to connect. The application only inherits the listening descriptor. The service runs under the tenant UID/GID with a private network, Unix-only address families, no capabilities, a private temporary directory, protected home and a read-only release tree. Native dependency installation and network access are outside this pilot.
+## Isolation and recovery
 
-A local check requests `GET /healthz` with the site's Host header. Only status 200 and the exact body `ok <release-id>\n` count as healthy. Checks have a two-second deadline, bounded headers and body, and never follow redirects or dial TCP. A readiness check cannot establish ownership. A process-local slot accepts only a current revision and the same owner/site. It checks the target before switching and checks the previous target again before rollback. A failed check or concurrent stale request leaves the selected release unchanged.
+Applications execute as the subscription user in its systemd slice, using only `/usr/bin/node ./app.mjs` or `/usr/bin/python3 -I -B ./app.py`. The root agent checks the managed account marker, UID, GID, canonical home and site lease. The service has a read-only tree, protected home, private network and no capabilities. The proxy connects to a root-owned Unix socket accessible to www-data. Sites in one subscription share the same Linux identity. Use separate subscriptions for mutually untrusted applications.
+
+The agent stores the selection in `/var/lib/nakpanel-native/site-ID.json`, and at most two retained releases under `/var/lib/nakpanel-native/releases/SUBSCRIPTION/SITE/`. Only the selected running socket is enabled for boot. A new request activates the process. Suspension stops native hosting. After reactivation, choose **Start** explicitly. Subscription reconciliation also stops an application if runtime permissions, identity or effective service limits no longer match. Site and subscription deletion remove their own units and release directories.
+
+Website backups cover the classic site tree. Native source, state and units are outside that tree. Keep source separately and redeploy after a fresh-host restore. If a restored reservation has no local release, choose **Remove application** to clear it before switching to managed PHP. For a host interruption during publication, check the current public response and enabled units against the selection. Redeploy or remove the application to clean up incomplete generations. A failed nginx test or release probe restores the previous selection. The SQL reservation, files and systemd operations are separate commits.
 
 ## Verification
 
-- Run `go test -race ./internal/nativeapp` for plan validation, concurrent selection, failed health and rollback checks.
-- On a non-root development account with direct Node.js and Python executables on PATH, run `NAKPANEL_NATIVE_APP_PROOF=1 go test -race -count=1 -v ./internal/nativeapp`. If a runtime shim needs access to a home directory, select the real binary directory first. The fixture deliberately passes a minimal environment and refuses root.
-- On a disposable Ubuntu 26.04 guest with the runtime executables at the documented paths, also set `NAKPANEL_NATIVE_UNIT_VERIFY=1`. This runs `systemd-analyze verify` against temporary service/socket pairs. It does not install or start the units.
-- A guest without Go can use a cross-compiled test binary. Build with `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go test -c -o bin/nativeapp.test ./internal/nativeapp` using the guest architecture. Place the binary beside a copy of `internal/nativeapp/testdata` and run it as an unprivileged user from that directory with the same flags in the environment and `-test.v` as the argument.
+Run `go test ./...` and `go test -race ./internal/nativeapp`. For a disposable installed guest, use a fresh active HTTP test website ending in `.test`, an authenticated administrator curl cookie jar and a trusted panel certificate. Run the following from the source tree on that guest.
 
-The opt-in runtime proof executes only the bundled fixture files. It passes private Unix listeners to real child processes, checks Node, activates Python and rolls back to Node. The proof runs under the calling user. It does not establish live systemd confinement, tenant separation, public HTTP service, restart persistence or production readiness.
+```sh
+PANEL_URL=https://panel.example.test COOKIE_JAR=/root/panel-cookies \
+SITE_ID=7 SITE_DOMAIN=native.example.test PANEL_CA=/root/test-ca.pem \
+deploy/multipass/native-app-smoke.sh
+```
 
-## Remaining work before customer availability
-
-1. Establish signed runtime provenance and patch ownership for Ubuntu 26.04. Define supported versions, a dependency lockfile policy, isolated non-root builds and application secrets handling.
-2. Introduce an explicit plan entitlement and an authenticated job pipeline with quotas, operator audit, active lease checks and revalidation of managed UID/GID markers. Refuse unsupported platforms before mutation.
-3. Implement root-owned staging and publication with safe file traversal, ownership checks, per-release ACLs and a durable state machine. Verify the unit sandbox, resource enforcement and cross-subscription denial in Ubuntu before running tenant code.
-4. Integrate the proxy using validated socket targets, persisted revisions, configuration testing, atomic rollback and connection draining. Preserve the previous release until it is safe to retire. Test suspension, cancellation, removal, reboot and backup/restore.
-5. Add the domain setup, status, logs, rollback and recovery flows only after the backend and guest isolation gates pass. Keep the feature disabled until all acceptance checks are complete.
+The smoke switches Node.js to Python, rejects an unhealthy replacement, checks rollback, stop, start and removal. Verify boot by restarting the guest with a running application and comparing the release returned by the website before and after. Verify suspension and deletion against a second subscription and check that its route remains unchanged.

@@ -881,7 +881,7 @@ func domainDrawerGroups(siteID int64, current string, view WorkspaceView, canUse
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = domainDrawerTool(siteID, "applications", "PHP applications", "file-code", current, view).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = domainDrawerTool(siteID, "applications", "Applications", "file-code", current, view).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1352,7 +1352,7 @@ func domainWorkspaceOverview(item dashboard.Site, subscription types.Subscriptio
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = domainWorkspaceTool(item.ID, "applications", "PHP applications", "file-code", view).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = domainWorkspaceTool(item.ID, "applications", "Applications", "file-code", view).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1429,7 +1429,7 @@ func domainWorkspaceOverview(item dashboard.Site, subscription types.Subscriptio
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = domainWorkspaceTool(item.ID, "applications", "PHP applications", "file-code", view).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = domainWorkspaceTool(item.ID, "applications", "Applications", "file-code", view).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2068,7 +2068,7 @@ func domainCardToolsFragment(item dashboard.Site, subscription types.Subscriptio
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = domainWorkspaceTool(item.ID, "applications", "PHP applications", "file-code", view).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = domainWorkspaceTool(item.ID, "applications", "Applications", "file-code", view).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

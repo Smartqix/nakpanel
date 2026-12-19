@@ -61,6 +61,7 @@ type SitePathConfig struct {
 }
 
 type SitePlan struct {
+	native               nativeState
 	runtime              PHPRuntimeDescriptor
 	SiteID               int64
 	Username             string
@@ -185,7 +186,18 @@ func NewSitePlan(req types.CreateSiteReq, paths SitePathConfig) (SitePlan, error
 	}
 	files := siteFileLayout(normalized, paths, runtime.PoolDir)
 	defaults := fillSitePathDefaults(paths)
+	var native nativeState
+	if defaults.HomeRoot == "/home" && normalized.SiteID > 0 {
+		native, err = readNative(normalized.SiteID, normalized.Username, normalized.Domain)
+		if err != nil {
+			return SitePlan{}, err
+		}
+		if native.SiteID != 0 && normalized.SubscriptionID > 0 && native.Owner.SubscriptionID != normalized.SubscriptionID {
+			return SitePlan{}, errors.New("native subscription mismatch")
+		}
+	}
 	return SitePlan{
+		native:               native,
 		runtime:              runtime,
 		SiteID:               normalized.SiteID,
 		Username:             normalized.Username,
@@ -220,6 +232,9 @@ func NewSitePlan(req types.CreateSiteReq, paths SitePathConfig) (SitePlan, error
 }
 
 func RenderNginxVHost(plan SitePlan) string {
+	if plan.native.SiteID > 0 {
+		return renderNativeVHost(plan, "", "", false)
+	}
 	controls := renderNginxLocationControls(plan)
 	return fmt.Sprintf(`server {
     listen 80;
@@ -419,6 +434,9 @@ func renderSuspendedNginxRuntimeVHost(plan SitePlan, certPath, keyPath string) s
 }
 
 func RenderNginxRuntimeVHost(plan SitePlan, certPath, keyPath string, redirectHTTPS bool) string {
+	if plan.native.SiteID > 0 {
+		return renderNativeVHost(plan, certPath, keyPath, redirectHTTPS)
+	}
 	if plan.Limits.Delivery.Mode != "" {
 		return renderWebDelivery(plan, certPath, keyPath, redirectHTTPS)
 	}
@@ -785,6 +803,11 @@ func (p *SiteProvisioner) SetHostingState(ctx context.Context, req types.SetHost
 	}
 	suspendedPool := plan.PHPFPMConfig + ".suspended"
 	if state == "suspended" {
+		if plan.native.SiteID != 0 {
+			if err := disableNative(ctx, p.runner, plan.SiteID, plan.native.Owner.SubscriptionID, plan.Username, plan.Domain, false); err != nil {
+				return err
+			}
+		}
 		if err := writeFileAtomic(plan.NginxConfig, []byte(RenderSuspendedNginxVHost(plan)), sitePrivateRuntimeFileMode); err != nil {
 			return fmt.Errorf("write suspended nginx config: %w", err)
 		}
@@ -1288,6 +1311,11 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 }
 
 func (p *SiteProvisioner) stopSitePHP(ctx context.Context, plan SitePlan) error {
+	if plan.native.SiteID != 0 {
+		if err := disableNative(ctx, p.runner, plan.SiteID, plan.native.Owner.SubscriptionID, plan.Username, plan.Domain, false); err != nil {
+			return err
+		}
+	}
 	if plan.Limits.Delivery.Mode != "" && noPHPRuntime(plan) {
 		return nil
 	}

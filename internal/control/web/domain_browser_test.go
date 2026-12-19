@@ -252,6 +252,17 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			workspace.ActiveDeploymentID = 41
 			workspace.ConvergenceStatus = "in_sync"
 			pageData.Sites[0].Status, pageData.Sites[0].DesiredStatus, pageData.Sites[0].PHPVersion = "active", "active", workspace.Application.PHPVersion
+			if r.URL.Query().Get("native") == "yes" {
+				if r.URL.Query().Get("role") == "support" {
+					view.SupportCustomerID = 88
+				}
+				workspace.NativeReserved = true
+				workspace.Application.HostingMode = types.PHPHostingModeClassic
+				workspace.Policy.Resources = types.HostingResourcePolicy{CPUPercent: 100, MemoryMB: 512, MaxTasks: 64}
+				if actor.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
+					view.NativeApp = &types.NativeStatus{Enabled: true, Running: true, Healthy: true, Reserved: true, Revision: 123, ReleaseID: 1797664400892596, PreviousID: 1797664400235019, Runtime: "node"}
+				}
+			}
 			view.PHPApplication = &workspace
 			view.ApplicationTab = r.URL.Query().Get("app_tab")
 		}

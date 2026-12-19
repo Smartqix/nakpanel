@@ -179,6 +179,9 @@ func validatePHPApplicationSpec(spec types.PHPApplicationSpec) (types.PHPApplica
 	if site.ValidateUsername(spec.Username) != nil || site.ValidateDomain(spec.Domain) != nil {
 		return spec, errors.New("validated PHP application identity is required")
 	}
+	if state, err := readNative(spec.SiteID, spec.Username, spec.Domain); err != nil || state.SiteID != 0 {
+		return spec, errors.New("native website must be released before managed deployment")
+	}
 	if spec.HostingMode != types.PHPHostingModeManaged || spec.DesiredState != "active" {
 		return spec, errors.New("PHP release deployment requires an active managed application")
 	}
