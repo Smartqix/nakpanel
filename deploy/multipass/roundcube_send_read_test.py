@@ -1200,6 +1200,14 @@ if v['mode'] in {'background','failure-background'}:
             helper.execute_canonical(source, manifest, case, bindings, environment=env, timeout=5)
             self.assertFalse((case / "internal-tools-diagnostic.json").exists())
 
+    def test_group_cleanup_requires_confirmed_absence_after_permission_error(self):
+        helper = load_helper()
+        with mock.patch.object(helper.os, "killpg", side_effect=[PermissionError(), ProcessLookupError()]) as probe:
+            self.assertTrue(helper._canonical_group_wait(123, 1))
+            self.assertEqual(probe.call_args_list, [mock.call(123, 0), mock.call(123, 0)])
+        with mock.patch.object(helper.os, "killpg", side_effect=PermissionError()):
+            self.assertFalse(helper._canonical_group_wait(123, 0))
+
     def test_actual_child_failures_never_publish_or_replay(self):
         helper = load_helper()
         modes = ["early-exit", "dbmanager-failed", "failure-background", "hang", "interrupt", "missing-envelope", "raw-partial", "raw-uncertain", "helper-drift", "driver-drift", "readme-drift", "manifest-drift", "extra-flow", "wrong-envelope", "wrong-recipient", "noncanonical-envelope"]
