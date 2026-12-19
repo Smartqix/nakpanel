@@ -22,16 +22,20 @@ func backupRemovable(status string) bool {
 	return status == "active" || status == "failed" || status == "delete_failed"
 }
 func backupStatusLabel(status string) string {
-	if status == "active" {
+	switch status {
+	case "active":
 		return "Ready"
-	}
-	if status == "deleting" {
+	case "pending":
+		return "Pending"
+	case "failed":
+		return "Failed"
+	case "deleting":
 		return "Removing"
-	}
-	if status == "delete_failed" {
+	case "delete_failed":
 		return "Removal failed"
+	default:
+		return status
 	}
-	return status
 }
 func backupDomains(backups []dashboard.Backup) []string {
 	seen := map[string]bool{}

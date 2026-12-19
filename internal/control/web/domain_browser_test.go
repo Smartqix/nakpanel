@@ -153,7 +153,31 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		case "reseller":
 			actor.Role = auth.RoleReseller
 		}
-		pageData := data
+		pageData, pageActions := data, actions
+		if r.URL.Path == "/backups" {
+			view.Route = "backups"
+			if r.URL.Query().Get("role") == "support" {
+				view.SupportCustomerID, view.SupportCustomerName = 88, "Example customer"
+			}
+			pageActions.CanUsePhase6 = r.URL.Query().Get("readonly") != "1"
+			pageData.Phase6.Backups = []dashboard.Backup{
+				{ID: 1, SubscriptionID: 20, SiteID: 1, TargetName: "example.test", SizeBytes: 302},
+				{ID: 2, SubscriptionID: 20, TargetName: "old.example.test", SizeBytes: 40 << 20},
+				{ID: 3, SubscriptionID: 20, TargetName: "example.net", SizeBytes: 40 << 20},
+				{ID: 4, SubscriptionID: 20, SiteID: 7, TargetName: "blog.example.test", SizeBytes: 12 << 20},
+				{ID: 5, SubscriptionID: 20, SiteID: 1, TargetName: "example.test", Status: "failed"},
+			}
+			for i := range pageData.Phase6.Backups {
+				backup := &pageData.Phase6.Backups[i]
+				backup.CreatedAt = time.Date(2026, 12, 19-i, 2, 0, 0, 0, time.UTC)
+				if backup.Status == "" {
+					backup.Status, backup.ArchivePath = "active", "fixture"
+				}
+			}
+			if r.URL.Query().Get("empty") == "1" {
+				pageData.Phase6.Backups = nil
+			}
+		}
 		if view.Tab == "mail" {
 			view.MailView = r.URL.Query().Get("mail_view")
 			pageData.Phase6.DNSZones = append([]dashboard.DNSZone(nil), data.Phase6.DNSZones...)
@@ -234,7 +258,7 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		// Finish rendering before writing. Chrome can cancel speculative requests
 		// during navigation, independently of the template render result.
 		var body bytes.Buffer
-		if err := render("Domains", actor, pageData, actions, view).Render(r.Context(), &body); err != nil {
+		if err := render("Domains", actor, pageData, pageActions, view).Render(r.Context(), &body); err != nil {
 			if errors.Is(err, context.Canceled) && r.Context().Err() == context.Canceled {
 				return
 			}

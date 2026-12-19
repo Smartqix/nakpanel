@@ -2340,25 +2340,6 @@ templ routedDatabases(databases []dashboard.Database, subscriptions []types.Subs
 	<section class="np-panel">@databasesSection(databases, nil, subscriptions, actions, view.CSRFToken)</section>
 }
 
-templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscriptions []types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
-	@pageHead("Hosting services", "Backups", "Create recovery points and restore owned website data.") {}
-	<section class="np-panel">
-		<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Website</th><th scope="col">Created</th><th scope="col">Size</th><th scope="col">Status</th><th scope="col">Recovery</th></tr></thead><tbody>
-			for _,backup:=range data.Backups {
-				<tr><td data-label="Website">{ backup.TargetName }</td><td data-label="Created">{ formatTime(backup.CreatedAt) }</td><td data-label="Size">{ formatBytes(backup.SizeBytes) }</td><td data-label="Status">@statusPill(backup.Status)</td><td data-label="Recovery">@backupRecoveryActions(backup,sites,view)</td></tr>
-			}
-		</tbody></table></div>
-		if actions.CanUsePhase6 {
-			<form class="np-form np-action-form" method="post" action="/backups">
-				@csrfInput(view)
-				@subscriptionSelect(nil, subscriptions)
-				<label>Domain<input name="domain" required/></label>
-				<button type="submit">Create backup</button>
-			</form>
-		}
-	</section>
-}
-
 templ routedDNS(data dashboard.Phase6Data, sites []dashboard.Site, actions DashboardActions, view WorkspaceView) {
 	@pageHead("Hosting services", "DNS", "Manage authoritative zones for websites you control.") {}
 	<section class="np-panel">

@@ -136,3 +136,147 @@ templ backupRestoreAction(backup dashboard.Backup,sites []dashboard.Site,view Wo
 		</details>
 	}
 }
+
+templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscriptions []types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
+	@pageHead("Hosting services", "Backups", "Download a backup or restore an earlier version of a website.") {
+		if actions.CanUsePhase6 {
+			<button type="button" data-np-dialog-open="website-backup-create">@icon("plus")<span>Create backup</span></button>
+		}
+	}
+	<section class="np-panel np-list np-backup-inventory" data-np-list data-np-list-noun="backups" data-np-list-noun-one="backup" aria-label="Website backups">
+		if len(data.Backups) == 0 {
+			@emptyState("archive", "No backups yet", "Website backups will appear here once they are created.")
+		} else {
+			<div class="np-list-toolbar">
+				<label class="np-list-search">
+					@icon("search")
+					<input type="search" data-np-list-search aria-label="Search backups" placeholder="Search backups" autocomplete="off"/>
+				</label>
+				<label class="np-list-filter">
+					<span class="np-sr-only">Filter by website</span>
+					<select data-np-list-filter="website">
+						<option value="">All websites</option>
+						for _, domain := range backupDomains(data.Backups) {
+							<option value={ domain }>{ domain }</option>
+						}
+					</select>
+				</label>
+				<span class="np-list-count" data-np-list-count aria-live="polite">{ backupCountLabel(len(data.Backups)) }</span>
+			</div>
+			<div class="np-table-wrap">
+				<table class="np-table" aria-label="Website backups">
+					<thead><tr>
+						<th scope="col">Website</th>
+						<th scope="col">Created (UTC)</th>
+						<th scope="col">Size</th>
+						<th scope="col">Status</th>
+						<th scope="col">Actions</th>
+					</tr></thead>
+					<tbody>
+						for _, backup := range data.Backups {
+							<tr data-np-list-row data-website={ backup.TargetName }>
+								<td data-label="Website"><strong>{ backup.TargetName }</strong></td>
+								<td data-label="Created (UTC)">{ formatTime(backup.CreatedAt) }</td>
+								<td data-label="Size">{ formatBytes(backup.SizeBytes) }</td>
+								<td data-label="Status">
+									if backup.Status == "active" && !canRestoreBackup(backup) {
+										@statusPill("Unavailable")
+									} else if backup.Status == "active" && backup.SiteID == 0 {
+										@statusPill("Retained")
+									} else {
+										@statusPill(backupStatusLabel(backup.Status))
+									}
+								</td>
+								<td data-label="Actions">@backupRecoveryActions(backup, sites, view)</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			<p class="np-empty" data-np-list-empty hidden>No backups match your search or website filter.</p>
+			<div class="np-list-foot" data-np-list-foot hidden>
+				<span data-np-list-status aria-live="polite"></span>
+				<button type="button" class="np-secondary-button" data-np-list-more>Show more</button>
+			</div>
+		}
+	</section>
+	if actions.CanUsePhase6 {
+		<dialog class="np-dialog np-backup-dialog" id="website-backup-create" data-np-dialog aria-labelledby="website-backup-title">
+			<header class="np-dialog-head">
+				<h2 id="website-backup-title">Create backup</h2>
+				<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button>
+			</header>
+			<form method="post" action="/backups">
+				@csrfInput(view)
+				<div class="np-dialog-body">
+					@subscriptionSelect(nil, subscriptions)
+					<label>Domain<input name="domain" placeholder="example.com" required/></label>
+				</div>
+				<footer class="np-dialog-foot">
+					<button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button>
+					<button type="submit">Create backup</button>
+				</footer>
+			</form>
+		</dialog>
+	}
+}
+
+templ backupRecoveryActions(backup dashboard.Backup, sites []dashboard.Site, view WorkspaceView) {
+	if canRestoreBackup(backup) {
+		<div class="np-recovery-actions">
+			<a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view, "/backups/"+formatJobID(backup.ID)+"/download")) } data-np-full-nav>
+				@icon("download")<span>Download</span>
+			</a>
+			if backup.SiteID > 0 {
+				<form class="np-inline-form" method="post" action="/restores">
+					@csrfInput(view)
+					<input type="hidden" name="backup_id" value={ formatJobID(backup.ID) }/>
+					<button type="submit" class="np-secondary-button" data-np-confirm={ restoreConfirmation(backup) }>@icon("corner-up-left")<span>Restore</span></button>
+				</form>
+			} else {
+				{{ target, available := retainedBackupTarget(backup, sites) }}
+				<button type="button" class="np-secondary-button" data-np-dialog-open={ "retained-backup-"+formatJobID(backup.ID) }>
+					if available {
+						@icon("corner-up-left")<span>Restore</span>
+					} else {
+						@icon("help-circle")<span>Restore info</span>
+					}
+				</button>
+				<dialog class="np-dialog np-backup-dialog" id={ "retained-backup-"+formatJobID(backup.ID) } data-np-dialog aria-labelledby={ "retained-title-"+formatJobID(backup.ID) }>
+					<header class="np-dialog-head">
+						<div>
+							<h2 id={ "retained-title-"+formatJobID(backup.ID) }>Restore a retained backup</h2>
+							<p>{ backup.TargetName } · { formatTime(backup.CreatedAt) } UTC</p>
+						</div>
+						<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button>
+					</header>
+					if available {
+						<form method="post" action="/restores">
+							@csrfInput(view)
+							<input type="hidden" name="backup_id" value={ formatJobID(backup.ID) }/>
+							<div class="np-dialog-body">
+								<p>The original website was removed. Select its replacement in the same subscription.</p>
+								<label>Restore target<select name="target_site_id" required>
+									<option value="">Select the replacement website</option>
+									<option value={ formatJobID(target.ID) }>{ target.Domain }</option>
+								</select></label>
+							</div>
+							<footer class="np-dialog-foot">
+								<button type="button" class="np-secondary-button" data-np-dialog-close autofocus>Cancel</button>
+								<button type="submit" class="np-danger-button" data-np-confirm={ "Restore this recovery point onto "+target.Domain+"? Current website files and covered database contents will be replaced." }>Restore to replacement</button>
+							</footer>
+						</form>
+					} else {
+						<div class="np-dialog-body">
+							<p>The subscription kept this backup after the original website was removed. You can still download it.</p>
+							<p>To restore the files, recreate <strong>{ backup.TargetName }</strong> in the same subscription first.</p>
+						</div>
+						<footer class="np-dialog-foot"><button type="button" class="np-secondary-button" data-np-dialog-close>Close</button></footer>
+					}
+				</dialog>
+			}
+		</div>
+	} else {
+		<span class="np-muted">{ restoreUnavailableLabel(backup) }</span>
+	}
+}

@@ -1,10 +1,48 @@
 package web
 
 import (
-	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"bytes"
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 )
+
+func TestBackupInventoryRecoveryAvailability(t *testing.T) {
+	for _, tc := range []struct {
+		name, archive, status string
+		siteID                int64
+		download, restore     bool
+	}{
+		{"attached", "fixture", "Ready", 1, true, true},
+		{"retained without replacement", "fixture", "Retained", 0, true, false},
+		{"missing archive", "", "Unavailable", 1, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := dashboard.Phase6Data{Backups: []dashboard.Backup{{
+				ID: 9, SiteID: tc.siteID, TargetName: "example.test", Status: "active", ArchivePath: tc.archive,
+			}}}
+			var out bytes.Buffer
+			view := WorkspaceView{SupportCustomerID: 88, CSRFToken: "fixture"}
+			if err := routedBackups(data, nil, nil, DashboardActions{}, view).Render(context.Background(), &out); err != nil {
+				t.Fatal(err)
+			}
+			html := out.String()
+			if !strings.Contains(html, tc.status) || strings.Contains(html, `action="/backups"`) {
+				t.Errorf("expected %s without backup creation", tc.status)
+			}
+			if strings.Contains(html, `href="/support/customers/88/backups/9/download"`) != tc.download ||
+				strings.Contains(html, `action="/restores"`) != tc.restore {
+				t.Error("unexpected recovery actions")
+			}
+			if tc.restore && (!strings.Contains(html, `name="support_customer_id" value="88"`) || !strings.Contains(html, "data-np-confirm")) {
+				t.Error("restore must preserve support scope and require confirmation")
+			}
+		})
+	}
+}
 
 func TestSubscriptionBackupManagerHasFocusedActionsAndNoCrampedRail(t *testing.T) {
 	html := renderSubscriptionDetail(t, auth.RoleAdmin, "backups")

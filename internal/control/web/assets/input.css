@@ -6847,7 +6847,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-domain-actions-menu a { display: flex; align-items: center; gap: 8px; min-height: 44px; }
   .np-removal-link { color: var(--np-danger); }
   .np-removal-body [hidden] { display: none !important; }
-  .np-retained-restore.np-form { display: grid; grid-template-columns: minmax(180px,1fr); gap: 10px; padding: 12px 0; max-width: 320px; }
   @media(max-width:600px) {
     .np-site-removal-dialog { width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
     .np-removal-body { padding: 18px; }

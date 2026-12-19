@@ -130,21 +130,3 @@ templ SiteRemovalProgressContent(view WorkspaceView,model SiteRemovalView) {
 		</div>
 	}
 }
-
-templ backupRecoveryActions(backup dashboard.Backup,sites []dashboard.Site,view WorkspaceView) {
-	if canRestoreBackup(backup) {
-		<a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/backups/"+formatJobID(backup.ID)+"/download")) }>@icon("download")<span>Download</span></a>
-		if backup.SiteID>0 {
-			<form class="np-inline-form" method="post" action="/restores">@csrfInput(view)<input type="hidden" name="backup_id" value={ formatJobID(backup.ID) }/><button type="submit" class="np-secondary-button" data-np-confirm={ restoreConfirmation(backup) }>Restore</button></form>
-		} else {
-			<p class="np-form-help">The original website is no longer attached. This recovery point is kept under the subscription.</p>
-			if target,ok:=retainedBackupTarget(backup,sites);ok {
-				<form class="np-form np-retained-restore" method="post" action="/restores">@csrfInput(view)<input type="hidden" name="backup_id" value={ formatJobID(backup.ID) }/><label>Restore target<select name="target_site_id" required><option value="">Select the replacement website</option><option value={ formatJobID(target.ID) }>{ target.Domain }</option></select></label><button type="submit" class="np-secondary-button" data-np-confirm={ "Restore this recovery point onto "+target.Domain+"? Current website files and covered database contents will be replaced." }>Restore to replacement</button></form>
-			} else {
-				<p class="np-form-help">Recreate { backup.TargetName } in this subscription to restore its website files.</p>
-			}
-		}
-	} else {
-		<span class="np-muted">{ restoreUnavailableLabel(backup) }</span>
-	}
-}
