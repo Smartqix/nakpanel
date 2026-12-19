@@ -34,6 +34,9 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 	{{ sites:=sitesForSubscription(data.Sites,subscription.ID) }}
 	<section class="np-panel np-backup-manager" data-np-backup-manager data-np-backup-subscription={ formatJobID(subscription.ID) }>
 		<div class="np-panel-title"><div><h2>Backup Manager</h2><span class="np-muted">{ backupCountLabel(subscription.BackupsUsed) } · { formatBytes(subscription.BackupBytesUsed) } stored</span></div><button class="np-primary-link" type="button" data-np-dialog-open="np-backup-create-dialog">@icon("plus")<span>Back Up Now</span></button></div>
+  if view.IncrementalAdmin && view.SupportCustomerID==0 {
+    <a class="np-secondary-button" href="/tools-settings/backups#incremental" data-np-full-nav>@icon("archive") Incremental backup schedules</a>
+  }
 		<p class="np-backup-compliance"><span>Compliance:</span>
 			@compliancePill(subscription)
 		</p>

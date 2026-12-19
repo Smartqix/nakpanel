@@ -239,7 +239,7 @@ AND ($2::bigint = 0 OR b.site_id = $2) ORDER BY b.created_at DESC, b.id DESC LIM
 		return data, err
 	}
 	rows, err = s.db.QueryContext(ctx, `SELECT z.id,z.domain,z.address,z.ipv6_address,z.serial,z.status,z.zone_path,
-z.last_error,z.created_at,z.site_id,COALESCE(z.parent_zone_id,0),z.mode,
+z.last_error,z.created_at,z.site_id,COALESCE(z.parent_zone_id,0),z.mode,z.dnssec_enabled,
 array_to_string(z.upstream_primaries,E'\n'),
 array_to_string(COALESCE(z.transfer_cidrs,revision.transfer_cidrs),E'\n'),
 COALESCE(z.template_revision,0),z.template_status,z.desired_revision,z.applied_revision,
@@ -265,7 +265,7 @@ ORDER BY z.created_at DESC LIMIT 100`, userID)
 		var z dashboard.DNSZone
 		if err := rows.Scan(&z.ID, &z.Domain, &z.Address, &z.IPv6Address, &z.Serial,
 			&z.Status, &z.ZonePath, &z.LastError, &z.CreatedAt, &z.SiteID, &z.ParentZoneID,
-			&z.Mode, &z.UpstreamPrimaries, &z.TransferCIDRs, &z.TemplateRevision,
+			&z.Mode, &z.DNSSEC, &z.UpstreamPrimaries, &z.TransferCIDRs, &z.TemplateRevision,
 			&z.TemplateStatus, &z.DesiredRevision, &z.AppliedRevision,
 			&z.CurrentTemplateRevision,
 			&z.SOA.PrimaryNameserver, &z.SOA.ResponsibleMailbox, &z.SOA.SerialFormat,

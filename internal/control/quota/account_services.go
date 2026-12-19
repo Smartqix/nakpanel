@@ -383,7 +383,7 @@ func SiteResourceLimitsFromPolicy(value types.HostingPolicy) types.SiteResourceL
 		FastCGIMicrocache: value.Web.FastCGIMicrocache, RequestBodyLimitMB: value.Web.RequestBodyLimitMB,
 		Compression: value.Web.Compression, CacheTTLSeconds: value.Web.CacheTTLSeconds,
 		ConnectTimeoutSeconds: value.Web.ConnectTimeoutSecs, ReadTimeoutSeconds: value.Web.ReadTimeoutSecs,
-		SecurityHeaderPreset: value.Web.SecurityHeaderPreset, IndexFiles: value.Web.IndexFiles,
+		SecurityHeaderPreset: value.Web.SecurityHeaderPreset, RequestFilter: value.Web.RequestFilter, IndexFiles: value.Web.IndexFiles,
 		PreferredDomain: value.Web.PreferredDomain, AllowedCIDRs: strings.Join(value.Web.AllowedCIDRs, ","),
 		ErrorDocument404: value.Web.ErrorDocument404, ErrorDocument50X: value.Web.ErrorDocument50X,
 		PHPFPMMode: value.PHP.FPMMode, PHPFPMIdleTimeoutSecs: value.PHP.FPMIdleTimeoutSecs,

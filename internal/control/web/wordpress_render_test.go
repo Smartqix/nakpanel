@@ -250,3 +250,35 @@ func TestWordPressToolkitComponentActions(t *testing.T) {
 		w.Instance.DatabaseID = 4
 	}
 }
+
+func TestWordPressUpdatePolicyEntitlementAndOptOut(t *testing.T) {
+	ws := controlwordpress.Workspace{Policy: wordpressPolicy(), Available: true, Instance: &controlwordpress.Instance{
+		ID: 9, SiteID: 7, SubscriptionID: 20, DatabaseID: 41, DatabaseManaged: true, InstalledVersion: "7.1", DesiredState: "present", ObservedState: "healthy", ConvergenceStatus: "in_sync", ChecksumStatus: "valid", LastScannedAt: time.Now(),
+	}}
+	render := func() string {
+		return renderPhase30Page(t, wordpressRenderData(), WorkspaceView{Route: "site-detail", DetailID: 7, Tab: "wordpress", WordPressTab: "updates", WordPress: &ws, CSRFToken: "wpcsrf"})
+	}
+	if strings.Contains(render(), "Automatic updates") {
+		t.Fatal("displayed unavailable automation")
+	}
+	ws.Policy.Permissions.WordPressAutoUpdates = true
+	ws.Policy.Permissions.Backups = true
+	ws.Policy.Backups.Enabled = true
+	ws.Policy.Resources.MaxBackups = 2
+	body := render()
+	for _, text := range []string{"Enable automatic updates", "/sites/7/wordpress/operations", "wpcsrf", `name="update_policy" value="maintenance"`, "every 24 hours", "backup covering the site and database"} {
+		if !strings.Contains(body, text) {
+			t.Errorf("missing %s", text)
+		}
+	}
+	ws.Instance.ChecksumStatus = "failed"
+	if strings.Contains(render(), "Enable automatic updates") {
+		t.Fatal("enabled updates without integrity checks")
+	}
+	ws.Instance.UpdatePolicy = controlwordpress.PolicyMaintenance
+	ws.Policy.Permissions.WordPressAutoUpdates = false
+	body = render()
+	if !strings.Contains(body, "Turn off automatic updates") || !strings.Contains(body, `name="update_policy" value="manual"`) {
+		t.Fatal("existing policy cannot be turned off")
+	}
+}

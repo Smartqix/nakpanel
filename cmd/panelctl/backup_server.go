@@ -20,6 +20,7 @@ import (
 	"github.com/nakroteck/nakpanel/internal/backup"
 	"github.com/nakroteck/nakpanel/internal/config"
 	"github.com/nakroteck/nakpanel/internal/control/operator"
+	"github.com/nakroteck/nakpanel/internal/control/provision"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -81,6 +82,21 @@ func runBackupServer(ctx context.Context, service *operator.Service, args []stri
 		return errors.New("usage: panelctl backup-server key|destination|run|list ...")
 	}
 	switch args[0] {
+	case "incremental":
+		if len(args) != 2 {
+			return errors.New("usage: panelctl backup-server incremental register|rotate|claim|finish")
+		}
+		var input provision.IncrementalRunner
+		dec := json.NewDecoder(io.LimitReader(stdin, 4097))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF {
+			return errors.New("invalid incremental backup request")
+		}
+		revision, err := service.IncrementalWorker(ctx, args[1], input)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(map[string]int64{"revision": revision})
 	case "key":
 		if len(args) < 2 {
 			return errors.New("usage: panelctl backup-server key init [--force] | key status")

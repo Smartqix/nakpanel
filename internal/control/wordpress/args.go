@@ -11,9 +11,10 @@ var activeJobStates = []rivertype.JobState{
 }
 
 type OperationArgs struct {
-	InstanceID      int64 `json:"instance_id" river:"unique"`
-	OperationID     int64 `json:"operation_id" river:"unique"`
-	DesiredRevision int64 `json:"desired_revision" river:"unique"`
+	ScheduledRefresh bool  `json:"scheduled_refresh,omitempty"`
+	InstanceID       int64 `json:"instance_id" river:"unique"`
+	OperationID      int64 `json:"operation_id" river:"unique"`
+	DesiredRevision  int64 `json:"desired_revision" river:"unique"`
 }
 
 func (OperationArgs) Kind() string { return "wordpress_operation" }

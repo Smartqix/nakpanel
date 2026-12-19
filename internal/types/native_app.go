@@ -47,6 +47,7 @@ type NativeRequest struct {
 }
 
 type NativeStatus struct {
+	PreviousRuntime                               string
 	Enabled, Running, Healthy, Reserved, Packaged bool
 	Revision, ReleaseID, PreviousID               int64
 	Runtime                                       string

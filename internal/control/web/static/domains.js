@@ -112,8 +112,44 @@
     form.querySelector('[data-np-native-example]').disabled = source.value.length > 0;
   }
 
+  // A review uploads the archive for bounded metadata checks only. Changing
+  // the selected file or runtime invalidates pending and displayed results.
+  var nativeReviews = new WeakMap();
+  document.addEventListener('click', async function (event) {
+    var button = event.target.closest('[data-np-review-package]');
+    if (!button || !button.form || !button.form.reportValidity()) return;
+    var form = button.form;
+    var status = form.querySelector('[data-np-dependency-report]');
+    var payload = new FormData(form);
+    payload.set('action','review');
+    nativeReviews.set(form, payload);
+    button.disabled = true;
+    status.textContent = 'Checking archive and dependency manifest…';
+    try {
+      var response = await fetch(form.action, {
+        method:'POST', body:payload, credentials:'same-origin', redirect:'error',
+        headers:{ 'Accept':'application/json', 'X-Nakpanel-SPA':'true' }
+      });
+      var result = response.ok ? await response.json() : null;
+      if (nativeReviews.get(form) !== payload) return;
+      status.textContent = result && typeof result.review === 'string' ? result.review :
+        response.status === 400 ? 'Check the entry point, runtime, ZIP contents and size limits.' :
+        'Review unavailable. Reload the page and try again.';
+    } catch (_) {
+      if (nativeReviews.get(form) === payload) status.textContent = 'Review unavailable. Reload the page and try again.';
+    } finally {
+      if (nativeReviews.get(form) === payload) button.disabled = false;
+    }
+  });
+
   document.addEventListener('input', function (event) {
     if (event.target.matches('.np-native-source textarea')) updateNativeEditor(event.target.form);
+    if (event.target.matches('.np-native-package input[type=file], .np-native-package select')) {
+      var packageForm = event.target.form;
+      nativeReviews.delete(packageForm);
+      packageForm.querySelector('[data-np-review-package]').disabled = false;
+      packageForm.querySelector('[data-np-dependency-report]').textContent = 'Check this selection before deploying. No code runs during review.';
+    }
     if (event.target.matches('.np-native-package input[type=file]')) {
       var archive = event.target.files[0];
       var issue = archive && (!/\.zip$/i.test(archive.name) || !archive.size || archive.size > 524288) ?

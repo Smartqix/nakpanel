@@ -16,7 +16,7 @@ import (
 
 func fixture() (types.EnsureSubscriptionAccountReq, Identity) {
 	policy := types.HostingPolicy{
-		Permissions: types.HostingPermissionPolicy{Hosting: true},
+		Permissions: types.HostingPermissionPolicy{Hosting: true, NodeJS: true, Python: true},
 		Resources:   types.HostingResourcePolicy{CPUPercent: 90, MemoryMB: 256, MaxTasks: -1},
 	}
 	owner := Identity{SubscriptionID: 11, Username: "nps11", UID: 10011, GID: 10012}

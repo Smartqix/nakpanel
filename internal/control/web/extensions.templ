@@ -9,11 +9,55 @@ templ extensionMarket() {
     <p>Install these integrations on a billing or monitoring host. No code runs inside your panel.</p>
   </div>
  </div>
+ @extensionGrid("Nakpanel", integrations.Catalog())
+ {{ feed := integrations.ExternalCatalog() }}
  <div class="np-extension-grid">
-  for _, item := range integrations.Catalog() {
+ @publisherExtensions(feed)
+ <section class="np-panel">
+  <div class="np-card-body">
+   <h2>Provisioning API</h2>
+   <p>Connect a trusted billing system to create accounts and manage subscriptions. Use a dedicated key restricted to your billing server’s IP address. This key can manage accounts across providers.</p>
+   <p><a href="/tools-settings/extensions/openapi.json" download>Download OpenAPI 3.1 specification</a></p>
+   <details>
+    <summary>Create a key and check the connection</summary>
+    <p>Run this on the panel server after replacing the example address. Store the key privately when it appears.</p>
+    <code>panelctl api-key create --name billing --cidrs 192.0.2.10/32 --expires 2160h</code>
+    <p>Send an authenticated GET request to <code>/api/v1/ping</code> from that address. For website-specific monitoring, open <a href="/sites">Websites</a> and select API &amp; webhooks.</p>
+   </details>
+  </div>
+ </section>
+ </div>
+ if !feed.Unavailable && len(feed.Packages) > 0 {
+  @extensionGrid(feed.Publisher, feed.Packages)
+ }
+}
+
+templ publisherExtensions(feed integrations.PublisherCatalog) {
+ <section class="np-panel">
+  <div class="np-card-body">
+   <h2>Third-party extensions</h2>
+   if feed.Unavailable {
+    <p role="alert">Downloads are paused. Verify the publisher key, expiry and ZIP checksums on the server.</p>
+   } else if len(feed.Packages) == 0 {
+    <p>No external publisher is configured. The server administrator can add a signed catalog after reviewing each package.</p>
+   } else {
+    <p>Signed by { feed.Publisher } · Expires { feed.Expires.UTC().Format("2 Jan 2006 at 15:04 UTC") } · Review the contents before installing on a separate host.</p>
+   }
+   <details>
+    <summary>Verify a catalog</summary>
+    <p>Obtain the publisher key independently. From a trusted Nakpanel checkout, check the signature and archives before placing them on the server.</p>
+    <code>go run ./tools/catalog -dir ./feed -key ./publisher.pem</code>
+   </details>
+  </div>
+ </section>
+}
+
+templ extensionGrid(publisher string, packages []integrations.Package) {
+ <div class="np-extension-grid">
+  for _, item := range packages {
    <article class="np-panel">
     <div class="np-card-body">
-     <div class="np-extension-label">@icon("layers") <span>Nakpanel · { item.Version }</span></div>
+     <div class="np-extension-label">@icon("layers") <span>{ publisher } · { item.Version }</span></div>
      <h2>{ item.Name }</h2>
      <p>{ item.Description }</p>
      <p>{ item.Requires }</p>
@@ -29,17 +73,4 @@ templ extensionMarket() {
    </article>
   }
  </div>
- <section class="np-panel">
-  <div class="np-card-body">
-   <h2>Provisioning API</h2>
-   <p>Connect a trusted billing system to create accounts and manage subscriptions. Use a dedicated key restricted to your billing server’s IP address. This key can manage accounts across providers.</p>
-   <p><a href="/tools-settings/extensions/openapi.json" download>Download OpenAPI 3.1 specification</a></p>
-   <details>
-    <summary>Create a key and check the connection</summary>
-    <p>Run this on the panel server after replacing the example address. Store the key privately when it appears.</p>
-    <code>panelctl api-key create --name billing --cidrs 192.0.2.10/32 --expires 2160h</code>
-    <p>Send an authenticated GET request to <code>/api/v1/ping</code> from that address. For website-specific monitoring, open <a href="/sites">Websites</a> and select API &amp; webhooks.</p>
-   </details>
-  </div>
- </section>
 }

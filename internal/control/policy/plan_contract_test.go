@@ -28,7 +28,7 @@ func TestPlanContractClassifiesEveryHostingPolicyLeaf(t *testing.T) {
 		"permissions.php_settings":            types.PlanEnforcementManagementPermission,
 		"php.default_version":                 types.PlanEnforcementCreationDefault,
 		"mail.autoresponders":                 types.PlanEnforcementManagementPermission,
-		"dns.dnssec":                          types.PlanEnforcementStoredOnly,
+		"dns.dnssec":                          types.PlanEnforcementServicePermission,
 		"permissions.managed_php_deployments": types.PlanEnforcementServicePermission,
 		"resources.max_php_releases":          types.PlanEnforcementHardLimit,
 	} {

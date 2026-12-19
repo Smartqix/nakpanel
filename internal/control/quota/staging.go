@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/lib/pq"
 	"github.com/nakroteck/nakpanel/internal/types"
@@ -168,14 +169,19 @@ const completeStagingSQL = `UPDATE staging_operations
 SET status='succeeded',snapshot_path=$2,database_snapshot_paths=COALESCE($3,'{}'::text[]),copied_bytes=$4,last_error='',finished_at=now()
 WHERE id=$1 AND status='running'`
 
+type stagingInventory interface {
+	RefreshStagedWordPress(context.Context, int64, string, string) error
+}
+
 type StagingOperationWorker struct {
+	inventory stagingInventory
 	river.WorkerDefaults[StagingOperationArgs]
 	db    *sql.DB
 	agent StagingOperationAgent
 }
 
-func NewStagingOperationWorker(db *sql.DB, agent StagingOperationAgent) *StagingOperationWorker {
-	return &StagingOperationWorker{db: db, agent: agent}
+func NewStagingOperationWorker(db *sql.DB, agent StagingOperationAgent, inventory stagingInventory) *StagingOperationWorker {
+	return &StagingOperationWorker{db: db, agent: agent, inventory: inventory}
 }
 
 func (w *StagingOperationWorker) Work(ctx context.Context, job *river.Job[StagingOperationArgs]) error {
@@ -200,11 +206,33 @@ WHERE id=$1 AND (status='pending' OR (status='running' AND $2>1))`,
 	if runErr != nil {
 		return errors.Join(runErr, w.markAttemptFailure(ctx, job, runErr))
 	}
-	updated, err := w.db.ExecContext(ctx, completeStagingSQL, job.Args.OperationID, result.SnapshotPath, pq.Array(result.DatabaseSnapshots), result.CopiedBytes)
+	return w.complete(ctx, req, result)
+}
+
+func (w *StagingOperationWorker) complete(ctx context.Context, req types.RunStagingOperationReq, result types.RunStagingOperationResult) error {
+	query := completeStagingSQL
+	if req.WordPress != nil {
+		// Mark the inventory due in the same commit. The sweep can recover
+		// if the panel stops before the immediate refresh is queued.
+		query = `WITH dirty AS (
+UPDATE wordpress_instances SET last_scanned_at=NULL
+WHERE site_id=(SELECT target_site_id FROM staging_operations WHERE id=$1 AND status='running')
+)` + completeStagingSQL
+	}
+	updated, err := w.db.ExecContext(ctx, query, req.OperationID, result.SnapshotPath, pq.Array(result.DatabaseSnapshots), result.CopiedBytes)
 	if err != nil {
 		return err
 	}
-	return requireOneStagingRow(updated)
+	if err = requireOneStagingRow(updated); err != nil {
+		return err
+	}
+	if req.WordPress != nil && w.inventory != nil {
+		// Never retry a completed database copy on a queue failure.
+		if err = w.inventory.RefreshStagedWordPress(ctx, req.TargetSiteID, req.TargetDomain, req.WordPress.Target.Database); err != nil {
+			slog.Warn("WordPress refresh deferred to the next inventory sweep", "staging_operation_id", req.OperationID)
+		}
+	}
+	return nil
 }
 
 func (w *StagingOperationWorker) markAttemptFailure(ctx context.Context, job *river.Job[StagingOperationArgs], cause error) error {

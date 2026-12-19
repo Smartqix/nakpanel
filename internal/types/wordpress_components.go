@@ -1,6 +1,10 @@
 package types
 
-import "regexp"
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
 
 const (
 	WordPressActionAddComponent WordPressAction = "add_component"
@@ -37,6 +41,32 @@ func (a WordPressAction) ValidComponentTarget(target WordPressTargetType, slug, 
 		return installedSlug.MatchString(slug)
 	case WordPressActionDeactivate:
 		return target == WordPressTargetPlugin && installedSlug.MatchString(slug)
+	}
+	return false
+}
+
+// MaintenanceEligible allows increasing stable versions in the same major
+// series. Only directory slugs and active, manually managed components qualify.
+func (c WordPressComponent) MaintenanceEligible() bool {
+	if !directorySlug.MatchString(c.Slug) || c.Status != "active" || c.Update != "available" || c.AutoUpdate != "off" ||
+		!stableWordPressVersion.MatchString(c.Version) || !stableWordPressVersion.MatchString(c.UpdateVersion) {
+		return false
+	}
+	current, next := strings.Split(c.Version, "."), strings.Split(c.UpdateVersion, ".")
+	if current[0] != next[0] || current[0] == "0" {
+		return false
+	}
+	for n := 1; n <= 2; n++ {
+		a, b := 0, 0
+		if n < len(current) {
+			a, _ = strconv.Atoi(current[n])
+		}
+		if n < len(next) {
+			b, _ = strconv.Atoi(next[n])
+		}
+		if a != b {
+			return b > a
+		}
 	}
 	return false
 }

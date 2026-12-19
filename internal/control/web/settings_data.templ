@@ -45,7 +45,7 @@ templ serverRecovery(view WorkspaceView) {
 		</div>
 	</section>
 	<section class="np-recovery-section np-data-panel">
-		<h2>Recent archives</h2>
+        <h2>Recent archives</h2>
 		<div class="np-table-wrap">
 			<table class="np-table" aria-label="Recent archives">
 				<thead><tr><th scope="col">ID</th><th scope="col">Destination</th><th scope="col">Status</th><th scope="col">Archive</th><th scope="col">Size</th><th scope="col">Verification (UTC)</th></tr></thead>
@@ -53,6 +53,24 @@ templ serverRecovery(view WorkspaceView) {
 			</table>
 		</div>
 	</section>
+ if view.SupportCustomerID==0 {
+    <section id="incremental" class="np-recovery-section np-data-panel" aria-labelledby="np-incremental-title">
+        <h2 id="np-incremental-title">Incremental website backups</h2>
+        <p class="np-muted" role="status" data-np-incremental-status hidden></p>
+        <p class="np-muted">Each run saves changed file content and verifies a private restore. Schedules use provider storage with separate limits. Keep full server backups for databases, mail and server recovery.</p>
+        <div class="np-table-wrap">
+           <table class="np-table" aria-label="Incremental backup schedules">
+              <thead><tr><th scope="col">Website</th><th scope="col">Storage limits</th><th scope="col">Next run (UTC)</th><th scope="col">Restore verification (UTC)</th><th scope="col">Actions</th></tr></thead>
+              <tbody data-np-incremental-rows><tr><td colspan="5">Checking schedules…</td></tr></tbody>
+           </table>
+        </div>
+        <details class="np-disclosure"><summary>Set up a website repository</summary>
+        <p>Ask the server operator to register a dedicated Restic repository with <code>tools/backup/scheduled.py</code> and activate its timer. Enable incremental backups on the service plan, then refresh this page and choose a schedule. Local copies need separate off-server protection.</p>
+        <p>Enabling a schedule queues the first run immediately. Pausing keeps existing snapshots and lets an active run finish. When a limit is reached, the operator must review storage before resuming.</p>
+        </details>
+    </section>
+ }
+
 }
 
 templ remoteDestinationForm(view WorkspaceView) {

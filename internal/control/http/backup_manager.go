@@ -39,6 +39,7 @@ func (s *Server) loadBackupManager(w http.ResponseWriter, r *http.Request, user 
 	if view.Route != "subscription-detail" || view.Tab != "backups" {
 		return true
 	}
+	view.IncrementalAdmin = user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 && !r.URL.Query().Has("support_customer_id") && !strings.HasPrefix(r.URL.Path, "/support/")
 	visible := false
 	for _, sub := range data.Subscriptions {
 		if sub.ID == view.DetailID {

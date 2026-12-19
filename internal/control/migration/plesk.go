@@ -1,4 +1,4 @@
-package main
+package migration
 
 import (
 	"bytes"
@@ -29,7 +29,7 @@ type pleskResult struct {
 	} `xml:"data"`
 }
 
-func (i *inventory) result(r pleskResult) error {
+func (i *Inventory) result(r pleskResult) error {
 	if len(r.Status) != 1 || r.Status[0] != "ok" || len(r.Data) != 1 || len(r.Data[0].Info) != 1 {
 		return badXML
 	}
@@ -79,7 +79,7 @@ func (i *inventory) result(r pleskResult) error {
 
 // Go's XML decoder has no external entity resolver. Forbid all declarations,
 // processing instructions other than the XML header, and namespaced tags.
-func (i *inventory) plesk(b []byte) error {
+func (i *Inventory) plesk(b []byte) error {
 	i.Source = "Plesk"
 	d := xml.NewDecoder(bytes.NewReader(b))
 	var stack []string

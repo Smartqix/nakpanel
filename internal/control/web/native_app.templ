@@ -49,11 +49,17 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
 			}
 		</div>
 		{{ limits := view.PHPApplication.Policy.Resources }}
+ {{ permissions := view.PHPApplication.Policy.Permissions }}
 		{{ blocked := nativeLimitWarnings(limits) }}
 		if !status.Enabled {
 			<p class="np-form-help">Hosting is off on this server. The server operator can enable it with <code>deploy/install/enable-native-apps.sh</code>.</p>
 		} else {
-			if len(blocked) > 0 {
+			if !permissions.NodeJS && !permissions.Python {
+ <p class="np-gate is-blocked">This plan does not include Node.js or Python hosting. Enable the runtime under Services and synchronize the subscription.</p>
+ if subscription.PlanID > 0 {
+ <a class="np-secondary-button" href={ templ.SafeURL("/service-plans/"+formatJobID(subscription.PlanID)+"?tab=services") }>Review service plan</a>
+ }
+ } else if len(blocked) > 0 {
 				<div class="np-native-limits">
 					<strong>Resource limits prevent deployment</strong>
 					<ul>
@@ -80,7 +86,14 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
 						@csrfInput(view)
 						<input type="hidden" name="action" value="deploy"/>
 						<input type="hidden" name="revision" value={ formatJobID(status.Revision) }/>
-						<label>Runtime<select name="runtime" required><option value="node">Node.js · app.mjs</option><option value="python">Python · app.py</option></select></label>
+						<label>Runtime<select name="runtime" required>
+ if permissions.NodeJS {
+ <option value="node">Node.js · app.mjs</option>
+ }
+ if permissions.Python {
+ <option value="python">Python · app.py</option>
+ }
+ </select></label>
 						<div class="np-row-actions">
 							<button type="button" class="np-btn np-btn-secondary" data-np-native-example>@icon("file-code") Insert example</button>
 							<span class="np-muted">Start with a working homepage or paste your own code. Clear the editor to insert another example.</span>
@@ -98,13 +111,21 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
                         @csrfInput(view)
                         <input type="hidden" name="action" value="deploy"/>
                         <input type="hidden" name="revision" value={ formatJobID(status.Revision) }/>
-                        <label>Runtime<select name="runtime" required><option value="node">Node.js · app.mjs</option><option value="python">Python · app.py</option></select></label>
+                        <label>Runtime<select name="runtime" required>
+ if permissions.NodeJS {
+ <option value="node">Node.js · app.mjs</option>
+ }
+ if permissions.Python {
+ <option value="python">Python · app.py</option>
+ }
+ </select></label>
                         <label>Application ZIP<input type="file" name="archive" accept=".zip" required aria-describedby="native-zip-help native-zip-error"/></label>
                         <span class="np-muted" id="native-zip-error" role="status"></span>
                         <p class="np-form-help" id="native-zip-help">Place <code>app.mjs</code> or <code>app.py</code> at the root. Include local modules and static assets. Skip hidden files, links and secrets. Nakpanel runs no install or build commands.</p>
                         <p class="np-form-help">Choose a ZIP up to 512 KiB with at most 128 entries and 4 MiB unpacked. The entry point can be up to 64 KiB and each other file up to 1 MiB.</p>
                         <p class="np-form-help">Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. The current website stays live until the new release passes this check.</p>
-                        <div class="np-row-actions"><button type="submit" class="np-btn np-btn-primary" data-np-confirm="Publish this ZIP application after a health check?">Deploy ZIP</button></div>
+                        <p class="np-form-help" data-np-dependency-report role="status" aria-live="polite">Review the ZIP and dependency manifest before deploying. This check does not run code or verify imports.</p>
+                        <div class="np-row-actions"><button type="button" class="np-btn np-btn-secondary" data-np-review-package>Check ZIP and dependencies</button><button type="submit" class="np-btn np-btn-primary" data-np-confirm="Publish this ZIP application after a health check?">Deploy ZIP</button></div>
                     </form>
                 </details>
 			}
@@ -113,10 +134,10 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
 			<div class="np-row-actions">
 				if status.Running {
 					@nativeAction(item.ID, view, status, "stop", "Stop", "Stop the application and serve a maintenance response?")
-				} else if status.Enabled && len(blocked)==0 && item.Status=="active" && status.ReleaseID>0 {
+				} else if status.Enabled && permissions.AllowsRuntime(status.Runtime) && len(blocked)==0 && item.Status=="active" && status.ReleaseID>0 {
 					@nativeAction(item.ID, view, status, "start", "Start", "Start the application after a health check?")
 				}
-				if status.PreviousID>0 && item.Status=="active" && status.Enabled && len(blocked)==0 {
+				if status.PreviousID>0 && permissions.AllowsRuntime(status.PreviousRuntime) && item.Status=="active" && status.Enabled && len(blocked)==0 {
 					@nativeAction(item.ID, view, status, "rollback", "Roll back", "Publish release "+formatJobID(status.PreviousID)+" after a health check?")
 				}
 				@nativeAction(item.ID, view, status, "remove", "Remove application", "Delete both native releases and restore the classic website?")

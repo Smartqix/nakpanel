@@ -1429,7 +1429,7 @@ func LoadDNSZoneRequest(ctx context.Context, queryer dnsZoneQueryer, id int64) (
 	var hostname string
 	var templateSOA types.DNSSOASettings
 	err := queryer.QueryRowContext(ctx, `SELECT zone.id,zone.desired_revision,zone.domain,zone.address,
-zone.ipv6_address,zone.serial,zone.mode,COALESCE(array_to_json(zone.upstream_primaries)::text,'[]'),
+zone.ipv6_address,zone.serial,zone.mode,zone.dnssec_enabled,COALESCE(array_to_json(zone.upstream_primaries)::text,'[]'),
 COALESCE(array_to_json(zone.transfer_cidrs)::text,'null'),COALESCE(zone.soa_override::text,'null'),
 	revision.primary_nameserver,revision.responsible_mailbox,revision.serial_format,revision.default_ttl,
 	revision.refresh_seconds,revision.retry_seconds,revision.expire_seconds,revision.minimum_ttl,
@@ -1441,7 +1441,7 @@ COALESCE(array_to_json(zone.transfer_cidrs)::text,'null'),COALESCE(zone.soa_over
 	JOIN dns_template_revisions revision ON revision.revision=zone.template_revision
 WHERE zone.id=$1`, id).Scan(
 		&req.ZoneID, &req.DesiredRevision, &req.Domain, &req.Address, &req.IPv6Address,
-		&req.Serial, &req.Mode, &primariesJSON, &zoneCIDRsJSON, &overrideJSON,
+		&req.Serial, &req.Mode, &req.DNSSEC, &primariesJSON, &zoneCIDRsJSON, &overrideJSON,
 		&templateSOA.PrimaryNameserver, &templateSOA.ResponsibleMailbox, &templateSOA.SerialFormat,
 		&templateSOA.DefaultTTL, &templateSOA.RefreshSeconds, &templateSOA.RetrySeconds,
 		&templateSOA.ExpireSeconds, &templateSOA.MinimumTTL, &templateCIDRsJSON, &hostname, &req.SiteID, &req.SubscriptionID)

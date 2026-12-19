@@ -325,3 +325,36 @@ func TestManagedPHPTaskCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestHostingFeatureCeilings(t *testing.T) {
+	for _, enable := range []func(*types.HostingPolicy){
+		func(p *types.HostingPolicy) { p.Permissions.IncrementalBackups = true },
+		func(p *types.HostingPolicy) { p.Permissions.WordPressAutoUpdates = true },
+		func(p *types.HostingPolicy) { p.Permissions.WildcardTLS = true },
+		func(p *types.HostingPolicy) { p.Permissions.NodeJS = true },
+		func(p *types.HostingPolicy) { p.Permissions.Python = true },
+		func(p *types.HostingPolicy) { p.DNS.DNSSEC = true },
+	} {
+		ceiling := Upgrade(testPolicy())
+		ceiling.DNS.DNSSEC = false
+		child := ceiling
+		enable(&child)
+		if err := ValidateWithin(child, ceiling); err == nil {
+			t.Error("exceeded provider permission")
+		}
+		enable(&ceiling)
+		if err := ValidateWithin(child, ceiling); err != nil {
+			t.Error(err)
+		}
+	}
+	base := Upgrade(testPolicy())
+	child := base
+	base.Web.RequestFilter = "standard"
+	if ValidateWithin(child, base) == nil {
+		t.Error("weaker filter accepted")
+	}
+	child.Web.RequestFilter = "strict"
+	if err := ValidateWithin(child, base); err != nil {
+		t.Error(err)
+	}
+}

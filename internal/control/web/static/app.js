@@ -2337,6 +2337,7 @@
         var date = new Date(timestamp);
         return timestamp && Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 16).replace("T", " ") : "Unknown";
       }
+      renderIncrementalSchedules(payload.incremental, backupTime);
       var schedules = {"0 2 * * *":"Daily at 02:00", "0 */6 * * *":"Every 6 hours", "0 2 * * 0":"Sunday at 02:00"};
       var labels = {active:"Verified", pending:"Queued", running:"Creating archive", uploading:"Uploading", verifying:"Verifying", failed:"Failed", deleting:"Deleting", delete_failed:"Removal failed"};
       function backupLabel(item) {
@@ -2438,8 +2439,71 @@
       });
       replaceTableWithMessage(document.querySelector("[data-np-backup-destinations]"),6,"Destinations unavailable.");
       replaceTableWithMessage(document.querySelector("[data-np-backup-rows]"),6,"Archive history unavailable.");
+      renderIncrementalSchedules(null);
     }).finally(function () {
       if (current() && refresh) refresh.disabled = false;
+    });
+  }
+
+  function renderIncrementalSchedules(schedules, backupTime) {
+    var rows = document.querySelector("[data-np-incremental-rows]");
+    if (!rows) return;
+    if (!Array.isArray(schedules) || !schedules.length) {
+      replaceTableWithMessage(rows, 5, Array.isArray(schedules) ? "No repositories registered yet." : "Could not read incremental schedules.");
+      return;
+    }
+    rows.replaceChildren();
+    schedules.forEach(function (item) {
+      var row = document.createElement("tr");
+      var labels = {waiting:"Waiting", running:"Verifying", verified:"Verified", failed:"Check operator log", blocked:"Plan or site blocked", capacity:"Limit reached"};
+      var active = item.status === "running" && Date.parse(item.started_at) > Date.now()-7200000;
+      var due = item.enabled && Date.parse(item.next_at) <= Date.now();
+      var full = item.used_snapshots >= item.max_snapshots;
+      var state = item.status === "running" && !active ? "Check stalled run" : labels[item.status];
+      var timing = item.enabled ? (due ? "Due since " : "") + backupTime(item.next_at) : "Paused";
+      var periods = {6:"Every 6 hours",24:"Daily",168:"Weekly"};
+      var cells = [item.domain, item.storage.toUpperCase()+" · "+item.used_snapshots+" of "+item.max_snapshots+" snapshots · "+item.max_source_mb+" MiB per run",
+        timing + (item.enabled ? " · "+periods[item.frequency_hours] : ""),
+        (state || "Unknown") + (item.verified_at ? " · Last verified "+backupTime(item.verified_at) : ""), ""];
+      cells.forEach(function(value, index) {
+        var cell = document.createElement("td");
+        cell.dataset.label = ["Website","Storage limits","Next run (UTC)","Restore verification (UTC)","Actions"][index];
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+      var controls = document.createElement("div");
+      controls.className = "np-row-actions";
+      row.lastElementChild.appendChild(controls);
+      var select = document.createElement("select");
+      select.setAttribute("aria-label","Frequency for "+item.domain);
+      Object.keys(periods).forEach(function (v) {
+        var option = document.createElement("option");
+        option.value = v;
+        option.textContent = periods[v];
+        select.appendChild(option);
+      });
+      select.value = String(item.frequency_hours);
+      function action(verb, label, message) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "np-secondary-button";
+        button.textContent = label;
+        button.setAttribute("aria-label",label+" for "+item.domain);
+        button.addEventListener("click",function () {
+          backupAction("/tools-settings/backups/incremental",{action:verb,site_id:item.site_id,revision:item.revision,frequency_hours:Number(select.value)},message+" "+item.domain+".",button);
+        });
+        controls.appendChild(button);
+      }
+      if (item.enabled) {
+        if (!active && !due && !full) action("run","Run now","Backup requested for");
+        action("pause","Pause","Schedule paused for");
+      } else if (active || full) {
+        controls.textContent = full ? "Review storage" : "Finishing current run";
+      } else {
+        controls.appendChild(select);
+        action("enable","Enable","Schedule enabled for");
+      }
+      rows.appendChild(row);
     });
   }
 
@@ -2459,13 +2523,13 @@
   function backupAction(url, body, successMessage, trigger) {
     if (trigger && trigger.disabled) return;
     if (trigger) trigger.disabled = true;
-    var error = document.querySelector("[data-np-backup-error]");
+    var error = document.querySelector(body.site_id ? "[data-np-incremental-status]" : "[data-np-backup-error]");
     var signal = lifetime(error || document.querySelector('#main-content'));
     if (error) {
       if (error.dataset) delete error.dataset.job;
       if (error.setAttribute) error.setAttribute("role","status");
       error.hidden = false;
-      error.textContent = body.name ? "Testing " + body.name + "…" : body.destination ? "Queuing backup…" : "Generating key…";
+      error.textContent = body.site_id ? "Updating schedule…" : body.name ? "Testing " + body.name + "…" : body.destination ? "Queuing backup…" : "Generating key…";
     }
     return fetch(url, {
       method: "POST",
@@ -2606,23 +2670,26 @@
     form = form || document.querySelector("[data-np-mail-queue-filter]");
     var status = document.querySelector("[data-np-mail-queue-state]");
     var params = form ? new URLSearchParams(new FormData(form)) : new URLSearchParams("limit=50");
-    var request = target.dataset.request = String(Number(target.dataset.request || 0) + 1);
+    if (pageSignal.aborted) return;
+    if (target.npQueueRead) target.npQueueRead.abort();
+    var read = target.npQueueRead = new AbortController();
+    function cancel() { read.abort(); }
+    pageSignal.addEventListener("abort", cancel, {once: true});
     if (status) status.textContent = "";
     replaceTableWithMessage(target, 6, "Loading queue metadata…");
     fetch("/tools-settings/mail/queue?" + params.toString(), {
-      credentials: "same-origin", signal: pageSignal,
+      credentials: "same-origin", signal: read.signal,
       headers: {"Accept": "application/json"}
     }).then(function (response) {
-      if (pageSignal.aborted || target.dataset.request !== request) return;
-      return response.json().then(function (payload) {
-        if (pageSignal.aborted || target.dataset.request !== request) return;
-        if (!response.ok || !payload.ok || !payload.queue) throw new Error(payload.error || "Mail queue is unavailable");
-        return payload.queue;
-      });
-    }).then(function (queue) {
-      if (pageSignal.aborted || target.dataset.request !== request) return;
+      if (read.signal.aborted) return;
+      if (!response.ok || response.redirected) throw {status: response.redirected ? 401 : response.status};
+      return response.json();
+    }).then(function (payload) {
+      if (read.signal.aborted) return;
+      if (!payload || !payload.ok || !payload.queue || !Array.isArray(payload.queue.messages)) throw new Error("Missing queue metadata");
+      var queue = payload.queue;
       target.replaceChildren();
-      (queue.messages || []).forEach(function (message) {
+      queue.messages.forEach(function (message) {
         var recipients = 0;
         (message.domains || []).forEach(function (domain) { recipients += (domain.recipients || []).length; });
         var row = document.createElement("tr");
@@ -2643,13 +2710,23 @@
       });
       if (!target.children.length) {
         var filtered = params.get("state") || params.get("older_than_minutes");
-        replaceTableWithMessage(target, 6, filtered ? "No queued messages match these filters." : "The mail queue is empty.");
+        var empty = filtered ? "No queued messages match these filters." : "The mail queue is empty.";
+        replaceTableWithMessage(target, 6, queue.truncated ? "No matches in the first results. Narrow the filters." : empty);
       } else if (status) {
         status.textContent = queueSummary(queue);
       }
     }).catch(function (error) {
-      if (pageSignal.aborted || target.dataset.request !== request) return;
-      replaceTableWithMessage(target, 6, error.message || "Mail queue metadata could not be loaded.");
+      if (read.signal.aborted) return;
+      var failure = "Queue unavailable. Refresh the queue or check Mail server settings.";
+      if (error.status === 400) failure = "Check the filters and refresh the queue.";
+      if (error.status === 401) failure = "Sign in again to view the queue.";
+      if (error.status === 403) failure = "Only administrators can view the queue.";
+      if (error.status === 503 || error.status === 504) failure = "Queue temporarily unavailable. Wait a moment and refresh the queue.";
+      if (status) status.textContent = failure;
+      replaceTableWithMessage(target, 6, status ? "Queue metadata not loaded." : failure);
+    }).finally(function () {
+      pageSignal.removeEventListener("abort", cancel);
+      if (!pageSignal.aborted && target.npQueueRead === read) delete target.npQueueRead;
     });
   }
 
@@ -4133,7 +4210,7 @@
         cache_ttl_seconds: number("site_cache_ttl"), request_rate_per_second: number("site_request_rate"),
         request_burst: number("site_request_burst"), max_connections: number("site_max_connections"),
         connect_timeout_seconds: number("site_connect_timeout"), read_timeout_seconds: number("site_read_timeout"),
-        security_header_preset: value("site_security_headers"), allowed_cidrs: csv("site_allowed_cidrs"),
+        security_header_preset: value("site_security_headers"), request_filter: value("site_request_filter"), allowed_cidrs: csv("site_allowed_cidrs"),
         error_document_404: value("site_error_document_404"), error_document_50x: value("site_error_document_50x"),
         static_cache: checked("site_static_cache"),
         fastcgi_microcache: checked("site_fastcgi_microcache")
@@ -5752,10 +5829,17 @@
         each("a", nav, function (link) {
           var panel = document.getElementById(link.hash.slice(1));
           panel.hidden = link.hash !== active;
-          if (panel.hidden) link.removeAttribute("aria-current");
-          else {
+          if (panel.hidden) {
+            link.removeAttribute("aria-current");
+            var rows = panel.querySelector("[data-np-mail-queue-rows]");
+            if (rows && rows.npQueueRead) {
+              rows.npQueueRead.abort();
+              panel.dataset.refreshQueue = "true";
+            }
+          } else {
             link.setAttribute("aria-current", "page");
-            if (claim(panel, "load")) {
+            if (claim(panel, "load") || panel.dataset.refreshQueue) {
+              delete panel.dataset.refreshQueue;
               if (active === "#queue") loadMailQueue();
               else loadMailLogs();
             }

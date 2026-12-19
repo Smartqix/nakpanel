@@ -40,6 +40,7 @@ type DNSTemplateRevision struct {
 }
 
 type DNSZoneView struct {
+	DNSSEC            bool           `json:"dnssec,omitempty"`
 	ID                int64          `json:"id"`
 	SiteID            int64          `json:"site_id"`
 	ParentZoneID      int64          `json:"parent_zone_id,omitempty"`
@@ -133,6 +134,7 @@ type DNSTemplateSettingsInput struct {
 }
 
 type DNSZoneModeInput struct {
+	Signing           string   `json:"signing,omitempty"`
 	Mode              string   `json:"mode"`
 	UpstreamPrimaries []string `json:"upstream_primaries"`
 	ExpectedRevision  int64    `json:"expected_revision"`

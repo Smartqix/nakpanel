@@ -160,3 +160,14 @@ func TestServerBackupArchivesNativeSocketActivation(t *testing.T) {
 		t.Fatalf("collected units %v, %v", units, err)
 	}
 }
+
+func TestServerBackupTreesIncludeDNSSECAndChallengeConfiguration(t *testing.T) {
+	for _, root := range []string{"/etc/bind/nakpanel", bindSigningRoot, "/etc/nakpanel"} {
+		if !slices.Contains(serverBackupTrees, root) {
+			t.Fatalf("backup loses %s", root)
+		}
+	}
+	if backup.IsDatabaseManagerLocalPath("/etc/nakpanel/dns01") || slices.Contains(serverBackupExcluded, "/etc/nakpanel/dns01") {
+		t.Fatal("DNS challenge state excluded")
+	}
+}

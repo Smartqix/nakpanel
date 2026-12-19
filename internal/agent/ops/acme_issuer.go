@@ -86,31 +86,35 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 		return ACMEIssueResult{}, errors.New("certificate and key paths are required")
 	}
 	names := []string{req.Domain}
-	if req.IncludeWWW {
+	if req.DNSKey != "" {
+		names = append(names, "*."+req.Domain)
+	} else if req.IncludeWWW {
 		names = append(names, "www."+req.Domain)
 	}
-	proof := make([]byte, 16)
-	if _, err := rand.Read(proof); err != nil {
-		return ACMEIssueResult{}, err
-	}
-	path := http01ChallengePrefix + "np-" + hex.EncodeToString(proof)
-	probeFile, err := http01ChallengeFile(req.Docroot, path)
-	if err != nil {
-		return ACMEIssueResult{}, err
-	}
-	if err = writeFileAtomic(probeFile, proof, 0o644); err != nil {
-		return ACMEIssueResult{}, err
-	}
-	for _, name := range names {
-		if err = i.challengeChecker(ctx, name, path, string(proof)); err != nil {
-			break
+	if req.DNSKey == "" {
+		proof := make([]byte, 16)
+		if _, err := rand.Read(proof); err != nil {
+			return ACMEIssueResult{}, err
 		}
-	}
-	_ = os.Remove(probeFile)
-	if err != nil {
-		return ACMEIssueResult{}, fmt.Errorf("%w: %v", types.ErrACMEChallengePending, err)
-	}
+		path := http01ChallengePrefix + "np-" + hex.EncodeToString(proof)
+		probeFile, err := http01ChallengeFile(req.Docroot, path)
+		if err != nil {
+			return ACMEIssueResult{}, err
+		}
+		if err = writeFileAtomic(probeFile, proof, 0o644); err != nil {
+			return ACMEIssueResult{}, err
+		}
+		for _, name := range names {
+			if err = i.challengeChecker(ctx, name, path, string(proof)); err != nil {
+				break
+			}
+		}
+		_ = os.Remove(probeFile)
+		if err != nil {
+			return ACMEIssueResult{}, fmt.Errorf("%w: %v", types.ErrACMEChallengePending, err)
+		}
 
+	}
 	client := i.client
 	if client == nil {
 		created, err := i.newRealClient()
@@ -128,6 +132,12 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 		return ACMEIssueResult{}, fmt.Errorf("authorize acme order: %w", err)
 	}
 	for _, authzURL := range order.AuthzURLs {
+		if req.DNSKey != "" {
+			if err := completeDNSAuthorization(ctx, client, req, authzURL, updateChallenge, waitChallenge); err != nil {
+				return ACMEIssueResult{}, err
+			}
+			continue
+		}
 		if err := i.completeHTTP01Authorization(ctx, client, names, req.Docroot, authzURL); err != nil {
 			return ACMEIssueResult{}, err
 		}

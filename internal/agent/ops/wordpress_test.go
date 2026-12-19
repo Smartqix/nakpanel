@@ -686,3 +686,50 @@ func TestWordPressSecurityStateReportsEveryFailedControl(t *testing.T) {
 		}
 	}
 }
+
+func TestWordPressPinnedAutomaticUpdateChecksVersionAndPermission(t *testing.T) {
+	runner := &wordpressRunner{outputs: map[string][]byte{}, fail: map[string]error{}}
+	p := newWordPressProvisionerForTest(t, runner)
+	spec := wordpressSpec()
+	root, err := p.documentRoot(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.MkdirAll(root, 0750); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(root, "wp-load.php"), []byte("<?php"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	req := types.WordPressOperationReq{Action: types.WordPressActionUpdate, Site: spec, TargetType: types.WordPressTargetPlugin, TargetSlug: "akismet", RequestedVersion: "5.6"}
+	p.setTestWPOutput(runner, spec, []string{"plugin", "list", "--format=json"}, []byte(`[{"name":"akismet","status":"active","version":"5.4","update":"available","update_version":"5.5","auto_update":"off"}]`))
+	if _, err = p.UpdateWordPress(t.Context(), req); err == nil || len(runner.commands) > 0 {
+		t.Fatal("automatic update without permission")
+	}
+	req.Site.Policy.Permissions.WordPressAutoUpdates = true
+	req.Site.Policy.Permissions.Backups = true
+	req.Site.Policy.Backups.Enabled = true
+	if _, err = p.UpdateWordPress(t.Context(), req); err == nil || len(runner.commands) != 1 {
+		t.Fatal("accepted a new version after backup")
+	}
+	req.RequestedVersion = "5.5"
+	if _, err = p.UpdateWordPress(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(runner.commands[len(runner.commands)-1].args, "--version=5.5") {
+		t.Fatal("version not pinned")
+	}
+	result := types.WordPressOperationResult{Security: types.WordPressSecurityState{CoreChecksumsValid: true}, Inventory: types.WordPressInventory{Plugins: []types.WordPressComponent{{Slug: "akismet", Status: "active", Version: "5.5"}}}}
+	if !pinnedUpdateVerified(req, result) {
+		t.Fatal("valid version failed")
+	}
+	result.Inventory.Plugins[0].Status = "inactive"
+	if pinnedUpdateVerified(req, result) {
+		t.Fatal("accepted inactive plugin after update")
+	}
+	result.Inventory.Plugins[0].Status = "active"
+	result.Security.CoreChecksumsValid = false
+	if pinnedUpdateVerified(req, result) {
+		t.Fatal("accepted failed checksums")
+	}
+}

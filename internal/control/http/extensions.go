@@ -3,6 +3,7 @@ package panelhttp
 import (
 	"github.com/nakroteck/nakpanel/internal/control/integrations"
 	"net/http"
+	"strings"
 )
 
 func (s *Server) downloadExtension(w http.ResponseWriter, r *http.Request) {
@@ -18,12 +19,25 @@ func (s *Server) downloadExtension(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(integrations.OpenAPI())
 		return
 	}
-	for _, p := range integrations.Catalog() {
+	packages := integrations.Catalog()
+	if strings.HasPrefix(name, "partner-") {
+		external := integrations.ExternalCatalog()
+		if external.Unavailable {
+			writeSPAError(w, http.StatusServiceUnavailable, "The publisher catalog failed verification. Ask the server administrator to review the signed files.")
+			return
+		}
+		packages = external.Packages
+	}
+	for _, p := range packages {
 		if name != p.ID+".zip" {
 			continue
 		}
 		w.Header().Set("Content-Type", "application/zip")
-		w.Header().Set("Content-Disposition", `attachment; filename="nakpanel-`+p.ID+"-"+p.Version+`.zip"`)
+		filename := p.ID
+		if !strings.HasPrefix(name, "partner-") {
+			filename = "nakpanel-" + p.ID
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+"-"+p.Version+`.zip"`)
 		_, _ = w.Write(p.Archive())
 		return
 	}

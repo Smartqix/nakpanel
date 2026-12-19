@@ -19,7 +19,13 @@ func (a fakeAccess) CanManageSubscription(context.Context, auth.SessionUser, int
 	return a.allowed, nil
 }
 
+func (f *fakeStore) SetUpdatePolicy(_ context.Context, _ int64, _ SiteIdentity, mode string) error {
+	f.mode = mode
+	return f.reserveErr
+}
+
 type fakeStore struct {
+	mode                  string
 	site                  SiteIdentity
 	workspace             Workspace
 	preflightErr          error

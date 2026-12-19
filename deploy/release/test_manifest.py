@@ -16,6 +16,7 @@ class BundleInventory(unittest.TestCase):
         self.bundle.mkdir()
         self.assets = {'deploy/release/GO_VERSION': '1.26.12', 'deploy/install/install.sh': 'fixture',
                        'migrations/00001.sql': 'SELECT 1;'}
+        self.assets.update({'tools/backup/'+name: 'fixture' for name in ('README.md', 'scheduled.py', 'site_snapshots.py', 'nakpanel-incremental@.service', 'nakpanel-incremental@.timer')})
         for path, content in self.assets.items():
             target = self.root / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -27,7 +28,7 @@ class BundleInventory(unittest.TestCase):
                               text=True, capture_output=True)
 
     def test_only_runtime_assets_and_sql_are_packaged(self):
-        for name in ['deploy/.DS_Store', 'deploy/install/check_test.go',
+        for name in ['tools/backup/secret', 'tools/backup/test_scheduled.py', 'deploy/.DS_Store', 'deploy/install/check_test.go',
                      'deploy/release/test_build.py', 'migrations/check_test.go']:
             (self.root / name).write_text('local fixture')
         result = self.build()
@@ -37,5 +38,12 @@ class BundleInventory(unittest.TestCase):
 
     def test_deployment_symlinks_are_rejected_before_signing(self):
         (self.root / 'deploy/install/link').symlink_to(self.root / 'deploy/install/install.sh')
+        self.assertNotEqual(self.build().returncode, 0)
+        self.assertFalse((self.bundle / 'manifest.json').exists())
+
+    def test_rejects_operator_tool_link(self):
+        tool = self.root / 'tools/backup/scheduled.py'
+        tool.unlink()
+        tool.symlink_to(self.root / 'deploy/install/install.sh')
         self.assertNotEqual(self.build().returncode, 0)
         self.assertFalse((self.bundle / 'manifest.json').exists())

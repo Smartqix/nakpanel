@@ -4,6 +4,7 @@
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -73,7 +74,11 @@ def version(info):
     return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size
 
 
-def collect(fd, output, uid, dev, depth=0):
+class CapacityError(ValueError):
+    pass
+
+
+def collect(fd, output, uid, dev, depth=0, budget=None):
     """Read only pinned tenant files. Restic never traverses tenant-controlled paths."""
     require(depth <= 80, "Directory nesting limit exceeded")
     start = os.fstat(fd)
@@ -82,13 +87,18 @@ def collect(fd, output, uid, dev, depth=0):
         name.encode("utf-8")
         item = os.stat(name, dir_fd=fd, follow_symlinks=False)
         require(item.st_uid == uid and item.st_dev == dev, "File ownership or device mismatch")
+        if budget is not None:
+            budget[0] -= item.st_size if stat.S_ISREG(item.st_mode) else 0
+            budget[1] -= 1
+            if min(budget) < 0:
+                raise CapacityError("Source exceeds the operator limit")
         path = output / name
         if stat.S_ISDIR(item.st_mode):
             child = os.open(name, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             try:
                 require(version(item) == version(os.fstat(child)), "Directory changed before snapshot")
                 path.mkdir(mode=0o700)
-                collect(child, path, uid, dev, depth+1)
+                collect(child, path, uid, dev, depth+1, budget)
             finally:
                 os.close(child)
         else:
@@ -107,12 +117,68 @@ def collect(fd, output, uid, dev, depth=0):
     require(version(start) == version(os.fstat(fd)), "Directory changed during snapshot")
 
 
-def run(args):
+def validate_platform():
     release = platform.freedesktop_os_release()
     require((release["ID"], release["VERSION_ID"], release["VERSION_CODENAME"]) ==
             ("ubuntu", "26.04", "resolute"), "Requires Ubuntu 26.04 Resolute")
     require(os.geteuid() == 0, "Requires root")
     os.umask(0o077)
+
+
+def repository_args(state, remote):
+    if not remote:
+        return ["--repo", state / "repository"]
+    require(isinstance(remote, dict) and set(remote) == {
+        "host", "port", "username", "directory", "identity_file", "known_hosts"
+    }, "Provide a complete, dedicated SFTP configuration")
+    host, user, port = remote["host"], remote["username"], remote["port"]
+    directory = remote["directory"]
+    require(len(host) <= 253 and re.fullmatch(rf"{LABEL}(?:\.{LABEL})*", host) and
+            re.fullmatch("[a-z_][a-z0-9_-]{0,63}", user) and
+            type(port) is int and 1 <= port <= 65535 and
+            re.fullmatch(r"(?:/[a-zA-Z0-9_][a-zA-Z0-9_./-]*)", directory)
+            and ".." not in Path(directory).parts and str(Path(directory)) == directory,
+            "Invalid SFTP address")
+    identity, pins = (secure_path(remote[key], private=True) for key in ("identity_file", "known_hosts"))
+    for path in (identity, pins):
+        require(re.fullmatch(r"/[A-Za-z0-9_/.-]+", str(path)) and not path.is_relative_to(state)
+                and path.stat().st_size > 0, "Use separate, private SSH files with simple names")
+    ssh_args = [
+        "-F", "/dev/null", "-i", str(identity), "-oIdentitiesOnly=yes", "-oIdentityAgent=none",
+        "-oBatchMode=yes", "-oPreferredAuthentications=publickey", "-oStrictHostKeyChecking=yes", "-oUpdateHostKeys=no",
+        "-oGlobalKnownHostsFile=/dev/null", "-oUserKnownHostsFile=" + str(pins),
+        "-oConnectTimeout=20", "-oServerAliveInterval=15", "-oServerAliveCountMax=3",
+    ]
+    return ["--repo", f"sftp://{user}@{host}:{port}/{directory}", "-o", "sftp.args=" + " ".join(ssh_args)]
+
+
+def drill(restic, snapshot, state, stage):
+    """Verify a separate extraction against staged content before approving it."""
+    with tempfile.TemporaryDirectory(prefix="verify-", dir=state) as target:
+        restic("restore", snapshot, "--target", target, "--verify", "--overwrite", "never",
+               "--exclude-xattr", "*")
+        def fail(error):
+            raise error
+
+        def inventory(root):
+            entries = {}
+            for current, dirs, files in os.walk(root, onerror=fail):
+                for name in dirs + files:
+                    path = Path(current) / name
+                    entry = path.lstat()
+                    relative = path.relative_to(root)
+                    if stat.S_ISDIR(entry.st_mode):
+                        entries[relative] = None
+                    else:
+                        require(stat.S_ISREG(entry.st_mode), "Unexpected restored file type")
+                        with path.open("rb") as f:
+                            entries[relative] = hashlib.file_digest(f, "sha256").digest()
+            return entries
+        require(inventory(stage) == inventory(Path(target)), "Restored files differ from the staged snapshot")
+
+
+def run(args, *, remote=None, limits=None, repository_id=None):
+    validate_platform()
     validate_site(args.site)
     state = secure_path(args.state, directory=True, private=True)
     require(state.is_relative_to("/var/backups") or state.is_relative_to("/mnt") or
@@ -123,11 +189,12 @@ def run(args):
     binary = secure_path(args.restic)
     require(not binary.is_relative_to(state), "Keep the Restic binary separate from backup storage")
     repo = state / "repository"
+    backend = repository_args(state, remote)
     binding = state / "source"
     approved = state / "snapshots"
 
     def restic(*command, cwd=state):
-        result = subprocess.run([binary, "--no-cache", "--repo", repo, "--password-file", secret, *command],
+        result = subprocess.run([binary, "--no-cache", *backend, "--password-file", secret, *command],
                                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "TMPDIR": str(state)},
                                 cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False)
         require(result.returncode == 0, f"Restic exited with status {result.returncode}")
@@ -142,22 +209,39 @@ def run(args):
             restic("init")
             approved.mkdir()
             binding.write_text(args.site)
+            if repository_id:
+                (state / "operator-id").write_text(repository_id)
+                (state / "restic-id").write_text(json.loads(restic("cat", "config"))["id"])
             return {"initialized": True, "site": args.site}
 
-        secure_path(str(repo), directory=True, private=True)
+        if not remote:
+            secure_path(str(repo), directory=True, private=True)
         secure_path(str(approved), directory=True, private=True)
         require(secure_path(str(binding), private=True).read_text() == args.site, "Repository scope mismatch")
 
+        if repository_id:
+            require(secure_path(str(state / "operator-id"), private=True).read_text() == repository_id,
+                    "Operator repository mismatch")
+            expected = secure_path(str(state / "restic-id"), private=True).read_text()
+            require(expected == json.loads(restic("cat", "config"))["id"], "Restic repository mismatch")
+        else:
+            require(not (state / "operator-id").exists(), "Use the registered profile for this repository")
         if args.action == "check":
             restic("check", "--read-data")
             return {"verified": True}
         if args.action == "backup":
+            budget = None
+            if limits:
+                count = len(json.loads(restic("--json", "snapshots")))
+                if count >= limits["max_snapshots"]:
+                    raise CapacityError("Snapshot limit reached")
+                budget = [limits["max_source_mb"] << 20, 100000]
             stage = state / "source-files"
             stage.mkdir()
             try:
                 fd, uid = source_fd(args.site)
                 try:
-                    collect(fd, stage, uid, os.fstat(fd).st_dev)
+                    collect(fd, stage, uid, os.fstat(fd).st_dev, budget=budget)
                 finally:
                     os.close(fd)
                 lines = restic("--json", "backup", "--tag", TAG, "--one-file-system", "--host",
@@ -166,6 +250,9 @@ def run(args):
                 snapshot = summary.get("snapshot_id", "")
                 require(summary.get("message_type") == "summary" and SNAP.fullmatch(snapshot),
                         "No complete snapshot")
+                if limits:
+                    drill(restic, snapshot, state, stage)
+                    summary["used_snapshots"] = count + 1
                 (approved / snapshot).touch(exist_ok=False)
                 return summary
             finally:

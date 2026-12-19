@@ -84,6 +84,7 @@ var serverBackupTrees = []string{
 	"/etc/nginx/sites-enabled",
 	"/etc/nginx/nakpanel",
 	"/etc/bind/nakpanel",
+	"/var/lib/bind/nakpanel",
 	"/home",
 	"/var/lib/nakpanel/certs",
 	"/var/lib/nakpanel/acme",

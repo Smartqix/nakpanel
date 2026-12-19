@@ -58,13 +58,20 @@ func (s *Server) handleSearchMailQueue(w http.ResponseWriter, r *http.Request) {
 			filter.Limit, err = strconv.Atoi(value)
 		}
 	}
-	if err != nil {
+	if err == nil && filter.Limit != 0 {
+		filter, err = platformadmin.NormalizeMailQueueFilter(filter)
+	}
+	if err != nil || filter.Limit == 0 || filter.State == platformadmin.MailQueueStateHeld {
 		writeSPAError(w, http.StatusBadRequest, "Invalid mail queue filter")
 		return
 	}
-	result, err := manager.SearchMailQueue(r.Context(), user, filter)
-	if err != nil {
-		writeMailOperationsError(w, err, "Mail queue could not be read")
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	if mailQueueReadFailed(w, ctx, nil) {
+		return
+	}
+	result, err := manager.SearchMailQueue(ctx, user, filter)
+	if mailQueueReadFailed(w, ctx, err) {
 		return
 	}
 	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "queue": result})
@@ -80,9 +87,18 @@ func (s *Server) handleInspectQueuedMail(w http.ResponseWriter, r *http.Request)
 		writeSPAError(w, http.StatusServiceUnavailable, "Mail queue inspection is unavailable")
 		return
 	}
-	message, err := manager.InspectQueuedMail(r.Context(), user, r.PathValue("id"))
-	if err != nil {
-		writeMailOperationsError(w, err, "Queued mail metadata could not be read")
+	id := r.PathValue("id")
+	if _, err := strconv.ParseUint(id, 10, 64); err != nil || strings.HasPrefix(id, "0") {
+		writeSPAError(w, http.StatusBadRequest, "Invalid queued message ID")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	if mailQueueReadFailed(w, ctx, nil) {
+		return
+	}
+	message, err := manager.InspectQueuedMail(ctx, user, id)
+	if mailQueueReadFailed(w, ctx, err) {
 		return
 	}
 	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "message": message})
@@ -151,4 +167,29 @@ func writeMailOperationsError(w http.ResponseWriter, err error, safeMessage stri
 	default:
 		writeSPAError(w, http.StatusBadGateway, safeMessage)
 	}
+}
+
+// A canceled browser request has no reader. Do not report navigation or a
+// superseded filter as a gateway error. Preserve failures on a live request.
+func mailQueueReadFailed(w http.ResponseWriter, ctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(ctx.Err(), context.Canceled):
+		return true
+	case errors.Is(err, provision.ErrForbidden):
+		writeSPAError(w, http.StatusForbidden, "Forbidden")
+	case errors.Is(err, context.DeadlineExceeded):
+		writeSPAError(w, http.StatusGatewayTimeout, "Mail queue inspection timed out. Refresh the queue to try again.")
+	case errors.Is(err, types.ErrQueuedMailMissing):
+		writeSPAError(w, http.StatusNotFound, "This message is no longer queued.")
+	case errors.Is(err, types.ErrMailQueueUnavailable), errors.Is(err, context.Canceled):
+		writeSPAError(w, http.StatusServiceUnavailable, "Mail queue temporarily unavailable. Refresh the queue to try again.")
+	default:
+		writeSPAError(w, http.StatusBadGateway, "Mail queue could not be read. Check the mail server status.")
+	}
+	return true
 }

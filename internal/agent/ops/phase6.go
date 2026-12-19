@@ -971,7 +971,7 @@ func (p *DNSProvisioner) DNSZoneDrift(req types.ConfigureDNSZoneReq) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	zonePath := filepath.Join(normalized.ZoneDir, "db."+normalized.Domain)
+	zonePath := dnsMasterPath(normalized)
 	includePath := filepath.Join(p.includeDir, normalized.Domain+".conf")
 	if normalized.Mode == "disabled" {
 		for _, path := range []string{zonePath, includePath} {
@@ -1059,7 +1059,7 @@ func (p *DNSProvisioner) ConfigureDNSZone(ctx context.Context, req types.Configu
 	if err != nil {
 		return types.ConfigureDNSZoneResult{}, err
 	}
-	zonePath := filepath.Join(normalized.ZoneDir, "db."+normalized.Domain)
+	zonePath := dnsMasterPath(normalized)
 	includePath := filepath.Join(p.includeDir, normalized.Domain+".conf")
 	revisionPath := filepath.Join(p.includeDir, normalized.Domain+".nakpanel-revision.json")
 	var revision dnsAppliedRevision
@@ -1070,6 +1070,11 @@ func (p *DNSProvisioner) ConfigureDNSZone(ctx context.Context, req types.Configu
 			return types.ConfigureDNSZoneResult{}, err
 		}
 		if err = checkDNSAppliedRevision(revisionPath, revision); err != nil {
+			return types.ConfigureDNSZoneResult{}, err
+		}
+	}
+	if normalized.DNSSEC {
+		if err := prepareDNSKeys(normalized.ZoneID); err != nil {
 			return types.ConfigureDNSZoneResult{}, err
 		}
 	}
@@ -1223,6 +1228,9 @@ func RenderDNSZoneIncludeRequest(req types.ConfigureDNSZoneReq, zonePath string)
 		builder.WriteString("    };\n")
 	} else {
 		fmt.Fprintf(&builder, "    type master;\n    file %q;\n", zonePath)
+		if req.DNSSEC {
+			fmt.Fprintf(&builder, "    inline-signing yes;\n    dnssec-policy default;\n    key-directory %q;\n", filepath.Dir(zonePath))
+		}
 		if len(req.TransferCIDRs) == 0 {
 			builder.WriteString("    allow-transfer { none; };\n")
 		} else {
@@ -1300,6 +1308,9 @@ func normalizeDNSZoneRequest(req types.ConfigureDNSZoneReq, defaultZoneDir strin
 	req.Mode = strings.ToLower(strings.TrimSpace(req.Mode))
 	if req.Mode == "" {
 		req.Mode = "primary"
+	}
+	if req.DNSSEC && (req.Mode != "primary" || req.ZoneID <= 0 || req.SiteID <= 0 || req.DesiredRevision <= 0) {
+		return types.ConfigureDNSZoneReq{}, errors.New("DNSSEC requires a tracked primary zone")
 	}
 	if req.ZoneDir == "" {
 		req.ZoneDir = defaultZoneDir

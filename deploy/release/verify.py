@@ -17,7 +17,8 @@ import subprocess
 import sys
 
 BINARIES = ('bin/panel', 'bin/agent', 'bin/panelctl')
-REQUIRED = (*BINARIES, 'VERSION', 'go.mod', 'go.sum', 'Makefile', 'deploy/install/install.sh', 'deploy/release/GO_VERSION')
+BACKUP_ASSETS = tuple('tools/backup/' + name for name in ('README.md', 'scheduled.py', 'site_snapshots.py', 'nakpanel-incremental@.service', 'nakpanel-incremental@.timer'))
+REQUIRED = (*BINARIES, *BACKUP_ASSETS, 'VERSION', 'go.mod', 'go.sum', 'Makefile', 'deploy/install/install.sh', 'deploy/release/GO_VERSION')
 
 
 def inspect_elf(path, architecture):

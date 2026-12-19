@@ -108,3 +108,30 @@ func (s *SQLProvisioningCertificateSetup) EnableProvisionedHTTPS(ctx context.Con
 	}
 	return controlquota.NewSQLStore(s.db, s.river).EnableSiteHTTPS(ctx, siteID)
 }
+
+// Enrolment also requires a site-specific key on the agent. Recheck ownership
+// and the effective subscription at execution, including automatic renewals.
+func (s *SQLProvisioningCertificateSetup) allowWildcard(ctx context.Context, a IssueCertArgs) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	p, err := controlquota.EffectiveSitePolicyTx(ctx, tx, a.SiteID)
+	if err != nil {
+		return false, err
+	}
+	if !p.Permissions.TLS || !p.Permissions.WildcardTLS {
+		return false, nil
+	}
+	var allowed bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sites site
+ JOIN subscriptions sub ON sub.id=site.subscription_id JOIN customers c ON c.id=sub.customer_id
+ JOIN dns_zones z ON z.site_id=site.id AND z.domain=site.domain
+ WHERE site.id=$1 AND site.domain=$2 AND sub.id=$3 AND c.id=$4
+ AND site.desired_status='active' AND sub.status='active' AND c.status='active'
+ AND z.mode='primary' AND z.status='active'
+ AND NOT EXISTS(SELECT 1 FROM sites child WHERE child.subscription_id<>sub.id
+ AND right(child.domain,length(site.domain)+1)='.'||site.domain))`, a.SiteID, a.Domain, a.SubscriptionID, a.CustomerID).Scan(&allowed)
+	return allowed, err
+}

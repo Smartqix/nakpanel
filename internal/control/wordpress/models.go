@@ -70,12 +70,14 @@ type InstallInput struct {
 }
 
 type OperationInput struct {
-	Action           types.WordPressAction
-	TargetType       types.WordPressTargetType
-	TargetSlug       string
-	RequestedVersion string
-	Maintenance      bool
-	AdminPassword    string
+	// Set only by the scheduled inventory worker, never from form data.
+	scheduledRevision int64
+	Action            types.WordPressAction
+	TargetType        types.WordPressTargetType
+	TargetSlug        string
+	RequestedVersion  string
+	Maintenance       bool
+	AdminPassword     string
 }
 
 type UninstallInput struct {
@@ -95,6 +97,7 @@ type Provisioner interface {
 }
 
 type ManagerStore interface {
+	SetUpdatePolicy(context.Context, int64, SiteIdentity, string) error
 	PreflightNewSite(context.Context, int64) error
 	SiteIdentity(context.Context, int64) (SiteIdentity, error)
 	Workspace(context.Context, int64) (Workspace, error)

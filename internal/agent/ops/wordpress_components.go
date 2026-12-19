@@ -96,3 +96,28 @@ func componentChangeVerified(req types.WordPressOperationReq, result types.WordP
 	}
 	return false
 }
+
+func pinnedUpdateAvailable(req types.WordPressOperationReq, items []types.WordPressComponent) bool {
+	for _, item := range items {
+		if item.Slug == req.TargetSlug && item.UpdateVersion == req.RequestedVersion && item.MaintenanceEligible() {
+			return true
+		}
+	}
+	return false
+}
+
+func pinnedUpdateVerified(req types.WordPressOperationReq, result types.WordPressOperationResult) bool {
+	if !result.Security.CoreChecksumsValid {
+		return false
+	}
+	items := result.Inventory.Plugins
+	if req.TargetType == types.WordPressTargetTheme {
+		items = result.Inventory.Themes
+	}
+	for _, item := range items {
+		if item.Slug == req.TargetSlug && item.Version == req.RequestedVersion && item.Status == "active" {
+			return true
+		}
+	}
+	return false
+}

@@ -362,6 +362,7 @@ type DnsZone struct {
 	AppliedRevision   int64
 	SoaOverride       pqtype.NullRawMessage
 	TransferCidrs     []pqtype.CIDR
+	DnssecEnabled     bool
 }
 
 type FtpAccount struct {
@@ -424,6 +425,26 @@ type GitWebhookDelivery struct {
 	RepositoryID int64
 	DeliveryID   string
 	ReceivedAt   time.Time
+}
+
+type IncrementalBackupSchedule struct {
+	SiteID         int64
+	SubscriptionID int64
+	CustomerID     int64
+	RepositoryID   string
+	Storage        string
+	MaxSourceMb    int32
+	MaxSnapshots   int32
+	FrequencyHours int32
+	Enabled        bool
+	Revision       int64
+	NextAt         sql.NullTime
+	StartedAt      sql.NullTime
+	VerifiedAt     sql.NullTime
+	LastSnapshot   sql.NullString
+	LastStatus     string
+	UsedSnapshots  int32
+	LastBytes      int64
 }
 
 type Issue struct {
@@ -910,6 +931,7 @@ type ResellerAccount struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	PanelBrand  string
+	PanelTheme  string
 }
 
 type ResellerPlan struct {
@@ -1519,33 +1541,35 @@ type WebmailHost struct {
 }
 
 type WordpressInstance struct {
-	ID                int64
-	SubscriptionID    int64
-	SiteID            int64
-	DatabaseID        sql.NullInt64
-	AdminUser         string
-	AdminEmail        string
-	SiteTitle         string
-	AdminSecretID     sql.NullInt64
-	AdminSecretScope  sql.NullString
-	InstalledVersion  string
-	UpdatePolicy      string
-	MaintenanceMode   bool
-	Inventory         json.RawMessage
-	Plugins           json.RawMessage
-	Themes            json.RawMessage
-	Security          json.RawMessage
-	ChecksumStatus    string
-	DesiredState      string
-	ObservedState     string
-	DesiredRevision   int64
-	AppliedRevision   int64
-	ConvergenceStatus string
-	LastError         string
-	LastScannedAt     sql.NullTime
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	DatabaseManaged   bool
+	ID                    int64
+	SubscriptionID        int64
+	SiteID                int64
+	DatabaseID            sql.NullInt64
+	AdminUser             string
+	AdminEmail            string
+	SiteTitle             string
+	AdminSecretID         sql.NullInt64
+	AdminSecretScope      sql.NullString
+	InstalledVersion      string
+	UpdatePolicy          string
+	MaintenanceMode       bool
+	Inventory             json.RawMessage
+	Plugins               json.RawMessage
+	Themes                json.RawMessage
+	Security              json.RawMessage
+	ChecksumStatus        string
+	DesiredState          string
+	ObservedState         string
+	DesiredRevision       int64
+	AppliedRevision       int64
+	ConvergenceStatus     string
+	LastError             string
+	LastScannedAt         sql.NullTime
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	DatabaseManaged       bool
+	UpdateActorID         sql.NullInt64
+	LastAutomaticUpdateAt sql.NullTime
 }
 
 type WordpressOperation struct {

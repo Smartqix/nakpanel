@@ -50,6 +50,12 @@ type HostingResourcePolicy struct {
 }
 
 type HostingPermissionPolicy struct {
+	WildcardTLS          bool `json:"wildcard_tls"`
+	NodeJS               bool `json:"nodejs"`
+	Python               bool `json:"python"`
+	WordPressAutoUpdates bool `json:"wordpress_auto_updates"`
+	IncrementalBackups   bool `json:"incremental_backups"`
+
 	Hosting               bool `json:"hosting"`
 	SSH                   bool `json:"ssh"`
 	SFTP                  bool `json:"sftp"`
@@ -75,6 +81,7 @@ type HostingPermissionPolicy struct {
 }
 
 type HostingWebPolicy struct {
+	RequestFilter        string   `json:"request_filter,omitempty"`
 	PreferredDomain      string   `json:"preferred_domain"`
 	HTTPSRedirect        bool     `json:"https_redirect"`
 	RequestRatePerSecond int      `json:"request_rate_per_second"`

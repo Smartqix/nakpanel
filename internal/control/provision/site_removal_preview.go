@@ -172,6 +172,12 @@ func (s *SiteRemovalService) preview(ctx context.Context, q removalQueryer, site
 		return preview, err
 	}
 	var dependent bool
+	if err = q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dns_zones WHERE site_id=ANY($1) AND dnssec_enabled)`, pq.Array(ids)).Scan(&dependent); err != nil {
+		return preview, err
+	}
+	if dependent {
+		preview.BlockedReasons = append(preview.BlockedReasons, "Remove the DS record and disable DNSSEC signing before removing the website.")
+	}
 	if err = q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dns_zones zone WHERE NOT zone.site_id=ANY($1) AND zone.parent_zone_id IN (SELECT id FROM dns_zones WHERE site_id=ANY($1)))`, pq.Array(ids)).Scan(&dependent); err != nil {
 		return preview, err
 	}

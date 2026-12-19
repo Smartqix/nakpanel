@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/provision"
+	"github.com/nakroteck/nakpanel/internal/control/quota"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"github.com/riverqueue/river"
 )
@@ -604,8 +605,28 @@ func (m *Manager) SetZoneMode(ctx context.Context, siteID int64, input types.DNS
 	if input.ExpectedRevision != zone.DesiredRevision {
 		return ErrStalePreview
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE dns_zones SET mode=$2,upstream_primaries=$3::text[],updated_at=now() WHERE id=$1`,
-		zone.ID, mode, postgresArray(primaries)); err != nil {
+	signed := zone.DNSSEC
+	switch input.Signing {
+	case "":
+	case "enable":
+		policy, err := quota.EffectiveSitePolicyTx(ctx, tx, siteID)
+		if err != nil {
+			return err
+		}
+		if !policy.Permissions.DNS || !policy.DNS.Enabled || !policy.DNS.DNSSEC {
+			return errors.New("DNS signing is unavailable in the effective service plan")
+		}
+		signed = true
+	case "disable-after-ds-removal":
+		signed = false
+	default:
+		return errors.New("invalid DNS signing selection")
+	}
+	if signed && mode != "primary" {
+		return errors.New("remove the parent DS record, wait for its TTL and disable signing before changing mode")
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE dns_zones SET mode=$2,dnssec_enabled=$4,upstream_primaries=$3::text[],updated_at=now() WHERE id=$1`,
+		zone.ID, mode, postgresArray(primaries), signed); err != nil {
 		return err
 	}
 	return m.enqueueZoneTx(ctx, tx, zone.ID, false)
@@ -820,8 +841,12 @@ WHERE id=$1`, siteID); err != nil {
 
 func (m *Manager) moveToParentZoneTx(ctx context.Context, tx *sql.Tx, siteID, parentZoneID int64, label string) error {
 	var childZoneID int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM dns_zones WHERE site_id=$1 FOR UPDATE`, siteID).Scan(&childZoneID); err != nil {
+	var signed bool
+	if err := tx.QueryRowContext(ctx, `SELECT id,dnssec_enabled FROM dns_zones WHERE site_id=$1 FOR UPDATE`, siteID).Scan(&childZoneID, &signed); err != nil {
 		return err
+	}
+	if signed {
+		return errors.New("disable DNS signing before moving this zone")
 	}
 	records, err := loadMovableDNSRecords(ctx, tx, childZoneID, siteID)
 	if err != nil {
@@ -1569,7 +1594,7 @@ func (m *Manager) zoneByID(ctx context.Context, q interface {
 	var zone zoneSnapshot
 	var primariesJSON, cidrsJSON, soaJSON string
 	err := q.QueryRowContext(ctx, `SELECT zone.id,zone.site_id,COALESCE(zone.parent_zone_id,0),zone.domain,zone.address,
-zone.ipv6_address,zone.mode,COALESCE(array_to_json(zone.upstream_primaries)::text,'[]'),
+zone.ipv6_address,zone.mode,zone.dnssec_enabled,COALESCE(array_to_json(zone.upstream_primaries)::text,'[]'),
 COALESCE(array_to_json(zone.transfer_cidrs)::text,'[]'),COALESCE(zone.soa_override::text,'null'),
 	COALESCE(zone.template_revision,0),zone.template_status,zone.desired_revision,zone.applied_revision,
 	zone.status,zone.last_error,site.domain,COALESCE(parent.domain,''),
@@ -1579,7 +1604,7 @@ COALESCE(array_to_json(zone.transfer_cidrs)::text,'[]'),COALESCE(zone.soa_overri
 FROM dns_zones zone JOIN sites site ON site.id=zone.site_id
 LEFT JOIN sites parent ON parent.id=site.parent_site_id WHERE zone.id=$1`, zoneID).Scan(
 		&zone.ID, &zone.SiteID, &zone.ParentZoneID, &zone.Domain, &zone.Address, &zone.IPv6Address,
-		&zone.Mode, &primariesJSON, &cidrsJSON, &soaJSON, &zone.TemplateRevision,
+		&zone.Mode, &zone.DNSSEC, &primariesJSON, &cidrsJSON, &soaJSON, &zone.TemplateRevision,
 		&zone.TemplateStatus, &zone.DesiredRevision, &zone.AppliedRevision, &zone.Status,
 		&zone.LastError, &zone.SiteDomain, &zone.ParentDomain, &zone.AdoptionCompleted, &zone.Hostname)
 	if err != nil {

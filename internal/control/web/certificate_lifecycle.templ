@@ -8,7 +8,7 @@ import (
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
-templ domainSSL(user auth.SessionUser, item dashboard.Site, subscription types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
+templ domainSSL(user auth.SessionUser, item dashboard.Site, policies []dashboard.SitePolicy, subscription types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
 	{{ review := reviewCertificate(item, time.Now()) }}
 	{{ blocker := certificateBlocker(item, subscription, user.Role == auth.RoleAdmin) }}
 	@pageSectionHead("SSL/TLS", "Certificate identity, renewal, and HTTPS policy for this domain.")
@@ -24,7 +24,10 @@ templ domainSSL(user auth.SessionUser, item dashboard.Site, subscription types.S
 			<div><span class="np-kicker">Connection security</span><h2>{ item.Domain }</h2><p>{ review.Guidance }</p></div>
 			@tonePill(review.Label, review.Tone)
 		</div>
-		<dl class="np-facts">
+		if policy,ok:=policyForSite(policies,item.ID);ok && policy.Permissions.WildcardTLS && policy.Permissions.TLS {
+ <p class="np-notice">This plan allows wildcard certificates. ACME issues and renews coverage for { item.Domain } and { "*."+item.Domain } after the server operator enrolls the DNS challenge. Unenrolled sites continue using HTTP verification.</p>
+ }
+ <dl class="np-facts">
 			<div><dt>Issuer</dt><dd>{ displayFallback(item.TLSIssuer,"Not issued") }</dd></div>
 			<div><dt>Recorded expiry (UTC)</dt><dd>{ displayFallback(formatNullableTime(item.TLSExpiresAt),"Unknown") }</dd></div>
 			<div>

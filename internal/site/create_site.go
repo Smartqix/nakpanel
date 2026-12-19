@@ -174,6 +174,9 @@ func validateRuntimeLimits(limits types.SiteResourceLimits) error {
 	default:
 		return errors.New("preferred domain must be none, www, or root")
 	}
+	if !types.ValidRequestFilter(limits.RequestFilter) {
+		return errors.New("invalid website request filter")
+	}
 	switch limits.SecurityHeaderPreset {
 	case "", "off", "balanced", "strict":
 	default:

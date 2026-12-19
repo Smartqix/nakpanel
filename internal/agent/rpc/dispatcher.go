@@ -358,7 +358,8 @@ func (d *Dispatcher) Dispatch(ctx context.Context, req types.Request) types.Resp
 	}
 	// Report bodies are bounded but large; read-only operations must not fill
 	// the mutation-idempotency cache with a new copy on every browser request.
-	if req.Op == types.OpReadWebStatistics || req.Op == types.OpWebStatisticsStatus {
+	switch req.Op {
+	case types.OpReadWebStatistics, types.OpWebStatisticsStatus, types.OpQueryMailQueue, types.OpInspectQueuedMail, types.OpCollectMailQueue:
 		return d.dispatch(ctx, req)
 	}
 
@@ -1067,7 +1068,7 @@ func (d *Dispatcher) dispatchUnchecked(ctx context.Context, req types.Request) t
 		}
 		result, err := d.mailQueue.QueryMailQueue(ctx, payload)
 		if err != nil {
-			return errorResponse(req.ID, err.Error())
+			return mailQueueError(req.ID, err)
 		}
 		return okResponse(req.ID, result)
 	case types.OpInspectQueuedMail:
@@ -1080,7 +1081,7 @@ func (d *Dispatcher) dispatchUnchecked(ctx context.Context, req types.Request) t
 		}
 		result, err := d.mailQueue.InspectQueuedMail(ctx, payload)
 		if err != nil {
-			return errorResponse(req.ID, err.Error())
+			return mailQueueError(req.ID, err)
 		}
 		return okResponse(req.ID, result)
 	case types.OpGetMailStatus:
@@ -1582,4 +1583,19 @@ func validationResponse(id, msg string) types.Response {
 
 func errorResponse(id, msg string) types.Response {
 	return types.Response{ID: id, OK: false, Error: msg}
+}
+
+// Keep diagnostics from Stalwart, including paths and response fragments,
+// private to the agent. The panel can act on a small set of stable codes.
+func mailQueueError(id string, err error) types.Response {
+	resp := errorResponse(id, "mail queue read failed")
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		resp.ErrorCode = types.ErrorMailQueueTimeout
+	case errors.Is(err, types.ErrMailQueueUnavailable):
+		resp.ErrorCode = types.ErrorMailQueueUnavailable
+	case errors.Is(err, types.ErrQueuedMailMissing):
+		resp.ErrorCode = types.ErrorQueuedMailMissing
+	}
+	return resp
 }

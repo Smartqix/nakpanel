@@ -1,6 +1,20 @@
 package types
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+const (
+	ErrorMailQueueUnavailable = "mail_queue_unavailable"
+	ErrorMailQueueTimeout     = "mail_queue_timeout"
+	ErrorQueuedMailMissing    = "queued_mail_missing"
+)
+
+var (
+	ErrMailQueueUnavailable = errors.New("mail queue temporarily unavailable")
+	ErrQueuedMailMissing    = errors.New("queued message no longer available")
+)
 
 const (
 	OpQueryMailQueue       = "query_mail_queue"

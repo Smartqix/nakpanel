@@ -133,15 +133,23 @@ func (q *Queries) FindUserByEmail(ctx context.Context, lower string) (User, erro
 
 const getSessionUser = `-- name: GetSessionUser :one
 SELECT users.id, users.email, users.role, sessions.authenticated_at, sessions.last_seen_at,
-  COALESCE((SELECT r.panel_brand FROM reseller_accounts r
-    WHERE r.status='active' AND (
-       (users.role='reseller' AND r.login_user_id=users.id)
-       OR (users.role='client' AND r.id=(SELECT MIN(c.reseller_id) FROM customers c
-           WHERE c.login_user_id=users.id AND c.status='active'
-           HAVING COUNT(*)=1))
-    ) LIMIT 1), '')::text AS panel_brand
+  COALESCE(brand.panel_brand, '')::text AS panel_brand,
+  COALESCE(brand.panel_theme, 'default')::text AS panel_theme
 FROM sessions
 INNER JOIN users ON users.id = sessions.user_id
+LEFT JOIN LATERAL (
+    SELECT r.panel_brand, r.panel_theme
+    FROM reseller_accounts r
+    WHERE r.status='active'
+      AND EXISTS (SELECT 1 FROM reseller_subscriptions rs WHERE rs.reseller_id=r.id AND rs.status='active')
+      AND (
+        (users.role='reseller' AND r.login_user_id=users.id)
+        OR (users.role='client' AND r.id=(SELECT MIN(c.reseller_id) FROM customers c
+            WHERE c.login_user_id=users.id AND c.status='active'
+            HAVING COUNT(*)=1))
+      )
+    LIMIT 1
+) brand ON TRUE
 WHERE sessions.token_hash = $1
   AND sessions.expires_at > $2
   AND sessions.revoked_at IS NULL
@@ -168,6 +176,7 @@ type GetSessionUserRow struct {
 	AuthenticatedAt time.Time
 	LastSeenAt      time.Time
 	PanelBrand      string
+	PanelTheme      string
 }
 
 func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) (GetSessionUserRow, error) {
@@ -180,6 +189,7 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 		&i.AuthenticatedAt,
 		&i.LastSeenAt,
 		&i.PanelBrand,
+		&i.PanelTheme,
 	)
 	return i, err
 }

@@ -55,8 +55,14 @@ func (s *Server) handleNativeApp(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Could not read the ZIP file.", 400)
 			return
 		}
-		if _, e = nativeapp.Unpack(nativeapp.Runtime(command.Runtime), command.Archive); e != nil {
+		files, e := nativeapp.Unpack(nativeapp.Runtime(command.Runtime), command.Archive)
+		if e != nil {
 			http.Error(w, "Check the ZIP contents and limits. Include app.mjs or app.py at the root, with no hidden paths, links or unsupported file types.", 400)
+			return
+		}
+		if command.Action == "review" && err == nil && rev >= 0 {
+			w.Header().Set("Cache-Control", "private, no-store")
+			writeSPAJSON(w, http.StatusOK, map[string]any{"review": nativeapp.DependencyReview(nativeapp.Runtime(command.Runtime), files)})
 			return
 		}
 	}

@@ -77,6 +77,9 @@ func TestDispatchMailQueueReadOperations(t *testing.T) {
 		t.Fatalf("mail detail response = %+v", response)
 	}
 
+	if len(dispatcher.responses) != 0 {
+		t.Fatal("queue reads retained delivery metadata in the mutation cache")
+	}
 	response = dispatcher.Dispatch(context.Background(), types.Request{
 		Op: types.OpQueryMailQueue, ID: "mail-queue-invalid",
 		Data: json.RawMessage(`{"limit":25,"expression":"*"}`),

@@ -89,6 +89,7 @@ type WorkspaceView struct {
 	SiteRemoval           *SiteRemovalView
 	BackupFiles           *BackupFilesView
 	BackupRemoval         *BackupRemovalView
+	IncrementalAdmin      bool
 	BackupPage            int
 	BackupHasMore         bool
 	Route                 string

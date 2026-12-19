@@ -313,6 +313,7 @@ type WebmailHost struct {
 }
 
 type DNSZone struct {
+	DNSSEC                  bool `json:"dnssec,omitempty"`
 	ID                      int64
 	Domain                  string
 	Address                 string

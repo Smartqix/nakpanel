@@ -24,7 +24,9 @@ templ settingsFocusPanel(data dashboard.Data, actions DashboardActions, view Wor
 				@settingsCapacity(data, actions, view)
 			case "mail-server":
 				@mailServerSettings(view)
-			case "migration":
+			case "hosting-controls":
+ @hostingControls(data)
+ case "migration":
 				@migrationWizard(view)
 			case "extensions":
 				@extensionMarket()

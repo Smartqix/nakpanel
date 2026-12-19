@@ -8,13 +8,32 @@ templ migrationWizard(view WorkspaceView) {
   </div>
  </div>
  <div class="np-extension-grid">
-  <form method="post" class="np-panel" action="/tools-settings/migration" data-np-full-nav>
+  <form method="post" enctype="multipart/form-data" class="np-panel" action="/tools-settings/migration" data-np-full-nav>
    @csrfInput(view)
    <div class="np-card-body np-form">
     <h2>1. Check compatibility</h2>
     <label>Source panel<select name="source"><option>Plesk</option><option selected?={ view.Migration.Source=="cPanel" }>cPanel</option></select></label>
-    <label>Domain, PHP, database, mail<textarea name="inventory" rows="5" required maxlength="65536" spellcheck="false" placeholder="example.com,8.5,mariadb,imap" aria-describedby="np-migrate-format"></textarea></label>
-    <p id="np-migrate-format">Paste up to 100 CSV rows without a header. Use a PHP minor version or static, mariadb or none, and imap, external or none. Omit passwords and customer details.</p>
+    if view.Migration.Imported {
+     if view.Migration.Draft != "" {
+      <p role="status">Metadata loaded. Replace every <strong>review</strong> value with a confirmed setting and check the inventory again.</p>
+     } else {
+      <p role="status">All sites need source review. No destinations are ready.</p>
+     }
+     if len(view.Migration.Held)>0 {
+      <h3>Excluded from the draft</h3>
+      for _, row:=range view.Migration.Held {
+       <p><strong>{ row.Domain }</strong> · { row.Hold }</p>
+      }
+     }
+    }
+    if !view.Migration.Imported {
+     <label>Metadata export (optional)<input type="file" name="metadata" accept=".xml,.json,application/xml,text/xml,application/json" aria-describedby="np-migrate-file"/></label>
+     <p id="np-migrate-file">Use a Plesk site/get or webspace/get XML packet, or a cPanel WHM php_get_vhost_versions JSON response. Maximum 4 MiB and 100 sites. Remove credentials and customer details first.</p>
+    } else {
+     <a href="/tools-settings/migration" data-np-full-nav>Start with another export</a>
+    }
+    <label>Domain, PHP, database, mail<textarea name="inventory" rows="5" maxlength="65536" spellcheck="false" placeholder="example.com,8.5,mariadb,imap" aria-describedby="np-migrate-format">{ view.Migration.Draft }</textarea></label>
+    <p id="np-migrate-format">For CSV, paste up to 100 rows without a header and leave the file blank. Use a PHP minor version or static, mariadb or none, and imap, external or none.</p>
     if view.Migration.Error!="" {
 <p role="alert">{ view.Migration.Error }</p>
 }
@@ -32,7 +51,7 @@ templ migrationWizard(view WorkspaceView) {
    </div>
   </section>
  </div>
- if len(view.Migration.Rows)>0 {
+ if !view.Migration.Imported && len(view.Migration.Rows)>0 {
   <section class="np-panel">
    <div class="np-card-body">
     <h2>{ view.Migration.Source } inventory review</h2>

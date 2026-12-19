@@ -15,6 +15,7 @@ import (
 
 type phase26DMailFake struct {
 	searchCalls  int
+	onSearch     func() error
 	searchFilter platformadmin.MailQueueFilter
 	inspectID    string
 	logCalls     int
@@ -43,6 +44,9 @@ func (*phase26DMailFake) RestartMail(context.Context, auth.SessionUser) error {
 func (f *phase26DMailFake) SearchMailQueue(_ context.Context, _ auth.SessionUser, filter platformadmin.MailQueueFilter) (types.MailQueueQueryResult, error) {
 	f.searchCalls++
 	f.searchFilter = filter
+	if f.onSearch != nil {
+		return types.MailQueueQueryResult{}, f.onSearch()
+	}
 	return types.MailQueueQueryResult{Messages: []types.MailQueueMessage{{ID: "42"}}, CheckedAt: time.Now()}, nil
 }
 
@@ -125,4 +129,27 @@ func newPhase26DMailRouteTestHandler(t *testing.T, role auth.Role, mail MailMana
 	server.registerPhase26DMailRoutes(mux)
 	handler := securityHeaders(sameOriginPostGuard(limitPostBody(csrfGuard(mux), nil)))
 	return handler, &http.Cookie{Name: SessionCookieName, Value: token}
+}
+
+func TestMailQueueCanceledNavigationAndTimeout(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mail := &phase26DMailFake{onSearch: func() error { cancel(); return context.Canceled }}
+	h, cookie := newPhase26DMailRouteTestHandler(t, auth.RoleAdmin, mail)
+	read := func(ctx context.Context) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test/tools-settings/mail/queue", nil).WithContext(ctx)
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := read(ctx)
+	if rec.Body.Len() != 0 || rec.Header().Get("Content-Type") != "" || mail.searchCalls != 1 {
+		t.Fatalf("canceled request wrote a response: %d %s", rec.Code, rec.Body)
+	}
+	mail.onSearch = func() error { return context.DeadlineExceeded }
+	rec = read(context.Background())
+	if rec.Code != http.StatusGatewayTimeout || !strings.Contains(rec.Body.String(), "timed out") {
+		t.Fatalf("timeout returned %d %s", rec.Code, rec.Body)
+	}
 }

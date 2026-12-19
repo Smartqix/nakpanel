@@ -94,6 +94,24 @@ func (s *Server) handleWordPressOperation(w http.ResponseWriter, r *http.Request
 		s.writeWordPressError(w, r, actor, siteID, err, "Invalid WordPress operation")
 		return
 	}
+	if action == "update_policy" {
+		mode, parseErr := boundedFormString(r, "update_policy", 16)
+		if parseErr != nil || (mode != controlwordpress.PolicyMaintenance && mode != controlwordpress.PolicyManual) || len(r.PostForm["update_policy"]) != 1 || len(r.PostForm["action"]) != 1 || len(r.PostForm["confirm"]) != 1 || r.PostForm.Get("confirm") != action || targetType != "" || targetSlug != "" || version != "" || password != "" || maintenance {
+			s.writeWordPressError(w, r, actor, siteID, controlwordpress.ErrInvalidInput, "Confirm a valid WordPress update policy.")
+			return
+		}
+		if err := s.wordpress.SetUpdatePolicy(r.Context(), actor, siteID, mode); err != nil {
+			s.writeWordPressError(w, r, actor, siteID, err, "Could not change the WordPress update policy.")
+			return
+		}
+		if wantsSPAJSON(r) {
+			writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "update_policy": mode})
+			return
+		}
+		target := "/sites/" + strconv.FormatInt(siteID, 10) + "/wordpress?wp_tab=updates&notice=wordpress-policy-saved"
+		http.Redirect(w, r, supportRedirectPath(r, actor, target), http.StatusSeeOther)
+		return
+	}
 	if types.WordPressAction(action).NeedsRecoveryPoint() && r.PostForm.Get("confirm") != action {
 		s.writeWordPressError(w, r, actor, siteID, errors.New("WordPress confirmation required"), "Confirm the WordPress operation.")
 		return

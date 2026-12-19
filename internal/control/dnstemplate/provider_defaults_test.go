@@ -127,3 +127,39 @@ func TestMoveDeletionKeepsSibling(t *testing.T) {
 		t.Fatalf("sibling deletion changed %d %v", count, err)
 	}
 }
+
+func TestDNSSECSigningRequiresGrantAndExplicitDSRemoval(t *testing.T) {
+	db, m := dnsFixture(t)
+	ctx := context.Background()
+	id := removaldb.Site(t, db, 1, "signed.test", nil)
+	if _, err := db.Exec(`INSERT INTO dns_zones(owner_user_id,site_id,domain,address,serial,status,template_revision) VALUES(1,$1,'signed.test','192.0.2.1',1,'active',1)`, id); err != nil {
+		t.Fatal(err)
+	}
+	input := types.DNSZoneModeInput{ExpectedRevision: 1, Mode: "primary", Signing: "enable"}
+	if err := m.SetZoneMode(ctx, id, input); err == nil {
+		t.Fatal("signed without grant")
+	}
+	if _, err := db.Exec(`UPDATE subscription_entitlements SET allow_dns=true,hosting_policy='{"schema_version":1,"permissions":{"dns":true},"dns":{"enabled":true,"dnssec":true}}' WHERE subscription_id=1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetZoneMode(ctx, id, input); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetZoneMode(ctx, id, input); !errors.Is(err, ErrStalePreview) {
+		t.Fatalf("replayed revision: %v", err)
+	}
+	input.ExpectedRevision++
+	input.Mode = "disabled"
+	input.Signing = ""
+	if err := m.SetZoneMode(ctx, id, input); err == nil {
+		t.Fatal("disabled without DS acknowledgment")
+	}
+	input.Signing = "disable-after-ds-removal"
+	if err := m.SetZoneMode(ctx, id, input); err != nil {
+		t.Fatal(err)
+	}
+	var off bool
+	if err := db.QueryRow(`SELECT NOT dnssec_enabled AND mode='disabled' FROM dns_zones WHERE site_id=$1`, id).Scan(&off); err != nil || !off {
+		t.Fatalf("wrong zone state %v", err)
+	}
+}

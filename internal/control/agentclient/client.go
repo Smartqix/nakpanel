@@ -611,6 +611,16 @@ func (c *Client) doResultWithID(ctx context.Context, op, requestID string, paylo
 		if response.ErrorCode == types.ErrorSiteFilesBusy {
 			return types.ErrSiteFilesBusy
 		}
+		if op == types.OpQueryMailQueue || op == types.OpInspectQueuedMail {
+			switch response.ErrorCode {
+			case types.ErrorMailQueueUnavailable:
+				return types.ErrMailQueueUnavailable
+			case types.ErrorMailQueueTimeout:
+				return context.DeadlineExceeded
+			case types.ErrorQueuedMailMissing:
+				return types.ErrQueuedMailMissing
+			}
+		}
 		return errors.New(response.Error)
 	}
 	if err := json.Unmarshal(response.Data, result); err != nil {

@@ -65,11 +65,11 @@ func classifyPlanField(path string) types.PlanEnforcementKind {
 	}
 	switch path {
 	case "php.allowed_versions", "mail.enabled", "mail.dkim", "mail.webmail",
-		"dns.enabled", "access.ftps_enabled", "backups.enabled", "valkey.enabled":
+		"dns.dnssec", "dns.enabled", "access.ftps_enabled", "backups.enabled", "valkey.enabled":
 		return types.PlanEnforcementServicePermission
 	case "mail.autoresponders":
 		return types.PlanEnforcementManagementPermission
-	case "schema_version", "mail.catch_all", "dns.dnssec",
+	case "schema_version", "mail.catch_all",
 		"backups.remote_target":
 		return types.PlanEnforcementStoredOnly
 	default:
@@ -143,6 +143,18 @@ func ValidatePlanCapabilities(policy types.HostingPolicy, capabilities types.Run
 	}
 	if (policy.Permissions.Valkey || policy.Valkey.Enabled) && !capabilities.ValkeyAvailable {
 		issues = append(issues, capabilityIssue("valkey_runtime_unavailable", "permissions.valkey", "The native Valkey service is unavailable."))
+	}
+	if policy.Permissions.WordPressAutoUpdates && (!policy.Permissions.WordPressToolkit || !policy.Permissions.Backups) {
+		issues = append(issues, capabilityIssue("automatic_updates_require_backups", "permissions.wordpress_auto_updates", "Automatic WordPress updates require WordPress Toolkit and backups."))
+	}
+	if policy.Permissions.IncrementalBackups && !policy.Permissions.Backups {
+		issues = append(issues, capabilityIssue("incremental_requires_backups", "permissions.incremental_backups", "Incremental recovery requires backups."))
+	}
+	if policy.Permissions.NodeJS || policy.Permissions.Python {
+		r := policy.Resources
+		if !policy.Permissions.Hosting || r.CPUPercent == 0 || (r.MemoryMB >= 0 && r.MemoryMB < 64) || (r.MaxTasks >= 0 && r.MaxTasks < 8) {
+			issues = append(issues, capabilityIssue("native_hosting_capacity", "resources.max_tasks", "Node.js and Python require web hosting, CPU, at least 64 MB of memory and 8 tasks, or unlimited limits."))
+		}
 	}
 	if policy.Permissions.WordPressToolkit {
 		if policy.Resources.MaxWordPressSites == 0 {

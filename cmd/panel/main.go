@@ -87,15 +87,6 @@ func main() {
 		log.Fatalf("install operation recorder: %v", err)
 	}
 	serverAdminManager.SetCapabilityInvalidator(capabilityCache)
-	if err := riverClient.Start(ctx); err != nil {
-		log.Fatalf("start river client: %v", err)
-	}
-	defer func() {
-		if err := riverClient.Stop(context.Background()); err != nil {
-			log.Printf("stop river client: %v", err)
-		}
-	}()
-
 	siteRepo := provision.NewSQLSiteRepository(db, queries, riverClient)
 	databaseRepo := provision.NewSQLDatabaseRepository(db, queries, riverClient, serverAdminManager.Store())
 	phase6Repo := provision.NewSQLPhase6Repository(db, riverClient)
@@ -139,6 +130,16 @@ func main() {
 		provision.WithBackupChunkReader(agentCapabilities),
 	)
 	wordpressManager := controlwordpress.NewManager(wordpressStore, workspaceStore, siteManager)
+	wordpressStore.SetAutomationManager(wordpressManager)
+	if err := riverClient.Start(ctx); err != nil {
+		log.Fatalf("start river client: %v", err)
+	}
+	defer func() {
+		if err := riverClient.Stop(context.Background()); err != nil {
+			log.Printf("stop river client: %v", err)
+		}
+	}()
+
 	mailImportStore := controlmailimport.NewSQLStore(db, riverClient, serverAdminManager.Store())
 	mailImportNetworks, err := controlmailimport.ParseSourceNetworks(os.Getenv("NAKPANEL_MAIL_IMPORT_ALLOWED_CIDRS"))
 	if err != nil {
@@ -291,7 +292,7 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	river.AddWorker(workers, convergenceWorker)
 	configureMailWorker := provision.NewConfigureMailWorker(db, agent, serverAdminStore)
 	river.AddWorker(workers, configureMailWorker)
-	river.AddWorker(workers, controlquota.NewStagingOperationWorker(db, agent))
+	river.AddWorker(workers, controlquota.NewStagingOperationWorker(db, agent, wordpressStore))
 	scheduledTaskSweepWorker := controlquota.NewSweepScheduledTasksWorker(db)
 	river.AddWorker(workers, scheduledTaskSweepWorker)
 	river.AddWorker(workers, controlquota.NewRunScheduledTaskWorker(db, agent))

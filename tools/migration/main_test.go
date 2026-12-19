@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/migration"
 	"github.com/nakroteck/nakpanel/internal/control/web"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -26,13 +27,13 @@ func TestPanelPreview(t *testing.T) {
 		{"cpanel", "blog.example.test,8.5,none,external", "blog.example.test"},
 	} {
 		t.Run(tc.source, func(t *testing.T) {
-			var i inventory
+			var i migration.Inventory
 			var err error
 			if tc.source == "cpanel" {
-				err = i.cpanel([]byte(fixture(t, "cpanel.json")))
+				i, err = migration.Parse("cpanel", []byte(fixture(t, "cpanel.json")))
 			} else {
 				b := strings.ReplaceAll(fixture(t, "plesk.xml"), "site>", tc.source+">")
-				err = i.plesk([]byte(b))
+				i, err = migration.Parse("plesk", []byte(b))
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -42,7 +43,7 @@ func TestPanelPreview(t *testing.T) {
 			}
 			d := dashboard.Data{Capabilities: types.RuntimeCapabilities{PHPRuntimes: []types.PHPRuntimeCapability{{Version: "8.5", Ready: true}, {Version: "8.4", Ready: true}}}}
 			preview := func() web.MigrationPreview {
-				csv, err := i.output("csv")
+				csv, err := i.Output("csv")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -57,14 +58,14 @@ func TestPanelPreview(t *testing.T) {
 					t.Fatal("unreviewed destination", r)
 				}
 			}
-			if err := i.applyChoices([]byte(tc.review)); err != nil {
+			if err := i.ApplyChoices([]byte(tc.review)); err != nil {
 				t.Fatal(err)
 			}
 			rows := preview().Rows
 			if !strings.HasPrefix(rows[0].URL, "/sites/new?") || rows[1].URL != "" || rows[len(rows)-1].URL != "" {
 				t.Fatal(rows)
 			}
-			if err := i.applyChoices([]byte(tc.review)); err == nil {
+			if err := i.ApplyChoices([]byte(tc.review)); err == nil {
 				t.Fatal("accepted duplicate review")
 			}
 		})
@@ -79,8 +80,7 @@ func TestPleskValidation(t *testing.T) {
 		strings.Replace(b, "faq.example.test", "SHOP.EXAMPLE.TEST", 1), strings.Replace(b, "<id>10", "<id>&external;", 1),
 		strings.Replace(b, "<site>", "<site xmlns='urn:PRIVATE'>", 1),
 	} {
-		var i inventory
-		if err := i.plesk([]byte(bad)); err == nil || strings.Contains(err.Error(), "PRIVATE") {
+		if _, err := migration.Parse("plesk", []byte(bad)); err == nil || strings.Contains(err.Error(), "PRIVATE") {
 			t.Fatal("malformed XML accepted or leaked", err)
 		}
 	}
@@ -92,23 +92,22 @@ func TestCPValidation(t *testing.T) {
 		strings.Replace(b, "Blog.example.test", "127.0.0.1", 1), strings.Replace(b, "Blog.example.test", "=PRIVATE", 1),
 		strings.Replace(b, "Blog.example.test", "preview.example.test", 1),
 	} {
-		var i inventory
-		if err := i.cpanel([]byte(bad)); err == nil || strings.Contains(err.Error(), "PRIVATE") {
+		if _, err := migration.Parse("cpanel", []byte(bad)); err == nil || strings.Contains(err.Error(), "PRIVATE") {
 			t.Fatal("malformed JSON accepted or leaked", err)
 		}
 	}
-	var i inventory
-	if err := i.cpanel([]byte(strings.Replace(b, "ea-php85", `PRIVATE","documentroot":"/home/PRIVATE`, 1))); err != nil {
+	i, err := migration.Parse("cpanel", []byte(strings.Replace(b, "ea-php85", `PRIVATE","documentroot":"/home/PRIVATE`, 1)))
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, format := range []string{"json", "csv"} {
-		out, err := i.output(format)
+		out, err := i.Output(format)
 		if err != nil || strings.Contains(string(out), "PRIVATE") {
 			t.Fatal("leak")
 		}
 	}
 	for _, bad := range []string{"other.test,8.4,none,none", "disabled.example.test,8.4,none,none", "blog.example.test,8.5,none,=PRIVATE", "blog.example.test,8.5,none", "blog.example.test,8.5,postgres,imap,none"} {
-		if i.applyChoices([]byte(bad)) == nil {
+		if i.ApplyChoices([]byte(bad)) == nil {
 			t.Fatal("bad choices accepted")
 		}
 	}
@@ -128,9 +127,7 @@ func TestSizeAndFileType(t *testing.T) {
 	if _, err := readLocal(link); err == nil {
 		t.Fatal("link accepted")
 	}
-	var i inventory
-	i.Rows = make([]row, 100)
-	if i.add("another.test", "", "") == nil {
-		t.Fatal("oversize batch accepted")
+	if _, err := migration.Parse("cpanel", make([]byte, maxInput+1)); err == nil {
+		t.Fatal("oversize metadata accepted")
 	}
 }

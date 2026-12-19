@@ -51,6 +51,7 @@ assert.equal(base.hostname, '127.0.0.1');
    await page.locator('[data-np-guide-return="laravel"] a').click();
    await page.locator('.np-launch-steps').waitFor();
    assert.equal(new URL(page.url()).pathname,'/sites/7');
+   await page.getByRole('link',{name:'Close checklist'}).evaluate(link=>link.scrollIntoView({block:'center'}));
    await page.getByRole('link',{name:'Close checklist'}).click();
    await page.locator('.np-guide-options summary').waitFor();
    assert.equal(new URL(page.url()).searchParams.has('guide'),false);

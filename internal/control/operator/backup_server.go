@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/phpapp"
+	"github.com/nakroteck/nakpanel/internal/control/provision"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -189,4 +190,8 @@ func (s *Service) ResumeNativeApplication(ctx context.Context, siteID, revision 
 	m := phpapp.NativeManager{Store: phpapp.NewSQLStore(s.db, s.river, s.secrets), Agent: s.agent}
 	_, err := m.ResumeRestored(ctx, siteID, revision)
 	return err
+}
+
+func (s *Service) IncrementalWorker(ctx context.Context, operation string, r provision.IncrementalRunner) (int64, error) {
+	return s.manager.IncrementalWorker(ctx, operation, r)
 }

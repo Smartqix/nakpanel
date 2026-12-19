@@ -10,7 +10,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -428,29 +427,9 @@ func tomlString(value string) string {
 // domain through the loopback management API, so the control plane can raise
 // spike alerts without the agent exposing anything new.
 func (p *MailProvisioner) CollectMailQueue(ctx context.Context) (types.CollectMailQueueResult, error) {
-	secret, err := os.ReadFile(p.adminSecretPath)
-	if err != nil {
-		return types.CollectMailQueueResult{}, fmt.Errorf("read stalwart admin secret: %w", err)
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, p.managementURL+"/api/queue/messages?values=1&limit=1000&max-total=1001", nil)
+	body, err := p.stalwartAdminGET(ctx, "/api/queue/messages?values=1&limit=1000&max-total=1001", maxCollectedMailQueueBytes)
 	if err != nil {
 		return types.CollectMailQueueResult{}, err
-	}
-	request.SetBasicAuth("admin", strings.TrimSpace(string(secret)))
-	response, err := p.httpClient.Do(request)
-	if err != nil {
-		return types.CollectMailQueueResult{}, fmt.Errorf("query stalwart queue: %w", err)
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxCollectedMailQueueBytes+1))
-	if err != nil {
-		return types.CollectMailQueueResult{}, err
-	}
-	if len(body) > maxCollectedMailQueueBytes {
-		return types.CollectMailQueueResult{}, errors.New("Stalwart queue response exceeded the configured limit")
-	}
-	if response.StatusCode != http.StatusOK {
-		return types.CollectMailQueueResult{}, fmt.Errorf("stalwart queue query failed: status %d", response.StatusCode)
 	}
 	var payload struct {
 		Data struct {
@@ -462,6 +441,9 @@ func (p *MailProvisioner) CollectMailQueue(ctx context.Context) (types.CollectMa
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return types.CollectMailQueueResult{}, fmt.Errorf("decode stalwart queue: %w", err)
+	}
+	if payload.Data.Items == nil {
+		return types.CollectMailQueueResult{}, errors.New("incomplete Stalwart queue metadata")
 	}
 	result := types.CollectMailQueueResult{
 		TotalQueued: len(payload.Data.Items), SenderDomains: map[string]int{},

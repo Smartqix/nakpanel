@@ -16,6 +16,18 @@ original source bindings. The implementation is recorded in
 destinations and remaining release qualification are listed in
 the [transition plan](superpowers/plans/2026-10-18-ubuntu-26-04-support.md).
 
+## Incremental website files
+
+Administrators can open **Tools & Settings → Server Backups → Incremental website backups**
+or follow the schedule link in a subscription’s Backup Manager. The optional
+[operator setup](../tools/backup/README.md) includes systemd timers, dedicated
+Restic storage, pinned SFTP and a private restore drill for every run. Enable
+the service plan permission and register a repository before enabling a schedule.
+Provider limits are separate from customer backup allowances. Keep the private
+profile, credentials and state metadata in independent recovery storage. They
+are excluded from the server archive and timers require explicit setup after
+server recovery. Use full archives for mail, DNS, databases and panel state.
+
 ## Website Backup Manager
 
 Open a subscription's **Backups** tab to create, download, restore, or remove
@@ -224,6 +236,14 @@ Phase 7 DNS writes both the zone file and BIND include files:
 /etc/bind/nakpanel/zones.d/<domain>.conf
 /etc/bind/nakpanel/named.conf
 ```
+
+For signed zones the master and BIND signing state, including private keys, are
+under `/var/lib/bind/nakpanel/zone-<id>/`. The archive also covers the DNS
+challenge directory under `/etc/nakpanel/dns01/`. Restore maps signing state to
+the destination BIND account, retains a root-owned master and keeps challenge
+files private to root. Verify the active signing key against the parent DS record
+before resuming public DNS. For signed zones check the zone’s `master` file in
+the signing directory in place of the unsigned zone file below.
 
 Validate DNS recovery with:
 

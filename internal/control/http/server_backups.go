@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/provision"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -28,6 +30,7 @@ type serverBackupService interface {
 
 func (s *Server) registerServerBackupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tools-settings/backups/status", s.handleServerBackupStatus)
+	mux.HandleFunc("POST /tools-settings/backups/incremental", s.handleIncrementalBackup)
 	mux.HandleFunc("POST /tools-settings/backups/destinations", s.handleServerBackupSaveDestination)
 	mux.HandleFunc("POST /tools-settings/backups/destinations/delete", s.handleServerBackupDeleteDestination)
 	mux.HandleFunc("POST /tools-settings/backups/destinations/test", s.handleServerBackupTestDestination)
@@ -45,7 +48,8 @@ func (s *Server) serverBackups(w http.ResponseWriter) (serverBackupService, bool
 }
 
 func (s *Server) handleServerBackupStatus(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	service, ok := s.serverBackups(w)
@@ -67,6 +71,13 @@ func (s *Server) handleServerBackupStatus(w http.ResponseWriter, r *http.Request
 		writeSPAError(w, http.StatusServiceUnavailable, "Cannot read the archive key. Check the server secret store and keyring.")
 		return
 	}
+	var schedules []provision.IncrementalSchedule
+	if inc, ready := s.phase6.(incrementalBackupManager); ready && !r.URL.Query().Has("support_customer_id") {
+		schedules, err = inc.IncrementalSchedules(r.Context(), actor)
+		if err != nil {
+			schedules = nil
+		}
+	}
 	state, guidance := serveradmin.RecoveryStatus(destinations, keyPresent, time.Now())
 	w.Header().Set("Cache-Control", "no-store")
 	writeSPAJSON(w, http.StatusOK, map[string]any{
@@ -75,7 +86,7 @@ func (s *Server) handleServerBackupStatus(w http.ResponseWriter, r *http.Request
 		"key_fingerprint": fingerprint,
 		"destinations":    destinations,
 		"backups":         backups,
-		"smtp_configured": s.smtpConfigured,
+		"smtp_configured": s.smtpConfigured, "incremental": schedules,
 	})
 }
 
@@ -267,4 +278,37 @@ func (s *Server) handleServerBackupKeyInit(w http.ResponseWriter, r *http.Reques
 		"key": encoded, "fingerprint": fingerprint,
 		"notice": "Store this key offline now; it is shown exactly once and archives cannot be restored without it.",
 	})
+}
+
+type incrementalBackupManager interface {
+	IncrementalSchedules(context.Context, auth.SessionUser) ([]provision.IncrementalSchedule, error)
+	ChangeIncremental(context.Context, auth.SessionUser, provision.IncrementalChange) error
+}
+
+func (s *Server) handleIncrementalBackup(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	manager, ok := s.phase6.(incrementalBackupManager)
+	if !ok || r.URL.RawQuery != "" {
+		writeSPAError(w, 404, "Incremental backups are unavailable.")
+		return
+	}
+	if !s.sessions.RecentlyAuthenticated(actor, 10*time.Minute) {
+		writeSPAError(w, 428, "Administrator authentication required.")
+		return
+	}
+	var input provision.IncrementalChange
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF {
+		writeSPAError(w, 400, "Check the selected schedule.")
+		return
+	}
+	if err := manager.ChangeIncremental(r.Context(), actor, input); err != nil {
+		writeSPAError(w, 409, "Refresh the schedule. Check site status, plan permissions and repository limits before retrying.")
+		return
+	}
+	writeSPAJSON(w, 200, map[string]bool{"ok": true})
 }

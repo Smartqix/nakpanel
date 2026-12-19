@@ -344,6 +344,7 @@ type SiteResourceLimits struct {
 	CacheTTLSeconds         int         `json:"cache_ttl_seconds,omitempty"`
 	ConnectTimeoutSeconds   int         `json:"connect_timeout_seconds,omitempty"`
 	ReadTimeoutSeconds      int         `json:"read_timeout_seconds,omitempty"`
+	RequestFilter           string      `json:"request_filter,omitempty"`
 	SecurityHeaderPreset    string      `json:"security_header_preset,omitempty"`
 	IndexFiles              string      `json:"index_files,omitempty"`
 	PreferredDomain         string      `json:"preferred_domain,omitempty"`
@@ -391,14 +392,15 @@ const (
 )
 
 type IssueCertReq struct {
-	ReuseExisting bool               `json:"reuse_existing,omitempty"`
-	SiteID        int64              `json:"site_id,omitempty"`
-	Username      string             `json:"username"`
-	Domain        string             `json:"domain"`
-	PHPVersion    string             `json:"php_version"`
-	Issuer        CertIssuer         `json:"issuer"`
-	SharedAccount bool               `json:"shared_account,omitempty"`
-	Limits        SiteResourceLimits `json:"limits"`
+	WildcardAllowed bool               `json:"wildcard_allowed,omitempty"`
+	ReuseExisting   bool               `json:"reuse_existing,omitempty"`
+	SiteID          int64              `json:"site_id,omitempty"`
+	Username        string             `json:"username"`
+	Domain          string             `json:"domain"`
+	PHPVersion      string             `json:"php_version"`
+	Issuer          CertIssuer         `json:"issuer"`
+	SharedAccount   bool               `json:"shared_account,omitempty"`
+	Limits          SiteResourceLimits `json:"limits"`
 }
 
 type IssueCertResult struct {
@@ -484,6 +486,7 @@ type ProviderScope struct {
 
 type Reseller struct {
 	PanelBrand  string    `json:"panel_brand,omitempty"`
+	PanelTheme  string    `json:"panel_theme,omitempty"`
 	ID          int64     `json:"id"`
 	LoginUserID int64     `json:"login_user_id"`
 	Email       string    `json:"email"`
@@ -1089,6 +1092,7 @@ type ConfigureWebmailResult struct {
 }
 
 type ConfigureDNSZoneReq struct {
+	DNSSEC            bool           `json:"dnssec,omitempty"`
 	SiteID            int64          `json:"site_id,omitempty"`
 	SubscriptionID    int64          `json:"subscription_id,omitempty"`
 	ZoneID            int64          `json:"zone_id,omitempty"`

@@ -268,6 +268,8 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 					view.SupportCustomerID = 88
 				}
 				workspace.NativeReserved = true
+				workspace.Policy.Permissions.NodeJS = true
+				workspace.Policy.Permissions.Python = true
 				workspace.Application.HostingMode = types.PHPHostingModeClassic
 				workspace.Policy.Resources = types.HostingResourcePolicy{CPUPercent: 100, MemoryMB: 512, MaxTasks: 64}
 				if actor.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {

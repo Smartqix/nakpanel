@@ -127,6 +127,10 @@ func (m *Manager) QueueOperation(ctx context.Context, actor auth.SessionUser, si
 	if err != nil {
 		return Operation{}, err
 	}
+	return m.queueAuthorizedOperation(ctx, actor, identity, input)
+}
+
+func (m *Manager) queueAuthorizedOperation(ctx context.Context, actor auth.SessionUser, identity SiteIdentity, input OperationInput) (Operation, error) {
 	instance, operation, err := m.store.ReserveOperation(ctx, actor.ID, identity, input)
 	if err != nil {
 		return Operation{}, err

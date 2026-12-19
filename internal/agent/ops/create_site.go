@@ -334,6 +334,20 @@ func renderNginxServerControls(plan SitePlan) string {
 	// Enforce this before nested PHP locations can override the
 	// outer hidden-file regex. The challenge location validates its own tokens.
 	lines := []string{`    if ($uri ~ "^/(?![.]well-known/acme-challenge/[A-Za-z0-9_-]+$)(?:[^/]+/)*[.]") { return 403; }`}
+	// Server rewrite phase applies before PHP, static and proxy locations.
+	// Use fixed rules only. The plan never supplies nginx expressions.
+	if types.RequestFilterStrength(plan.Limits.RequestFilter) > 0 {
+		lines = append(lines,
+			`    if ($request_method ~* "^(TRACE|TRACK|CONNECT)$") { return 405; }`,
+			`    if ($uri ~* "/(?:wp-config[.]php|composer[.](?:json|lock)|auth[.]json|phpunit[.]xml)(?:[./~]|$)") { return 403; }`,
+			`    if ($uri ~* "[.](?:sql|sqlite|sqlite3|bak|old|orig|swp)(?:[.](?:gz|xz|zip))?$") { return 403; }`,
+			`    if ($uri ~* "^/wp-content/uploads/.*[.](?:php[0-9]*|phtml|phar)(?:[./]|$)") { return 403; }`)
+	}
+	if plan.Limits.RequestFilter == "strict" {
+		lines = append(lines,
+			`    if ($request_method !~ "^(GET|HEAD|POST|OPTIONS)$") { return 405; }`,
+			`    if ($uri ~* "^/(?:xmlrpc[.]php|vendor|storage/logs)(?:/|$)") { return 403; }`)
+	}
 	if plan.SiteID > 0 {
 		lines = append(lines, "    include "+plan.NginxProtectedConfig+";")
 	}

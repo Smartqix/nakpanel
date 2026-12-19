@@ -350,3 +350,37 @@ func TestWordPressSupportViewKeepsScopedMutationContext(t *testing.T) {
 		t.Fatalf("cross-customer support mutation = %d call=%q", rec.Code, service.called)
 	}
 }
+
+func (f *fakeWordPressService) SetUpdatePolicy(_ context.Context, actor auth.SessionUser, siteID int64, mode string) error {
+	f.called, f.actor, f.siteID = "policy-"+mode, actor, siteID
+	return f.err
+}
+
+func TestWordPressPolicyRequiresExplicitValidConfirmation(t *testing.T) {
+	service := &fakeWordPressService{}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{WordPress: service})
+	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
+	for _, tc := range []struct {
+		body   string
+		code   int
+		action string
+	}{
+		{"update_policy=maintenance", 400, ""},
+		{"confirm=update_policy&update_policy=all", 400, ""},
+		{"confirm=update_policy&update_policy=maintenance&update_policy=manual", 400, ""},
+		{"confirm=update_policy&update_policy=maintenance&version=7.1", 400, ""},
+		{"confirm=update_policy&update_policy=maintenance", 200, "policy-maintenance"},
+		{"confirm=update_policy&update_policy=manual", 200, "policy-manual"},
+	} {
+		service.called = ""
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/wordpress/operations", strings.NewReader("action=update_policy&"+tc.body))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-Nakpanel-SPA", "true")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.code || service.called != tc.action {
+			t.Errorf("%s status %d action %q", tc.body, rec.Code, service.called)
+		}
+	}
+}

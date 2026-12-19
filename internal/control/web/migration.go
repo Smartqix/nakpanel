@@ -10,14 +10,17 @@ import (
 	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/migration"
 	"github.com/nakroteck/nakpanel/internal/site"
 )
 
 // MigrationPreview only consumes an operator's sanitized inventory. Parsing the
 // whole batch before displaying actions prevents partial imports on malformed CSV.
 type MigrationPreview struct {
-	Source, Error string
-	Rows          []MigrationRow
+	Source, Error, Draft string
+	Imported             bool
+	Held                 []migration.Row
+	Rows                 []MigrationRow
 }
 type MigrationRow struct {
 	Domain, PHP, Database, Mail, Reason, URL string
@@ -26,9 +29,9 @@ type MigrationRow struct {
 
 func PreviewMigration(source, input string, d dashboard.Data) MigrationPreview {
 	out := MigrationPreview{Source: source}
-	reject := func(msg string) MigrationPreview { return MigrationPreview{Error: msg} }
+	reject := func(msg string) MigrationPreview { return MigrationPreview{Source: out.Source, Error: msg} }
 	if source != "Plesk" && source != "cPanel" {
-		return reject("Select Plesk or cPanel.")
+		return MigrationPreview{Error: "Select Plesk or cPanel."}
 	}
 	if len(input) > 65536 {
 		return reject("Split this inventory into batches of up to 64 KiB.")
@@ -42,6 +45,7 @@ func PreviewMigration(source, input string, d dashboard.Data) MigrationPreview {
 	for _, rt := range d.Capabilities.PHPRuntimes {
 		runtimes[rt.Version] = rt.Ready
 	}
+	var draft strings.Builder
 	reader := csv.NewReader(strings.NewReader(input))
 	reader.FieldsPerRecord = 4
 	for {
@@ -56,11 +60,14 @@ func PreviewMigration(source, input string, d dashboard.Data) MigrationPreview {
 			rec[i] = strings.TrimSpace(strings.ToLower(rec[i]))
 		}
 		r := MigrationRow{Domain: rec[0], PHP: rec[1], Database: rec[2], Mail: rec[3]}
-		if site.ValidateDomain(r.Domain) != nil || net.ParseIP(r.Domain) != nil || seen[r.Domain] || len(r.PHP) > 12 || len(r.Database) > 30 || len(r.Mail) > 20 {
+		if site.ValidateDomain(r.Domain) != nil || net.ParseIP(r.Domain) != nil || seen[r.Domain] || !migration.ValidSettings(r.PHP, r.Database, r.Mail, true) {
 			return reject("Check row " + strconv.Itoa(len(out.Rows)+1) + ". Use a unique domain and short values without URLs or credentials.")
 		}
+		draft.WriteString(strings.Join(rec, ",") + "\n")
 		seen[r.Domain] = true
 		switch {
+		case r.PHP == "review" || r.Database == "review" || r.Mail == "review":
+			r.Reason = "Replace each review value with a confirmed source setting and check again."
 		case domains[r.Domain] > 0:
 			r.Existing = true
 			r.Reason = "Already hosted. Review the target and its backups before copying any data."
@@ -85,5 +92,38 @@ func PreviewMigration(source, input string, d dashboard.Data) MigrationPreview {
 	if len(out.Rows) == 0 {
 		return reject("Enter at least one inventory row.")
 	}
+	out.Draft = draft.String()
+	return out
+}
+
+// File exports do not establish database and mail choices. Present a safe
+// draft for operator review and keep suspended or non-hosted sites separate.
+func PreviewMigrationMetadata(source string, data []byte, d dashboard.Data) MigrationPreview {
+	report, err := migration.Parse(source, data)
+	if err != nil {
+		return MigrationPreview{Source: source, Error: "Cannot read the export. " + err.Error() + "."}
+	}
+	var held []migration.Row
+	review := migration.Inventory{Source: report.Source}
+	for _, row := range report.Rows {
+		if row.Hold != "" {
+			held = append(held, row)
+			continue
+		}
+		review.Rows = append(review.Rows, row)
+	}
+	out := MigrationPreview{Source: report.Source}
+	if len(review.Rows) > 0 {
+		csv, err := review.Output("csv")
+		if err != nil {
+			return MigrationPreview{Source: report.Source, Error: "Could not prepare inventory."}
+		}
+		out = PreviewMigration(report.Source, string(csv), d)
+		if out.Error != "" {
+			return out
+		}
+	}
+	out.Held = held
+	out.Imported = true
 	return out
 }

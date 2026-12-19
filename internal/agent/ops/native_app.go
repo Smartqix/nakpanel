@@ -19,7 +19,7 @@ func (s nativeState) plan(a types.EnsureSubscriptionAccountReq) (nativeapp.Plan,
 }
 
 func (s nativeState) status(enabled bool) types.NativeStatus {
-	return types.NativeStatus{Enabled: enabled, Revision: s.Revision, Running: s.Running, ReleaseID: s.Current.ID, PreviousID: s.Previous.ID, Runtime: string(s.Current.Runtime), Packaged: s.Current.PackageSHA256 != ""}
+	return types.NativeStatus{Enabled: enabled, Revision: s.Revision, Running: s.Running, ReleaseID: s.Current.ID, PreviousID: s.Previous.ID, PreviousRuntime: string(s.Previous.Runtime), Runtime: string(s.Current.Runtime), Packaged: s.Current.PackageSHA256 != ""}
 }
 
 // A different generation, disabled vhost or intervening reconciliation must

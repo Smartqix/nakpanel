@@ -115,6 +115,7 @@ func typedSitePolicyPatch(r *http.Request, phpOnly bool) (json.RawMessage, error
 			"connect_timeout_seconds": numbers["site_connect_timeout"],
 			"read_timeout_seconds":    numbers["site_read_timeout"],
 			"security_header_preset":  strings.TrimSpace(r.Form.Get("site_security_headers")),
+			"request_filter":          strings.TrimSpace(r.Form.Get("site_request_filter")),
 			"allowed_cidrs":           cidrs,
 			"error_document_404":      strings.TrimSpace(r.Form.Get("site_error_document_404")),
 			"error_document_50x":      strings.TrimSpace(r.Form.Get("site_error_document_50x")),

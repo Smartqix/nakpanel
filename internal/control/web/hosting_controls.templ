@@ -1,0 +1,74 @@
+package web
+
+import "github.com/nakroteck/nakpanel/internal/control/dashboard"
+
+templ requestFilterField(name, selected string) {
+ <label>Website request filter
+ <select name={name}>
+ <option value="off" selected?={selected=="" || selected=="off"}>Off</option>
+ <option value="standard" selected?={selected=="standard"}>Standard · protect sensitive paths</option>
+ <option value="strict" selected?={selected=="strict"}>Strict · restrict methods and XML-RPC</option>
+ </select>
+ <span class="np-form-help">Strict allows GET, HEAD, POST and OPTIONS only. Check API clients before enabling.</span>
+ </label>
+}
+
+templ hostingAccess(enabled bool) {
+ if enabled {
+ @tonePill("Allowed","ok")
+ } else {
+ <span class="np-muted">Off</span>
+ }
+}
+
+templ hostingControls(data dashboard.Data) {
+ <div class="np-settings-focus-head">
+ <div><h1 id="settings-focus-title">Hosting controls</h1><p>Review what each plan allows. Locked and custom subscriptions can differ from plan defaults.</p></div>
+ <a class="np-primary-link" href="/service-plans/new">@icon("plus")<span>Create plan</span></a>
+ </div>
+ if data.PlanLoadError!="" {
+ <p class="np-notice" role="alert">Service plans could not be loaded. Try again before changing permissions.</p>
+ } else if len(data.Plans)==0 {
+ <p class="np-empty">Create a hosting plan to assign services.</p>
+ } else {
+ <section class="np-panel">
+ <div class="np-table-wrap"><table class="np-table">
+ <thead><tr><th scope="col">Service plan</th><th scope="col">Node.js</th><th scope="col">Python</th><th scope="col">WordPress updates</th><th scope="col">Incremental backups</th><th scope="col">Wildcard TLS</th><th scope="col">DNSSEC</th><th scope="col">Request filter</th></tr></thead>
+ <tbody>
+ for _,plan:=range data.Plans {
+ {{ policy := plan.HostingPolicy }}
+ <tr>
+ <td data-label="Service plan"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=services")}>{plan.Name}</a></td>
+ <td data-label="Node.js">@hostingAccess(policy.Permissions.NodeJS)</td>
+ <td data-label="Python">@hostingAccess(policy.Permissions.Python)</td>
+ <td data-label="WordPress updates">@hostingAccess(policy.Permissions.WordPressAutoUpdates)</td>
+ <td data-label="Incremental backups">@hostingAccess(policy.Permissions.IncrementalBackups)</td>
+ <td data-label="Wildcard TLS">@hostingAccess(policy.Permissions.WildcardTLS && policy.Permissions.TLS)</td>
+ <td data-label="DNSSEC"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=defaults")}>@hostingAccess(policy.DNS.DNSSEC && policy.DNS.Enabled && policy.Permissions.DNS)</a></td>
+ <td data-label="Request filter"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=advanced")}>
+ switch policy.Web.RequestFilter {
+ case "standard":
+ Standard
+ case "strict":
+ Strict
+ default:
+ Off
+ }
+ </a></td></tr>
+ }
+ </tbody></table></div>
+ </section>
+ }
+ <section class="np-panel" id="filter"><div class="np-card-body">
+ <h2>Website request filtering</h2>
+ <p>Standard blocks sensitive configuration, database dumps, script requests in WordPress uploads and uncommon proxy methods. Strict also blocks XML-RPC, vendor paths and methods outside GET, HEAD, POST and OPTIONS.</p>
+ <p>Set the minimum under Advanced in a service plan. A website can use a stronger filter in Web Server settings. These nginx rules inspect methods and paths only.</p>
+ <div class="np-row-actions"><a class="np-secondary-link" href="/sites">Choose website</a><a class="np-secondary-link" href="/tools-settings/security#malware">Scan website files</a></div>
+ </div></section>
+ <section class="np-panel"><div class="np-card-body">
+ <h2>Service prerequisites</h2>
+ <p>DNSSEC signing is enabled per primary zone in DNS settings. Wildcard certificates also require a site-specific DNS challenge key on the server. Review coverage in SSL/TLS before changing a plan.</p>
+ <p>Server operators enable native hosting before publishing apps. WordPress updates need a recovery point. Incremental backups require a separate provider repository.</p>
+ <div class="np-row-actions"><a class="np-secondary-link" href="/tools-settings/components">Check components</a><a class="np-secondary-link" href="/tools-settings/backups">Manage backups</a><a class="np-secondary-link" href="/service-plans?type=reseller">Reseller plans</a></div>
+ </div></section>
+}

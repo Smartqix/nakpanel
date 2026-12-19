@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/types"
@@ -20,7 +21,11 @@ import (
 const (
 	maxMailQueueResponseBytes = 4 << 20
 	maxMailQueueRead          = 200
+	// Reserve headroom for the agent response envelope and array delimiters.
+	maxQueueMetadataBytes = maxMailQueueResponseBytes - (16 << 10)
 )
+
+var errQueuePageTooLarge = errors.New("Stalwart queue response exceeded the configured limit")
 
 var stalwartQueueIDRE = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 
@@ -56,47 +61,77 @@ func (p *MailProvisioner) QueryMailQueue(ctx context.Context, req types.MailQueu
 		return types.MailQueueQueryResult{}, err
 	}
 
-	query := url.Values{"values": {"1"}, "limit": {strconv.Itoa(maxMailQueueRead)}, "max-total": {"201"}}
+	query := url.Values{"values": {"1"}, "max-total": {"201"}}
 	if req.SenderDomain != "" {
 		query.Set("from", req.SenderDomain)
 	}
 	if req.RecipientDomain != "" {
 		query.Set("to", req.RecipientDomain)
 	}
-	if req.OlderThanMins > 0 {
-		query.Set("before", time.Now().UTC().Add(-time.Duration(req.OlderThanMins)*time.Minute).Format(time.RFC3339))
+	// Stalwart v0.11.8's "before" filters the next delivery attempt,
+	// not message age. Compare created timestamps locally after decoding.
+	// For high-recipient queues try smaller pages under the same deadline.
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	var body []byte
+	var err error
+	pageSize := maxMailQueueRead
+	for _, size := range []int{maxMailQueueRead, 25, 1} {
+		pageSize = size
+		query.Set("limit", strconv.Itoa(size))
+		body, err = p.stalwartAdminGET(ctx, "/api/queue/messages?"+query.Encode(), maxMailQueueResponseBytes)
+		if !errors.Is(err, errQueuePageTooLarge) {
+			break
+		}
 	}
-
-	body, err := p.stalwartAdminGET(ctx, "/api/queue/messages?"+query.Encode())
 	if err != nil {
 		return types.MailQueueQueryResult{}, err
 	}
 	var payload struct {
 		Data struct {
 			Items []stalwartQueueMessage `json:"items"`
-			Total int                    `json:"total"`
+			Total *int                   `json:"total"`
 		} `json:"data"`
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(body)))
-	decoder.UseNumber()
-	if err := decoder.Decode(&payload); err != nil {
+	if err := json.Unmarshal(body, &payload); err != nil {
 		return types.MailQueueQueryResult{}, fmt.Errorf("decode Stalwart queue metadata: %w", err)
 	}
 
+	if payload.Data.Items == nil || (payload.Data.Total != nil && *payload.Data.Total < len(payload.Data.Items)) {
+		return types.MailQueueQueryResult{}, errors.New("incomplete Stalwart queue metadata")
+	}
 	result := types.MailQueueQueryResult{
 		Messages:  make([]types.MailQueueMessage, 0, min(req.Limit, len(payload.Data.Items))),
-		Truncated: payload.Data.Total > len(payload.Data.Items),
+		Truncated: pageSize != maxMailQueueRead || (payload.Data.Total != nil && *payload.Data.Total > len(payload.Data.Items)),
 		CheckedAt: time.Now().UTC(),
 	}
+	remaining := maxQueueMetadataBytes
 	for _, raw := range payload.Data.Items {
+		if _, err := strconv.ParseUint(raw.ID.String(), 10, 64); err != nil || !stalwartQueueIDRE.MatchString(raw.ID.String()) {
+			return types.MailQueueQueryResult{}, errors.New("missing Stalwart queue message id")
+		}
 		message := normalizeStalwartQueueMessage(raw)
 		if !mailQueueMessageMatches(message, req) {
 			continue
 		}
 		if len(result.Messages) == req.Limit {
 			result.Truncated = true
-			continue
+			break
 		}
+		// JSON escaping and normalized domain fields can expand on the RPC
+		// hop. Never return a partial recipient list as a complete message.
+		encoded, err := json.Marshal(message)
+		if err != nil {
+			return types.MailQueueQueryResult{}, err
+		}
+		if len(encoded) > remaining {
+			if len(result.Messages) == 0 {
+				return types.MailQueueQueryResult{}, errQueuePageTooLarge
+			}
+			result.Truncated = true
+			break
+		}
+		remaining -= len(encoded)
 		result.Messages = append(result.Messages, message)
 	}
 	result.Total = len(result.Messages)
@@ -111,26 +146,35 @@ func (p *MailProvisioner) InspectQueuedMail(ctx context.Context, req types.Inspe
 	if _, err := strconv.ParseUint(req.MessageID, 10, 64); err != nil {
 		return types.MailQueueMessage{}, errors.New("queued mail id is invalid")
 	}
-	body, err := p.stalwartAdminGET(ctx, "/api/queue/messages/"+req.MessageID)
+	body, err := p.stalwartAdminGET(ctx, "/api/queue/messages/"+req.MessageID, maxMailQueueResponseBytes)
 	if err != nil {
 		return types.MailQueueMessage{}, err
 	}
 	var payload struct {
 		Data stalwartQueueMessage `json:"data"`
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(body)))
-	decoder.UseNumber()
-	if err := decoder.Decode(&payload); err != nil {
+	if err := json.Unmarshal(body, &payload); err != nil {
 		return types.MailQueueMessage{}, fmt.Errorf("decode Stalwart queued message metadata: %w", err)
 	}
-	result := normalizeStalwartQueueMessage(payload.Data)
-	if result.ID == "" {
-		result.ID = req.MessageID
+	if payload.Data.ID.String() != req.MessageID {
+		return types.MailQueueMessage{}, errors.New("mismatched Stalwart queue message id")
 	}
-	return result, nil
+	message := normalizeStalwartQueueMessage(payload.Data)
+	encoded, err := json.Marshal(message)
+	if err != nil {
+		return types.MailQueueMessage{}, err
+	}
+	if len(encoded) > maxQueueMetadataBytes {
+		return types.MailQueueMessage{}, errQueuePageTooLarge
+	}
+	return message, nil
 }
 
-func (p *MailProvisioner) stalwartAdminGET(ctx context.Context, path string) ([]byte, error) {
+// A service reload can briefly refuse a connection or interrupt a read.
+// Retry only idempotent queue reads and share one deadline across attempts.
+func (p *MailProvisioner) stalwartAdminGET(ctx context.Context, path string, limit int64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
 	secret, err := os.ReadFile(p.adminSecretPath)
 	if err != nil {
 		return nil, fmt.Errorf("read Stalwart admin secret: %w", err)
@@ -140,20 +184,56 @@ func (p *MailProvisioner) stalwartAdminGET(ctx context.Context, path string) ([]
 		return nil, err
 	}
 	request.SetBasicAuth("admin", strings.TrimSpace(string(secret)))
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		body, err := p.readStalwartQueue(request.Clone(ctx), limit)
+		if err == nil {
+			return body, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !errors.Is(err, types.ErrMailQueueUnavailable) && !errors.Is(err, syscall.ECONNREFUSED) &&
+			!errors.Is(err, syscall.ECONNRESET) && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+			return nil, err
+		}
+		if attempt != 0 {
+			return nil, types.ErrMailQueueUnavailable
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
+func (p *MailProvisioner) readStalwartQueue(request *http.Request, limit int64) ([]byte, error) {
 	response, err := p.httpClient.Do(request)
 	if err != nil {
 		return nil, fmt.Errorf("query Stalwart mail queue: %w", err)
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxMailQueueResponseBytes+1))
+	switch response.StatusCode {
+	case http.StatusOK:
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return nil, types.ErrMailQueueUnavailable
+	case http.StatusNotFound:
+		if strings.HasPrefix(request.URL.Path, "/api/queue/messages/") {
+			return nil, types.ErrQueuedMailMissing
+		}
+		fallthrough
+	default:
+		return nil, fmt.Errorf("Stalwart queue query failed: status %d", response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(body) > maxMailQueueResponseBytes {
-		return nil, errors.New("Stalwart queue response exceeded the configured limit")
-	}
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Stalwart queue query failed: status %d", response.StatusCode)
+	if int64(len(body)) > limit {
+		return nil, errQueuePageTooLarge
 	}
 	return body, nil
 }

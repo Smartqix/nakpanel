@@ -20,6 +20,10 @@ The native route preserves TLS, redirects, ACME, request limits, address rules a
 
 ## Multi-file packages (Phase 11.3)
 
+Use **Check ZIP and dependencies** before **Deploy ZIP**. The panel validates the archive and reads bounded metadata in memory. It does not publish files, run scripts, install code or send the ZIP to the agent. Changing the runtime or file clears the report. The review is advisory. Deployment repeats the required archive validation in the panel and agent.
+
+For Node, the report counts direct dependencies from a root package.json and looks for bundled package metadata or an index.js entry under node_modules. It flags missing bundles, absent package-lock.json and package scripts. Use a local build environment to review the full dependency tree and test compatible versions. For Python, requirements.txt is checked for simple name==version pins and other non-comment lines. The report does not resolve dependencies, verify checksums or prove imports work. Keep private registry URLs and credentials outside the package.
+
 Put `app.mjs` for Node.js or `app.py` for Python directly at the ZIP root. A parent folder around the application will cause validation to fail. Include only files the application needs. Build and review any local dependencies before upload. Node can import a module using `import './lib/server.mjs'`. For Python, isolated mode omits the working directory from module lookup. To load a bundled `lib/server.py`, use this `app.py`.
 
 ```python

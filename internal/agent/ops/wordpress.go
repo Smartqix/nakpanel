@@ -140,6 +140,9 @@ func (p *WordPressProvisioner) RunWordPress(ctx context.Context, req types.WordP
 		return types.WordPressOperationResult{}, fmt.Errorf("refresh WordPress state after %s: %w", req.Action, err)
 	}
 	result.Inventory, result.Security = observed.Inventory, observed.Security
+	if req.Action == types.WordPressActionUpdate && req.RequestedVersion != "" && !pinnedUpdateVerified(req, result) {
+		return types.WordPressOperationResult{}, errors.New("component verification failed. Check WordPress and review the recovery backup")
+	}
 	if req.Action.NeedsRecoveryPoint() && req.Action != types.WordPressActionUpdate && !componentChangeVerified(req, result) {
 		return types.WordPressOperationResult{}, errors.New("WordPress verification failed after the change. Check the installation and its recovery point")
 	}
@@ -691,6 +694,9 @@ func (p *WordPressProvisioner) UpdateWordPress(ctx context.Context, req types.Wo
 		return types.WordPressOperationResult{}, err
 	}
 	var args []string
+	if req.RequestedVersion != "" && req.TargetType != types.WordPressTargetPlugin && req.TargetType != types.WordPressTargetTheme {
+		return types.WordPressOperationResult{}, errors.New("pinned WordPress updates require a plugin or theme")
+	}
 	switch req.TargetType {
 	case types.WordPressTargetCore:
 		if req.TargetSlug != "" {
@@ -702,6 +708,19 @@ func (p *WordPressProvisioner) UpdateWordPress(ctx context.Context, req types.Wo
 			return types.WordPressOperationResult{}, errors.New("invalid WordPress component slug")
 		}
 		args = []string{string(req.TargetType), "update", req.TargetSlug}
+		if req.RequestedVersion != "" {
+			if !req.Site.Policy.Permissions.WordPressAutoUpdates || !req.Site.Policy.Permissions.Backups || !req.Site.Policy.Backups.Enabled {
+				return types.WordPressOperationResult{}, errors.New("automatic WordPress updates disabled")
+			}
+			items, err := p.componentList(ctx, req.Site, string(req.TargetType))
+			if err != nil {
+				return types.WordPressOperationResult{}, err
+			}
+			if !pinnedUpdateAvailable(req, items) {
+				return types.WordPressOperationResult{}, errors.New("WordPress update changed. Refresh inventory before retrying")
+			}
+			args = append(args, "--version="+req.RequestedVersion)
+		}
 	case types.WordPressTargetAll:
 		if req.TargetSlug != "" {
 			return types.WordPressOperationResult{}, errors.New("all update does not accept a slug")

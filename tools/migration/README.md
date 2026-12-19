@@ -2,6 +2,12 @@
 
 This operator tool converts a local, reviewed metadata export into the four columns accepted by **Tools & Settings → Migration**. It has no network client and performs no provisioning, data transfer, DNS changes or archive extraction. Keep the source and generated inventory in a private directory outside Git.
 
+## Upload metadata in the panel
+
+In **Tools & Settings → Migration**, select the provider, attach one reviewed XML or JSON file, leave CSV blank and choose **Check inventory**. The administrator-only upload uses the same parser as the CLI. The raw file stays in memory for this request. The draft contains only eligible domains and recognized configuration labels. The page shows excluded sites separately with the reason. Resolve these at the source before exporting again.
+
+Replace every `review` value in the draft, or remove uncertain rows. Check the inventory again. The panel evaluates each destination against its loaded domains and PHP runtimes. Review the selected subscription before creating a website. A file preview never starts an import job or changes DNS. To keep source metadata off the panel, run the local CLI instead and submit only its reviewed CSV.
+
 ## Choose an export
 
 Use plain UTF-8 files. Each batch accepts one provider and up to 100 websites, with a 4 MiB limit per input file. Supply only the fields described below. Exclude passwords, API credentials, usernames, paths, customer details and mail content. Use smaller batches for large inventories.
@@ -35,7 +41,8 @@ Paste the CSV into **Migration** and choose the matching provider. Unreviewed do
 ## Verify
 
 ```sh
-go test ./tools/migration
+go test ./tools/migration ./internal/control/migration
+go test ./internal/control/http ./internal/control/web -run Migration
 ```
 
 Tests feed both providers’ output into Nakpanel’s actual migration preview. They use synthetic XML and JSON fixtures and require no customer records or source servers.

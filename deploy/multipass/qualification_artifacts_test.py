@@ -42,6 +42,7 @@ class QualificationArtifacts(unittest.TestCase):
         files = {'VERSION': b'1.2.3\n', 'go.mod': b'module example\n', 'go.sum': b'fixture\n', 'Makefile': b'goose-up:\n', 'migrations/00001.sql': b'-- fixture\n', 'deploy/install/install.sh': b'#!/bin/sh\n'}
         pin = (Path(__file__).resolve().parents[1]/'release/GO_VERSION').read_bytes()
         files['deploy/release/GO_VERSION'] = pin
+        files.update({'tools/backup/'+name: b'fixture' for name in ('README.md', 'scheduled.py', 'site_snapshots.py', 'nakpanel-incremental@.service', 'nakpanel-incremental@.timer')})
         files.update({'bin/' + name: elf for name in ['panel', 'agent', 'panelctl']})
         for name, data in files.items():
             path = self.bundle / name

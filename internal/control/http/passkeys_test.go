@@ -78,7 +78,7 @@ func passkeyFixture(t *testing.T) (*Server, *sql.DB) {
 	_, err = db.Exec(`
  CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,email TEXT,role TEXT,password_hash TEXT, login_disabled BOOLEAN DEFAULT false,created_at TIMESTAMPTZ DEFAULT now(),updated_at TIMESTAMPTZ DEFAULT now());
  CREATE TEMP TABLE customers(login_user_id BIGINT,status TEXT,reseller_id bigint);
- CREATE TEMP TABLE reseller_accounts(id BIGINT,login_user_id BIGINT,status TEXT,panel_brand text);
+ CREATE TEMP TABLE reseller_accounts(id BIGINT,login_user_id BIGINT,status TEXT,panel_brand text,panel_theme text);
  CREATE TEMP TABLE reseller_subscriptions(reseller_id BIGINT,status TEXT);
  CREATE TEMP TABLE sessions(id BIGSERIAL PRIMARY KEY,user_id BIGINT,token_hash TEXT UNIQUE,ip_address TEXT,user_agent TEXT,created_at TIMESTAMPTZ DEFAULT now(),expires_at TIMESTAMPTZ,authenticated_at TIMESTAMPTZ DEFAULT now(),last_seen_at TIMESTAMPTZ DEFAULT now(),revoked_at TIMESTAMPTZ,revoked_reason TEXT);
  CREATE TEMP TABLE login_attempts(email TEXT,ip_address TEXT,stage TEXT CHECK(stage IN ('password','totp','recovery')),succeeded BOOLEAN,attempted_at TIMESTAMPTZ DEFAULT now());

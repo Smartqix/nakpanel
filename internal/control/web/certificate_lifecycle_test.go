@@ -44,7 +44,7 @@ func TestCertificateRecoveryScopeAndBlockers(t *testing.T) {
 	view := WorkspaceView{SupportCustomerID: 88, CSRFToken: "fixture"}
 	render := func() string {
 		var out bytes.Buffer
-		if err := domainSSL(actor, site, sub, actions, view).Render(context.Background(), &out); err != nil {
+		if err := domainSSL(actor, site, nil, sub, actions, view).Render(context.Background(), &out); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()

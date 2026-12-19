@@ -208,6 +208,11 @@ func (loaded loadedOperation) validate() error {
 			return errDependencyPending
 		}
 	}
+	if loaded.operation.Automatic() {
+		if err := automaticPreflight(loaded, time.Now()); err != nil {
+			return err
+		}
+	}
 	if loaded.operation.Kind.NeedsRecoveryPoint() {
 		if loaded.operation.Kind != types.WordPressActionUpdate && loaded.operation.Status == "running" {
 			return errors.New("previous WordPress action may have completed, refresh the installation before retrying")
@@ -259,6 +264,11 @@ func (w *OperationWorker) Work(ctx context.Context, job *river.Job[OperationArgs
 	if w.agent == nil {
 		return w.fail(ctx, job, loaded, errors.New("WordPress agent is unavailable"))
 	}
+	if loaded.operation.Automatic() {
+		if err = w.store.checkAutomaticActor(ctx, loaded); err != nil {
+			return w.fail(ctx, job, loaded, err)
+		}
+	}
 	claimed, err := w.store.markRunning(ctx, job.Args)
 	if err != nil || !claimed {
 		return err
@@ -281,6 +291,9 @@ func (w *OperationWorker) Work(ctx context.Context, job *river.Job[OperationArgs
 	}
 	if err = w.store.completeOperation(ctx, loaded, result); err != nil {
 		return err
+	}
+	if job.Args.ScheduledRefresh && loaded.operation.Kind == types.WordPressActionRefresh {
+		w.store.scheduleMaintenance(ctx, loaded, result)
 	}
 	return nil
 }
@@ -374,7 +387,7 @@ func (w *OperationWorker) fail(ctx context.Context, job *river.Job[OperationArgs
 	if errors.Is(cause, errDependencyPending) {
 		return river.JobSnooze(wordpressDependencyPollInterval)
 	}
-	terminal := terminalError(cause) || finalAttempt(job) || (loaded.operation.Kind.NeedsRecoveryPoint() && loaded.operation.Kind != types.WordPressActionUpdate)
+	terminal := loaded.operation.Automatic() || terminalError(cause) || finalAttempt(job) || (loaded.operation.Kind.NeedsRecoveryPoint() && loaded.operation.Kind != types.WordPressActionUpdate)
 	if terminal && w.store != nil {
 		if err := w.store.failOperation(ctx, job.Args, loaded, cause); err != nil {
 			return errors.Join(cause, err)
@@ -533,7 +546,7 @@ WHERE id=$1 AND instance_id=$2 AND desired_revision=$3 AND status='running'`,
 	if affected, _ := operationResult.RowsAffected(); affected != 1 {
 		return ErrBusy
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE wordpress_instances SET database_id=NULL,database_managed=false,
+	if _, err = tx.ExecContext(ctx, `UPDATE wordpress_instances SET database_id=NULL,database_managed=false,update_policy='manual',update_actor_id=NULL,
 admin_secret_id=NULL,admin_secret_scope=NULL,admin_user='',admin_email='',site_title='',installed_version='',
 maintenance_mode=false,inventory='{}',plugins='[]',themes='[]',security='{}',checksum_status='unknown',
 observed_state='removed',applied_revision=$2,convergence_status='in_sync',last_error='',last_scanned_at=NULL,updated_at=now()
@@ -616,6 +629,11 @@ WHERE id=$1 AND instance_id=$2 AND desired_revision=$3 AND status IN ('pending',
 	if _, err = tx.ExecContext(ctx, `UPDATE wordpress_instances SET observed_state='failed',convergence_status='failed',last_error=$3,updated_at=now()
 WHERE id=$1 AND desired_revision=$2`, args.InstanceID, args.DesiredRevision, message); err != nil {
 		return err
+	}
+	if loaded.operation.Automatic() {
+		if err = pauseMaintenanceTx(ctx, tx, loaded.instance.ID, loaded.operation.ID); err != nil {
+			return err
+		}
 	}
 	if loaded.customerID > 0 {
 		if err = upsertWordPressNotificationTx(ctx, tx, loaded.instance.SubscriptionID, loaded.customerID,
@@ -773,6 +791,7 @@ func (s *SQLStore) EnqueueRefreshDue(ctx context.Context, staleAfter time.Durati
 	rows, err := tx.QueryContext(ctx, `SELECT instance.id,instance.subscription_id,instance.desired_revision
 FROM wordpress_instances instance WHERE instance.desired_state='present' AND instance.observed_state='healthy'
 AND (instance.last_scanned_at IS NULL OR instance.last_scanned_at < $1)
+AND NOT EXISTS(SELECT 1 FROM staging_operations stage WHERE instance.site_id IN (stage.source_site_id,stage.target_site_id) AND stage.status IN ('pending','running'))
 AND NOT EXISTS(SELECT 1 FROM wordpress_operations operation WHERE operation.instance_id=instance.id AND operation.status IN ('pending','waiting_backup','running'))
 ORDER BY instance.last_scanned_at NULLS FIRST,instance.id LIMIT $2 FOR UPDATE OF instance SKIP LOCKED`, time.Now().UTC().Add(-staleAfter), limit)
 	if err != nil {
@@ -792,16 +811,7 @@ ORDER BY instance.last_scanned_at NULLS FIRST,instance.id LIMIT $2 FOR UPDATE OF
 		return err
 	}
 	for _, item := range items {
-		item.revision++
-		if _, err = tx.ExecContext(ctx, `UPDATE wordpress_instances SET desired_revision=$2,convergence_status='pending',updated_at=now() WHERE id=$1`, item.id, item.revision); err != nil {
-			return err
-		}
-		var operationID int64
-		if err = tx.QueryRowContext(ctx, `INSERT INTO wordpress_operations(subscription_id,instance_id,kind,desired_revision)
-VALUES($1,$2,'refresh',$3) RETURNING id`, item.subscriptionID, item.id, item.revision).Scan(&operationID); err != nil {
-			return err
-		}
-		if _, err = s.river.InsertTx(ctx, tx, OperationArgs{InstanceID: item.id, OperationID: operationID, DesiredRevision: item.revision}, nil); err != nil {
+		if err = s.enqueueRefreshTx(ctx, tx, item.id, item.subscriptionID, item.revision, true); err != nil {
 			return err
 		}
 	}

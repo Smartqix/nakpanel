@@ -92,6 +92,7 @@ type PHPApplicationService interface {
 }
 
 type WordPressService interface {
+	SetUpdatePolicy(context.Context, auth.SessionUser, int64, string) error
 	PreflightNewSite(context.Context, auth.SessionUser, int64) error
 	Workspace(context.Context, auth.SessionUser, int64) (controlwordpress.Workspace, error)
 	Install(context.Context, auth.SessionUser, int64, controlwordpress.InstallInput) (controlwordpress.Instance, controlwordpress.Operation, error)
@@ -558,6 +559,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /tools-settings/php", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/security", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/backups", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/hosting-controls", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/migration", s.handleServerAdminWorkspace)
 	mux.HandleFunc("POST /tools-settings/migration", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/extensions", s.handleServerAdminWorkspace)
@@ -703,7 +705,8 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 			view.DetailID = parseQueryInt64(r, "customer_id")
 		}
 		if route == "tools-settings" && view.SettingsFocus == "migration" && r.Method == http.MethodPost {
-			view.Migration = web.PreviewMigration(r.PostFormValue("source"), r.PostFormValue("inventory"), data)
+			w.Header().Set("Cache-Control", "private, no-store")
+			view.Migration = migrationPreview(r, data)
 		}
 		if route == "tools-settings" && view.SettingsFocus == "mail-server" && user.Role == auth.RoleAdmin {
 			if s.mail == nil {
@@ -1343,7 +1346,7 @@ func workspaceSections(r *http.Request, route, tab string, supportID int64, incl
 	sections := sectionsForRoute(route, tab, supportID, includeShell)
 	if route == "tools-settings" {
 		switch r.URL.Path {
-		case "/tools-settings":
+		case "/tools-settings", "/tools-settings/hosting-controls":
 			sections |= dashboard.LoadPlansAndSettings
 		case "/tools-settings/capacity":
 			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadQuotas
@@ -1354,7 +1357,7 @@ func workspaceSections(r *http.Request, route, tab string, supportID int64, incl
 			sections &^= dashboard.LoadCapabilities
 		}
 	}
-	if route == "site-detail" && !isPrefetchRequest(r) && ((tab == "dns" && r.URL.Query().Get("verify") == "public") || (tab == "ssl" && r.URL.Query().Get("verify") == "certificate")) {
+	if route == "site-detail" && !isPrefetchRequest(r) && (tab == "dns" || tab == "ssl") {
 		sections |= dashboard.LoadServices
 	}
 	if route == "site-new" && strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("type")), "mail") {
@@ -3377,6 +3380,7 @@ func (s *Server) handleUpsertResellerPlan(w http.ResponseWriter, r *http.Request
 		p.HostingPolicy.PHP.DefaultVersion = p.HostingPolicy.PHP.AllowedVersions[0]
 	}
 	applyBroadProviderRuntimeCeilings(&p.HostingPolicy)
+	p.HostingPolicy.DNS.DNSSEC = parseFormBool(r, "dnssec")
 	saved, err := s.quotas.UpsertResellerPlan(r.Context(), user, p)
 	if err != nil {
 		http.Error(w, "Could not save reseller plan: "+err.Error(), 400)
@@ -3410,6 +3414,12 @@ func applyResellerPHPHostingFields(r *http.Request, policy *types.HostingPolicy)
 	policy.Permissions.ManagedPHPDeployments = parseFormBool(r, "allow_managed_php_deployments")
 	policy.Permissions.PHPWorkers = parseFormBool(r, "allow_php_workers")
 	policy.Permissions.WordPressToolkit = parseFormBool(r, "allow_wordpress_toolkit")
+	policy.Permissions.WildcardTLS = parseFormBool(r, "allow_wildcard_tls")
+	policy.Permissions.NodeJS = parseFormBool(r, "allow_nodejs")
+	policy.Permissions.Python = parseFormBool(r, "allow_python")
+	policy.Permissions.WordPressAutoUpdates = parseFormBool(r, "allow_wordpress_auto_updates")
+	policy.Permissions.IncrementalBackups = parseFormBool(r, "allow_incremental_backups")
+
 	return nil
 }
 
@@ -3427,7 +3437,7 @@ func applyBroadProviderRuntimeCeilings(policy *types.HostingPolicy) {
 	policy.Mail.DKIM = true
 	policy.Mail.Webmail = true
 	policy.DNS.Enabled = policy.Permissions.DNS
-	policy.DNS.DNSSEC = true
+
 }
 
 func (s *Server) handleTransferCustomer(w http.ResponseWriter, r *http.Request) {
@@ -3691,6 +3701,9 @@ func limitPostBody(next http.Handler, files FileManagerService) http.Handler {
 			if strings.HasSuffix(r.URL.Path, "/certificates/custom") {
 				limit = certificates.MaxBundleBytes
 			}
+			if migrationUpload(r) {
+				limit = migrationFormLimit
+			}
 			if isMailImportMultipartPreview(r) {
 				limit = (128 << 20) + (128 << 10)
 			}
@@ -3785,6 +3798,11 @@ func csrfGuard(next http.Handler) http.Handler {
 					http.Error(w, "Invalid service form", http.StatusBadRequest)
 					return
 				}
+			} else if migrationUpload(r) {
+				if err := r.ParseMultipartForm(migrationFormLimit); err != nil {
+					http.Error(w, "Invalid migration upload", http.StatusBadRequest)
+					return
+				}
 			} else if strings.HasSuffix(r.URL.Path, "/native-app") {
 				if err := parseFileFormValues(r); err != nil {
 					http.Error(w, "Invalid native application form", http.StatusBadRequest)
@@ -3794,7 +3812,7 @@ func csrfGuard(next http.Handler) http.Handler {
 				writePlanPHPError(w, http.StatusBadRequest, "invalid_php_versions", "Malformed PHP version form", 0)
 				return
 			}
-			if strings.HasSuffix(r.URL.Path, "/native-app") {
+			if strings.HasSuffix(r.URL.Path, "/native-app") || migrationUpload(r) {
 				provided = strings.TrimSpace(r.PostForm.Get("csrf_token"))
 			} else {
 				provided = strings.TrimSpace(r.Form.Get("csrf_token"))
@@ -4090,6 +4108,7 @@ var noticeCatalogue = map[string]noticeEntry{
 	"php-worker-deleted":         {"PHP worker deleted.", dashboard.NoticeSuccess},
 	"php-reconcile-queued":       {"PHP application reconciliation queued.", dashboard.NoticeSuccess},
 	"wordpress-install-queued":   {"WordPress installation queued. The generated database must converge before installation begins.", dashboard.NoticeSuccess},
+	"wordpress-policy-saved":     {"WordPress update policy saved.", dashboard.NoticeSuccess},
 	"wordpress-operation-queued": {"WordPress operation queued. Updates wait for a completed recovery-point backup.", dashboard.NoticeSuccess},
 	"wordpress-detached":         {"WordPress tracking detached. Site files and databases were left unchanged.", dashboard.NoticeSuccess},
 
@@ -4301,8 +4320,14 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 			Valkey: parseFormBool(r, "allow_valkey"), Composer: parseFormBool(r, "allow_composer"),
 			ComposerCodeExecution: parseFormBool(r, "allow_composer_code_execution"),
 			ManagedPHPDeployments: parseFormBool(r, "allow_managed_php_deployments"), PHPWorkers: parseFormBool(r, "allow_php_workers"),
-			WordPressToolkit: parseFormBool(r, "allow_wordpress_toolkit"),
-			WebStatistics:    parseFormBool(r, "allow_web_statistics"),
+			WordPressToolkit:     parseFormBool(r, "allow_wordpress_toolkit"),
+			WildcardTLS:          parseFormBool(r, "allow_wildcard_tls"),
+			NodeJS:               parseFormBool(r, "allow_nodejs"),
+			Python:               parseFormBool(r, "allow_python"),
+			WordPressAutoUpdates: parseFormBool(r, "allow_wordpress_auto_updates"),
+			IncrementalBackups:   parseFormBool(r, "allow_incremental_backups"),
+
+			WebStatistics: parseFormBool(r, "allow_web_statistics"),
 		},
 		Web: types.HostingWebPolicy{
 			PreferredDomain: plan.Presets.Hosting.PreferredDomain, MaxConnections: plan.Presets.Performance.MaxConnections,
@@ -4313,6 +4338,7 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 			ConnectTimeoutSecs:   parseFormIntDefault(r, "web_connect_timeout_seconds", 5),
 			ReadTimeoutSecs:      parseFormIntDefault(r, "web_read_timeout_seconds", 60),
 			SecurityHeaderPreset: formStringDefault(r, "web_security_headers", "balanced"),
+			RequestFilter:        strings.TrimSpace(r.Form.Get("web_request_filter")),
 		},
 		PHP: types.HostingPHPPolicy{
 			DefaultVersion: plan.DefaultPHPVersion, AllowedVersions: normalizeFormList(strings.Split(plan.PHPAllowlist, ",")),

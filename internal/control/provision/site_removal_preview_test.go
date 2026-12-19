@@ -302,3 +302,23 @@ func TestSiteRemovalLegacyMailDomainAndDNSChanges(t *testing.T) {
 		t.Fatal("changed DNS record retained approval")
 	}
 }
+
+func TestSiteRemovalProtectsSignedDNS(t *testing.T) {
+	db := removaldb.New(t, "")
+	removaldb.Site(t, db, 1, "primary.test", nil)
+	id := removaldb.Site(t, db, 1, "signed.test", nil)
+	if _, err := db.Exec(`INSERT INTO dns_zones(owner_user_id,site_id,domain,address,serial,status,template_revision,dnssec_enabled) VALUES(1,$1,'signed.test','192.0.2.1',1,'active',1,true)`, id); err != nil {
+		t.Fatal(err)
+	}
+	service := NewSiteRemovalService(db, nil, workspace.NewStore(db), SiteRemovalOptions{})
+	preview, err := service.PreviewSiteRemoval(context.Background(), auth.SessionUser{ID: 1, Role: auth.RoleAdmin}, id)
+	if err != nil || preview.Allowed {
+		t.Fatalf("DNSSEC protection failed %v", err)
+	}
+	for _, reason := range preview.BlockedReasons {
+		if strings.Contains(reason, "DNSSEC") {
+			return
+		}
+	}
+	t.Fatal("missing DS removal guidance")
+}

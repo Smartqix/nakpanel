@@ -28,9 +28,10 @@ type SecretStore interface {
 }
 
 type SQLStore struct {
-	db      *sql.DB
-	river   RiverInserter
-	secrets SecretStore
+	automation *Manager
+	db         *sql.DB
+	river      RiverInserter
+	secrets    SecretStore
 }
 
 const wordpressUsageCountSQL = `SELECT count(*) FROM wordpress_instances
@@ -267,7 +268,7 @@ desired_state,observed_state,desired_revision,applied_revision,convergence_statu
 		instance.DesiredState, instance.ObservedState, instance.ConvergenceStatus = "present", "pending", "pending"
 		instance.DesiredRevision++
 		_, err = tx.ExecContext(ctx, `UPDATE wordpress_instances SET admin_user=$2,admin_email=$3,site_title=$4,
-database_id=NULL,database_managed=false,installed_version='',maintenance_mode=false,inventory='{}',plugins='[]',themes='[]',security='{}',
+database_id=NULL,database_managed=false,installed_version='',update_policy='manual',update_actor_id=NULL,last_automatic_update_at=NULL,maintenance_mode=false,inventory='{}',plugins='[]',themes='[]',security='{}',
 checksum_status='unknown',desired_state='present',observed_state='pending',desired_revision=$5,convergence_status='pending',last_error='',last_scanned_at=NULL,updated_at=now()
 WHERE id=$1`, instance.ID, instance.AdminUser, instance.AdminEmail, instance.SiteTitle, instance.DesiredRevision)
 	}
@@ -366,6 +367,9 @@ WHERE id=$1 AND instance_id=$2 AND status IN ('pending','waiting_backup','runnin
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE wordpress_instances SET observed_state='failed',convergence_status='failed',last_error=$2,updated_at=now() WHERE id=$1`, instanceID, message); err != nil {
+		return err
+	}
+	if err = pauseMaintenanceTx(ctx, tx, instanceID, operationID); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -560,6 +564,11 @@ WHERE instance_id=$1 AND kind='install' AND requested_version<>'' ORDER BY id DE
 	} else if input.Action != types.WordPressActionDiscover && instance.InstalledVersion == "" {
 		return Instance{}, Operation{}, ErrNotFound
 	}
+	if input.scheduledRevision != 0 {
+		if err = reserveAutomaticTx(ctx, tx, instance, input, actorID, policy); err != nil {
+			return Instance{}, Operation{}, err
+		}
+	}
 	if input.Action.NeedsRecoveryPoint() && instance.DatabaseID <= 0 {
 		return Instance{}, Operation{}, ErrInvalidInput
 	}
@@ -600,7 +609,7 @@ WHERE instance_id=$1 AND kind='install' AND requested_version<>'' ORDER BY id DE
 			return Instance{}, Operation{}, err
 		}
 	}
-	if err = auditWordPressTx(ctx, tx, actorID, identity.CustomerID, identity.SubscriptionID, "wordpress."+string(input.Action)+".requested", instance.ID, map[string]any{"site_id": identity.SiteID}); err != nil {
+	if err = auditWordPressTx(ctx, tx, actorID, identity.CustomerID, identity.SubscriptionID, "wordpress."+string(input.Action)+".requested", instance.ID, map[string]any{"site_id": identity.SiteID, "automatic": input.scheduledRevision != 0}); err != nil {
 		return Instance{}, Operation{}, err
 	}
 	if err = tx.Commit(); err != nil {

@@ -32,6 +32,7 @@ class ReleaseVerification(unittest.TestCase):
         self.files = {'VERSION': b'1.2.3\n', 'Makefile': b'goose-up:\n', 'go.mod': b'module example\n', 'go.sum': b'checksums\n', 'deploy/install/install.sh': b'#!/bin/sh\n', 'migrations/00001.sql': b'-- migration\n'}
         pin = (Path(__file__).resolve().parents[1]/'release/GO_VERSION').read_bytes()
         self.files['deploy/release/GO_VERSION'] = pin
+        self.files.update({'tools/backup/'+name: b'fixture' for name in ('README.md', 'scheduled.py', 'site_snapshots.py', 'nakpanel-incremental@.service', 'nakpanel-incremental@.timer')})
         # A minimal, independently encoded ELF64 executable with a load segment.
         for name in ('panel', 'agent', 'panelctl'):
             self.files['bin/' + name] = self.elf()
@@ -55,6 +56,11 @@ class ReleaseVerification(unittest.TestCase):
 
     def run_verify(self, *extra):
         return subprocess.run(['python3', str(Path(__file__).with_name('verify.py')), '--bundle', str(self.root), '--public-key',str(self.public), '--version','1.2.3','--architecture','amd64',*extra], capture_output=True, text=True)
+
+    def test_missing_backup_tool(self):
+        del self.files['tools/backup/scheduled.py']
+        self.seal()
+        self.assertNotEqual(self.run_verify().returncode, 0)
 
     def test_accepts_signed_static_matching_bundle(self):
         self.seal()

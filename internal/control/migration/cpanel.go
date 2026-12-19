@@ -1,4 +1,4 @@
-package main
+package migration
 
 import (
 	"bytes"
@@ -50,7 +50,7 @@ func checkJSON(d *json.Decoder, depth int) error {
 	return nil
 }
 
-func (i *inventory) cpanel(b []byte) error {
+func (i *Inventory) cpanel(b []byte) error {
 	i.Source, i.Export = "cPanel", "php_get_vhost_versions"
 	d := json.NewDecoder(bytes.NewReader(b))
 	if !utf8.Valid(b) || checkJSON(d, 0) != nil {

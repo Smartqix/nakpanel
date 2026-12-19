@@ -1,0 +1,32 @@
+package web
+
+import (
+ "github.com/nakroteck/nakpanel/internal/control/auth"
+ "github.com/nakroteck/nakpanel/internal/types"
+)
+
+func resellerPalette(user auth.SessionUser) string {
+ if (user.Role == auth.RoleReseller || user.Role == auth.RoleClient) && types.ValidPanelTheme(user.PanelTheme) {
+  return user.PanelTheme
+ }
+ return types.PanelThemeDefault
+}
+
+templ resellerPalettePicker(current string) {
+ if !types.ValidPanelTheme(current) {
+  {{ current = types.PanelThemeDefault }}
+ }
+ <input type="hidden" name="previous_theme" value={ current }/>
+ <fieldset class="np-field-group">
+  <legend>Panel accent</legend>
+  <div class="np-palette-options">
+   for _, choice := range []struct { Name,Label string }{{"default","Nakpanel"},{"plum","Plum"},{"ocean","Ocean"}} {
+    <label data-np-palette={ choice.Name }>
+     <input name="theme" type="radio" value={ choice.Name } checked?={ current == choice.Name } required/>
+     <span class="np-palette-sample" aria-hidden="true"></span>
+     <span>{ choice.Label }</span>
+    </label>
+   }
+  </div>
+ </fieldset>
+}

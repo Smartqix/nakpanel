@@ -74,6 +74,9 @@ func (pilot Pilot) Plan(account types.EnsureSubscriptionAccountReq, owner Identi
 		(target.HostingMode != "" && target.HostingMode != types.PHPHostingModeClassic) || target.Delivery.Mode != "" || target.Delivery.Target != "" || target.ActiveDeploymentID != 0 {
 		return Plan{}, errors.New("active website belonging to this subscription required")
 	}
+	if !account.Policy.Permissions.AllowsRuntime(string(runtime)) || !target.Policy.Permissions.AllowsRuntime(string(runtime)) {
+		return Plan{}, errors.New("runtime is not allowed by the hosting plan")
+	}
 	command := ""
 	switch runtime {
 	case Node:

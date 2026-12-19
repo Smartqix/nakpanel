@@ -388,6 +388,16 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     --np-side-accent: #d47dd0;
     --np-side-text: #e8e1ef;
     --np-side-muted: #b4a9c4;
+    --np-plum-button: #6503a6;
+    --np-plum-hover: #511080;
+    --np-plum-panel: #261b31;
+    --np-plum-ink: #6503a6;
+    --np-plum-accent: #dbadff;
+    --np-ocean-button: #066aab;
+    --np-ocean-hover: #075884;
+    --np-ocean-panel: #142139;
+    --np-ocean-ink: #075884;
+    --np-ocean-accent: #7cc4fa;
     --np-primary: #a6389e;
     --np-primary-dark: #6503a6;
     --np-primary-ink: #8f2d88;
@@ -489,6 +499,10 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     --np-primary: #a6389e;
     --np-primary-dark: #8f2d88;
     --np-primary-ink: #d47dd0;
+    --np-plum-panel: #1a1326;
+    --np-plum-ink: var(--np-plum-accent);
+    --np-ocean-panel: #10192d;
+    --np-ocean-ink: var(--np-ocean-accent);
     --np-primary-soft: rgba(166, 56, 158, 0.20);
     --np-warm: #f59e0b;
     --np-ok: #22c15e;
@@ -547,6 +561,10 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
       --np-primary: #a6389e;
       --np-primary-dark: #8f2d88;
       --np-primary-ink: #d47dd0;
+    --np-plum-panel: #1a1326;
+    --np-plum-ink: var(--np-plum-accent);
+    --np-ocean-panel: #10192d;
+    --np-ocean-ink: var(--np-ocean-accent);
       --np-primary-soft: rgba(166, 56, 158, 0.20);
       --np-ok-bg: rgba(34, 193, 94, 0.14);
       --np-ok-border: rgba(94, 229, 142, 0.30);
@@ -578,6 +596,32 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
       --np-editor-active-line: rgba(192, 96, 184, 0.14);
       --np-editor-selection: rgba(192, 96, 184, 0.30);
     }
+  }
+
+  /* Branding changes the accent family while preserving each viewer's
+     light or dark preference, semantic states and focus treatment. */
+  :root[data-np-palette="plum"], .np-palette-options [data-np-palette="plum"] {
+    --np-primary: var(--np-plum-button);
+    --np-primary-dark: var(--np-plum-hover);
+    --np-primary-ink: var(--np-plum-ink);
+    --np-side: var(--np-plum-panel);
+    --np-side-accent: var(--np-plum-accent);
+  }
+
+  :root[data-np-palette="ocean"], .np-palette-options [data-np-palette="ocean"] {
+    --np-primary: var(--np-ocean-button);
+    --np-primary-dark: var(--np-ocean-hover);
+    --np-primary-ink: var(--np-ocean-ink);
+    --np-side: var(--np-ocean-panel);
+    --np-side-accent: var(--np-ocean-accent);
+  }
+
+  :root:is([data-np-palette="plum"], [data-np-palette="ocean"]) {
+    --np-primary-soft: color-mix(in srgb, var(--np-primary-ink) 8%, var(--np-surface));
+    --np-side-active: color-mix(in srgb, var(--np-primary) 28%, transparent);
+    --np-side-2: color-mix(in srgb, var(--np-primary) 22%, var(--np-side));
+    --np-brand-mark-bg: linear-gradient(135deg, var(--np-primary), var(--np-primary-dark));
+    --np-focus: 0 0 0 3px color-mix(in srgb, var(--np-primary-ink) 32%, transparent);
   }
 
   *,
@@ -8459,7 +8503,7 @@ dialog.np-dialog.np-drawer.np-editor-drawer .np-drawer-body.np-editor-drawer-bod
     padding: 12px 16px; gap: 8px 16px;
   }
   .np-guide-return { background: var(--np-primary-soft); }
-  .np-launch-head > a { display: inline-flex; align-items: center; gap: 6px; }
+  .np-launch-head > a { scroll-margin-block-start: 112px; display: inline-flex; align-items: center; gap: 6px; }
   .np-launch-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
   .np-guide-options summary { cursor: pointer; color: var(--np-primary-ink); font-weight: 600; }
   .np-guide-options[open] { width: 100%; }
@@ -8593,4 +8637,13 @@ dialog.np-dialog.np-drawer.np-editor-drawer .np-drawer-body.np-editor-drawer-bod
   .np-usage-sample { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
   .np-usage-sample meter { inline-size: min(100%, 84px); accent-color: var(--np-primary); }
   .np-usage-sample meter::-webkit-meter-optimum-value { background: var(--np-primary); }
+}
+
+@layer components {
+  .np-palette-options { display: flex; gap: 8px; flex-wrap: wrap; }
+  .np-palette-options label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--np-border-control); border-radius: var(--np-radius-sm); cursor: pointer; }
+  .np-palette-options label:has(:checked) { background: var(--np-primary-soft); border-color: var(--np-primary-ink); }
+  .np-palette-options label:focus-within { outline: 2px solid var(--np-primary-ink); outline-offset: 2px; }
+  .np-form .np-palette-options input[type="radio"] { flex: 0 0 16px; width: 16px; max-width: 16px; min-width: 0; height: 16px; min-height: 0; padding: 0; margin: 0; accent-color: var(--np-primary); }
+  .np-palette-sample { width: 24px; height: 18px; border: 1px solid var(--np-border-control); border-radius: 4px; background: linear-gradient(to right, var(--np-side) 35%, var(--np-primary) 35%); }
 }

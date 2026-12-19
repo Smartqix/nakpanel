@@ -102,7 +102,7 @@ func TestNativeApplicationMultipart(t *testing.T) {
 		name string
 		want int
 	}{
-		{"valid", 303}, {"missing-token", 403}, {"duplicate", 400}, {"corrupt", 400}, {"oversized", 400}, {"mixed", 400}, {"wrong-runtime", 400}, {"support", 404}, {"client", 404},
+		{"valid", 303}, {"review", 200}, {"missing-token", 403}, {"duplicate", 400}, {"corrupt", 400}, {"oversized", 400}, {"mixed", 400}, {"wrong-runtime", 400}, {"support", 404}, {"client", 404},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service := &fakeNative{}
@@ -120,6 +120,8 @@ func TestNativeApplicationMultipart(t *testing.T) {
 			data := archive.Bytes()
 			count := 1
 			switch tc.name {
+			case "review":
+				fields["action"] = "review"
 			case "missing-token":
 				delete(fields, "csrf_token")
 			case "duplicate":
@@ -158,6 +160,9 @@ func TestNativeApplicationMultipart(t *testing.T) {
 			handler.ServeHTTP(rec, req)
 			if rec.Code != tc.want || (service.calls == 1) != (tc.want == 303) {
 				t.Fatalf("code %d want %d, calls=%d", rec.Code, tc.want, service.calls)
+			}
+			if tc.name == "review" && (service.calls != 0 || !strings.Contains(rec.Body.String(), "No package.json") || strings.Contains(rec.Body.String(), "sample-code") || rec.Header().Get("Cache-Control") != "private, no-store") {
+				t.Fatalf("review reached service or leaked source: calls=%d body=%s", service.calls, rec.Body.String())
 			}
 			if tc.want == 303 && (service.command.Revision != 9 || !bytes.Equal(service.command.Archive, archive.Bytes())) {
 				t.Fatal("wrong command")

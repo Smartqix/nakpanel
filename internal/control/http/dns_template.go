@@ -382,7 +382,12 @@ func (s *Server) handleDNSZoneMode(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid DNS zone mode", http.StatusBadRequest)
 		return
 	}
-	input := types.DNSZoneModeInput{
+	signing := r.PostForm.Get("signing")
+	if signing != "" && user.Role != auth.RoleAdmin {
+		http.Error(w, "Only an administrator may change DNS signing", http.StatusForbidden)
+		return
+	}
+	input := types.DNSZoneModeInput{Signing: signing,
 		Mode: strings.TrimSpace(r.Form.Get("mode")), UpstreamPrimaries: splitDNSList(r.Form.Get("upstream_primaries")),
 		ExpectedRevision: parseFormInt64Default(r, "expected_revision", 0),
 	}
@@ -390,7 +395,7 @@ func (s *Server) handleDNSZoneMode(w http.ResponseWriter, r *http.Request) {
 		writeDNSError(w, r, "Could not change DNS zone mode", err)
 		return
 	}
-	s.recordAudit(r.Context(), user, 0, 0, "dns.zone_mode_changed", "site", siteID, map[string]any{"mode": input.Mode})
+	s.recordAudit(r.Context(), user, 0, 0, "dns.zone_mode_changed", "site", siteID, map[string]any{"mode": input.Mode, "signing": input.Signing})
 	http.Redirect(w, r, siteDNSPath(siteID)+"&notice=dns-zone-mode-saved", http.StatusSeeOther)
 }
 

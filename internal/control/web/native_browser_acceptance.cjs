@@ -11,13 +11,27 @@ assert.equal(origin.hostname,'127.0.0.1');
    page.setDefaultTimeout(5500);
    const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
-   const posts=[];
+   const posts=[],reviews=[];
    await page.route('**/*',async route=>{
     const req=route.request();
     if(req.method()!=='POST') return route.continue();
+    if(req.headers()['content-type']?.startsWith('multipart/') && /name="action"\s+review/.test(req.postDataBuffer().toString())){
+     reviews.push(req.postDataBuffer().toString());
+     return route.fulfill({json:{review:'ZIP checked. 2 direct dependencies declared.'}});
+    }
     posts.push([new URL(req.url()).pathname,req.headers()['content-type']?.startsWith('multipart/') ? req.postDataBuffer().toString() : Object.fromEntries(new URLSearchParams(req.postData()))]);
-    await route.fulfill({status:303,headers:{Location:'/sites/7/applications?native=yes&role=admin'},body:''});
+    await route.fulfill({status:303,headers:{Location:'/sites/7/applications?native=yes&role=admin&published='+posts.length},body:''});
    });
+   // Expanding an editor can update the URL fragment. Only the paired POST
+   // and its uniquely marked redirect establish a completed publication.
+   async function acceptPublication(sequence) {
+    const [response]=await Promise.all([
+     page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/sites/7/native-app'),
+     page.waitForURL(url=>url.searchParams.get('published')===String(sequence),{waitUntil:'domcontentloaded'}),
+     page.locator('[data-np-confirmation-accept]').click(),
+    ]);
+    assert.equal(response.status(),303);
+   }
    await page.addInitScript(t=>localStorage.setItem('np-theme',t),theme);
    const visit=role=>page.goto(new URL('/sites/7/applications?native=yes&role='+role,origin).href);
    for(const role of ['client','reseller','support']){
@@ -58,9 +72,7 @@ assert.equal(origin.hostname,'127.0.0.1');
    assert.equal(await source.inputValue(),'print(1)');
    assert.equal(posts.length,0);
    await form.getByRole('button',{name:'Deploy application'}).click();
-   const submit=page.waitForNavigation({waitUntil:'domcontentloaded'});
-   await page.locator('[data-np-confirmation-accept]').click();
-   await submit;
+   await acceptPublication(1);
    assert.equal(posts.length,1);
    const [path,body]=posts[0];
    assert.equal(path,'/sites/7/native-app');
@@ -73,14 +85,20 @@ assert.equal(origin.hostname,'127.0.0.1');
    const upload=pkg.getByLabel('Application ZIP');
    await upload.setInputFiles({name:'large.zip',mimeType:'application/zip',buffer:Buffer.alloc(524289)});
    assert.equal(await upload.evaluate(e=>e.validity.valid),false);
-   assert.match(await pkg.locator('[role=status]').innerText(),/512 KiB/);
+   assert.match(await pkg.locator('#native-zip-error').innerText(),/512 KiB/);
    await upload.setInputFiles({name:'demo.zip',mimeType:'application/zip',buffer:Buffer.from('placeholder')});
    assert.ok(await upload.evaluate(e=>e.validity.valid));
+   await pkg.getByRole('button',{name:'Check ZIP and dependencies'}).press('Enter');
+   await pkg.getByText('ZIP checked. 2 direct dependencies declared.',{exact:true}).waitFor();
+   assert.equal(reviews.length,1);
+   assert.match(reviews[0],/name="archive"; filename="demo.zip"/);
+   assert.equal(posts.length,1);
+   await pkg.locator('select').selectOption('python');
+   assert.match(await pkg.locator('[data-np-dependency-report]').innerText(),/Check this selection/);
+   await pkg.locator('select').selectOption('node');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await pkg.getByRole('button',{name:'Deploy ZIP'}).click();
-   const publish=page.waitForNavigation({waitUntil:'domcontentloaded'});
-   await page.locator('[data-np-confirmation-accept]').click();
-   await publish;
+   await acceptPublication(2);
    assert.equal(posts.length,2);
    assert.equal(posts[1][0],path);
    assert.match(posts[1][1],/name="archive"; filename="demo.zip"/);

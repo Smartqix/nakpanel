@@ -312,6 +312,9 @@ func ReadManifest(src io.Reader, key []byte) (Manifest, error) {
 // CheckArchiveIntegrity authenticates every encrypted chunk and gzip trailer
 // without extracting anything. Restore invokes it before any service stop.
 func CheckArchiveIntegrity(src io.Reader, key []byte) error {
+	return checkArchiveIntegrity(src, key, nil)
+}
+func checkArchiveIntegrity(src io.Reader, key []byte, dns *dnsRestore) error {
 	reader, err := NewArchiveReader(src, key)
 	if err != nil {
 		return err
@@ -337,6 +340,9 @@ func CheckArchiveIntegrity(src io.Reader, key []byte) error {
 		}
 		if err != nil {
 			return fmt.Errorf("archive integrity: %w", err)
+		}
+		if err := dns.prepare(header); err != nil {
+			return err
 		}
 		coverage.Observe(header)
 		if err := coverage.ObserveNative(header, reader); err != nil {

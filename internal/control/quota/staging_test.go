@@ -70,7 +70,7 @@ func TestStagingOperationRetriesReturnClaimToPending(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	agent := &stagingAgentStub{err: errors.New("agent unavailable")}
-	worker := NewStagingOperationWorker(db, agent)
+	worker := NewStagingOperationWorker(db, agent, nil)
 	job := &river.Job[StagingOperationArgs]{
 		JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 5},
 		Args:   StagingOperationArgs{OperationID: 41},
@@ -101,7 +101,7 @@ func TestStagingOperationFinalAttemptMarksFailed(t *testing.T) {
 		WithArgs(int64(42), "failed", "terminal failure").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	worker := NewStagingOperationWorker(db, &stagingAgentStub{err: errors.New("terminal failure")})
+	worker := NewStagingOperationWorker(db, &stagingAgentStub{err: errors.New("terminal failure")}, nil)
 	job := &river.Job[StagingOperationArgs]{
 		JobRow: &rivertype.JobRow{Attempt: 5, MaxAttempts: 5},
 		Args:   StagingOperationArgs{OperationID: 42},
@@ -125,7 +125,7 @@ func TestStagingOperationRequiresClaimedRow(t *testing.T) {
 		WithArgs(int64(43), 1).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	agent := &stagingAgentStub{}
-	worker := NewStagingOperationWorker(db, agent)
+	worker := NewStagingOperationWorker(db, agent, nil)
 	err = worker.Work(context.Background(), &river.Job[StagingOperationArgs]{Args: StagingOperationArgs{OperationID: 43}})
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("Work error = %v, want sql.ErrNoRows", err)
@@ -161,7 +161,7 @@ func TestStagingOperationRechecksLifecycleBeforeAgentMutation(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	agent := &stagingAgentStub{}
-	worker := NewStagingOperationWorker(db, agent)
+	worker := NewStagingOperationWorker(db, agent, nil)
 	err = worker.Work(context.Background(), &river.Job[StagingOperationArgs]{
 		JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 5},
 		Args:   StagingOperationArgs{OperationID: 45},
@@ -193,7 +193,7 @@ func TestStagingOperationRequiresSuccessfulStatusTransition(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	worker := NewStagingOperationWorker(db, &stagingAgentStub{result: types.RunStagingOperationResult{
 		SnapshotPath: "/rollback/snapshot.tar.gz", CopiedBytes: 12,
-	}})
+	}}, nil)
 	err = worker.Work(context.Background(), &river.Job[StagingOperationArgs]{Args: StagingOperationArgs{OperationID: 44}})
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("Work error = %v, want sql.ErrNoRows", err)
@@ -233,4 +233,38 @@ func expectLoadedStagingOperation(mock sqlmock.Sqlmock, operationID int64) {
 			"lifecycle_active", "source_allowed", "target_allowed",
 		}).AddRow(operationID, int64(10), int64(20), "siteusr", "source.test", "target.test",
 			"copy_to_staging", false, int64(7), int64(7), true, true, true))
+}
+
+type stagedInventoryStub struct{ calls int }
+
+func (s *stagedInventoryStub) RefreshStagedWordPress(_ context.Context, id int64, domain, database string) error {
+	if id == 6 && domain == "stage.test" && database == "staged_wp" {
+		s.calls++
+	}
+	return errors.New("queue temporarily unavailable")
+}
+
+func TestStagingSuccessfulWordPressCopyDefersRefreshWithoutReplayingTransfer(t *testing.T) {
+	db := taskLogPostgres(t)
+	_, err := db.Exec(`CREATE TEMP TABLE staging_operations(id bigint,target_site_id bigint,status text,snapshot_path text,database_snapshot_paths text[],copied_bytes bigint,last_error text,finished_at timestamptz);
+ CREATE TEMP TABLE wordpress_instances(site_id bigint,last_scanned_at timestamptz);
+ INSERT INTO staging_operations(id,target_site_id,status) VALUES(22,6,'running');
+ INSERT INTO wordpress_instances VALUES(4,now()),(6,now());`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventory := &stagedInventoryStub{}
+	worker := NewStagingOperationWorker(db, &stagingAgentStub{}, inventory)
+	req := types.RunStagingOperationReq{OperationID: 22, TargetSiteID: 6, TargetDomain: "stage.test", WordPress: &types.StagingWordPressPair{Target: types.StagingWordPressSite{Database: "staged_wp"}}}
+	if err = worker.complete(t.Context(), req, types.RunStagingOperationResult{SnapshotPath: "/rollback"}); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	err = db.QueryRow(`SELECT status='succeeded' AND snapshot_path='/rollback' AND (SELECT count(*) FROM wordpress_instances WHERE last_scanned_at IS NULL AND site_id=6)=1 AND (SELECT count(*) FROM wordpress_instances WHERE last_scanned_at IS NOT NULL)=1 FROM staging_operations WHERE id=22`).Scan(&ok)
+	if err != nil || !ok || inventory.calls != 1 {
+		t.Fatalf("staging refresh ok=%v calls=%d err=%v", ok, inventory.calls, err)
+	}
+	if err = worker.complete(t.Context(), req, types.RunStagingOperationResult{}); !errors.Is(err, sql.ErrNoRows) || inventory.calls != 1 {
+		t.Fatalf("duplicate success replayed: %v", err)
+	}
 }

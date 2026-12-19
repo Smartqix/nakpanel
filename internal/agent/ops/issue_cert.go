@@ -42,6 +42,7 @@ type CertificateProvisioner struct {
 }
 
 type ACMEIssueRequest struct {
+	DNSKey     string
 	IncludeWWW bool
 	Domain     string
 	Docroot    string
@@ -166,7 +167,11 @@ func (p *CertificateProvisioner) IssueCert(ctx context.Context, req types.IssueC
 			return types.IssueCertResult{}, err
 		}
 	case types.CertIssuerACME:
-		if req.ReuseExisting {
+		key, err := challengeEnrollment(req)
+		if err != nil {
+			return types.IssueCertResult{}, err
+		}
+		if req.ReuseExisting && key == "" {
 			certificate, certErr := os.ReadFile(certPath)
 			key, keyErr := os.ReadFile(keyPath)
 			if certErr == nil && keyErr == nil {
@@ -197,7 +202,7 @@ func (p *CertificateProvisioner) IssueCert(ctx context.Context, req types.IssueC
 			return types.IssueCertResult{}, err
 		}
 		result, err := p.acmeIssuer.Issue(ctx, ACMEIssueRequest{
-			Domain: req.Domain, IncludeWWW: len(certificateNames(plan)) > 1,
+			DNSKey: key, Domain: req.Domain, IncludeWWW: len(certificateNames(plan)) > 1,
 			Docroot:  plan.ACMEWebroot,
 			CertPath: certPath,
 			KeyPath:  keyPath,

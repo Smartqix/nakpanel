@@ -162,6 +162,9 @@ func decodeStrict(data []byte, target any) error {
 }
 
 func Validate(p types.HostingPolicy) error {
+	if !types.ValidRequestFilter(p.Web.RequestFilter) {
+		return errors.New("invalid website request filter")
+	}
 	if p.SchemaVersion < 1 || p.SchemaVersion > 5 {
 		return fmt.Errorf("unsupported schema version %d", p.SchemaVersion)
 	}
@@ -413,6 +416,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		child.Permissions.Composer, child.Permissions.ComposerCodeExecution,
 		child.Permissions.ManagedPHPDeployments, child.Permissions.PHPWorkers,
 		child.Permissions.WordPressToolkit,
+		child.Permissions.WildcardTLS, child.Permissions.NodeJS, child.Permissions.Python, child.Permissions.WordPressAutoUpdates, child.Permissions.IncrementalBackups,
 		child.Permissions.WebStatistics,
 	}
 	ceilingPermissions := []bool{
@@ -425,6 +429,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		ceiling.Permissions.Composer, ceiling.Permissions.ComposerCodeExecution,
 		ceiling.Permissions.ManagedPHPDeployments, ceiling.Permissions.PHPWorkers,
 		ceiling.Permissions.WordPressToolkit,
+		ceiling.Permissions.WildcardTLS, ceiling.Permissions.NodeJS, ceiling.Permissions.Python, ceiling.Permissions.WordPressAutoUpdates, ceiling.Permissions.IncrementalBackups,
 		ceiling.Permissions.WebStatistics,
 	}
 	for i := range childPermissions {
@@ -492,6 +497,9 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 	}
 	if !stringSubset(child.PHP.AllowedVersions, ceiling.PHP.AllowedVersions) {
 		return errors.New("PHP versions include a value not delegated by the provider")
+	}
+	if types.RequestFilterStrength(child.Web.RequestFilter) < types.RequestFilterStrength(ceiling.Web.RequestFilter) {
+		return errors.New("website request filter cannot be weaker than the inherited policy")
 	}
 	if securityHeaderStrength(child.Web.SecurityHeaderPreset) < securityHeaderStrength(ceiling.Web.SecurityHeaderPreset) {
 		return errors.New("security headers cannot be weaker than the provider policy")

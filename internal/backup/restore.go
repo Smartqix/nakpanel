@@ -187,7 +187,8 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 	if err != nil {
 		return summary, err
 	}
-	err = CheckArchiveIntegrity(verifiedSource, opts.Key)
+	var dns dnsRestore
+	err = checkArchiveIntegrity(verifiedSource, opts.Key, &dns)
 	verifiedSource.Close()
 	if err != nil {
 		return summary, err
@@ -333,6 +334,9 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 				summary.NativePending[selection.SiteID] = selection.Revision
 			} else if selection != nil {
 				opts.log("native site %d remains stopped. Verify host opt-in and runtime before starting", selection.SiteID)
+			}
+			if err := dns.prepare(header); err != nil {
+				return summary, err
 			}
 			if err := extractTreeEntry(header, content); err != nil {
 				return summary, err
@@ -641,6 +645,9 @@ func extractTreeEntry(header *tar.Header, r io.Reader) error {
 		}
 	}
 	target := filepath.Clean("/" + rel)
+	if err := checkDNSDestination(target); err != nil {
+		return err
+	}
 	if target == "/etc/nakpanel/platform.json" {
 		return nil
 	}

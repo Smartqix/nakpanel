@@ -2,11 +2,14 @@ package ops
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/nakroteck/nakpanel/internal/types"
@@ -85,5 +88,121 @@ func TestMailQueueReadRejectsExpressionsAndInvalidIDs(t *testing.T) {
 		if _, err := provisioner.InspectQueuedMail(context.Background(), types.InspectQueuedMailReq{MessageID: id}); err == nil {
 			t.Fatalf("unsafe queue id %q was accepted", id)
 		}
+	}
+}
+
+type queueRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f queueRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestMailQueueRetryAndEnvelope(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		first    error
+		status   int
+		payload  string
+		attempts int
+		success  bool
+	}{
+		{"reset", syscall.ECONNRESET, 200, `{"data":{"items":[]}}`, 2, true},
+		{"interrupted", io.ErrUnexpectedEOF, 200, `{"data":{"items":[]}}`, 2, true},
+		{"timeout", context.DeadlineExceeded, 200, "", 1, false},
+		{"throttle", nil, 429, "", 1, false},
+		{"incomplete", nil, 200, `{"error":"not available"}`, 1, false},
+		{"null", nil, 200, `{"data":{"items":null}}`, 1, false},
+		{"invalid total", nil, 200, `{"data":{"items":[{"id":101}],"total":0}}`, 1, false},
+		{"invalid item", nil, 200, `{"data":{"items":[{}],"total":1}}`, 1, false},
+		{"trailing", nil, 200, `{"data":{"items":[]}}{}`, 1, false},
+		{"oversized", nil, 200, strings.Repeat(" ", maxMailQueueResponseBytes+1), 3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			secret := filepath.Join(t.TempDir(), "fixture")
+			if err := os.WriteFile(secret, []byte("fixture"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			client := &http.Client{Transport: queueRoundTrip(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if req.Method != "GET" || req.URL.Query().Get("from") != "example.test" {
+					t.Fatal("changed request")
+				}
+				if calls == 1 && tc.first != nil {
+					return nil, tc.first
+				}
+				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.payload))}, nil
+			})}
+			p := NewMailProvisioner(MailProvisionerOptions{AdminSecretPath: secret, HTTPClient: client})
+			q, err := p.QueryMailQueue(context.Background(), types.MailQueueQueryReq{Limit: 1, SenderDomain: "example.test"})
+			if calls != tc.attempts || (err == nil) != tc.success || (tc.success && q.Messages == nil) {
+				t.Fatalf("attempts=%d error=%v queue=%+v", calls, err, q)
+			}
+		})
+	}
+}
+
+func TestMailQueueCanceledReadDoesNotRetry(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "fixture")
+	if err := os.WriteFile(secret, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	client := &http.Client{Transport: queueRoundTrip(func(req *http.Request) (*http.Response, error) {
+		calls++
+		cancel()
+		return nil, syscall.ECONNRESET
+	})}
+	p := NewMailProvisioner(MailProvisionerOptions{AdminSecretPath: secret, HTTPClient: client})
+	if _, err := p.QueryMailQueue(ctx, types.MailQueueQueryReq{Limit: 1}); !errors.Is(err, context.Canceled) || calls != 1 {
+		t.Fatalf("canceled read issued %d attempts: %v", calls, err)
+	}
+}
+
+func TestMailQueueLargeSnapshotUsesSmallerPageAndCreationTime(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "fixture")
+	if err := os.WriteFile(secret, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	client := &http.Client{Transport: queueRoundTrip(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Query().Has("before") {
+			t.Fatal("Stalwart before applies to next delivery, not creation")
+		}
+		var data string
+		switch r.URL.Query().Get("limit") {
+		case "200":
+			data = strings.Repeat(" ", maxMailQueueResponseBytes+1)
+		case "25":
+			data = `{"data":{"items":[{"id":18446744073709551615,"created":"2020-01-01T08:00:00Z","domains":[{"status":{"temp_fail":"timeout"},"next_retry":"2099-01-01T00:00:00Z"}]},{"id":2,"created":"2099-01-01T08:00:00Z"}],"total":40}}`
+		default:
+			t.Fatal("unexpected fallback")
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(data))}, nil
+	})}
+	p := NewMailProvisioner(MailProvisionerOptions{AdminSecretPath: secret, HTTPClient: client})
+	queue, err := p.QueryMailQueue(context.Background(), types.MailQueueQueryReq{Limit: 50, OlderThanMins: 60})
+	if err != nil || calls != 2 || len(queue.Messages) != 1 || queue.Messages[0].ID != "18446744073709551615" || queue.Messages[0].State != "deferred" || !queue.Truncated {
+		t.Fatalf("snapshot mismatch: %+v %v", queue, err)
+	}
+}
+
+func TestMailQueueBoundsExpandedEnvelope(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "fixture")
+	if err := os.WriteFile(secret, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// '<' must be escaped by the Go encoder even when the upstream JSON is compact.
+	address := strings.Repeat("<", 400000)
+	payload := `{"data":{"items":[{"id":1,"return_path":"` + address + `"},{"id":2,"return_path":"` + address + `"}],"total":2}}`
+	client := &http.Client{Transport: queueRoundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload))}, nil
+	})}
+	p := NewMailProvisioner(MailProvisionerOptions{AdminSecretPath: secret, HTTPClient: client})
+	queue, err := p.QueryMailQueue(context.Background(), types.MailQueueQueryReq{Limit: 50})
+	if err != nil || len(queue.Messages) != 1 || !queue.Truncated {
+		t.Fatalf("expanded payload: %d messages, truncated=%v: %v", len(queue.Messages), queue.Truncated, err)
 	}
 }

@@ -22,7 +22,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		{"Host operations", "Reboot or shut down this server", "/tools-settings/operations", "power restart shutdown"},
 	}}
 	web := settingsGroup{"Web & DNS", "globe", []settingsTool{
-		{"DNS settings", "Record templates, nameservers and zone changes", "/tools-settings/dns", "bind soa axfr sync transfer"},
+		{"DNS settings", "Record templates, nameservers and zone changes", "/tools-settings/dns", "bind soa axfr sync transfer dnssec signing"},
 		{"PHP runtimes", "Compare extensions and manage APCu", "/tools-settings/php", "inventory fpm cli opcache apcu versions 8.3 8.4 8.5 8.6"},
 		{"Web server", "Inspect nginx in Managed services", "/tools-settings/services#service-web", "http hosting"},
 		{"Web statistics", "Report schedule, retention and visitor privacy", "/tools-settings/web-statistics", "analytics goaccess"},
@@ -30,6 +30,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		{"Scheduled tasks", "Choose a subscription to manage its tasks", "/subscriptions", "cron timers jobs"},
 	}}
 	security := settingsGroup{"Security", "shield", []settingsTool{
+		{"Website request filtering", "Review nginx filtering by plan and website", "/tools-settings/hosting-controls#filter", "WAF web application firewall methods protection WordPress"},
 		{"Website malware scans", "Scan website files and review recent alerts", "/tools-settings/security#malware", "ClamAV antivirus security threats"},
 		{"Firewall & bans", "Review firewall rules and blocked addresses", "/tools-settings/security#firewall", "nftables fail2ban unban access"},
 		{"SSH access", "Inspect the SSH port and login policy", "/tools-settings/security#ssh", "terminal shell sftp root"},
@@ -45,6 +46,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		mail.Tools = append(mail.Tools, settingsTool{"MariaDB administration", "Check databases and manage user access", "/tools-settings/databases", "mysql passwords roles database server"})
 	}
 	recovery := settingsGroup{"Recovery & activity", "archive", []settingsTool{
+		{"Incremental backups", "Manage scheduled website snapshots and recovery", "/tools-settings/backups#incremental", "restic sftp schedule restore"},
 		{"Server backups & recovery", "Schedule encrypted copies of the whole server", "/tools-settings/backups", "disaster recovery restore sftp s3 archive storage"},
 		{"Website backups & restore", "Download or restore a website recovery point", "/backups", "archives retention files"},
 		{"Background tasks", "Track queued and running work", "/activity?tab=tasks", "jobs reconciliation repair drift"},
@@ -57,6 +59,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 	provider.Tools = append(provider.Tools,
 		settingsTool{"Website migration", "Check Plesk and cPanel inventories before moving websites", "/tools-settings/migration", "import migration compatibility transfer"},
 		settingsTool{"Extensions & API", "Download integrations and the provisioning API specification", "/tools-settings/extensions", "marketplace plugins whmcs billing monitor openapi rest"},
+		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "node.js python wordpress auto updates backups dnssec filtering"},
 		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions"},
 		settingsTool{"Resellers", "Review delegated access and allocations", "/resellers", "providers"},
 		settingsTool{"Valkey cache", "Choose a subscription to manage its cache", "/subscriptions", "redis memory"},

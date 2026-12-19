@@ -394,15 +394,24 @@ func (w *IssueCertWorker) Work(ctx context.Context, job *river.Job[IssueCertArgs
 		job.Args = state.Args
 	}
 
+	var wildcardAllowed bool
+	if setup, ok := w.setup.(*SQLProvisioningCertificateSetup); ok && job.Args.Issuer == types.CertIssuerACME {
+		var checkErr error
+		wildcardAllowed, checkErr = setup.allowWildcard(ctx, job.Args)
+		if checkErr != nil {
+			return w.failCertificate(ctx, job.Args, checkErr)
+		}
+	}
 	resp, err := w.agent.IssueCert(ctx, types.IssueCertReq{
-		SiteID:        job.Args.SiteID,
-		Username:      job.Args.Username,
-		Domain:        job.Args.Domain,
-		PHPVersion:    job.Args.PHPVersion,
-		Issuer:        job.Args.Issuer,
-		SharedAccount: job.Args.SharedAccount,
-		Limits:        job.Args.Limits,
-		ReuseExisting: job.Args.AfterProvisioning,
+		WildcardAllowed: wildcardAllowed,
+		SiteID:          job.Args.SiteID,
+		Username:        job.Args.Username,
+		Domain:          job.Args.Domain,
+		PHPVersion:      job.Args.PHPVersion,
+		Issuer:          job.Args.Issuer,
+		SharedAccount:   job.Args.SharedAccount,
+		Limits:          job.Args.Limits,
+		ReuseExisting:   job.Args.AfterProvisioning,
 	})
 	if err != nil {
 		return w.failCertificate(ctx, job.Args, err)

@@ -80,6 +80,7 @@ func (s *AuthStore) GetSession(ctx context.Context, tokenHash string, now time.T
 		Email:           user.Email,
 		Role:            role,
 		PanelBrand:      user.PanelBrand,
+		PanelTheme:      user.PanelTheme,
 		AuthenticatedAt: user.AuthenticatedAt,
 		LastSeenAt:      user.LastSeenAt,
 	}, nil
