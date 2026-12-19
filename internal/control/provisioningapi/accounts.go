@@ -543,9 +543,13 @@ func (s *AccountService) Cancel(ctx context.Context, ref string, purge bool) (ac
 		return s.Get(ctx, ref)
 	}
 	if s.Quota != nil {
-		_ = s.Quota.SetSubscriptionStatus(ctx, subscriptionID, "cancelled")
+		if err := s.Quota.SetSubscriptionStatus(ctx, subscriptionID, "cancelled"); err != nil {
+			return accountView{}, err
+		}
 	} else {
-		_, _ = s.DB.ExecContext(ctx, `UPDATE subscriptions SET status='cancelled',updated_at=now() WHERE id=$1`, subscriptionID)
+		if _, err := s.DB.ExecContext(ctx, `UPDATE subscriptions SET status='cancelled',updated_at=now() WHERE id=$1`, subscriptionID); err != nil {
+			return accountView{}, err
+		}
 	}
 	_, err := s.DB.ExecContext(ctx, `UPDATE billing_accounts SET cancelled_at=COALESCE(cancelled_at,now()),purge_eligible_at=COALESCE(purge_eligible_at,now()+interval '7 days'),updated_at=now() WHERE id=$1`, id)
 	if err != nil {

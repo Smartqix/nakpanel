@@ -210,7 +210,7 @@ func (s *Server) handleQueuePHPDeployment(w http.ResponseWriter, r *http.Request
 		s.writePHPApplicationError(w, r, err, "Invalid deployment request")
 		return
 	}
-	deployment, err := s.phpApplications.QueueDeployment(r.Context(), actor, siteID, controlphpapp.DeploymentInput{RequestedRevision: revision, RunMigrations: r.PostForm.Get("run_migrations") == "confirmed"})
+	deployment, err := s.phpApplications.QueueDeployment(r.Context(), actor, siteID, controlphpapp.DeploymentInput{CacheLaravelRoutes: r.PostForm.Get("cache_laravel_routes") == "confirmed", RequestedRevision: revision, RunMigrations: r.PostForm.Get("run_migrations") == "confirmed"})
 	if err != nil {
 		s.writePHPApplicationError(w, r, err, "PHP deployment could not be queued")
 		return

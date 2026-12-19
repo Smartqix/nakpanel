@@ -909,6 +909,7 @@ type ResellerAccount struct {
 	Notes       string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	PanelBrand  string
 }
 
 type ResellerPlan struct {

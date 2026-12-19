@@ -72,10 +72,9 @@ Explore the [feature guide](docs/FEATURES.md),
 [Operations Center](docs/operations-center.md), [Mail](docs/MAIL.md) and
 [Domain removal and preserved data](docs/DOMAIN_REMOVAL.md).
 
-**Current boundaries:** no native Node.js/Python application hosting, billing
-invoices or complete advanced reseller hierarchy. WordPress Toolkit cloning,
-multisite orchestration and automatic-update policies are not implemented.
-Hosting uses native Ubuntu services. See the [native hosting guide](docs/NATIVE_HOSTING.md) for installation and recovery boundaries.
+See the [hosting capability map](docs/HOSTING_PHASES_10_14.md) for optional
+Node.js and Python hosting, WordPress staging, billing integration, recovery
+and current limits. Hosting uses [native Ubuntu services](docs/NATIVE_HOSTING.md).
 
 ## Platform and project status
 

@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -236,34 +235,7 @@ func (p *BackupProvisioner) writeBackupArchive(ctx context.Context, writer *tar.
 		return err
 	}
 
-	if err := filepath.WalkDir(req.Docroot, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if path == req.Docroot {
-			return nil
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(req.Docroot, path)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(filepath.Clean(rel))
-		if rel == "." || strings.HasPrefix(rel, "../") {
-			return fmt.Errorf("invalid backup path %q", path)
-		}
-		if entry.IsDir() {
-			return writer.WriteHeader(&tar.Header{Name: "files/" + rel + "/", Typeflag: tar.TypeDir, Mode: int64(info.Mode().Perm()), ModTime: time.Unix(0, 0).UTC()})
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		return writeTarFile(writer, "files/"+rel, data, info.Mode().Perm())
-	}); err != nil {
+	if err := writeWebsiteTree(ctx, writer, p.homeRoot, req.Docroot); err != nil {
 		return fmt.Errorf("archive docroot: %w", err)
 	}
 
@@ -505,6 +477,7 @@ func extractRestoreArchive(archivePath string, docroot string, requestedDatabase
 	restoreAllDatabases := len(requested) == 0
 	dumps := make(map[string][]byte)
 	fileCount := 0
+	var links []websiteLink
 	reader := tar.NewReader(gzipReader)
 	for {
 		header, err := reader.Next()
@@ -513,6 +486,14 @@ func extractRestoreArchive(archivePath string, docroot string, requestedDatabase
 				break
 			}
 			return 0, nil, fmt.Errorf("read backup tar: %w", err)
+		}
+		if header.Typeflag == tar.TypeSymlink {
+			rel, ok := strings.CutPrefix(header.Name, "files/")
+			if !ok || !safeWebsiteLink(rel, header.Linkname) {
+				return 0, nil, errors.New("invalid website link in backup")
+			}
+			links = append(links, websiteLink{rel, header.Linkname})
+			continue
 		}
 		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeDir {
 			continue
@@ -567,6 +548,12 @@ func extractRestoreArchive(archivePath string, docroot string, requestedDatabase
 				return 0, nil, fmt.Errorf("read database dump %q: %w", name, err)
 			}
 			dumps[name] = dump
+		}
+	}
+	// Materialize links last so archive entries can never write through them.
+	for _, link := range links {
+		if err := os.Symlink(link.target, filepath.Join(docroot, link.name)); err != nil {
+			return 0, nil, err
 		}
 	}
 	return fileCount, dumps, nil

@@ -130,7 +130,7 @@ func TestWordPressWorkspaceRendersInventoryWithoutSecrets(t *testing.T) {
 		Policy:    wordpressPolicy(),
 		Available: true,
 		Instance: &controlwordpress.Instance{
-			ID: 9, SiteID: 7, SubscriptionID: 20, AdminUser: "siteadmin", AdminEmail: "admin@owned.test", SiteTitle: "Owned site",
+			ID: 9, SiteID: 7, SubscriptionID: 20, DatabaseID: 41, AdminUser: "siteadmin", AdminEmail: "admin@owned.test", SiteTitle: "Owned site",
 			InstalledVersion: "7.1", DesiredState: "present", ObservedState: "healthy", DesiredRevision: 4, AppliedRevision: 4,
 			ConvergenceStatus: "in_sync", ChecksumStatus: "valid", LastScannedAt: now,
 			Inventory: types.WordPressInventory{CoreVersion: "7.1", SiteURL: "https://owned.test", HomeURL: "https://owned.test", PHPVersion: "8.4", UpdatesAvailable: 1,
@@ -224,5 +224,29 @@ func TestWordPressWorkspaceAssetsAreResponsiveAndProgressive(t *testing.T) {
 		if !strings.Contains(javascript, want) {
 			t.Fatalf("WordPress password workflow JavaScript missing %q", want)
 		}
+	}
+}
+
+func TestWordPressToolkitComponentActions(t *testing.T) {
+	w := controlwordpress.Workspace{Available: true, Policy: wordpressPolicy(), Instance: &controlwordpress.Instance{ID: 1, SiteID: 7, SubscriptionID: 20, DatabaseID: 4, InstalledVersion: "7.1", DesiredState: "present", ObservedState: "healthy", Inventory: types.WordPressInventory{Plugins: []types.WordPressComponent{{Slug: "hello", Status: "active"}, {Slug: "demo", Status: "inactive"}}}}}
+	for _, tab := range []string{"plugins", "themes", "security"} {
+		view := WorkspaceView{Route: "site-detail", DetailID: 7, Tab: "wordpress", WordPressTab: tab, WordPress: &w, CSRFToken: "csrf"}
+		body := renderPhase30Page(t, wordpressRenderData(), view)
+		want := "Back up and install"
+		if tab == "security" {
+			want = "Back up and repair"
+		}
+		if !strings.Contains(body, want) {
+			t.Fatalf("%s missing %s", tab, want)
+		}
+		if tab == "plugins" && (!strings.Contains(body, "Activate demo") || !strings.Contains(body, "Deactivate hello")) {
+			t.Fatal("missing plugin controls")
+		}
+		w.Instance.DatabaseID = 0
+		body = renderPhase30Page(t, wordpressRenderData(), view)
+		if strings.Contains(body, want) {
+			t.Fatalf("%s missing database gate", tab)
+		}
+		w.Instance.DatabaseID = 4
 	}
 }

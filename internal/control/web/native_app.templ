@@ -32,6 +32,9 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
 							Python
 						}
 						· Release { formatJobID(status.ReleaseID) }
+                        if status.Packaged {
+                            · ZIP archive
+                        }
 					</p>
 				}
 			</div>
@@ -89,6 +92,21 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
 						<div class="np-row-actions"><button type="submit" class="np-btn np-btn-primary" data-np-confirm="Publish this application on the website?">Deploy application</button></div>
 					</form>
 				</details>
+                <details class="np-disclosure">
+                    <summary>Deploy from a ZIP archive</summary>
+                    <form method="post" enctype="multipart/form-data" action={ templ.SafeURL("/sites/" + formatJobID(item.ID) + "/native-app") } class="np-form np-native-package" data-np-full-nav>
+                        @csrfInput(view)
+                        <input type="hidden" name="action" value="deploy"/>
+                        <input type="hidden" name="revision" value={ formatJobID(status.Revision) }/>
+                        <label>Runtime<select name="runtime" required><option value="node">Node.js · app.mjs</option><option value="python">Python · app.py</option></select></label>
+                        <label>Application ZIP<input type="file" name="archive" accept=".zip" required aria-describedby="native-zip-help native-zip-error"/></label>
+                        <span class="np-muted" id="native-zip-error" role="status"></span>
+                        <p class="np-form-help" id="native-zip-help">Place <code>app.mjs</code> or <code>app.py</code> at the root. Include local modules and static assets. Skip hidden files, links and secrets. Nakpanel runs no install or build commands.</p>
+                        <p class="np-form-help">Choose a ZIP up to 512 KiB with at most 128 entries and 4 MiB unpacked. The entry point can be up to 64 KiB and each other file up to 1 MiB.</p>
+                        <p class="np-form-help">Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. The current website stays live until the new release passes this check.</p>
+                        <div class="np-row-actions"><button type="submit" class="np-btn np-btn-primary" data-np-confirm="Publish this ZIP application after a health check?">Deploy ZIP</button></div>
+                    </form>
+                </details>
 			}
 		}
 		if status.ReleaseID>0 || status.Reserved {

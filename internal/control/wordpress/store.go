@@ -560,12 +560,18 @@ WHERE instance_id=$1 AND kind='install' AND requested_version<>'' ORDER BY id DE
 	} else if input.Action != types.WordPressActionDiscover && instance.InstalledVersion == "" {
 		return Instance{}, Operation{}, ErrNotFound
 	}
+	if input.Action.NeedsRecoveryPoint() && instance.DatabaseID <= 0 {
+		return Instance{}, Operation{}, ErrInvalidInput
+	}
+	if input.Action == types.WordPressActionRepairCore && input.RequestedVersion != instance.InstalledVersion {
+		return Instance{}, Operation{}, ErrInvalidInput
+	}
 	instance.DesiredRevision++
 	if _, err = tx.ExecContext(ctx, `UPDATE wordpress_instances SET desired_revision=$2,convergence_status='pending',last_error='',updated_at=now() WHERE id=$1`, instance.ID, instance.DesiredRevision); err != nil {
 		return Instance{}, Operation{}, err
 	}
 	status := "pending"
-	if input.Action == types.WordPressActionUpdate {
+	if input.Action.NeedsRecoveryPoint() {
 		status = "waiting_backup"
 	}
 	var operation Operation
@@ -589,7 +595,7 @@ WHERE instance_id=$1 AND kind='install' AND requested_version<>'' ORDER BY id DE
 			return Instance{}, Operation{}, err
 		}
 	}
-	if input.Action != types.WordPressActionUpdate {
+	if !input.Action.NeedsRecoveryPoint() {
 		if _, err = s.river.InsertTx(ctx, tx, OperationArgs{InstanceID: instance.ID, OperationID: operation.ID, DesiredRevision: instance.DesiredRevision}, nil); err != nil {
 			return Instance{}, Operation{}, err
 		}

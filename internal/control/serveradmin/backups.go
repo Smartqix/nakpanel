@@ -40,6 +40,7 @@ type serverBackupAgent interface {
 }
 
 type BackupDestination struct {
+	NextScheduledAt      *time.Time      `json:"next_scheduled_at,omitempty"`
 	ID                   int64           `json:"id"`
 	Name                 string          `json:"name"`
 	Kind                 string          `json:"kind"`
@@ -149,9 +150,30 @@ FROM server_backup_destinations ORDER BY name`)
 		if err != nil {
 			return nil, err
 		}
+		item.NextScheduledAt = item.nextRun()
 		result = append(result, item)
 	}
 	return result, rows.Err()
+}
+
+// Use the same anchor in the backup sweep and in the administrator's schedule.
+func (d BackupDestination) nextRun() *time.Time {
+	if !d.Enabled {
+		return nil
+	}
+	schedule, err := cron.ParseStandard(d.ScheduleCron)
+	if err != nil {
+		return nil
+	}
+	anchor := d.CreatedAt
+	if d.LastStartedAt != nil {
+		anchor = *d.LastStartedAt
+	}
+	next := schedule.Next(anchor)
+	if next.IsZero() {
+		return nil
+	}
+	return &next
 }
 
 type rowScanner interface {

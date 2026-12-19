@@ -16,6 +16,10 @@ import (
 
 // Only query an authorized site name, never a user-supplied resolver or URL.
 func (s *Server) loadDNSCheck(r *http.Request, actorID int64, data dashboard.Data, v *web.WorkspaceView) {
+	if v.Route == "site-detail" && v.Tab == "ssl" {
+		loadServedCertificate(r, data, v)
+		return
+	}
 	if v.Route != "site-detail" || (v.Tab != "dns" && v.Tab != "mail") {
 		return
 	}
@@ -90,12 +94,18 @@ func (s *Server) loadDNSCheck(r *http.Request, actorID int64, data dashboard.Dat
 			for i, addr := range []string{"1.1.1.1:53", "8.8.8.8:53"} {
 				for j, name := range names {
 					go func() {
+						var proof chan string
+						if j == 0 {
+							proof = make(chan string, 1)
+							go func() { proof <- checkDNSSEC(ctx, addr, zone) }()
+						}
 						resolver := &net.Resolver{PreferGo: true, StrictErrors: true, Dial: func(c context.Context, network, _ string) (net.Conn, error) {
 							return (&net.Dialer{}).DialContext(c, network, addr)
 						}}
 						v.DNSAnswers[j*2+i] = readPublicDNS(ctx, resolver, strings.Split(addr, ":")[0], name, zone, want)
 						if j == 0 {
 							v.DNSAnswers[i].MailPolicy = readMailPolicy(ctx, resolver, name, expected)
+							v.DNSAnswers[i].DNSSEC = <-proof
 						}
 						done <- i
 					}()

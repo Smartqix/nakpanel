@@ -94,8 +94,8 @@ func (s *Server) handleWordPressOperation(w http.ResponseWriter, r *http.Request
 		s.writeWordPressError(w, r, actor, siteID, err, "Invalid WordPress operation")
 		return
 	}
-	if action == string(types.WordPressActionUpdate) && strings.ToLower(strings.TrimSpace(r.Form.Get("confirm"))) != "update" {
-		s.writeWordPressError(w, r, actor, siteID, errors.New("update confirmation required"), "Update confirmation is required")
+	if types.WordPressAction(action).NeedsRecoveryPoint() && r.PostForm.Get("confirm") != action {
+		s.writeWordPressError(w, r, actor, siteID, errors.New("WordPress confirmation required"), "Confirm the WordPress operation.")
 		return
 	}
 	operation, err := s.wordpress.QueueOperation(r.Context(), actor, siteID, controlwordpress.OperationInput{

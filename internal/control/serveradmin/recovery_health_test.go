@@ -205,3 +205,25 @@ func TestRetentionRetriesAndPreservesNewestVerifiedCopy(t *testing.T) {
 		t.Fatalf("remaining=%d, err=%v", remaining, err)
 	}
 }
+
+func TestBackupDestinationNextRun(t *testing.T) {
+	anchor := time.Date(2026, time.December, 19, 10, 17, 0, 0, time.UTC)
+	dest := BackupDestination{Enabled: true, ScheduleCron: "0 */6 * * *", CreatedAt: anchor}
+	if got := dest.nextRun(); got == nil || got.Hour() != 12 {
+		t.Fatal(got)
+	}
+	started := anchor.Add(3 * time.Hour)
+	dest.LastStartedAt = &started
+	if got := dest.nextRun(); got == nil || got.Hour() != 18 {
+		t.Fatal(got)
+	}
+	dest.Enabled = false
+	if dest.nextRun() != nil {
+		t.Fatal("paused destination scheduled")
+	}
+	dest.Enabled = true
+	dest.ScheduleCron = "invalid"
+	if dest.nextRun() != nil {
+		t.Fatal("invalid schedule")
+	}
+}

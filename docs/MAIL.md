@@ -150,9 +150,9 @@ review its listed dependencies before confirming it.
 
 - IP warmup, reputation monitoring, and feedback loops (operational
   discipline, not code).
-- Forwarders to external addresses (aliases currently resolve only to
-  mailboxes of the same subscription), catch-all policies, Sieve filters,
-  per-user autoresponders, and JMAP client features.
+- Catch-all addresses, arbitrary Sieve programs and general JMAP client access.
+  Aliases still resolve only to mailboxes of the same subscription. Forwarding
+  a copy from a mailbox is managed separately under Replies and forwarding.
 - Fully automatic issuance of service certificates. Configure trusted mail
   and webmail certificates and renewal as described in [Service TLS](SERVICE_TLS.md).
 - Per-relay certificate pinning. The renderer sets
@@ -160,3 +160,43 @@ review its listed dependencies before confirming it.
   connection, TLS policy and delivery before sending customer mail.
 - Running Stalwart as a dedicated system user with `CAP_NET_BIND_SERVICE`
   instead of root.
+
+## Phase 10.2 mailbox rules
+
+Open **Websites → Mail → More actions → Replies and forwarding** beside an
+enabled mailbox. The subscription must permit mail. The active owner,
+reseller or provider must also know the current mailbox password. Support
+view has no rule editor. The password is verified against the mailbox hash
+and used for this one request against the loopback Stalwart JMAP service.
+It is never saved with the rules or included in the audit event.
+
+- Enable **Autoresponders** on the hosting plan and synchronize it to permit
+  new automatic replies. Enter plain text with an optional last day in UTC.
+  The setting controls permission to configure replies. Removing permission
+  does not revoke a running script. Saving without a reply removes it.
+- Choose one forwarding destination and confirm it explicitly. The mailbox
+  keeps the original. Check the recipient, privacy implications and delivery
+  before using this with customer data. The destination may be external.
+  Mail forwarding depends on the sending host and recipient policies.
+- Choose one exact From address for filing in Junk. Matching messages bypass
+  reply and forwarding. The rule does not classify other mail as spam.
+- List, bulk, auto-submitted, bounce and X-Spam-Flag YES messages bypass
+  automation. Forwarding also requires a Message-ID, suppresses duplicate
+  IDs for 24 hours and skips senders matching the destination.
+
+The generated script runs on Stalwart 0.11.8. The client requires the root-owned
+listener on 127.0.0.1:8446 and refuses redirects, unexpected accounts,
+conflicting active filters and stale edits. The panel records pending intent
+before applying changes. After a timeout, open the editor to review and
+resubmit or clear the rules. Keep the mailbox enabled until removal is
+verified. Clear rules before renaming or deleting an address or deleting its
+domain, website or subscription. If service was suspended, re-enable it to
+clear rules. Message storage and mailbox credentials are managed
+separately.
+
+Run the opt-in Stalwart integration **only on a fresh, disposable .test mailbox**
+inside a qualification guest. Pass its address as NAKPANEL_RULES_TEST_MAILBOX
+and a private password-file path as NAKPANEL_RULES_TEST_PASSWORD_FILE to
+TestStalwartMailRules in internal/control/mailrules. The test installs, edits,
+deactivates and deletes its own script. An external delivery test still
+requires a controlled recipient, independent DNS and sender authentication.

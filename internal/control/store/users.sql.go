@@ -132,7 +132,14 @@ func (q *Queries) FindUserByEmail(ctx context.Context, lower string) (User, erro
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT users.id, users.email, users.role, sessions.authenticated_at, sessions.last_seen_at
+SELECT users.id, users.email, users.role, sessions.authenticated_at, sessions.last_seen_at,
+  COALESCE((SELECT r.panel_brand FROM reseller_accounts r
+    WHERE r.status='active' AND (
+       (users.role='reseller' AND r.login_user_id=users.id)
+       OR (users.role='client' AND r.id=(SELECT MIN(c.reseller_id) FROM customers c
+           WHERE c.login_user_id=users.id AND c.status='active'
+           HAVING COUNT(*)=1))
+    ) LIMIT 1), '')::text AS panel_brand
 FROM sessions
 INNER JOIN users ON users.id = sessions.user_id
 WHERE sessions.token_hash = $1
@@ -160,6 +167,7 @@ type GetSessionUserRow struct {
 	Role            string
 	AuthenticatedAt time.Time
 	LastSeenAt      time.Time
+	PanelBrand      string
 }
 
 func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) (GetSessionUserRow, error) {
@@ -171,6 +179,7 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 		&i.Role,
 		&i.AuthenticatedAt,
 		&i.LastSeenAt,
+		&i.PanelBrand,
 	)
 	return i, err
 }

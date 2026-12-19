@@ -63,6 +63,9 @@ func newMariaDBAdministrationWithDB(db databaseAdminDB) *MariaDBAdministration {
 }
 
 func (m *MariaDBAdministration) InspectDatabaseAdmin(ctx context.Context, req types.InspectDatabaseAdminReq) (types.DatabaseAdminSnapshot, error) {
+	if req.IncludeStorage && len(req.Targets) != 1 {
+		return types.DatabaseAdminSnapshot{}, errors.New("storage inspection requires one database")
+	}
 	if len(req.Targets) > 10000 {
 		return types.DatabaseAdminSnapshot{}, errors.New("database inspection target limit exceeded")
 	}
@@ -124,6 +127,12 @@ func (m *MariaDBAdministration) InspectDatabaseAdmin(ctx context.Context, req ty
 			state.PrincipalShared = err != nil || shared > 0
 			if err != nil {
 				state.LastError = "principal dependencies could not be inspected"
+			}
+		}
+		if req.IncludeStorage {
+			state.Storage, err = inspectDatabaseStorage(ctx, db, state)
+			if err != nil {
+				return types.DatabaseAdminSnapshot{}, errors.New("could not read database storage")
 			}
 		}
 		result.Databases = append(result.Databases, state)

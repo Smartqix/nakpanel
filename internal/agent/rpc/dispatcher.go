@@ -1219,6 +1219,22 @@ func (d *Dispatcher) dispatchUnchecked(ctx context.Context, req types.Request) t
 			return errorResponse(req.ID, err.Error())
 		}
 		return okResponse(req.ID, map[string]any{"domain": payload.Domain, "provisioned": true})
+	case types.OpScanSiteMalware:
+		var payload types.SiteIdentity
+		if err := decodeStrict(req.Data, &payload); err != nil {
+			return validationResponse(req.ID, err.Error())
+		}
+		scanner, ok := d.siteProvisioner.(interface {
+			ScanSiteMalware(context.Context, types.SiteIdentity) (types.SiteMalwareResult, error)
+		})
+		if !ok {
+			return errorResponse(req.ID, "website malware scan unavailable")
+		}
+		result, err := scanner.ScanSiteMalware(ctx, payload)
+		if err != nil {
+			return errorResponse(req.ID, "website malware scan failed")
+		}
+		return okResponse(req.ID, result)
 	case types.OpInspectSiteReadiness:
 		var payload types.InspectSiteReadinessReq
 		if err := decodeStrict(req.Data, &payload); err != nil {

@@ -209,6 +209,8 @@ type MailDomain struct {
 }
 
 type Mailbox struct {
+	RulesPending   bool
+	HasRules       bool
 	ID             int64
 	SubscriptionID int64
 	MailDomainID   int64

@@ -15,7 +15,6 @@ import (
 	"github.com/nakroteck/nakpanel/internal/types"
 	"github.com/nakroteck/nakpanel/internal/version"
 	"github.com/riverqueue/river"
-	"github.com/robfig/cron/v3"
 )
 
 type ServerBackupArgs struct {
@@ -113,18 +112,7 @@ func (w *ServerBackupSweepWorker) Work(ctx context.Context, job *river.Job[Serve
 
 	now := m.now()
 	for _, dest := range destinations {
-		if !dest.Enabled {
-			continue
-		}
-		schedule, err := cron.ParseStandard(dest.ScheduleCron)
-		if err != nil {
-			continue
-		}
-		anchor := dest.CreatedAt
-		if dest.LastStartedAt != nil {
-			anchor = *dest.LastStartedAt
-		}
-		if schedule.Next(anchor).After(now) {
+		if dest.NextScheduledAt == nil || dest.NextScheduledAt.After(now) {
 			continue
 		}
 		if _, err := m.QueueServerBackup(ctx, dest.Name, 0, "scheduler", true); err != nil {

@@ -38,7 +38,24 @@ templ domainSSL(user auth.SessionUser, item dashboard.Site, subscription types.S
 			<div><dt>HTTPS redirect</dt><dd>{ yesNo(item.HTTPSRedirect) }</dd></div>
 		</dl>
 		<p class="np-form-help" data-np-tls-feedback role="status" aria-live="polite" hidden></p>
-		if item.TLSLastError != "" {
+		if item.Status=="active" && !item.Delivery.NoWebsite() {
+            <div class="np-tls-actions">
+                <a class="np-secondary-link" data-np-no-prefetch href={ templ.SafeURL(domainToolURL(item.ID,"ssl",view)+"&verify=certificate") }>@icon("shield-check") Check served certificate</a>
+            </div>
+            if len(view.ServedCertificates)>0 {
+                <dl class="np-facts">
+                    for _,result:=range view.ServedCertificates {
+                        <div><dt>{ result.Name }</dt><dd>{ result.Result }</dd></div>
+                    }
+                </dl>
+                <p class="np-form-help">Checked on this server. A CDN or external proxy may serve a different certificate.</p>
+            }
+            <details><summary>Coverage and wildcard certificates</summary>
+                <p>Automatic requests use HTTP validation on port 80. Point every enabled hostname here, including www if configured.</p>
+                <p>For a wildcard, obtain the certificate from a DNS validation provider and upload it here. A wildcard covers one subdomain level. Include the root domain separately and replace the certificate before expiry.</p>
+            </details>
+        }
+        if item.TLSLastError != "" {
 			<p class="np-gate is-blocked"><strong>Last certificate error</strong> { item.TLSLastError }</p>
 		}
 		if blocker!="" {

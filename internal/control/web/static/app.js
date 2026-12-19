@@ -2365,6 +2365,7 @@
           var row = document.createElement("tr");
           var schedule = schedules[dest.schedule_cron] || dest.schedule_cron || "";
           if (schedule && !/^(CRON_)?TZ=/.test(schedule)) schedule += " (server time)";
+          if (dest.next_scheduled_at) schedule += " · " + (Date.parse(dest.next_scheduled_at) <= Date.now() ? "Due " : "Next ") + backupTime(dest.next_scheduled_at) + " UTC";
           [dest.name, dest.kind.toUpperCase() + (dest.include_mail_data ? " · Mail included" : " · Mail excluded"), dest.enabled ? schedule : "Paused",
             dest.retention_count + (dest.retention_count === 1 ? " copy" : " copies") + (dest.retention_days ? " · " + dest.retention_days + " days" : " · No age limit"),
             (dest.last_succeeded_at ? backupTime(dest.last_succeeded_at) : "Awaiting first backup") +
@@ -4865,21 +4866,108 @@
     if(event.target.name==='db_user')form.dataset.npUserEdited='true';
     if(event.target.name==='db_name' && form.dataset.npUserEdited!=='true')form.elements.db_user.value=event.target.value.toLowerCase();
   });
+  function databaseStorageReport(storage) {
+    function size(value) {
+      if (value < 1024) return value + ' B';
+      if (value < 1048576) return (value / 1024).toFixed(1) + ' KiB';
+      return (value / 1048576).toFixed(2) + ' MiB';
+    }
+    var lines = ['Tables: ' + storage.tables, 'Data: ' + size(storage.data_bytes), 'Indexes: ' + size(storage.index_bytes),
+      'Total: ' + size(storage.data_bytes + storage.index_bytes)];
+    if (!storage.tables) lines.push('', 'No base tables yet.');
+    else {
+      lines.push('', 'Largest tables (including indexes)');
+      storage.largest.forEach(function (item) {
+        lines.push(size(item.bytes) + '  ' + JSON.stringify(item.table));
+      });
+    }
+    return lines.join('\n');
+  }
+
+  var databaseDialogRequests = new WeakMap();
+  async function openDatabaseConnection(button) {
+    var dialog = document.getElementById('database-connection-dialog');
+    var format = dialog.querySelector('[data-np-db-format]');
+    var output = dialog.querySelector('[data-np-db-connection-output]');
+    var help = dialog.querySelector('[data-np-db-connection-help]');
+    var copy = dialog.querySelector('[data-np-db-copy-example]');
+    var support = button.closest('[data-np-domain-databases]').dataset.npDbSupport;
+    var id = button.dataset.npDbConnection;
+    var controller = new AbortController();
+    var signal = controller.signal;
+    var version = 0;
+    var previous = databaseDialogRequests.get(dialog);
+    if (previous) previous.abort();
+    databaseDialogRequests.set(dialog,controller);
+    dialog.addEventListener('close', function () {
+      if (!dialog.open) controller.abort();
+    }, {signal:signal});
+    format.value = 'summary';
+    format.disabled = copy.disabled = true;
+    help.textContent = '';
+    output.textContent = 'Loading connection details…';
+    if (!openDialog(dialog.id, button)) return;
+
+    async function read(action) {
+      var url = '/databases/' + id + '/' + action + (parseInt(support,10)>0 ? '?support_customer_id='+encodeURIComponent(support) : '');
+      var response = await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'},signal:signal});
+      var payload = await response.json();
+      if (!response.ok || payload.ok === false || String(payload.database_id) !== id) throw new Error();
+      return payload;
+    }
+    try {
+      var info = await read('connection');
+      if (signal.aborted) return;
+      format.disabled = false;
+      var examples = {
+        summary:'Database: ' + info.database + '\nUser: ' + info.username + '\nHost: ' + info.host + '\nSocket: ' + info.socket,
+        laravel:info.laravel, wordpress:info.wordpress, pdo:info.pdo
+      };
+      async function show() {
+        var current = ++version;
+        var mode = format.value;
+        copy.disabled = mode === 'storage';
+        if (mode !== 'storage') {
+          output.textContent = examples[mode];
+          help.textContent = mode === 'summary' ? 'Use the password saved when creating the database. Reset it only if it is lost.' :
+            'Replace YOUR_DATABASE_PASSWORD in your application. Keep passwords out of version control.';
+          return;
+        }
+        output.textContent = 'Checking storage for ' + info.database + '…';
+        help.textContent = '';
+        try {
+          var snapshot = await read('storage');
+          if (signal.aborted || current !== version) return;
+          output.textContent = info.database + '\n' + databaseStorageReport(snapshot.storage);
+          help.textContent = 'MariaDB estimates for base tables only. Export sizes can differ. Open phpMyAdmin to import or export data.';
+          copy.disabled = false;
+        } catch (_) {
+          if (signal.aborted || current !== version) return;
+          output.textContent = 'Storage unavailable for ' + info.database + '.';
+          help.textContent = 'Select this view again to retry or ask your provider to check database ownership.';
+        }
+      }
+      format.addEventListener('change',show,{signal:signal});
+      copy.addEventListener('click',async function () {
+        var current = version;
+        try {
+          await navigator.clipboard.writeText(output.textContent);
+          if (!signal.aborted && current === version) help.textContent = 'Copied. Example passwords are placeholders.';
+        } catch (_) {
+          if (!signal.aborted && current === version) help.textContent = 'Select and copy the text above manually.';
+        }
+      },{signal:signal});
+      show();
+    } catch (_) {
+      if (!signal.aborted) output.textContent = 'Connection details are unavailable. Close this dialog and try again.';
+    }
+  }
+
   document.addEventListener('click',async function(event) {
     var button = event.target.closest('[data-np-db-generate], [data-np-db-copy], [data-np-db-reveal], [data-np-db-connection]');
     if (!button) return;
     if (button.hasAttribute('data-np-db-connection')) {
-      var output = document.querySelector('[data-np-db-connection-output]');
-      output.textContent='Loading connection details...';
-      openDialog('database-connection-dialog',button);
-      try {
-        var support=button.closest('[data-np-domain-databases]').dataset.npDbSupport;
-        var response=await fetch('/databases/'+button.dataset.npDbConnection+'/connection'+(parseInt(support,10)>0?'?support_customer_id='+encodeURIComponent(support):''),{credentials:'same-origin',headers:{'Accept':'application/json'}});
-        var payload=await response.json();
-        if (!response.ok || payload.ok === false) throw new Error('Connection details are unavailable.');
-        var info=payload.connection || payload;
-        output.textContent='Database: '+info.database+'\nUser: '+info.username+'\nHost: '+info.host+'\nPort: '+info.port+'\n\n'+info.pdo;
-      } catch(error) {output.textContent=error.message;}
+      await openDatabaseConnection(button);
       return;
     }
     var form=button.closest('form');

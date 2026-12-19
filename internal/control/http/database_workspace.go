@@ -11,11 +11,13 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 	"github.com/nakroteck/nakpanel/internal/control/databaseadmin"
 	"github.com/nakroteck/nakpanel/internal/control/provision"
+	dbvalidation "github.com/nakroteck/nakpanel/internal/database"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -65,6 +67,7 @@ func prepareDatabaseIdempotency(r *http.Request, user auth.SessionUser, ownerID 
 func (s *Server) registerDatabaseWorkspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /sites/{id}/databases/status", s.handleDatabaseStatus)
 	mux.HandleFunc("GET /databases/{id}/connection", s.handleDatabaseConnection)
+	mux.HandleFunc("GET /databases/{id}/storage", s.handleDatabaseStorage)
 	mux.HandleFunc("POST /databases/{id}/retry", s.handleDatabaseRetry)
 	mux.HandleFunc("POST /databases/{id}/password", s.handleScopedDatabasePassword)
 }
@@ -258,7 +261,49 @@ func (s *Server) handleDatabaseConnection(w http.ResponseWriter, r *http.Request
 		writeSPAError(w, 409, "Connection details are unavailable for this engine.")
 		return
 	}
-	writeSPAJSON(w, 200, map[string]any{"database_id": db.ID, "database": db.Name, "username": db.User, "engine": db.Engine, "host": "127.0.0.1", "port": 3306, "pdo": fmt.Sprintf("$pdo = new PDO('mysql:host=127.0.0.1;port=3306;dbname=%s;charset=utf8mb4', '%s', 'YOUR_DATABASE_PASSWORD');", db.Name, db.User)})
+	if err := dbvalidation.ValidateCreateDatabaseRequest(types.CreateDatabaseReq{Engine: types.EngineMariaDB, DBName: db.Name, DBUser: db.User, Password: "YOUR_DATABASE_PASSWORD"}); err != nil {
+		writeSPAError(w, 409, "Check the tracked database name and user.")
+		return
+	}
+	// Provisioning creates a local socket account, matching WordPress.
+	writeSPAJSON(w, 200, map[string]any{
+		"database_id": db.ID, "database": db.Name, "username": db.User, "engine": db.Engine, "host": "localhost", "socket": "/run/mysqld/mysqld.sock",
+		"pdo":       fmt.Sprintf("$pdo = new PDO('mysql:host=localhost;dbname=%s;charset=utf8mb4', '%s', 'YOUR_DATABASE_PASSWORD');", db.Name, db.User),
+		"laravel":   fmt.Sprintf("DB_CONNECTION=mysql\nDB_HOST=localhost\nDB_SOCKET=/run/mysqld/mysqld.sock\nDB_DATABASE=%s\nDB_USERNAME=%s\nDB_PASSWORD=YOUR_DATABASE_PASSWORD", db.Name, db.User),
+		"wordpress": fmt.Sprintf("define('DB_NAME', '%s');\ndefine('DB_USER', '%s');\ndefine('DB_PASSWORD', 'YOUR_DATABASE_PASSWORD');\ndefine('DB_HOST', 'localhost');", db.Name, db.User),
+	})
+}
+
+type scopedStorageReader interface {
+	StorageForSubscription(context.Context, int64, int64, int64) (types.DatabaseStorage, error)
+}
+
+func (s *Server) handleDatabaseStorage(w http.ResponseWriter, r *http.Request) {
+	user, db, ok := s.databaseWorkspaceTarget(w, r)
+	if !ok {
+		return
+	}
+	if user.Role != auth.RoleClient && user.Role != auth.RoleAdmin && user.Role != auth.RoleReseller {
+		http.NotFound(w, r)
+		return
+	}
+	if db.Status != "active" || db.SubscriptionID <= 0 || db.CustomerID <= 0 || (db.Engine != "mysql" && db.Engine != "mariadb") {
+		writeSPAError(w, 409, "Select an active MariaDB database.")
+		return
+	}
+	service, ok := s.databaseAdmin.(scopedStorageReader)
+	if !ok {
+		writeSPAError(w, 503, "Storage inspection is unavailable.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	storage, err := service.StorageForSubscription(ctx, db.ID, db.SubscriptionID, db.CustomerID)
+	if err != nil {
+		writeSPAError(w, 503, "Storage could not be verified. Ask your provider to check MariaDB and database ownership.")
+		return
+	}
+	writeSPAJSON(w, 200, map[string]any{"ok": true, "database_id": db.ID, "storage": storage})
 }
 
 type databaseRetrier interface {

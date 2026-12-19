@@ -1,10 +1,12 @@
 package nativeapp
 
 import (
+	"archive/zip"
 	"context"
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -13,6 +15,10 @@ import (
 // This opt-in proof launches only the fixed, reviewed test fixtures. It never
 // installs software, writes systemd units or listens on a public interface.
 func TestNativeRuntimeProof(t *testing.T) {
+	t.Run("single-file", func(t *testing.T) { runtimeProof(t, false) })
+	t.Run("package", func(t *testing.T) { runtimeProof(t, true) })
+}
+func runtimeProof(t *testing.T, packaged bool) {
 	if os.Getenv("NAKPANEL_NATIVE_APP_PROOF") != "1" {
 		t.Skip("set NAKPANEL_NATIVE_APP_PROOF=1 as an unprivileged user with node and python3")
 	}
@@ -49,6 +55,38 @@ func TestNativeRuntimeProof(t *testing.T) {
 			t.Fatal("unknown runtime")
 		}
 		cmd.Dir = "testdata"
+		if packaged {
+			name := EntryPoint(runtime)
+			fixture, err := os.ReadFile(filepath.Join("testdata", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry, module := "import './lib/server.mjs';", "lib/server.mjs"
+			if runtime == Python {
+				entry, module = "import sys,os\nsys.path.append(os.path.dirname(os.path.abspath(__file__)))\nimport lib.server", "lib/server.py"
+			}
+			raw := packageFixture(t, []string{name, module}, func(h *zip.FileHeader, b *[]byte) {
+				if h.Name == name {
+					*b = []byte(entry)
+				} else {
+					*b = fixture
+				}
+			})
+			files, err := Unpack(runtime, raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd.Dir = t.TempDir()
+			for rel, data := range files {
+				dest := filepath.Join(cmd.Dir, rel)
+				if err = os.MkdirAll(filepath.Dir(dest), 0750); err != nil {
+					t.Fatal(err)
+				}
+				if err = os.WriteFile(dest, data, 0640); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 		cmd.ExtraFiles = []*os.File{file}
 		cmd.Env = []string{"NAKPANEL_RELEASE_ID=" + strconv.FormatInt(id, 10), "PATH=/usr/bin:/bin"}
 		cmd.Stderr = os.Stderr

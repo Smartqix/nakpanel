@@ -1,0 +1,75 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	controlphpapp "github.com/nakroteck/nakpanel/internal/control/phpapp"
+	controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
+)
+
+templ laravelToolkit(item dashboard.Site, w controlphpapp.Workspace, gate phpMutationGate, view WorkspaceView) {
+	<section class="np-panel">
+		<div class="np-panel-title">
+			<div><h3>Laravel Toolkit</h3><span class="np-muted">Review the release settings and background tasks for { item.Domain }.</span></div>
+			if gate.CanDeploy {
+				<button type="button" data-np-dialog-open="php-deploy-dialog">Deploy Laravel</button>
+			}
+		</div>
+		<dl class="np-facts">
+			<div><dt>Web root</dt><dd><code>{ w.Application.PublicPath }</code></dd></div>
+			<div><dt>Health check</dt><dd><code>{ w.Application.HealthPath }</code></dd></div>
+			<div><dt>Application key</dt><dd>{ laravelEnvironmentState(w.Environment,"APP_KEY") }</dd></div>
+			<div><dt>Debug setting</dt><dd>{ laravelEnvironmentState(w.Environment,"APP_DEBUG") }</dd></div>
+			<div><dt>Queue worker</dt><dd>{ laravelWorkerState(w.Workers,"queue:work") }</dd></div>
+			<div><dt>Scheduler</dt><dd>{ laravelWorkerState(w.Workers,"schedule:work") }</dd></div>
+		</dl>
+		<div class="np-button-row">
+			<a class="np-secondary-link" href={ phpApplicationTabURL(view,item.ID,"environment") }>Environment</a>
+			<a class="np-secondary-link" href={ phpApplicationTabURL(view,item.ID,"workers") }>Queues and scheduler</a>
+			<a class="np-secondary-link" href={ phpApplicationTabURL(view,item.ID,"logs") }>Logs</a>
+			<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID))+"?tab=backups") }>Backups</a>
+		</div>
+	</section>
+}
+
+templ wordpressInstallComponent(item dashboard.Site, target string, view WorkspaceView) {
+	<details class="np-v2-create-advanced">
+		<summary>Install a { target } from WordPress.org</summary>
+		<form class="np-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>
+			@csrfInput(view)
+			<input type="hidden" name="action" value="add_component"/>
+			<input type="hidden" name="target_type" value={ target }/>
+			<input type="hidden" name="confirm" value="add_component"/>
+			<label>Directory slug
+				<input type="text" name="target_slug" maxlength="128" required pattern="[a-z0-9][a-z0-9\-]{0,127}" autocomplete="off" placeholder={ map[string]string{"theme":"twentytwentyfive","plugin":"akismet"}[target] }/>
+			</label>
+			<p class="np-form-help">Use the name from the WordPress.org directory URL. Nakpanel backs up your site and database before installing the latest stable version. Activate it separately.</p>
+			<button type="submit" data-np-confirm={ "Back up "+item.Domain+" and install this "+target+" from WordPress.org?" }>Back up and install</button>
+		</form>
+	</details>
+}
+
+templ wordpressComponentState(item dashboard.Site, target, slug, action, label string, view WorkspaceView) {
+	<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>
+		@csrfInput(view)
+		<input type="hidden" name="action" value={ action }/>
+		<input type="hidden" name="target_type" value={ target }/>
+		<input type="hidden" name="target_slug" value={ slug }/>
+		<input type="hidden" name="confirm" value={ action }/>
+		<button type="submit" class="np-secondary-button" aria-label={ label+" "+slug } data-np-confirm={ "Back up "+item.Domain+" and "+action+" "+slug+"? This changes the live site." }>{ label }</button>
+	</form>
+}
+
+templ wordpressCoreRepair(item dashboard.Site, instance controlwordpress.Instance, view WorkspaceView) {
+	<details class="np-v2-create-advanced">
+		<summary>Repair WordPress core files</summary>
+		<form class="np-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>
+			@csrfInput(view)
+			<input type="hidden" name="action" value="repair_core"/>
+			<input type="hidden" name="target_type" value="core"/>
+			<input type="hidden" name="version" value={ instance.InstalledVersion }/>
+			<input type="hidden" name="confirm" value="repair_core"/>
+			<p>After a backup, reinstall WordPress { instance.InstalledVersion } in its original language and check the core files. This overwrites core edits and preserves wp-content and wp-config.php. Extra files remain on disk.</p>
+			<button type="submit" class="np-secondary-button" data-np-confirm={ "Replace WordPress core files for "+item.Domain+" after a backup?" }>Back up and repair</button>
+		</form>
+	</details>
+}

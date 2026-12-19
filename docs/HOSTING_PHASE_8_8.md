@@ -35,3 +35,30 @@ reviewed inventory requires a fresh review. The agent binds the selected
 versions and repeats the simulation for that exact selection. An unexpected
 dependency or a changed candidate stops the install. Review the new inventory
 and required dependencies before submitting again.
+
+## Phase 10.3 checks
+
+**Websites → DNS → Check public DNS** asks Cloudflare and Google for the
+parent DS and zone DNSKEY over TLS as well as the existing public record
+comparison. A delegated child is checked separately. For a child managed in
+the parent zone, check that parent's signing data. Each resolver reports its
+own validation result. Nakpanel requires authenticated answers for both
+record sets before showing the DS key tags as validated. A failed lookup is
+inconclusive. This is resolver-based validation, with no local chain-building,
+zone signing, key rotation or registrar changes.
+
+**Websites → SSL/TLS → Check served certificate** checks the hostname,
+expiry and system trust chain via the server's local nginx listener. It uses
+SNI for the domain and any configured www preference. This can differ from
+the certificate served at a CDN edge. Both checks require an explicit action
+and skip page prefetches. No private keys leave the host.
+
+Built-in ACME issuance uses HTTP-01. For a wildcard, arrange DNS validation
+with the external certificate provider, include the apex separately when
+needed and install the matching key, leaf and chain through Upload
+certificate. Schedule renewal with that provider. An uploaded certificate
+does not receive automatic ACME renewals from Nakpanel.
+
+Run the opt-in resolver integration with
+`NAKPANEL_TEST_DNSSEC=1 go test ./internal/control/http -run '^TestDNSSECResolvers$' -count=1`.
+This queries cloudflare.com through both public DNS-over-HTTPS services.

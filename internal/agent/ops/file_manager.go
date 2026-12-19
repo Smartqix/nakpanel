@@ -864,7 +864,17 @@ func (m *FileManager) ImportTransfer(ctx context.Context, req types.FileTransfer
 	if _, err := os.Lstat(destination); err == nil && !req.Overwrite {
 		return types.FileMutationResult{}, fmt.Errorf("%w: destination already exists", errFileConflict)
 	}
-	if err := writeOwnedFileAtomic(ctx, destination, input, 0o644, id); err != nil {
+	mode := os.FileMode(0o644)
+	if req.BackupRecovery {
+		if req.Overwrite || destination != filepath.Join(id.root, rel) {
+			return types.FileMutationResult{}, errFileForbidden
+		}
+		mode = 0o640
+		if path.Base(rel) == "wp-config.php" || strings.HasPrefix(path.Base(rel), ".") {
+			mode = 0o600
+		}
+	}
+	if err := publishOwnedFile(ctx, destination, input, mode, id, req.Overwrite); err != nil {
 		return types.FileMutationResult{}, err
 	}
 	restoreIdentity()
@@ -1231,6 +1241,10 @@ func canWriteParent(destination string, id siteIdentity) bool {
 }
 
 func writeOwnedFileAtomic(ctx context.Context, destination string, reader io.Reader, mode os.FileMode, id siteIdentity) error {
+	return publishOwnedFile(ctx, destination, reader, mode, id, true)
+}
+
+func publishOwnedFile(ctx context.Context, destination string, reader io.Reader, mode os.FileMode, id siteIdentity, overwrite bool) error {
 	if !canWriteParent(destination, id) {
 		return errFileForbidden
 	}
@@ -1259,6 +1273,18 @@ func writeOwnedFileAtomic(ctx context.Context, destination string, reader io.Rea
 		return err
 	}
 	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if !overwrite {
+		// Link publishes atomically only when the destination is still absent.
+		// A file created during transfer must never be silently replaced.
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		err = os.Link(tmpName, destination)
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%w: destination already exists", errFileConflict)
+		}
 		return err
 	}
 	if err := os.Rename(tmpName, destination); err != nil {

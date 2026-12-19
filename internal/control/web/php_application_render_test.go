@@ -465,3 +465,22 @@ func TestNativeLimitsShowOnlyBlockingResources(t *testing.T) {
 		t.Fatalf("incorrect memory warning %v", w)
 	}
 }
+
+func TestLaravelToolkitOverviewAndCacheGates(t *testing.T) {
+	w := phase30ManagedWorkspace()
+	w.Environment = []types.PHPEnvironmentVariable{{Name: "APP_KEY", Value: "NeverRevealThisKey"}}
+	view := WorkspaceView{Route: "site-detail", DetailID: 7, Tab: "applications", PHPApplication: &w, CSRFToken: "csrf"}
+	body := renderPhase30Page(t, phase30ApplicationData(), view)
+	for _, want := range []string{"Laravel Toolkit", "Move to a secret", "Queues and scheduler", "cache_laravel_routes"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("Missing Laravel control %s", want)
+		}
+	}
+	if strings.Contains(body, "NeverRevealThisKey") {
+		t.Fatal("overview leaked secret")
+	}
+	w.Policy.Permissions.ComposerCodeExecution = false
+	if strings.Contains(renderPhase30Page(t, phase30ApplicationData(), view), "cache_laravel_routes") {
+		t.Fatal("cache permission bypass")
+	}
+}

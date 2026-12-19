@@ -64,12 +64,12 @@ Current development capabilities; platform and release limits are in
   removes WordPress files, defaults to a recovery backup, permits deletion only
   for a Toolkit-managed database covered by that backup, and preserves the
   domain, DNS, TLS, PHP, mail, and unrelated databases.
-- Adminer SSO for database access from the authenticated panel.
+- phpMyAdmin SSO for database access from the authenticated panel.
 - Owned Ubuntu 26.04 Multipass deployment verification.
 - Explicit experimental Ubuntu 26.04 profiles and owned, native OS/architecture
   qualification. [Current evidence and limits](verification/2026-10-18-ubuntu-platform-implementation.md).
 
-The WordPress Toolkit deliberately stops short of cloning, staging, automatic
-update policies, multisite orchestration, or plugin/theme installation from
-arbitrary sources. Nakpanel does not offer Node.js or Python applications.
-See [native hosting](NATIVE_HOSTING.md) for cache isolation, installation and recovery.
+See [application tools](HOSTING_PHASE_11_TOOLKITS.md) for WordPress components,
+staging and Laravel workflows, [native apps](HOSTING_PHASE_9.md) for optional
+Node.js and Python hosting, and the [capability map](HOSTING_PHASES_10_14.md)
+for limits and operator checks.

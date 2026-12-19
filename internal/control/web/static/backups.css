@@ -132,3 +132,16 @@
     .np-backup-inventory .np-list-search input { --np-control-h: 42px; }
   }
 }
+
+@layer features {
+  .np-backup-browse { display: flex; align-items: center; width: fit-content; min-height: 32px; color: var(--np-primary-ink); font-size: var(--np-text-secondary); }
+  .np-backup-files { list-style: none; padding: 0; margin: 0; }
+  .np-backup-files li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 20px; border-bottom: 1px solid var(--np-border-soft); }
+  .np-backup-files li > div { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+  .np-backup-files small { display: block; color: var(--np-muted); font-size: var(--np-text-secondary); }
+  @media (max-width: 760px) {
+    .np-backup-browse, .np-backup-files .np-secondary-button { min-height: 44px; }
+    .np-backup-files li { padding: 12px; }
+    .np-backup-files li > div { flex-basis: 100%; }
+  }
+}

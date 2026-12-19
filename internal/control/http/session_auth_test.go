@@ -140,8 +140,8 @@ func TestInvalidRoleSessionRequiresLogin(t *testing.T) {
 			defer db.Close()
 			mock.ExpectQuery(`-- name: GetSessionUser :one`).
 				WithArgs(auth.TokenHash("invalid-role-token"), now).
-				WillReturnRows(sqlmock.NewRows([]string{"id", "email", "role", "authenticated_at", "last_seen_at"}).
-					AddRow(int64(42), "client@nakpanel.test", "unusable-role", now, now))
+				WillReturnRows(sqlmock.NewRows([]string{"id", "email", "role", "authenticated_at", "last_seen_at", "panel_brand"}).
+					AddRow(int64(42), "client@nakpanel.test", "unusable-role", now, now, ""))
 			sessionStore := &recordingSessionStore{SessionStore: store.NewAuthStore(store.New(db))}
 			sessions := auth.NewSessionManager(sessionStore, auth.SessionOptions{Now: func() time.Time { return now }})
 			req := httptest.NewRequest(http.MethodGet, "https://panel.test/dashboard", nil)

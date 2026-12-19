@@ -109,6 +109,13 @@ func (s *SiteRemovalService) preview(ctx context.Context, q removalQueryer, site
 			return preview, errors.New("website descendants do not match their parent domain")
 		}
 	}
+	var hasRules bool
+	if err = q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM mailboxes m JOIN mail_domains d ON d.id=m.mail_domain_id WHERE d.site_id=ANY($1) AND (m.autoresponder - 'revision') <> '{}'::jsonb)`, pq.Array(ids)).Scan(&hasRules); err != nil {
+		return preview, err
+	}
+	if hasRules {
+		preview.BlockedReasons = append(preview.BlockedReasons, "Clear mailbox rules on this website and its children before removing them.")
+	}
 	var aliases bool
 	if err = q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sites WHERE alias_site_id=ANY($1))`, pq.Array(ids)).Scan(&aliases); err != nil {
 		return preview, err

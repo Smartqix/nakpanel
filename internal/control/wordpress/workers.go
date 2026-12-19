@@ -208,14 +208,17 @@ func (loaded loadedOperation) validate() error {
 			return errDependencyPending
 		}
 	}
-	if loaded.operation.Kind == types.WordPressActionUpdate {
+	if loaded.operation.Kind.NeedsRecoveryPoint() {
+		if loaded.operation.Kind != types.WordPressActionUpdate && loaded.operation.Status == "running" {
+			return errors.New("previous WordPress action may have completed, refresh the installation before retrying")
+		}
 		switch loaded.backupStatus {
 		case "active":
 			if !loaded.hasSafetyBackup() {
 				return errors.New("WordPress safety backup is incomplete or belongs to another site")
 			}
 			if loaded.instance.DatabaseID <= 0 || loaded.databaseStatus != "active" || loaded.databaseName == "" || !stringSliceContains(loaded.backupDatabases, loaded.databaseName) {
-				return errors.New("WordPress update needs a backup covering its tracked database")
+				return errors.New("WordPress operation needs a backup covering its tracked database")
 			}
 		case "failed":
 			return errors.New("WordPress safety backup failed")
@@ -371,7 +374,7 @@ func (w *OperationWorker) fail(ctx context.Context, job *river.Job[OperationArgs
 	if errors.Is(cause, errDependencyPending) {
 		return river.JobSnooze(wordpressDependencyPollInterval)
 	}
-	terminal := terminalError(cause) || finalAttempt(job)
+	terminal := terminalError(cause) || finalAttempt(job) || (loaded.operation.Kind.NeedsRecoveryPoint() && loaded.operation.Kind != types.WordPressActionUpdate)
 	if terminal && w.store != nil {
 		if err := w.store.failOperation(ctx, job.Args, loaded, cause); err != nil {
 			return errors.Join(cause, err)

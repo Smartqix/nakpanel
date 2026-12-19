@@ -147,10 +147,11 @@ type PHPWorker struct {
 }
 
 type DeployPHPApplicationReq struct {
-	MigrationBackupID int64                   `json:"migration_backup_id,omitempty"`
-	Application       PHPApplicationSpec      `json:"application"`
-	Deployment        PHPDeployment           `json:"deployment"`
-	Environment       []PHPEnvironmentPayload `json:"environment,omitempty"`
+	CacheLaravelRoutes bool                    `json:"cache_laravel_routes,omitempty"`
+	MigrationBackupID  int64                   `json:"migration_backup_id,omitempty"`
+	Application        PHPApplicationSpec      `json:"application"`
+	Deployment         PHPDeployment           `json:"deployment"`
+	Environment        []PHPEnvironmentPayload `json:"environment,omitempty"`
 }
 
 type DeployPHPApplicationResult struct {

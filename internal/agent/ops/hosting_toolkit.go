@@ -639,6 +639,9 @@ func (p *HostingToolkitProvisioner) RunStagingOperation(ctx context.Context, req
 		filepath.Join(p.homeRoot, req.Username, "domains", req.TargetDomain, "public_html"),
 	}
 	for _, root := range candidates {
+		if err := validateManagedDirectoryPath(p.homeRoot, root); err != nil {
+			return types.RunStagingOperationResult{}, err
+		}
 		resolved, resolveErr := filepath.EvalSymlinks(root)
 		if resolveErr != nil || !site.PathWithinDir(accountRoot, resolved) {
 			return types.RunStagingOperationResult{}, fmt.Errorf("staging root %q is missing or unsafe", root)
@@ -646,6 +649,9 @@ func (p *HostingToolkitProvisioner) RunStagingOperation(ctx context.Context, req
 		roots = append(roots, resolved)
 	}
 	source, target := roots[0], roots[1]
+	if err := validateStagingWordPress(source, target, req); err != nil {
+		return types.RunStagingOperationResult{}, err
+	}
 	snapshotRoot := filepath.Clean(p.stagingRoot)
 	if !filepath.IsAbs(snapshotRoot) || snapshotRoot == "/" {
 		return types.RunStagingOperationResult{}, errors.New("invalid staging snapshot root")
@@ -710,6 +716,8 @@ func (p *HostingToolkitProvisioner) RunStagingOperation(ctx context.Context, req
 		var rollbackErrors []error
 		if restoreErr := restoreMigrationSnapshot(snapshot, target, req.TargetSiteID); restoreErr != nil {
 			rollbackErrors = append(rollbackErrors, restoreErr)
+		} else if _, ownerErr := p.runner.Run(context.Background(), "chown", "-h", "-R", req.Username+":"+req.Username, target); ownerErr != nil {
+			rollbackErrors = append(rollbackErrors, errors.New("could not restore staging file ownership"))
 		}
 		for index, database := range req.Databases {
 			if index < len(databaseSnapshots) {
@@ -725,11 +733,16 @@ func (p *HostingToolkitProvisioner) RunStagingOperation(ctx context.Context, req
 			return rollback(fmt.Errorf("copy database %s to %s: %w", database.SourceName, database.TargetName, err))
 		}
 	}
-	if err := copyMigrationTree(source, target); err != nil {
+	if err := copySelectedTree(source, target, skipStagingFile); err != nil {
 		return rollback(err)
 	}
 	if output, err := p.runner.Run(ctx, "chown", "-h", "-R", req.Username+":"+req.Username, target); err != nil {
 		return rollback(fmt.Errorf("restore staging ownership: %w: %s", err, strings.TrimSpace(string(output))))
+	}
+	if req.WordPress != nil {
+		if err := p.rewriteStagedWordPress(ctx, target, req); err != nil {
+			return rollback(err)
+		}
 	}
 	after, err := directoryBytes(ctx, target)
 	if err != nil {

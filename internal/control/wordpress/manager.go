@@ -131,7 +131,7 @@ func (m *Manager) QueueOperation(ctx context.Context, actor auth.SessionUser, si
 	if err != nil {
 		return Operation{}, err
 	}
-	if input.Action != types.WordPressActionUpdate {
+	if !input.Action.NeedsRecoveryPoint() {
 		return operation, nil
 	}
 	if m.provisioner == nil {
@@ -248,6 +248,10 @@ func normalizeOperation(input OperationInput) (OperationInput, error) {
 		}
 	case types.WordPressActionMaintenance:
 		if input.TargetType != "" || input.TargetSlug != "" || input.RequestedVersion != "" || input.AdminPassword != "" {
+			return input, ErrInvalidInput
+		}
+	case types.WordPressActionAddComponent, types.WordPressActionActivate, types.WordPressActionDeactivate, types.WordPressActionRepairCore:
+		if !input.Action.ValidComponentTarget(input.TargetType, input.TargetSlug, input.RequestedVersion) || input.AdminPassword != "" || input.Maintenance {
 			return input, ErrInvalidInput
 		}
 	case types.WordPressActionUpdate:

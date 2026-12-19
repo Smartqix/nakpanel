@@ -3,7 +3,10 @@ package web
 import (
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 	"github.com/nakroteck/nakpanel/internal/types"
+	"net/url"
 	"sort"
+	"strconv"
+	"time"
 )
 
 type BackupRemovalView struct {
@@ -74,4 +77,29 @@ func backupRestores(restores []dashboard.RestoreRun, backups []dashboard.Backup)
 		}
 	}
 	return result
+}
+
+type BackupFilesView struct {
+	ID                            int64
+	Domain, Query, Version, Error string
+	CreatedAt                     time.Time
+	Page, Total                   int
+	More                          bool
+	Files                         []BackupFileItem
+	DownloadLimit, RestoreLimit   int64
+}
+
+type BackupFileItem struct {
+	Path string
+	Size int64
+}
+
+func backupFilesPath(view WorkspaceView, id int64) string {
+	return workspacePath(view, "/backups/"+formatJobID(id)+"/files")
+}
+func (b BackupFilesView) pageURL(view WorkspaceView, page int) string {
+	return backupFilesPath(view, b.ID) + "?" + url.Values{"q": {b.Query}, "page": {strconv.Itoa(page)}}.Encode()
+}
+func (b BackupFilesView) downloadURL(view WorkspaceView, name string) string {
+	return backupFilesPath(view, b.ID) + "?download=" + url.QueryEscape(name)
 }

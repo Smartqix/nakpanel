@@ -16,6 +16,7 @@ import (
 type ArchiveCoverage struct {
 	native                    map[string]int
 	nativeStates              []nativeapp.State
+	nativePackages            map[string]*nativePackage
 	mailCurrent, mailManifest bool
 	databases                 map[string]bool
 }

@@ -259,7 +259,7 @@ func (w *DeployPHPReleaseWorker) Work(ctx context.Context, job *river.Job[Deploy
 		}
 		finalAttempt = true
 	}
-	result, err := w.agent.DeployPHPRelease(ctx, types.DeployPHPReleaseReq{MigrationBackupID: job.Args.MigrationBackupID, Application: loaded.record.spec, Deployment: deployment, Environment: loaded.environment})
+	result, err := w.agent.DeployPHPRelease(ctx, types.DeployPHPReleaseReq{CacheLaravelRoutes: job.Args.CacheLaravelRoutes, MigrationBackupID: job.Args.MigrationBackupID, Application: loaded.record.spec, Deployment: deployment, Environment: loaded.environment})
 	if err != nil {
 		return w.fail(ctx, job.Args, loaded.environment, err, finalAttempt)
 	}

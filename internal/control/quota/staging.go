@@ -80,7 +80,7 @@ WHERE source.id=$1`, input.SourceSiteID, input.TargetSiteID).
 	}
 	lockedSubscriptionID := subscriptionID
 
-	var subscriptionStatus, customerStatus string
+	var subscriptionStatus, customerStatus, targetDomain string
 	err = tx.QueryRowContext(ctx, `SELECT source.subscription_id,target.subscription_id,account.username,
 source.domain,target.domain,subscription.status,customer.status
 FROM sites source
@@ -88,15 +88,18 @@ JOIN sites target ON target.id=$2
 JOIN subscriptions subscription ON subscription.id=source.subscription_id
 JOIN customers customer ON customer.id=subscription.customer_id
 JOIN subscription_system_accounts account ON account.subscription_id=source.subscription_id
-WHERE source.id=$1
+WHERE source.id=$1 AND `+stagingEligibleSQL+`
 FOR UPDATE OF source,target,subscription,account`,
 		input.SourceSiteID, input.TargetSiteID,
-	).Scan(&subscriptionID, &targetSubscriptionID, new(string), new(string), new(string), &subscriptionStatus, &customerStatus)
+	).Scan(&subscriptionID, &targetSubscriptionID, new(string), new(string), &targetDomain, &subscriptionStatus, &customerStatus)
 	if err != nil {
 		return 0, err
 	}
 	if subscriptionID != targetSubscriptionID {
 		return 0, errors.New("staging domains must belong to the same subscription")
+	}
+	if targetDomain != input.ConfirmDomain {
+		return 0, errors.New("the confirmation must match the destination domain")
 	}
 	if subscriptionID != lockedSubscriptionID {
 		return 0, errors.New("staging domain ownership changed while acquiring its mutation lock")
@@ -110,12 +113,12 @@ FOR UPDATE OF source,target,subscription,account`,
 	var targetBusy bool
 	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(
     SELECT 1 FROM staging_operations
-    WHERE target_site_id=$1 AND status IN ('pending','running')
-)`, input.TargetSiteID).Scan(&targetBusy); err != nil {
+    WHERE (source_site_id IN ($1,$2) OR target_site_id IN ($1,$2)) AND status IN ('pending','running')
+)`, input.TargetSiteID, input.SourceSiteID).Scan(&targetBusy); err != nil {
 		return 0, err
 	}
 	if targetBusy {
-		return 0, errors.New("another staging operation is already changing the target domain")
+		return 0, errors.New("another staging operation is using a selected domain")
 	}
 	if subscriptionStatus != "active" || customerStatus != "active" {
 		return 0, errors.New("staging requires an active customer and subscription")
@@ -242,6 +245,13 @@ func requireOneStagingRow(result sql.Result) error {
 	return nil
 }
 
+const stagingEligibleSQL = `
+source.status='active' AND target.status='active'
+AND source.desired_status='active' AND target.desired_status='active'
+AND source.web_mode IN ('','static','spa') AND target.web_mode IN ('','static','spa')
+AND NOT EXISTS (SELECT 1 FROM php_applications a WHERE a.site_id IN (source.id,target.id)
+                AND (a.hosting_mode='managed' OR a.native_reserved))`
+
 func loadStagingOperation(ctx context.Context, db *sql.DB, operationID int64) (types.RunStagingOperationReq, error) {
 	var req types.RunStagingOperationReq
 	var includeDatabase bool
@@ -275,7 +285,7 @@ LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id
 LEFT JOIN subscription_policy_overrides subscription_override ON subscription_override.subscription_id=subscription.id
 LEFT JOIN site_policy_overrides source_override ON source_override.site_id=source.id
 LEFT JOIN site_policy_overrides target_override ON target_override.site_id=target.id
-WHERE operation.id=$1 AND operation.status='running'`,
+WHERE operation.id=$1 AND operation.status='running' AND `+stagingEligibleSQL,
 		operationID,
 	).Scan(&req.OperationID, &req.SourceSiteID, &req.TargetSiteID, &req.Username, &req.SourceDomain,
 		&req.TargetDomain, &req.Direction, &includeDatabase, &sourceSubscriptionID, &targetSubscriptionID,
@@ -309,7 +319,60 @@ WHERE operation.id=$1 AND operation.status='running'`,
 	for index := range sourceNames {
 		req.Databases = append(req.Databases, types.StagingDatabaseCopy{SourceName: sourceNames[index], TargetName: targetNames[index]})
 	}
+	if len(req.Databases) == 1 {
+		pair, err := stagingWordPressPair(ctx, db, req)
+		if err != nil {
+			return types.RunStagingOperationReq{}, err
+		}
+		req.WordPress = pair
+	}
 	return req, nil
+}
+
+func stagingWordPressPair(ctx context.Context, db *sql.DB, req types.RunStagingOperationReq) (*types.StagingWordPressPair, error) {
+	rows, err := db.QueryContext(ctx, `SELECT s.id,s.php_version,s.tls_status='active',d.db_name,
+	i.database_managed AND i.convergence_status='in_sync' AND i.observed_state='healthy'
+	AND i.desired_state='present' AND NOT i.maintenance_mode AND d.status='active'
+	AND COALESCE((so.policy_patch #>> '{permissions,wordpress_toolkit}')::boolean,
+                  (su.policy_patch #>> '{permissions,wordpress_toolkit}')::boolean,
+                  (e.hosting_policy #>> '{permissions,wordpress_toolkit}')::boolean,false)
+	FROM sites s JOIN wordpress_instances i ON i.site_id=s.id
+	JOIN databases d ON d.id=i.database_id AND d.site_id=s.id
+	JOIN subscription_entitlements e ON e.subscription_id=s.subscription_id
+	LEFT JOIN subscription_policy_overrides su ON su.subscription_id=s.subscription_id
+	LEFT JOIN site_policy_overrides so ON so.site_id=s.id
+	WHERE s.id IN ($1,$2)`, req.SourceSiteID, req.TargetSiteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var pair types.StagingWordPressPair
+	for rows.Next() {
+		var id int64
+		var site types.StagingWordPressSite
+		var ready bool
+		if err := rows.Scan(&id, &site.PHPVersion, &site.TLS, &site.Database, &ready); err != nil {
+			return nil, err
+		}
+		if !ready {
+			return nil, errors.New("WordPress staging requires two healthy Toolkit installations with maintenance mode off")
+		}
+		if id == req.SourceSiteID {
+			pair.Source = site
+		} else {
+			pair.Target = site
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if pair.Source.Database == "" && pair.Target.Database == "" {
+		return nil, nil
+	}
+	if pair.Source.Database != req.Databases[0].SourceName || pair.Target.Database != req.Databases[0].TargetName {
+		return nil, errors.New("WordPress staging requires a separate managed database on both sites")
+	}
+	return &pair, nil
 }
 
 func stagingDatabaseNames(ctx context.Context, db *sql.DB, siteID int64) ([]string, error) {

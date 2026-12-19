@@ -330,6 +330,7 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	river.AddWorker(workers, sitehook.New(db, siteHookPath))
 	river.AddWorker(workers, serveradmin.NewRefreshInventoryWorker(serverAdminManager))
 	river.AddWorker(workers, serveradmin.NewControlServiceWorker(serverAdminManager))
+	river.AddWorker(workers, serveradmin.NewScanSiteWorker(serverAdminManager))
 	river.AddWorker(workers, databaseadmin.NewMutationWorker(databaseAdminManager))
 	river.AddWorker(workers, serveradmin.NewApplyUpdatesWorker(serverAdminManager))
 	river.AddWorker(workers, serveradmin.NewHostPowerWorker(serverAdminManager))
@@ -463,6 +464,7 @@ func panelQueueConfig() map[string]river.QueueConfig {
 		controlmaintenance.Queue:     {MaxWorkers: 2},
 		provisioningapi.WebhookQueue: {MaxWorkers: 4},
 		serveradmin.SystemQueue:      {MaxWorkers: 1},
+		serveradmin.MalwareScanQueue: {MaxWorkers: 1},
 		serveradmin.BackupQueue:      {MaxWorkers: 1},
 	}
 }

@@ -5,8 +5,9 @@ import "fmt"
 // Release and State are shared by publication and authenticated server recovery.
 // Recovery always rewrites Running before installing a restored selection.
 type Release struct {
-	ID      int64
-	Runtime Runtime
+	ID            int64
+	Runtime       Runtime
+	PackageSHA256 string `json:",omitempty"`
 }
 
 type State struct {

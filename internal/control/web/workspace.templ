@@ -184,7 +184,13 @@ templ routedSidebar(user auth.SessionUser, data dashboard.Data, view WorkspaceVi
 	<aside class="np-routed-side" data-np-sidebar>
 		<div class="np-side-brand">
 			<span class="np-brand-mark" aria-hidden="true">n<span class={ "np-brand-health-dot " + attentionHealthClass(sideHealth) } title={ attentionHealthLabel(sideHealth) }></span></span>
-			<span class="np-side-brand-text"><strong>nakpanel</strong><small>{ panelHostname(ctx) }</small></span>
+			<span class="np-side-brand-text">
+if user.PanelBrand!="" && user.Role!=auth.RoleAdmin {
+ <strong title={ user.PanelBrand }>{ user.PanelBrand }</strong>
+} else {
+ <strong>nakpanel</strong>
+}
+<small>{ panelHostname(ctx) }</small></span>
 			<button type="button" class="np-icon-button np-sidebar-toggle" data-np-sidebar-toggle aria-label="Collapse sidebar" aria-expanded="true" aria-keyshortcuts="[" title="Collapse sidebar" data-np-tooltip="Collapse sidebar ([)">
 				<span class="np-sidebar-icon-collapse" aria-hidden="true">@icon("panel-left-close")</span>
 				<span class="np-sidebar-icon-expand" aria-hidden="true">@icon("panel-left-open")</span>
@@ -375,6 +381,10 @@ templ routedContent(user auth.SessionUser, data dashboard.Data, actions Dashboar
 		case "site-removal":
 			if view.SiteRemoval!=nil {
 				@SiteRemovalPreviewPage(view,*view.SiteRemoval)
+			}
+		case "backup-files":
+			if view.BackupFiles!=nil {
+				@backupFileBrowser(view,*view.BackupFiles)
 			}
 		case "backup-removal":
 			if view.BackupRemoval!=nil {
@@ -1235,6 +1245,9 @@ templ domainPHPApplication(item dashboard.Site, subscription types.SubscriptionS
 				@phpApplicationTabLink(item.ID,"activity","Activity",view)
 			</nav>
 			if activeTab == "overview" {
+                if workspace.Application.HostingMode==types.PHPHostingModeManaged && workspace.Application.FrameworkProfile==types.PHPFrameworkLaravel {
+                    @laravelToolkit(item,workspace,mutationGate,view)
+                }
 				@phpApplicationOverview(item,subscription,data,workspace,mutationGate,view)
 			} else if activeTab == "deployment" {
 				@phpApplicationDeployment(item,data,workspace,mutationGate,view)
@@ -1513,6 +1526,12 @@ templ phpApplicationDialogs(item dashboard.Site, data dashboard.Data, workspace 
 	if mutationGate.CanDeploy {
 		<dialog class="np-dialog" id="php-deploy-dialog" data-np-dialog aria-labelledby="php-deploy-title"><div class="np-dialog-head"><div><h2 id="php-deploy-title">Queue PHP deployment</h2><p>The active release stays online until the candidate is healthy.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/deployments") }>@csrfInput(view)<label>Git revision<input name="revision" value={ phpDefaultString(workspace.Application.RepositoryRef,"main") } required maxlength="128"/></label><p class="np-form-help">Use a branch, tag, or commit known to the configured repository. Composer lock and security checks run before activation.</p>
  if workspace.Application.FrameworkProfile==types.PHPFrameworkLaravel {
+ if laravelRouteCacheAvailable(workspace) {
+	<label class="np-check"><input type="checkbox" name="cache_laravel_routes" value="confirmed"/>Build the Laravel route cache before activation</label>
+	<p class="np-form-help">Use a full, reviewed commit hash. Artisan runs on the candidate before migrations. A cache error stops deployment.</p>
+ } else {
+	<p class="np-form-help">Route caching requires the public web root, release-specific bootstrap/cache, code execution permission and no APP_ROUTES_CACHE override.</p>
+ }
  <details class="np-v2-create-advanced"><summary>Laravel database migrations</summary>
  <p class="np-form-help">Use the full reviewed commit hash. Set DB_HOST to localhost or 127.0.0.1 and DB_DATABASE to the tracked database as plain variables. Store passwords as secrets. Take a site backup including that database within the last hour.</p>
  <p class="np-form-help">Run only backward-compatible changes. A failed health check or a code rollback leaves database changes in place.</p>
@@ -1527,7 +1546,7 @@ templ phpApplicationDialogs(item dashboard.Site, data dashboard.Data, workspace 
 	if mutationGate.CanWorkers {
 		<dialog class="np-dialog" id="php-worker-dialog" data-np-dialog aria-labelledby="php-worker-title"><div class="np-dialog-head"><div><h2 id="php-worker-title">Add PHP worker</h2><p>The PHP binary executes a site-relative script directly. Shell strings are not accepted.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/workers") }>@csrfInput(view)<label>Name<input name="name" required maxlength="48"/></label><label>Site-relative PHP script<input name="script" placeholder="artisan" required/></label><label>Arguments, one per line<textarea name="arguments" rows="4" placeholder="queue:work&#10;--tries=3"></textarea></label><label>Processes<input type="number" name="processes" min="1" value="1" required/></label><input type="hidden" name="desired_state" value="running"/><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Create worker</button></div></form></dialog>
 	}
-	if mutationGate.CanEnvironment {
+	if mutationGate.CanEnvironment && phpApplicationTab(view.ApplicationTab)=="environment" {
 		for _, environment := range workspace.Environment {
 			<dialog class="np-dialog" id={ "php-environment-edit-"+environment.Name } data-np-dialog aria-labelledby={ "php-environment-edit-title-"+environment.Name }><div class="np-dialog-head"><div><h2 id={ "php-environment-edit-title-"+environment.Name }>Edit { environment.Name }</h2><p>
 			if environment.SecretID > 0 {
@@ -1561,30 +1580,39 @@ templ domainStaging(item dashboard.Site, subscription types.SubscriptionSummary,
 	} else if !policy.Permissions.Staging {
 		<p class="np-gate">Staging is disabled by this subscription policy.</p>
 	} else if len(stagingTargets(data.Sites,item)) == 0 {
-		<p class="np-empty">Create a second domain in this subscription before using staging.</p>
+		<p class="np-empty">Create a second domain in this subscription or activate an existing website to use staging.</p>
 	} else {
 		<section class="np-panel">
 			<form class="np-form np-action-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/staging") }>
 				@csrfInput(view)
 				<div class="np-form-grid">
-					<label>Target domain<select name="target_site_id" required>
+					<p class="np-form-help">Source website <strong>{ item.Domain }</strong></p>
+                    <label>Target domain<select name="target_site_id" required>
+                        <option value="" selected disabled>Choose a destination</option>
 						for _, target := range stagingTargets(data.Sites,item) {
 							<option value={ formatJobID(target.ID) }>{ target.Domain }</option>
 						}
 					</select></label>
 					<label>Operation<select name="direction"><option value="copy_to_staging">Copy this domain to target</option><option value="promote">Promote this domain to target</option></select></label>
 					<label class="np-check"><input type="checkbox" name="include_database" value="true"/>Copy paired MariaDB databases</label>
-					<label>Promotion confirmation<input name="confirm" autocomplete="off" placeholder="Type promote when promoting"/></label>
+					<label>Confirm the destination<input name="confirm_domain" autocomplete="off" required maxlength="253" placeholder="Type the target domain"/></label>
 				</div>
-				<p class="np-form-help">Database copy requires matching source and target database counts. Paths and database names are derived by Nakpanel; the browser never submits them.</p>
-				<button type="submit">Queue staging operation</button>
+				<p class="np-form-help">The transfer overwrites matching files and preserves the target’s .env and wp-config.php. Database transfer pairs databases by creation order and can overwrite live orders, accounts and posts. Pause writes and verify backups first.</p>
+				<p class="np-form-help">WordPress requires two healthy Toolkit installations with one managed database each. Check the database option to copy the content and rewrite the website address. Refresh the target in WordPress Toolkit afterward.</p>
+                <button type="submit" data-np-confirm="Overwrite matching files and any selected databases on the confirmed destination?">Queue staging operation</button>
 			</form>
 		</section>
 	}
 	<section class="np-panel"><div class="np-panel-title"><h2>Operation history</h2></div>
 		<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Flow</th><th scope="col">Mode</th><th scope="col">State</th><th scope="col">Copied</th><th scope="col">Created</th></tr></thead><tbody>
 			for _, operation := range stagingForSite(data.SubscriptionServices.Staging,item.ID) {
-				<tr><td data-label="Flow"><strong>{ operation.SourceDomain }</strong><small>to { operation.TargetDomain }</small></td><td data-label="Mode">{ operation.Direction }</td><td data-label="State">@statusPill(operation.Status)
+				<tr><td data-label="Flow"><strong>{ operation.SourceDomain }</strong><small>to { operation.TargetDomain }</small></td><td data-label="Mode">{ map[string]string{"copy_to_staging":"Copy to staging","promote":"Promote"}[operation.Direction] }
+                    if operation.IncludeDatabase {
+                        <small>Files and databases</small>
+                    } else {
+                        <small>Files only</small>
+                    }
+                </td><td data-label="State">@statusPill(operation.Status)
 					if operation.LastError != "" {
 						<small class="np-error">{ operation.LastError }</small>
 					}
@@ -1687,7 +1715,10 @@ templ domainWordPress(item dashboard.Site, subscription types.SubscriptionSummar
 		@domainWordPressIncomplete(item, *workspace.Instance, view)
 	}
 	if workspace.Available && workspace.Instance != nil && workspace.Instance.DesiredState != "absent" && workspace.Instance.InstalledVersion != "" {
-		@domainWordPressInstalled(item, *workspace.Instance, workspace.Operations, view)
+		if workspace.Policy.Permissions.Staging && workspace.Instance.DatabaseManaged && wordpressTab(view.WordPressTab)=="overview" {
+                <a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID)+"/staging")) }>@icon("copy")<span>Copy to staging</span></a>
+            }
+            @domainWordPressInstalled(item, *workspace.Instance, workspace.Operations, view)
 	}
 }
 
@@ -1769,9 +1800,9 @@ templ domainWordPressInstalled(item dashboard.Site, instance controlwordpress.In
 			<section class="np-panel np-danger-zone"><div class="np-panel-title"><div><h2>Detach from Toolkit</h2><span class="np-muted">Stop managing this installation without changing hosted data.</span></div></div><p>Detaching removes Nakpanel's WordPress inventory and operation history. It does not delete WordPress files or its database. Retry-only administrator secrets are already retired after successful use.</p><form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/detach") }>@csrfInput(view)<input type="hidden" name="confirm" value="detach"/><button type="submit" class="np-secondary-button" data-np-confirm="Detach this installation from the WordPress Toolkit? Files and databases will remain unchanged.">Detach tracking</button></form></section>
 			<section class="np-panel np-danger-zone"><div class="np-panel-title"><div><h2>Uninstall WordPress</h2><span class="np-muted">Remove this WordPress installation while preserving the hosted domain.</span></div></div><p>Uninstall replaces WordPress with the Nakpanel placeholder. Backups are enabled by default, and only a Toolkit-managed database can be removed after verified backup coverage.</p><button type="button" class="np-danger-button" data-np-dialog-open="wordpress-uninstall-dialog">Review uninstall</button></section>
 		} else if wordpressTab(view.WordPressTab) == "plugins" {
-			@wordpressComponents(item,instance.Inventory.Plugins,"plugin",view)
+			@wordpressComponents(item,instance.Inventory.Plugins,"plugin",instance.DatabaseID>0,view)
 		} else if wordpressTab(view.WordPressTab) == "themes" {
-			@wordpressComponents(item,instance.Inventory.Themes,"theme",view)
+			@wordpressComponents(item,instance.Inventory.Themes,"theme",instance.DatabaseID>0,view)
 		} else if wordpressTab(view.WordPressTab) == "security" {
 			<section class="np-panel"><div class="np-panel-title"><div><h2>Security status</h2><span class="np-muted">Checks are observational; hardening changes only allowlisted WordPress settings and file modes.</span></div><strong>{ wordpressSecurityLabel(instance.Security) }</strong></div><div class="np-wordpress-checks"><span>Core checksums<strong>{ yesNo(instance.Security.CoreChecksumsValid) }</strong></span><span>File permissions<strong>{ yesNo(instance.Security.FilePermissionsSafe) }</strong></span><span>File editor disabled<strong>{ yesNo(instance.Security.FileEditingDisabled) }</strong></span><span>Debug disabled<strong>{ yesNo(instance.Security.DebugDisabled) }</strong></span><span>HTTPS configured<strong>{ yesNo(instance.Security.HTTPSConfigured) }</strong></span></div>
 				if len(instance.Security.Findings) > 0 {
@@ -1783,8 +1814,13 @@ templ domainWordPressInstalled(item dashboard.Site, instance controlwordpress.In
 				}
 				<div class="np-button-row"><form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>@csrfInput(view)<input type="hidden" name="action" value="verify"/><button type="submit" class="np-secondary-button">Verify again</button></form><form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>@csrfInput(view)<input type="hidden" name="action" value="harden"/><button type="submit">Apply safe hardening</button></form></div>
 			</section>
-		} else if wordpressTab(view.WordPressTab) == "updates" {
-			<section class="np-panel"><div class="np-panel-title"><div><h2>Updates</h2><span class="np-muted">Every update waits for a completed Nakpanel recovery-point backup.</span></div><strong>{ formatPlanLimit(instance.Inventory.UpdatesAvailable) } available</strong></div><p class="np-callout">Updates never run directly from the browser request. The current site and database are backed up first, then River invokes the typed WP-CLI operation.</p><div class="np-button-row"><form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>@csrfInput(view)<input type="hidden" name="action" value="update"/><input type="hidden" name="target_type" value="core"/><input type="hidden" name="confirm" value="update"/><button type="submit" class="np-secondary-button">Update core</button></form><form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>@csrfInput(view)<input type="hidden" name="action" value="update"/><input type="hidden" name="target_type" value="all"/><input type="hidden" name="confirm" value="update"/><button type="submit">Back up and update all</button></form></div></section>
+			if instance.DatabaseID>0 && types.WordPressActionRepairCore.ValidComponentTarget(types.WordPressTargetCore,"",instance.InstalledVersion) {
+                    @wordpressCoreRepair(item,instance,view)
+                }
+        } else if wordpressTab(view.WordPressTab) == "updates" && instance.DatabaseID<=0 {
+            <p class="np-gate">Updates require a site backup that includes a tracked database. Refresh inventory after updating through WordPress.</p>
+        } else if wordpressTab(view.WordPressTab) == "updates" {
+			<section class="np-panel"><div class="np-panel-title"><div><h2>Updates</h2><span class="np-muted">Every update waits for a completed Nakpanel recovery-point backup.</span></div><strong>{ formatPlanLimit(instance.Inventory.UpdatesAvailable) } available</strong></div><p class="np-callout">Leave this page after queuing an update. Follow the backup and update in Activity.</p><div class="np-button-row"><form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>@csrfInput(view)<input type="hidden" name="action" value="update"/><input type="hidden" name="target_type" value="core"/><input type="hidden" name="confirm" value="update"/><button type="submit" class="np-secondary-button">Update core</button></form><form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>@csrfInput(view)<input type="hidden" name="action" value="update"/><input type="hidden" name="target_type" value="all"/><input type="hidden" name="confirm" value="update"/><button type="submit">Back up and update all</button></form></div></section>
 		} else if wordpressTab(view.WordPressTab) == "activity" {
 			<section class="np-panel"><div class="np-panel-title"><div><h2>Operation history</h2><span class="np-muted">Sanitized results from durable WordPress jobs.</span></div></div>
 				if len(operations) == 0 {
@@ -1792,7 +1828,11 @@ templ domainWordPressInstalled(item dashboard.Site, instance controlwordpress.In
 				} else {
 					<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Operation</th><th scope="col">Target</th><th scope="col">Status</th><th scope="col">Requested</th><th scope="col">Result</th></tr></thead><tbody>
 						for _, operation := range operations {
-							<tr><td data-label="Operation"><strong>{ string(operation.Kind) }</strong></td><td data-label="Target">{ string(operation.TargetType) } { operation.TargetSlug }</td><td data-label="Status">@statusPill(operation.Status)</td><td data-label="Requested">{ formatTime(operation.CreatedAt) }</td><td data-label="Result">
+							<tr><td data-label="Operation"><strong>{ string(operation.Kind) }</strong></td><td data-label="Target">{ string(operation.TargetType) } { operation.TargetSlug }
+                        if operation.BackupID>0 {
+                            <small><a href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID))+"?tab=backups") }>Backup #{ formatJobID(operation.BackupID) }</a></small>
+                        }
+                        </td><td data-label="Status">@statusPill(operation.Status)</td><td data-label="Requested">{ formatTime(operation.CreatedAt) }</td><td data-label="Result">
 								if operation.LastError != "" {
 									<span class="np-error">{ operation.LastError }</span>
 								} else {
@@ -1812,9 +1852,14 @@ templ wordpressTabLink(siteID int64, tab string, label string, view WorkspaceVie
 	<a href={ wordpressTabURL(view,siteID,tab) } class={ wordpressTabClass(view,tab) } aria-current={ ariaCurrent(wordpressTabClass(view,tab)) }>{ label }</a>
 }
 
-templ wordpressComponents(item dashboard.Site, components []types.WordPressComponent, target string, view WorkspaceView) {
+templ wordpressComponents(item dashboard.Site, components []types.WordPressComponent, target string, managed bool, view WorkspaceView) {
 	<section class="np-panel"><div class="np-panel-title"><div><h2>{ strings.ToUpper(target[:1]) + target[1:] + "s" }</h2><span class="np-muted">Observed WordPress component inventory</span></div><strong>{ formatPlanLimit(len(components)) }</strong></div>
-		if len(components) == 0 {
+		if managed {
+            @wordpressInstallComponent(item,target,view)
+        } else {
+            <p class="np-form-help">Component changes require a site backup that includes a tracked database.</p>
+        }
+        if len(components) == 0 {
 			<p class="np-empty">No { target } inventory is available. Refresh the installation.</p>
 		} else {
 			<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Name</th><th scope="col">Version</th><th scope="col">State</th><th scope="col">Update</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
@@ -1826,9 +1871,16 @@ templ wordpressComponents(item dashboard.Site, components []types.WordPressCompo
 							<span class="np-muted">Current</span>
 						}
 					</td><td data-label="Action">
-						if component.UpdateVersion != "" {
+                        <div class="np-button-row">
+                        if managed && component.Status=="inactive" {
+                            @wordpressComponentState(item,target,component.Slug,"activate","Activate",view)
+                        } else if managed && target=="plugin" && component.Status=="active" {
+                            @wordpressComponentState(item,target,component.Slug,"deactivate","Deactivate",view)
+                        }
+						if managed && component.UpdateVersion != "" {
 							<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>@csrfInput(view)<input type="hidden" name="action" value="update"/><input type="hidden" name="target_type" value={ target }/><input type="hidden" name="target_slug" value={ component.Slug }/><input type="hidden" name="confirm" value="update"/><button type="submit" class="np-secondary-button">Update</button></form>
 						}
+                        </div>
 					</td></tr>
 				}
 			</tbody></table></div>
@@ -2054,12 +2106,18 @@ templ domainDNS(user auth.SessionUser, item dashboard.Site, phase dashboard.Phas
  <h3>{ answer.Name } · { answer.Resolver }</h3>
  <p>{ answer.State }</p>
  <dl class="np-facts"><div><dt>A / AAAA</dt><dd>{ answer.Addresses }</dd></div><div><dt>Zone nameservers</dt><dd>{ answer.Nameservers }</dd></div><div><dt>Mail exchange</dt><dd>{ answer.MX }</dd></div></dl>
+ if answer.DNSSEC!="" {
+ <p><strong>DNSSEC</strong> · { answer.DNSSEC }</p>
+ }
  if answer.MailPolicy!="" {
  <p><strong>Mail policies</strong> · { answer.MailPolicy }</p>
  }
  </div>
  }
  <p class="np-form-help">For managed DNS, delegate at the registrar and use a secondary on another network. For external DNS, keep your current mail records. Proxied addresses may differ.</p>
+ <details><summary>External DNS and DNSSEC</summary>
+ <p>At your DNS provider, point the website and any www name to this server. Keep mail hosts outside the web proxy and verify the MX, SPF, DKIM and DMARC records.</p>
+ <p>For signed zones, obtain the DS record from the provider signing the zone and publish it at the registrar. Coordinate key changes with both providers. This check reads the public delegation and never changes records.</p></details>
  </div>
  </section>
  }
@@ -2302,7 +2360,7 @@ templ domainDatabases(item dashboard.Site, subscription types.SubscriptionSummar
 				</form>
 			</dialog>
 		}
-		<dialog class="np-dialog" id="database-connection-dialog" data-np-dialog aria-labelledby="database-connection-title"><div class="np-dialog-head"><h2 id="database-connection-title">Connection details</h2><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button></div><div class="np-dialog-form"><pre data-np-db-connection-output class="np-log-output"></pre><p class="np-form-help">Use the password saved when creating the database. Reset it only if it is lost.</p></div></dialog>
+		@databaseConnectionDialog()
 	</section>
 }
 
@@ -2562,6 +2620,7 @@ templ routedSubscriptionDetail(user auth.SessionUser, data dashboard.Data, actio
 					} else {
 						@subscriptionSettingsPanel(subscription, data, view)
 					}
+					@usageTrend(view)
 				} else if view.Tab == "access" {
 					@subscriptionAccessPanel(subscription, data, view)
 				} else if view.Tab == "cache" {
@@ -4035,7 +4094,15 @@ templ routedResellerDetail(data dashboard.Data, view WorkspaceView) {
 	if reseller, ok := resellerByID(data.Resellers, view.DetailID); ok {
 		@pageHead("Resellers", reseller.DisplayName, "Provider account, allocated resources and downstream ownership.") { @backLink("/resellers", "Back to resellers") }
 		<div class="np-routed-grid"><section class="np-panel"><div class="np-panel-title"><h2>Account</h2>@statusPill(reseller.Status)</div><dl class="np-facts"><div><dt>Email</dt><dd>{ reseller.Email }</dd></div><div><dt>Company</dt><dd>{ reseller.Company }</dd></div><div><dt>Reseller plan</dt><dd>{ reseller.PlanName }</dd></div><div><dt>Customers</dt><dd>{ formatJobID(int64(len(customersForReseller(data.Customers,reseller.ID)))) }</dd></div></dl><form method="post" action="/resellers/status">@csrfInput(view)<input type="hidden" name="reseller_id" value={ formatJobID(reseller.ID) }/><input type="hidden" name="status" value={ oppositeCustomerStatus(types.Customer{Status:reseller.Status}) }/><button type="submit" class="np-secondary-button" data-np-confirm="This changes service availability for every downstream customer.">{ customerStatusAction(types.Customer{Status:reseller.Status}) } reseller</button></form></section>
-		<section class="np-panel"><div class="np-panel-title"><h2>Owned service plans</h2></div>@planRows(plansForReseller(data.Plans,reseller.ID))</section></div>
+		<section class="np-panel"><div class="np-panel-title"><h2>Panel branding</h2></div>
+<form class="np-card-body np-form" method="post" action={ templ.SafeURL("/resellers/"+formatJobID(reseller.ID)+"/branding") }>
+ @csrfInput(view)
+ <input type="hidden" name="previous" value={ reseller.PanelBrand }/>
+ <label>Display name<input name="brand" maxlength="48" value={ reseller.PanelBrand } placeholder="nakpanel"/></label>
+ <p class="np-form-help">Appears in the sidebar for this reseller and their customers. Leave blank to use Nakpanel.</p>
+ <button class="np-btn np-btn-secondary" type="submit">Save branding</button>
+</form></section>
+<section class="np-panel"><div class="np-panel-title"><h2>Owned service plans</h2></div>@planRows(plansForReseller(data.Plans,reseller.ID))</section></div>
 		<section class="np-panel"><div class="np-panel-title"><h2>Customers</h2></div>@customerRows(customersForReseller(data.Customers,reseller.ID),data.Subscriptions,data.Resellers)</section>
 	}
 }

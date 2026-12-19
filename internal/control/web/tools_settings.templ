@@ -24,6 +24,10 @@ templ settingsFocusPanel(data dashboard.Data, actions DashboardActions, view Wor
 				@settingsCapacity(data, actions, view)
 			case "mail-server":
 				@mailServerSettings(view)
+			case "migration":
+				@migrationWizard(view)
+			case "extensions":
+				@extensionMarket()
 			case "components":
 				@serverComponents(data, view)
 			case "web-statistics":
@@ -40,6 +44,7 @@ templ settingsFocusPanel(data dashboard.Data, actions DashboardActions, view Wor
 				@serverUpdates()
 			case "security":
 				@securityPolicy()
+				@websiteMalwareScans(view)
 			case "backups":
 				@serverRecovery(view)
 			case "logs":

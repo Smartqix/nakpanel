@@ -16,7 +16,7 @@ func (s *Server) loadMailClientWorkspace(w http.ResponseWriter, r *http.Request,
 	switch view.MailView {
 	case "", "addresses", "aliases", "settings", "create-address", "create-alias", "webmail", "enable-domain":
 		return true
-	case "connection", "edit-address", "edit-alias":
+	case "connection", "rules", "edit-address", "edit-alias":
 	default:
 		http.NotFound(w, r)
 		return false
@@ -70,6 +70,26 @@ func (s *Server) loadMailClientWorkspace(w http.ResponseWriter, r *http.Request,
 		return false
 	}
 	view.MailClientSiteID = site.ID
+	if view.MailView == "rules" {
+		manager, ok := s.mail.(mailboxRuleManager)
+		if !ok || view.SupportCustomerID > 0 {
+			http.NotFound(w, r)
+			return false
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		if view.MailClientError != "" || !domain.EffectiveEnabled || !domain.Enabled {
+			view.MailClientError = "Enable this mailbox and mail service before changing rules."
+			return true
+		}
+		rules, err := manager.ReadMailboxRules(r.Context(), actor, site.SubscriptionID, site.ID, mailboxID)
+		if err != nil {
+			http.NotFound(w, r)
+			return false
+		}
+		view.MailRules = rules
+		view.MailEditID = mailboxID
+		return true
+	}
 	if !domain.Enabled || domain.Status != "in_sync" || site.Status != "active" {
 		view.MailClientError = "Mail service is not ready. Ask your provider to check this domain."
 	}

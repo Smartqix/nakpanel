@@ -70,6 +70,9 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 					<tr data-np-backup-row data-backup-domain={ item.TargetName } data-backup-status={ item.Status } data-backup-id={ formatJobID(item.ID) }>
 						<td data-label="Select"><label class="np-backup-check-target"><input type="checkbox" name="backup_id" value={ formatJobID(item.ID) } form="np-backup-selection" aria-label={ "Select backup for "+item.TargetName+" from "+formatStampLabel(item.CreatedAt) } data-np-backup-check disabled?={ !backupRemovable(item.Status) }/></label></td>
 						<td data-label="Recovery point"><strong>{ item.TargetName }</strong><small>{ formatStampLabel(item.CreatedAt) }</small>
+							if canRestoreBackup(item) {
+								@browseBackupLink(view,item)
+							}
 							if item.SiteID==0 {
 								<span class="np-plan-pill">Retained backup</span>
 							}
@@ -175,7 +178,11 @@ templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscript
 					<tbody>
 						for _, backup := range data.Backups {
 							<tr data-np-list-row data-website={ backup.TargetName }>
-								<td data-label="Website"><strong>{ backup.TargetName }</strong></td>
+								<td data-label="Website"><strong>{ backup.TargetName }</strong>
+									if canRestoreBackup(backup) {
+										@browseBackupLink(view,backup)
+									}
+								</td>
 								<td data-label="Created (UTC)">{ formatTime(backup.CreatedAt) }</td>
 								<td data-label="Size">{ formatBytes(backup.SizeBytes) }</td>
 								<td data-label="Status">
@@ -273,4 +280,73 @@ templ backupRecoveryActions(backup dashboard.Backup, sites []dashboard.Site, vie
 	} else {
 		<span class="np-muted">{ restoreUnavailableLabel(backup) }</span>
 	}
+}
+
+templ browseBackupLink(view WorkspaceView, backup dashboard.Backup) {
+	<a class="np-backup-browse" href={ templ.SafeURL(backupFilesPath(view,backup.ID)) } aria-label={ "Browse files for "+backup.TargetName+" from "+formatStampLabel(backup.CreatedAt) } data-np-full-nav>Browse files</a>
+}
+
+templ backupFileBrowser(view WorkspaceView, model BackupFilesView) {
+	@backLink(string(subscriptionTabPath(view, view.DetailID, "backups")), "Back to backups")
+	@pageHead("Backup Manager", "Browse files", model.Domain+" · "+formatStampLabel(model.CreatedAt)) {
+		<a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/backups/"+formatJobID(model.ID)+"/download")) } data-np-full-nav>@icon("download") Download full backup</a>
+	}
+	<section class="np-panel np-backup-manager" aria-label="Website files">
+		if model.Error!="" {
+			<p class="np-notice np-error" role="alert">{ model.Error }</p>
+			<div class="np-backup-toolbar"><a class="np-secondary-button" href={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>Refresh files</a></div>
+		} else {
+			<form class="np-backup-toolbar" method="get" action={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>
+				<label class="np-backup-search"><span class="np-sr-only">Search file paths</span><input type="search" name="q" value={ model.Query } placeholder="Search file paths" maxlength="200"/></label>
+				<button type="submit" class="np-secondary-button">@icon("search") Search</button>
+				if model.Query!="" {
+					<a href={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>Clear</a>
+				}
+				<span class="np-muted">{ formatPlanLimit(model.Total) } matching files</span>
+			</form>
+			<p class="np-backup-preservation">@icon("shield-check")
+				if model.RestoreLimit>0 {
+					<span>Archive verified. Restore a missing file to its original folder up to { formatBytes(model.RestoreLimit) }. Existing files and databases stay unchanged.</span>
+				} else {
+					<span>Archive verified. This recovery point is available for download. Restoring a file requires the original website to be active.</span>
+				}
+			</p>
+			if len(model.Files)==0 {
+				<p class="np-empty">No website files found on this page.</p>
+			} else {
+				<ul class="np-backup-files">
+					for _,file:=range model.Files {
+						<li>
+							<div><strong><bdi>{ file.Path }</bdi></strong><small>{ formatBytes(file.Size) }</small></div>
+							if file.Size<=model.DownloadLimit {
+								<a class="np-secondary-button" data-np-full-nav href={ templ.SafeURL(model.downloadURL(view,file.Path)) } aria-label={ "Download "+file.Path }>Download</a>
+								if model.RestoreLimit>0 && file.Size<=model.RestoreLimit {
+									<form class="np-inline-form" method="post" action={ templ.SafeURL(model.pageURL(view,model.Page)) } data-np-full-nav>
+										@csrfInput(view)
+										<input type="hidden" name="version" value={ model.Version }/>
+										<input type="hidden" name="file" value={ file.Path }/>
+										<input type="hidden" name="confirm" value="true"/>
+										<button type="submit" class="np-secondary-button" aria-label={ "Restore "+file.Path } data-np-confirm={ "Restore "+file.Path+" on "+model.Domain+"? The folder must exist. Existing files will be kept." }>Restore</button>
+									</form>
+								}
+							} else {
+								<span class="np-muted">Use full backup for files over { formatBytes(model.DownloadLimit) }</span>
+							}
+						</li>
+					}
+				</ul>
+			}
+			if model.Page>0 || model.More {
+				<nav class="np-backup-toolbar" aria-label="File pages">
+					if model.Page>0 {
+						<a class="np-secondary-button" href={ templ.SafeURL(model.pageURL(view,model.Page-1)) } data-np-full-nav>Previous</a>
+					}
+					<span>Page { formatPlanLimit(model.Page+1) }</span>
+					if model.More {
+						<a class="np-secondary-button" href={ templ.SafeURL(model.pageURL(view,model.Page+1)) } data-np-full-nav>Next</a>
+					}
+				</nav>
+			}
+		}
+	</section>
 }

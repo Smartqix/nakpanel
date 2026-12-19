@@ -333,13 +333,22 @@ func TestInterruptedNativeBootstrapCannotTakeSameVersionNoop(t *testing.T) {
 	if start < 0 || end <= start {
 		t.Fatal("installer version decision boundary missing")
 	}
-	for _, tc := range []struct{ pending, mode, resuming, installed string }{
-		{"true", "upgrade", "0", "29.0.0"},
-		{"true", "fresh", "1", "29.0.0"},
-		{"false", "upgrade", "0", "29.0.0"},
-		{"true", "fresh", "1", "30.0.0"},
+	for _, tc := range []struct{ pending, mode, resuming, installed, record string }{
+		{"true", "upgrade", "0", "29.0.0", "29.0.0"},
+		{"true", "fresh", "1", "29.0.0", "29.0.0"},
+		{"false", "upgrade", "0", "29.0.0", "29.0.0"},
+		{"true", "fresh", "1", "30.0.0", "29.0.0"},
+		{"false", "upgrade", "0", "29.0.0", ""},
+		{"false", "upgrade", "0", "29.0.0", "28.0.0"},
 	} {
+		marker := filepath.Join(t.TempDir(), "version")
+		if tc.record != "" {
+			if err := os.WriteFile(marker, []byte("version="+tc.record+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
 		cmd := exec.Command("bash", "-c", `set -euo pipefail
+VERSION_FILE="$5"
 MODE="$2"
 RESUMING_NATIVE_BOOTSTRAP="$3"
 installed_version="$4"
@@ -347,7 +356,7 @@ TARGET_VERSION=29.0.0
 FORCE=0
 ALLOW_DOWNGRADE=0
 PLATFORM_BOOTSTRAP_PENDING="$1"
-`+script[start:end]+"\necho resume-bootstrap\n", "version-test", tc.pending, tc.mode, tc.resuming, tc.installed)
+`+script[start:end]+"\necho resume-bootstrap\n", "version-test", tc.pending, tc.mode, tc.resuming, tc.installed, marker)
 		out, err := cmd.CombinedOutput()
 		if tc.installed == "30.0.0" {
 			if err == nil || !strings.Contains(string(out), "refusing downgrade") {
@@ -358,10 +367,10 @@ PLATFORM_BOOTSTRAP_PENDING="$1"
 		if err != nil {
 			t.Fatalf("version check: %v: %s", err, out)
 		}
-		if tc.pending == "true" && string(out) != "resume-bootstrap\n" {
+		if (tc.pending == "true" || tc.record != "29.0.0") && string(out) != "resume-bootstrap\n" {
 			t.Fatalf("pending install did not resume its secured bootstrap: %s", out)
 		}
-		if tc.pending == "false" && (!strings.Contains(string(out), "already installed") || strings.Contains(string(out), "resume-bootstrap")) {
+		if tc.pending == "false" && tc.record == "29.0.0" && (!strings.Contains(string(out), "already installed") || strings.Contains(string(out), "resume-bootstrap")) {
 			t.Fatalf("completed offline same-version no-op changed: %s", out)
 		}
 	}

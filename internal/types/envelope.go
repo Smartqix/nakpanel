@@ -247,12 +247,13 @@ type FileModeReq struct {
 }
 
 type FileTransferImportReq struct {
-	SiteID        int64  `json:"site_id"`
-	Username      string `json:"username"`
-	Domain        string `json:"domain"`
-	TransferToken string `json:"transfer_token"`
-	Destination   string `json:"destination"`
-	Overwrite     bool   `json:"overwrite"`
+	BackupRecovery bool   `json:"backup_recovery,omitempty"`
+	SiteID         int64  `json:"site_id"`
+	Username       string `json:"username"`
+	Domain         string `json:"domain"`
+	TransferToken  string `json:"transfer_token"`
+	Destination    string `json:"destination"`
+	Overwrite      bool   `json:"overwrite"`
 }
 
 type FileTransferExportReq struct {
@@ -482,6 +483,7 @@ type ProviderScope struct {
 }
 
 type Reseller struct {
+	PanelBrand  string    `json:"panel_brand,omitempty"`
 	ID          int64     `json:"id"`
 	LoginUserID int64     `json:"login_user_id"`
 	Email       string    `json:"email"`

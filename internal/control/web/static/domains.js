@@ -114,6 +114,13 @@
 
   document.addEventListener('input', function (event) {
     if (event.target.matches('.np-native-source textarea')) updateNativeEditor(event.target.form);
+    if (event.target.matches('.np-native-package input[type=file]')) {
+      var archive = event.target.files[0];
+      var issue = archive && (!/\.zip$/i.test(archive.name) || !archive.size || archive.size > 524288) ?
+        'Choose a nonempty ZIP file up to 512 KiB.' : '';
+      event.target.setCustomValidity(issue);
+      event.target.form.querySelector('#native-zip-error').textContent = issue;
+    }
   });
 
   document.addEventListener('click', function (event) {

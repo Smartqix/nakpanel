@@ -193,7 +193,9 @@ if [[ "${REQUESTED_PHP_PROVIDER}" == sury && ! -e /etc/nakpanel/platform.json &&
 fi
 
 if [[ "${MODE}" == "upgrade" || "${RESUMING_NATIVE_BOOTSTRAP}" == 1 ]] && [[ -n "${installed_version}" && "${installed_version}" != "unversioned" && "${installed_version}" != "dev" ]]; then
-  if [[ "${installed_version}" == "${TARGET_VERSION}" && "${FORCE}" != "1" && "${PLATFORM_BOOTSTRAP_PENDING}" != true ]]; then
+  # A binary may already be staged when a fresh install is interrupted.
+  # Only the post-health-check version record proves installation finished.
+  if [[ "${installed_version}" == "${TARGET_VERSION}" && "${FORCE}" != "1" && "${PLATFORM_BOOTSTRAP_PENDING}" != true && -f "${VERSION_FILE}" && ! -L "${VERSION_FILE}" ]] && grep -Fxq "version=${TARGET_VERSION}" "${VERSION_FILE}"; then
     echo "nakpanel ${TARGET_VERSION} is already installed; nothing to do (use --force to re-run)"
     exit 0
   fi

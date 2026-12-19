@@ -445,6 +445,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /subscriptions/{id}/scheduled-tasks", s.handleScheduledTask)
 	mux.HandleFunc("POST /subscriptions/{id}/mail-domains", s.handleMailDomain)
 	mux.HandleFunc("POST /subscriptions/{id}/mailboxes", s.handleMailbox)
+	mux.HandleFunc("POST /subscriptions/{id}/mail-rules", s.handleMailboxRules)
 	mux.HandleFunc("POST /subscriptions/{id}/mail-aliases", s.handleMailAlias)
 	mux.HandleFunc("POST /subscriptions/{id}/protected-directories", s.handleProtectedDirectory)
 	mux.HandleFunc("POST /subscriptions/{id}/ftp", s.handleFTPAccount)
@@ -481,6 +482,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /support/customers/{id}/enter", s.handleEnterSupport)
 	mux.HandleFunc("POST /support/customers/{id}/exit", s.handleExitSupport)
 	mux.HandleFunc("POST /resellers", s.handleCreateReseller)
+	mux.HandleFunc("POST /resellers/{id}/branding", s.savePanelBrand)
 	mux.HandleFunc("POST /resellers/status", s.handleSetResellerStatus)
 	mux.HandleFunc("POST /resellers/bulk-status", s.handleBulkResellerStatus)
 	mux.HandleFunc("POST /reseller-plans", s.handleUpsertResellerPlan)
@@ -556,6 +558,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /tools-settings/php", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/security", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/backups", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/migration", s.handleServerAdminWorkspace)
+	mux.HandleFunc("POST /tools-settings/migration", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/extensions", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/extensions/{filename}", s.downloadExtension)
 	mux.HandleFunc("GET /tools-settings/components", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/services", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/logs", s.handleServerAdminWorkspace)
@@ -646,6 +652,12 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		}
 		view.SelectedSubscription = parseQueryInt64(r, "subscription_id")
 		if route == "site-new" {
+			if user.Role == auth.RoleAdmin && r.URL.Query().Has("migration_domain") {
+				view.SiteCreateDomain = r.URL.Query().Get("migration_domain")
+				view.SiteCreatePHP = r.URL.Query().Get("migration_php")
+				requestSSL := false
+				view.SiteCreateSSL = &requestSSL
+			}
 			view.SiteCreateKind = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("type")))
 			if view.SiteCreateKind == "wordpress" && s.wordpress == nil {
 				view.SiteCreateKind = "php"
@@ -668,6 +680,15 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		view.LogSource = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
 		if route == "tools-settings" {
 			view.SettingsFocus = strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/tools-settings"), "/")
+			if view.SettingsFocus == "security" && user.Role == auth.RoleAdmin {
+				if manager, ok := s.serverAdmin.(siteScanManager); ok {
+					if domain := site.NormalizeDomain(r.URL.Query().Get("domain")); site.ValidateDomain(domain) == nil {
+						view.MalwareDomain = domain
+					}
+					scans, scanErr := manager.RecentSiteScans(r.Context())
+					view.MalwareScans, view.MalwareAvailable = scans, scanErr == nil
+				}
+			}
 		}
 		if view.Tab == "" {
 			view.Tab = "overview"
@@ -680,6 +701,9 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		}
 		if route == "subscription-new" {
 			view.DetailID = parseQueryInt64(r, "customer_id")
+		}
+		if route == "tools-settings" && view.SettingsFocus == "migration" && r.Method == http.MethodPost {
+			view.Migration = web.PreviewMigration(r.PostFormValue("source"), r.PostFormValue("inventory"), data)
 		}
 		if route == "tools-settings" && view.SettingsFocus == "mail-server" && user.Role == auth.RoleAdmin {
 			if s.mail == nil {
@@ -715,6 +739,7 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
+		s.loadUsageTrend(r, data, &view)
 		s.loadDNSCheck(r, user.ID, data, &view)
 		applyCertificateQueuedNotice(r, route, view.DetailID, &data)
 		if route == "site-detail" && view.Tab == "mail" && !s.loadMailClientWorkspace(w, r, user, data, &view) {
@@ -736,6 +761,16 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		if route == "site-detail" && view.Tab == "mail-imports" {
 			if !s.loadMailImportWorkspace(w, r, user, view.DetailID, &view) {
 				return
+			}
+		}
+		if route == "site-detail" && view.Tab == "overview" && user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
+			if manager, ok := s.serverAdmin.(siteScanManager); ok {
+				for _, current := range data.Sites {
+					if current.ID == view.DetailID && manager.CanScanWebsite(r.Context(), current.Domain, current.ID) {
+						view.MalwareDomain = current.Domain
+						break
+					}
+				}
 			}
 		}
 		if route == "site-detail" && view.Tab == "overview" && s.wordpress != nil {
@@ -940,6 +975,7 @@ func (s *Server) handleSupportWorkspace(w http.ResponseWriter, r *http.Request) 
 			view.SiteCreateKind = "php"
 		}
 	}
+	s.loadUsageTrend(r, data, &view)
 	s.loadDNSCheck(r, user.ID, data, &view)
 	if page == "site-detail" && tab == "applications" {
 		if !s.loadPHPApplicationWorkspace(w, r, user, detailID, &view) {
@@ -1311,12 +1347,14 @@ func workspaceSections(r *http.Request, route, tab string, supportID int64, incl
 			sections |= dashboard.LoadPlansAndSettings
 		case "/tools-settings/capacity":
 			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadQuotas
+		case "/tools-settings/migration":
+			sections |= dashboard.LoadSites | dashboard.LoadCapabilities
 		case "/tools-settings/components":
 			// The dedicated live probe also supplies the shell's capabilities.
 			sections &^= dashboard.LoadCapabilities
 		}
 	}
-	if route == "site-detail" && tab == "dns" && r.URL.Query().Get("verify") == "public" && !isPrefetchRequest(r) {
+	if route == "site-detail" && !isPrefetchRequest(r) && ((tab == "dns" && r.URL.Query().Get("verify") == "public") || (tab == "ssl" && r.URL.Query().Get("verify") == "certificate")) {
 		sections |= dashboard.LoadServices
 	}
 	if route == "site-new" && strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("type")), "mail") {
@@ -3747,11 +3785,20 @@ func csrfGuard(next http.Handler) http.Handler {
 					http.Error(w, "Invalid service form", http.StatusBadRequest)
 					return
 				}
+			} else if strings.HasSuffix(r.URL.Path, "/native-app") {
+				if err := parseFileFormValues(r); err != nil {
+					http.Error(w, "Invalid native application form", http.StatusBadRequest)
+					return
+				}
 			} else if err := r.ParseForm(); err != nil && isPlanPHPVersionsRequest(r) {
 				writePlanPHPError(w, http.StatusBadRequest, "invalid_php_versions", "Malformed PHP version form", 0)
 				return
 			}
-			provided = strings.TrimSpace(r.Form.Get("csrf_token"))
+			if strings.HasSuffix(r.URL.Path, "/native-app") {
+				provided = strings.TrimSpace(r.PostForm.Get("csrf_token"))
+			} else {
+				provided = strings.TrimSpace(r.Form.Get("csrf_token"))
+			}
 		}
 		if subtle.ConstantTimeCompare([]byte(expected), []byte(provided)) != 1 {
 			http.Error(w, "Forbidden", http.StatusForbidden)
@@ -3961,6 +4008,7 @@ var noticeCatalogue = map[string]noticeEntry{
 	"database-select":          {"Select a database to open phpMyAdmin.", dashboard.NoticeSuccess},
 	"database-password-queued": {"Password change queued. Wait for Ready to connect before updating your application.", dashboard.NoticeSuccess},
 	"certificate-queued":       {"Certificate request queued. Check the domain's SSL/TLS status for the result.", dashboard.NoticeInfo},
+	"backup-file-restored":     {"Missing file restored from backup. Other files and databases were left unchanged.", dashboard.NoticeSuccess},
 	"backup-queued":            {"Backup queued. Refresh in a moment to see the updated status.", dashboard.NoticeSuccess},
 	"backups-removing":         {"Backup removal queued. Recovery points remain counted until their archives are removed.", dashboard.NoticeInfo},
 	"restore-queued":           {"Restore queued. Refresh in a moment to see the updated status.", dashboard.NoticeSuccess},
@@ -3980,6 +4028,7 @@ var noticeCatalogue = map[string]noticeEntry{
 	// Accounts, plans and policy
 	"cache-saved":                   {"Valkey settings saved. Refresh to check the service status.", dashboard.NoticeSuccess},
 	"cache-flush":                   {"Cache flush requested for all sites in this subscription.", dashboard.NoticeSuccess},
+	"mail-rules-saved":              {"Mailbox rules verified in Stalwart.", dashboard.NoticeSuccess},
 	"service-saved":                 {"Hosting service settings saved and reconciliation queued.", dashboard.NoticeSuccess},
 	"quota-saved":                   {"Account quota saved.", dashboard.NoticeSuccess},
 	"plan-saved":                    {"Plan saved.", dashboard.NoticeSuccess},
@@ -4001,6 +4050,7 @@ var noticeCatalogue = map[string]noticeEntry{
 	"customer-login-saved":          {"Customer login saved.", dashboard.NoticeSuccess},
 	"customer-status-saved":         {"Customer status updated.", dashboard.NoticeSuccess},
 	"settings-saved":                {"Capacity policy saved.", dashboard.NoticeSuccess},
+	"brand-saved":                   {"Reseller branding saved.", dashboard.NoticeSuccess},
 	"site-settings-saved":           {"Domain settings queued for application.", dashboard.NoticeSuccess},
 
 	// DNS template surface — every one of these was silent before.

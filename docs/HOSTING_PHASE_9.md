@@ -10,13 +10,31 @@ Choose an active subscription and website with hosting permission. The CPU quota
 
 ## Deploy and operate
 
-1. Open **Websites → Applications → Node.js and Python** as a provider administrator. Select **Deploy a single-file application**. Managed PHP releases, static sites, redirects, mail and DNS names are ineligible.
-2. Choose a runtime, paste reviewed UTF-8 source up to 64 KiB and select **Deploy application**. Keep the original in version control. Never include credentials. There is no package installation, build step, external network access, shell command field or secrets service.
+1. Open **Websites → Applications → Node.js and Python** as a provider administrator. Select **Deploy a single-file application** or **Deploy from a ZIP archive**. Managed PHP releases, static sites, redirects, mail and DNS names are ineligible.
+2. Choose a runtime, then paste reviewed UTF-8 source up to 64 KiB and select **Deploy application**, or choose a self-contained ZIP and select **Deploy ZIP**. Keep the original in version control. Never include credentials. There is no package installation, build step, external network access, shell command field or secrets service.
 3. Implement HTTP on inherited file descriptor 3. For `GET /healthz`, return HTTP 200 and the exact text `ok `, the decimal value of the environment variable `NAKPANEL_RELEASE_ID`, and one newline. The probe has a two-second deadline and follows no redirects. Working examples are [app.mjs](../internal/nativeapp/testdata/app.mjs) and [app.py](../internal/nativeapp/testdata/app.py). Add your own handlers for public paths. The examples intentionally return 404 on other paths.
 4. Refresh Applications to check the selected release and health. For diagnostics run `sudo journalctl -u UNIT -n 100 --no-pager` with the service name shown in the panel. Treat application output as untrusted and private. Failed candidates are retired. Their journal records remain subject to server retention.
 5. **Roll back** probes the previous retained release and publishes it on success. **Stop** disables the socket and returns 503 on the application route. **Start** checks the release again. **Remove application** deletes both retained releases and restores the classic website. Remove all apps before deleting the enable marker.
 
 The native route preserves TLS, redirects, ACME, request limits, address rules and protected-directory handlers. Existing protected paths continue to use classic hosting. A graceful nginx reload changes routing after configuration validation. Long-running connections can end during retirement. The admin form is synchronous. A stale revision is rejected. If a request times out, refresh the page and check the actual route before retrying.
+
+## Multi-file packages (Phase 11.3)
+
+Put `app.mjs` for Node.js or `app.py` for Python directly at the ZIP root. A parent folder around the application will cause validation to fail. Include only files the application needs. Build and review any local dependencies before upload. Node can import a module using `import './lib/server.mjs'`. For Python, isolated mode omits the working directory from module lookup. To load a bundled `lib/server.py`, use this `app.py`.
+
+```python
+import os
+import sys
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import lib.server
+```
+
+Use stored or deflated ZIPs up to 512 KiB and 128 entries. The expanded limit is 4 MiB, with 64 KiB for the entry point and 1 MiB for each other file. Paths may have eight directory levels, at most 240 characters overall, and ASCII segments of up to 100 characters. Use letters, digits, underscores, hyphens and @, with spaces and periods allowed internally. Remove hidden files, links, duplicate or case-conflicting names, `__MACOSX`, `__pycache__`, native binaries and encrypted entries.
+
+Supported code and data formats include UTF-8 JS, MJS, CJS, PY and JSON. Static files may use HTML, CSS, TXT, MD, CSV, XML, SVG, PNG, GIF, ICO, JPG, JPEG, WebP, WOFF and WOFF2. Serve static files through the application. Empty directories and ZIP metadata are discarded.
+
+The panel and agent independently validate the archive. The agent writes root-owned directories and files readable by the subscription group, records a digest of sorted paths and file hashes, and verifies the tree again before activation. Full server backup readback checks both retained generations and their modules. Changing or dropping a module prevents activation of that release.
 
 ## Isolation and recovery
 
@@ -40,4 +58,4 @@ SITE_ID=7 SITE_DOMAIN=native.example.test PANEL_CA=/root/test-ca.pem \
 deploy/multipass/native-app-smoke.sh
 ```
 
-The smoke switches Node.js to Python, rejects an unhealthy replacement, checks rollback, stop, start and removal. Verify boot by restarting the guest with a running application and comparing the release returned by the website before and after. Verify suspension and deletion against a second subscription and check that its route remains unchanged.
+Set `NAKPANEL_ZIP_SMOKE=1` to repeat the guest smoke with bundled modules and test rejection of an unsafe ZIP. The smoke switches Node.js to Python, rejects an unhealthy replacement, checks rollback, stop, start and removal. Verify boot by restarting the guest with a running application and comparing the release returned by the website before and after. Verify suspension and deletion against a second subscription and check that its route remains unchanged.

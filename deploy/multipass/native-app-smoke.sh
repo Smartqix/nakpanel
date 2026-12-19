@@ -43,15 +43,53 @@ probe(){
   echo "Unexpected public health response." >&2
   exit 1
 }
+zip_change(){
+  local runtime="$1" archive="$2" expect="$3" http
+  http="$("${curl_panel[@]}" -o "$tmp/out" -w '%{http_code}' "$page/native-app" -F "csrf_token=$csrf" -F "revision=$revision" -F action=deploy -F "runtime=$runtime" -F "archive=@$tmp/$archive.zip")"
+  [[ "$http" == "$expect" ]] || { echo "$archive ZIP returned HTTP $http, expected $expect" >&2; exit 1; }
+  read_state
+  echo "$archive ZIP HTTP $http"
+}
+deploy_fixture(){
+  if [[ "${NAKPANEL_ZIP_SMOKE:-0}" == 1 ]]; then
+    zip_change "$1" "$1" 303
+  else
+    change deploy 303 -d "runtime=$1" --data-urlencode "source@$fixtures/$2"
+  fi
+}
+if [[ "${NAKPANEL_ZIP_SMOKE:-0}" == 1 ]]; then
+  python3 - "$tmp" "$fixtures" <<'ZIP'
+import pathlib,sys,zipfile
+tmp, fixtures = map(pathlib.Path, sys.argv[1:])
+with zipfile.ZipFile(tmp/'node.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+    z.writestr('app.mjs', "import './lib/server.mjs';")
+    z.write(fixtures/'app.mjs','lib/server.mjs')
+with zipfile.ZipFile(tmp/'python.zip', 'w') as z:
+    z.writestr('app.py', "import sys,os\nsys.path.append(os.path.dirname(os.path.abspath(__file__)))\nimport server")
+    z.write(fixtures/'app.py','server.py')
+with zipfile.ZipFile(tmp/'invalid.zip', 'w') as z:
+    z.writestr('app.mjs', "import './lib/server.mjs';")
+    z.writestr('../invalid.js', 'invalid')
+with zipfile.ZipFile(tmp/'unhealthy.zip', 'w') as z:
+    z.writestr('app.py', 'raise SystemExit(1)')
+ZIP
+fi
 read_state
 [[ "$revision" == 0 ]] || { echo 'Use a fresh website.' >&2; exit 1; }
-change deploy 303 -d runtime=node --data-urlencode "source@$fixtures/app.mjs"
+deploy_fixture node app.mjs
 first="$revision"
 probe "$first"
-change deploy 303 -d runtime=python --data-urlencode "source@$fixtures/app.py"
+deploy_fixture python app.py
 second="$revision"
 probe "$second"
-change deploy 409 -d runtime=python --data-urlencode 'source=raise SystemExit(1)'
+if [[ "${NAKPANEL_ZIP_SMOKE:-0}" == 1 ]]; then
+  zip_change node invalid 400
+  [[ "$revision" == "$second" ]]
+  zip_change python unhealthy 409
+  [[ "$revision" == "$second" ]]
+else
+  change deploy 409 -d runtime=python --data-urlencode 'source=raise SystemExit(1)'
+fi
 probe "$second"
 change rollback 303
 probe "$first"

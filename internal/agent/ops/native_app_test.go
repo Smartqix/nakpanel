@@ -117,3 +117,48 @@ func TestNativeResumeRequiresSameEnabledGeneration(t *testing.T) {
 		t.Fatalf("selection %+v, %v", next, err)
 	}
 }
+
+func TestNativePackageVerifiedBeforeActivation(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "lib"), 0750); err != nil {
+		t.Fatal(err)
+	}
+	var inventory nativeapp.Inventory
+	for name, data := range map[string]string{"app.mjs": "import './lib/serve.js'", "lib/serve.js": "// server"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0640); err != nil {
+			t.Fatal(err)
+		}
+		if err := inventory.Add(name, []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release := nativeRelease{Runtime: nativeapp.Node, PackageSHA256: inventory.Sum()}
+	if err := verifyNativeRelease(dir, release, os.Getegid()); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyNativeRelease(dir, release, os.Getegid()+1); err == nil {
+		t.Fatal("wrong group")
+	}
+	helper := filepath.Join(dir, "lib", "serve.js")
+	if err := os.WriteFile(helper, []byte("changed"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyNativeRelease(dir, release, os.Getegid()); err == nil {
+		t.Fatal("changed module")
+	}
+	if err := os.Remove(helper); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyNativeRelease(dir, release, os.Getegid()); err == nil {
+		t.Fatal("missing module")
+	}
+	if err := os.Symlink("../app.mjs", helper); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyNativeRelease(dir, release, os.Getegid()); err == nil {
+		t.Fatal("linked module")
+	}
+}

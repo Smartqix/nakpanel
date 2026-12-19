@@ -16,7 +16,7 @@ var removalJobClassification = map[string]string{
 	"notify_site_status":        "node",
 	"dispatch_operation_events": "node",
 	"sweep_operations":          "node", "verify_operation_issue": "shared", "verify_operation_archive": "shared",
-	"create_site": "target", "issue_cert": "target", "install_custom_cert": "target", "set_hosting_state": "target",
+	"scan_site_malware": "target", "create_site": "target", "issue_cert": "target", "install_custom_cert": "target", "set_hosting_state": "target",
 	"create_backup": "target", "restore_backup": "target", "configure_webmail": "target", "configure_dns_zone": "target", "create_database": "target",
 	"deploy_php_release": "target", "rollback_php_release": "target", "reconcile_php_application": "target", "reconcile_php_workers": "target",
 	"wordpress_operation": "target", "cleanup_wordpress_removal": "target", "run_scheduled_task": "target", "run_staging_operation": "target",
@@ -61,7 +61,7 @@ func TargetSiteJobScope(snapshot types.SiteRemovalSnapshot) (string, []any) {
 		}
 	}
 	args := []any{pq.Array(siteIDs), pq.Array(domains)}
-	parts := []string{`(kind IN ('create_site','issue_cert','install_custom_cert','set_hosting_state','create_backup','restore_backup','generate_web_statistics','maintenance_prune_site_backups') AND args->>'site_id'=ANY($1::text[]))`,
+	parts := []string{`(kind IN ('scan_site_malware','create_site','issue_cert','install_custom_cert','set_hosting_state','create_backup','restore_backup','generate_web_statistics','maintenance_prune_site_backups') AND args->>'site_id'=ANY($1::text[]))`,
 		`(kind='mail_import' AND args->>'import_id' IN (SELECT i.id FROM mail_imports i JOIN mailboxes mb ON mb.id=i.mailbox_id JOIN mail_domains md ON md.id=mb.mail_domain_id WHERE md.site_id::text=ANY($1::text[])))`,
 		`(kind IN ('issue_cert','install_custom_cert','configure_webmail','create_backup','restore_backup','configure_dns_zone') AND args->>'domain'=ANY($2::text[]))`,
 		`(kind='reconcile_system' AND CASE WHEN jsonb_typeof(args->'sites')='array' THEN jsonb_array_length(args->'sites')=1 AND args->'sites'->0->>'site_id'=ANY($1::text[]) ELSE false END)`}

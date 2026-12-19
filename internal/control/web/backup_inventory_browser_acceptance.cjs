@@ -77,6 +77,22 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw Error('L
         assert.ok(await create.locator('[name=domain]').isVisible());
         assert.equal(await create.locator('[name=subscription_id]').inputValue(), '20');
         await close(create);
+        await activate(rows.first().getByRole('link', {name: /Browse files/}));
+        const files = page.locator('.np-backup-files li');
+        await files.first().waitFor();
+        assert.equal(await files.count(), 2);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.equal(await files.last().locator('a, button').count(), 0);
+        const fileSearch = page.getByRole('searchbox', {name: 'Search file paths'});
+        await fileSearch.fill('index.php');
+        await fileSearch.press('Enter');
+        await page.waitForURL('**/files?q=index.php');
+        assert.equal(await files.count(), 1);
+        assert.equal(await files.first().getByRole('link').getAttribute('href'), '/backups/1/files?download=public%2Findex.php');
+        await activate(files.first().getByRole('button', {name: 'Restore public/index.php'}));
+        await confirm.waitFor();
+        assert.match(await confirm.innerText(), /Existing files will be kept/);
+        await close(confirm);
       }
       await visit('?empty=1&readonly=1');
       assert.ok(await page.getByText('No backups yet').isVisible());

@@ -147,6 +147,9 @@ func (s *KeyStore) Create(ctx context.Context, req APIKeyCreate) (APIKey, string
 	if req.RateLimitPerMinute < 1 || req.RateLimitPerMinute > 100000 {
 		return APIKey{}, "", errors.New("rate limit must be between 1 and 100000 requests per minute")
 	}
+	if req.IPAllowlist == nil {
+		req.IPAllowlist = []string{}
+	}
 	for _, cidr := range req.IPAllowlist {
 		if _, _, err := net.ParseCIDR(cidr); err != nil {
 			return APIKey{}, "", fmt.Errorf("invalid CIDR %q", cidr)

@@ -67,7 +67,9 @@ func classifyPlanField(path string) types.PlanEnforcementKind {
 	case "php.allowed_versions", "mail.enabled", "mail.dkim", "mail.webmail",
 		"dns.enabled", "access.ftps_enabled", "backups.enabled", "valkey.enabled":
 		return types.PlanEnforcementServicePermission
-	case "schema_version", "mail.autoresponders", "mail.catch_all", "dns.dnssec",
+	case "mail.autoresponders":
+		return types.PlanEnforcementManagementPermission
+	case "schema_version", "mail.catch_all", "dns.dnssec",
 		"backups.remote_target":
 		return types.PlanEnforcementStoredOnly
 	default:

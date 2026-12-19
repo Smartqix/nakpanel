@@ -692,6 +692,16 @@ func (p *PHPApplicationProvisioner) DeployPHPRelease(ctx context.Context, req ty
 	if err != nil {
 		return result, err
 	}
+	if req.CacheLaravelRoutes {
+		if !spec.AllowsLaravelRouteCache() || spec.RepositoryRef != resolved || req.Deployment.RequestedRevision != resolved {
+			return result, errors.New("Laravel route caching requires a pinned commit and an isolated release cache")
+		}
+		for _, entry := range req.Environment {
+			if entry.Name == "APP_ROUTES_CACHE" {
+				return result, errors.New("remove APP_ROUTES_CACHE to use the isolated Laravel route cache")
+			}
+		}
+	}
 	if req.MigrationBackupID != 0 && (req.MigrationBackupID < 0 || spec.FrameworkProfile != types.PHPFrameworkLaravel || spec.PublicPath != "public" || spec.RepositoryRef != resolved || req.Deployment.RequestedRevision != resolved) {
 		return result, errors.New("migrations require a pinned Laravel release and a backup")
 	}
@@ -771,8 +781,15 @@ func (p *PHPApplicationProvisioner) DeployPHPRelease(ctx context.Context, req ty
 		return result, err
 	}
 	defer releasePort()
+	healthMessage := "healthy"
+	if req.CacheLaravelRoutes {
+		if err = p.runLaravelStep(ctx, spec, paths, environmentPath, "route:cache"); err != nil {
+			return result, err
+		}
+		healthMessage = "healthy · Laravel routes cached"
+	}
 	if req.MigrationBackupID > 0 {
-		if err = p.migrateLaravel(ctx, spec, paths, environmentPath); err != nil {
+		if err = p.runLaravelStep(ctx, spec, paths, environmentPath, "migrate"); err != nil {
 			return result, err
 		}
 	}
@@ -813,7 +830,7 @@ func (p *PHPApplicationProvisioner) DeployPHPRelease(ctx context.Context, req ty
 	}
 	return types.DeployPHPReleaseResult{
 		DeploymentID: req.Deployment.ID, ResolvedRevision: resolved, ReleasePath: paths.release,
-		PreviousDeploymentID: req.Deployment.PreviousDeploymentID, HealthMessage: "healthy",
+		PreviousDeploymentID: req.Deployment.PreviousDeploymentID, HealthMessage: healthMessage,
 		ComposerAudit: auditSummary, Changed: true,
 	}, nil
 }

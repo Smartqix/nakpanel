@@ -227,9 +227,9 @@ WHERE ` + where + ` ORDER BY operation.created_at DESC LIMIT 250`, func(rows *sq
 			data.MailDomains = append(data.MailDomains, item)
 			return nil
 		}},
-		{`SELECT item.id,md.subscription_id,item.mail_domain_id,lower(item.local_part)||'@'||md.domain,item.quota_mb,item.enabled FROM mailboxes item JOIN mail_domains md ON md.id=item.mail_domain_id JOIN subscriptions sub ON sub.id=md.subscription_id JOIN customers customer ON customer.id=sub.customer_id LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id WHERE ` + where + ` ORDER BY item.id`, func(rows *sql.Rows) error {
+		{`SELECT item.id,md.subscription_id,item.mail_domain_id,lower(item.local_part)||'@'||md.domain,item.quota_mb,item.enabled,item.autoresponder @> '{"pending":true}'::jsonb,(item.autoresponder - 'revision') <> '{}'::jsonb FROM mailboxes item JOIN mail_domains md ON md.id=item.mail_domain_id JOIN subscriptions sub ON sub.id=md.subscription_id JOIN customers customer ON customer.id=sub.customer_id LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id WHERE ` + where + ` ORDER BY item.id`, func(rows *sql.Rows) error {
 			var item dashboard.Mailbox
-			if err := rows.Scan(&item.ID, &item.SubscriptionID, &item.MailDomainID, &item.Address, &item.QuotaMB, &item.Enabled); err != nil {
+			if err := rows.Scan(&item.ID, &item.SubscriptionID, &item.MailDomainID, &item.Address, &item.QuotaMB, &item.Enabled, &item.RulesPending, &item.HasRules); err != nil {
 				return err
 			}
 			data.Mailboxes = append(data.Mailboxes, item)

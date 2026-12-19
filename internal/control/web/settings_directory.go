@@ -30,6 +30,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		{"Scheduled tasks", "Choose a subscription to manage its tasks", "/subscriptions", "cron timers jobs"},
 	}}
 	security := settingsGroup{"Security", "shield", []settingsTool{
+		{"Website malware scans", "Scan website files and review recent alerts", "/tools-settings/security#malware", "ClamAV antivirus security threats"},
 		{"Firewall & bans", "Review firewall rules and blocked addresses", "/tools-settings/security#firewall", "nftables fail2ban unban access"},
 		{"SSH access", "Inspect the SSH port and login policy", "/tools-settings/security#ssh", "terminal shell sftp root"},
 		{"SSL/TLS certificates", "Review certificates and renewals", "/certificates", "ssl tls acme https"},
@@ -54,6 +55,8 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		provider.Tools = append(provider.Tools, settingsTool{"Capacity & overselling", "Set disk and Valkey limits for subscriptions", "/tools-settings/capacity", "resources allocation quotas policy warn cap"})
 	}
 	provider.Tools = append(provider.Tools,
+		settingsTool{"Website migration", "Check Plesk and cPanel inventories before moving websites", "/tools-settings/migration", "import migration compatibility transfer"},
+		settingsTool{"Extensions & API", "Download integrations and the provisioning API specification", "/tools-settings/extensions", "marketplace plugins whmcs billing monitor openapi rest"},
 		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions"},
 		settingsTool{"Resellers", "Review delegated access and allocations", "/resellers", "providers"},
 		settingsTool{"Valkey cache", "Choose a subscription to manage its cache", "/subscriptions", "redis memory"},

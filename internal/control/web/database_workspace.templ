@@ -129,3 +129,29 @@ templ subscriptionSelect(quotas []controlquota.Summary, subscriptions []types.Su
 		@customerSelect(quotas)
 	}
 }
+
+templ databaseConnectionDialog() {
+ <dialog class="np-dialog" id="database-connection-dialog" data-np-dialog aria-labelledby="database-connection-title">
+  <div class="np-dialog-head">
+   <h2 id="database-connection-title">Connection details</h2>
+   <button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button>
+  </div>
+  <div class="np-dialog-form np-form">
+   <label>View
+    <select data-np-db-format disabled>
+     <option value="summary">Connection settings</option>
+     <option value="laravel">Laravel · .env</option>
+     <option value="wordpress">WordPress · wp-config.php</option>
+     <option value="pdo">PHP · PDO</option>
+     <option value="storage">Storage and largest tables</option>
+    </select>
+   </label>
+   <pre data-np-db-connection-output class="np-log-output" tabindex="0" aria-live="polite"></pre>
+   <p class="np-form-help" data-np-db-connection-help role="status"></p>
+   <div class="np-dialog-actions">
+    <button type="button" class="np-secondary-button" data-np-dialog-close>Close</button>
+    <button type="button" data-np-db-copy-example disabled>@icon("copy")<span>Copy details</span></button>
+   </div>
+  </div>
+ </dialog>
+}

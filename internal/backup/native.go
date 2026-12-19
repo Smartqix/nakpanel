@@ -16,15 +16,19 @@ import (
 
 	"github.com/nakroteck/nakpanel/internal/nativeapp"
 	"github.com/nakroteck/nakpanel/internal/site"
-	"github.com/nakroteck/nakpanel/internal/types"
 )
 
 const nativeUnitDir = "/etc/systemd/system/"
 const socketWants = nativeUnitDir + "sockets.target.wants/"
 
 var nativeStatePath = regexp.MustCompile("^" + nativeapp.Root + "/site-[1-9][0-9]*[.]json$")
-var nativeSourcePath = regexp.MustCompile("^" + nativeapp.Root + "/releases/([1-9][0-9]*/){3}app[.](mjs|py)$")
+var nativeSourcePath = regexp.MustCompile("^" + nativeapp.Root + "/releases/([1-9][0-9]*/){3}(.+)$")
 var nativeProxy = regexp.MustCompile("proxy_pass http://unix:/run/nakpanel-native/(nakpanel-native-[0-9]+-[0-9]+-[0-9]+)[.]sock:;")
+
+type nativePackage struct {
+	gid       int
+	inventory nativeapp.Inventory
+}
 
 func nativeUnitPath(path string) bool {
 	return strings.HasPrefix(path, nativeUnitDir) && strings.HasPrefix(filepath.Base(path), "nakpanel-native-")
@@ -93,9 +97,24 @@ func (c *ArchiveCoverage) ObserveNative(h *tar.Header, r io.Reader) error {
 		}
 		c.nativeStates = append(c.nativeStates, s)
 	case nativeSourcePath.MatchString(path):
-		if h.Typeflag != tar.TypeReg || h.Mode != 0640 || h.Size <= 0 || h.Size > types.MaxNativeSource {
+		if h.Typeflag != tar.TypeReg || h.Mode != 0640 || h.Size < 0 || h.Size > nativeapp.MaxPackageFileBytes || h.Name != TreePrefix+strings.TrimPrefix(path, "/") {
 			return errors.New("unsafe native source")
 		}
+		name := nativeSourcePath.FindStringSubmatch(path)[2]
+		dir := strings.TrimSuffix(path, "/"+name)
+		if c.nativePackages == nil {
+			c.nativePackages = make(map[string]*nativePackage)
+		}
+		pkg := c.nativePackages[dir]
+		if pkg == nil {
+			pkg = &nativePackage{gid: h.Gid}
+			c.nativePackages[dir] = pkg
+		}
+		data, err := io.ReadAll(io.LimitReader(r, h.Size+1))
+		if err != nil || int64(len(data)) != h.Size || h.Gid != pkg.gid {
+			return errors.New("invalid native package")
+		}
+		return pkg.inventory.Add(name, data)
 	default:
 		return fmt.Errorf("unexpected native entry %s", path)
 	}
@@ -117,14 +136,13 @@ func (c ArchiveCoverage) validateNative(m Manifest) error {
 			if release.ID == 0 {
 				continue
 			}
-			name := "app.mjs"
-			if release.Runtime == nativeapp.Python {
-				name = "app.py"
-			} else if release.Runtime != nativeapp.Node {
+			name := nativeapp.EntryPoint(release.Runtime)
+			if name == "" {
 				return errors.New("unknown native runtime")
 			}
 			path := fmt.Sprintf("%s/releases/%d/%d/%d/%s", nativeapp.Root, s.Owner.SubscriptionID, s.SiteID, release.ID, name)
-			if c.native[path] != s.Owner.GID {
+			pkg := c.nativePackages[filepath.Dir(path)]
+			if c.native[path] != s.Owner.GID || pkg == nil || !pkg.inventory.Match(release) {
 				return fmt.Errorf("missing or mismatched native source for site %d", s.SiteID)
 			}
 		}

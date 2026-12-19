@@ -585,8 +585,9 @@ func (s *Server) handleStagingOperation(w http.ResponseWriter, r *http.Request) 
 		Direction:       formStringDefault(r, "direction", "copy_to_staging"),
 		IncludeDatabase: formBoolDefault(r, "include_database", false),
 	}
-	if input.Direction == "promote" && r.Form.Get("confirm") != "promote" {
-		http.Error(w, "Type promote to confirm replacing the target", http.StatusBadRequest)
+	input.ConfirmDomain = strings.ToLower(strings.TrimSpace(r.PostForm.Get("confirm_domain")))
+	if input.ConfirmDomain == "" || len(input.ConfirmDomain) > 253 {
+		http.Error(w, "Enter the destination domain to confirm the transfer", http.StatusBadRequest)
 		return
 	}
 	_, err = services.QueueStagingOperation(r.Context(), user, input)

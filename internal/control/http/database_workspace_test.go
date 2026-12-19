@@ -167,7 +167,7 @@ func TestDatabaseConnectionNeverReturnsPassword(t *testing.T) {
 		if rec.Code != test.code {
 			t.Fatalf("%s=%d", test.path, rec.Code)
 		}
-		if rec.Code == 200 && (!strings.Contains(rec.Body.String(), "YOUR_DATABASE_PASSWORD") || strings.Contains(rec.Body.String(), `"password":`)) {
+		if rec.Code == 200 && (!strings.Contains(rec.Body.String(), "DB_SOCKET=/run/mysqld/mysqld.sock") || !strings.Contains(rec.Body.String(), "define('DB_HOST', 'localhost')") || !strings.Contains(rec.Body.String(), "YOUR_DATABASE_PASSWORD") || strings.Contains(rec.Body.String(), `"password":`)) {
 			t.Fatalf("unsafe details: %s", rec.Body.String())
 		}
 	}
@@ -182,5 +182,37 @@ func TestDatabaseRetryRequiresCSRF(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status=%d", rec.Code)
+	}
+}
+
+type storageService struct {
+	fakeDatabaseAdminService
+	calls int
+}
+
+func (s *storageService) StorageForSubscription(_ context.Context, id, subscription, customer int64) (types.DatabaseStorage, error) {
+	s.calls++
+	if id != 1 || subscription != 22 || customer != 33 {
+		return types.DatabaseStorage{}, context.Canceled
+	}
+	return types.DatabaseStorage{Tables: 2}, nil
+}
+
+func TestDatabaseStorageResolvesOnlyVisibleActiveDatabase(t *testing.T) {
+	service := new(storageService)
+	reader := &fakeDashboardReader{data: dashboard.Data{Databases: []dashboard.Database{{ID: 1, CustomerID: 33, SubscriptionID: 22, Name: "demo", User: "user", Engine: "mariadb", Status: "active"}, {ID: 2, Status: "pending"}}}}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{DashboardReader: reader, DatabaseAdmin: service})
+	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
+	for path, code := range map[string]int{"/databases/1/storage": 200, "/databases/1/storage?support_customer_id=33": 404, "/databases/2/storage": 409, "/databases/3/storage": 404} {
+		req := httptest.NewRequest("GET", path, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != code || !strings.Contains(rec.Header().Get("Cache-Control"), "no-store") || (code == 200 && !strings.Contains(rec.Body.String(), `"tables":2`)) {
+			t.Fatalf("%s => %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	if service.calls != 1 {
+		t.Fatal("unexpected database access")
 	}
 }

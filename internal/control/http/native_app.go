@@ -2,10 +2,13 @@ package panelhttp
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/nativeapp"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -19,7 +22,7 @@ func (s *Server) handleNativeApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := parsePositivePathID(r, "id")
-	if err != nil || actor.Role != auth.RoleAdmin || s.nativeApps == nil || r.ParseForm() != nil || r.Form.Has("support_customer_id") {
+	if err != nil || actor.Role != auth.RoleAdmin || s.nativeApps == nil || parseFileFormValues(r) != nil || r.Form.Has("support_customer_id") {
 		http.NotFound(w, r)
 		return
 	}
@@ -35,12 +38,34 @@ func (s *Server) handleNativeApp(w http.ResponseWriter, r *http.Request) {
 	}
 	rev, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
 	command := types.NativeCommand{Action: r.PostForm.Get("action"), Runtime: r.PostForm.Get("runtime"), Revision: rev, Source: r.PostForm.Get("source")}
+	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
+		uploads := r.MultipartForm.File["archive"]
+		if len(r.MultipartForm.File) != 1 || len(uploads) != 1 || r.PostForm.Has("source") || uploads[0].Size <= 0 || uploads[0].Size > types.MaxNativeArchive || !strings.HasSuffix(strings.ToLower(uploads[0].Filename), ".zip") {
+			http.Error(w, "Upload one ZIP file of up to 512 KiB.", 400)
+			return
+		}
+		f, e := uploads[0].Open()
+		if e != nil {
+			http.Error(w, "Could not read the ZIP file.", 400)
+			return
+		}
+		command.Archive, e = io.ReadAll(io.LimitReader(f, types.MaxNativeArchive+1))
+		f.Close()
+		if e != nil || int64(len(command.Archive)) != uploads[0].Size {
+			http.Error(w, "Could not read the ZIP file.", 400)
+			return
+		}
+		if _, e = nativeapp.Unpack(nativeapp.Runtime(command.Runtime), command.Archive); e != nil {
+			http.Error(w, "Check the ZIP contents and limits. Include app.mjs or app.py at the root, with no hidden paths, links or unsupported file types.", 400)
+			return
+		}
+	}
 	if err != nil || command.Action == "status" || command.Validate() != nil {
-		http.Error(w, "Choose an application action and supply one source file of up to 64 KiB for deployment.", http.StatusBadRequest)
+		http.Error(w, "Choose an application action and supply one source file of up to 64 KiB or one ZIP of up to 512 KiB for deployment.", http.StatusBadRequest)
 		return
 	}
 	result, err := s.nativeApps.Run(r.Context(), actor, id, command)
-	s.recordAudit(context.WithoutCancel(r.Context()), actor, 0, 0, "native.application."+command.Action, "site", id, map[string]any{"success": err == nil, "release_id": result.ReleaseID, "runtime": result.Runtime})
+	s.recordAudit(context.WithoutCancel(r.Context()), actor, 0, 0, "native.application."+command.Action, "site", id, map[string]any{"success": err == nil, "release_id": result.ReleaseID, "runtime": result.Runtime, "zip": len(command.Archive) > 0})
 	if err != nil {
 		http.Error(w, "Application change failed. Refresh Applications, check site permissions and verify the release health response.", http.StatusConflict)
 		return

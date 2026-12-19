@@ -17,6 +17,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/mailrules"
 	"github.com/nakroteck/nakpanel/internal/control/operations"
 	controlphpapp "github.com/nakroteck/nakpanel/internal/control/phpapp"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
@@ -54,9 +55,13 @@ type DashboardActions struct {
 	CanUseFileManager   bool
 }
 
-type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPolicy string }
+type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPolicy, DNSSEC string }
+type ServedCertificate struct{ Name, Result string }
 
 type WorkspaceView struct {
+	UsageHistory          []UsagePoint
+	UsageHistoryError     bool
+	Migration             MigrationPreview
 	SiteAPI               map[string]bool
 	SiteWebhook           *sitehook.Settings
 	SiteWebhookError      bool
@@ -64,6 +69,7 @@ type WorkspaceView struct {
 	NativeUnavailable     bool
 	OneTimeSecret         templ.Component
 	DNSAnswers            []DNSAnswer
+	ServedCertificates    []ServedCertificate
 	DNSReplication        string
 	DNSInSync             bool
 	SiteCreateTarget      string
@@ -81,6 +87,7 @@ type WorkspaceView struct {
 	InstantNavDisabled    bool
 	Fragment              bool
 	SiteRemoval           *SiteRemovalView
+	BackupFiles           *BackupFilesView
 	BackupRemoval         *BackupRemovalView
 	BackupPage            int
 	BackupHasMore         bool
@@ -123,11 +130,15 @@ type WorkspaceView struct {
 	MailClientError       string
 	MailClientAddress     string
 	MailClientSiteID      int64
+	MailRules             mailrules.Record
 	DNSSettings           types.DNSTemplateView
 	DNSSettingsError      string
 	DNSPreview            *types.DNSSyncRun
 	DNSPreviewUnavailable bool
 	SettingsFocus         string
+	MalwareScans          []types.SiteMalwareScan
+	MalwareAvailable      bool
+	MalwareDomain         string
 	LogSource             string
 	ApplicationTab        string
 	WordPressTab          string
@@ -2016,7 +2027,7 @@ func dnsZoneDescription(site dashboard.Site) string {
 func stagingTargets(items []dashboard.Site, site dashboard.Site) []dashboard.Site {
 	result := make([]dashboard.Site, 0)
 	for _, item := range items {
-		if item.ID != site.ID && item.SubscriptionID == site.SubscriptionID {
+		if item.ID != site.ID && item.SubscriptionID == site.SubscriptionID && item.Status == "active" && item.DesiredStatus != "suspended" && !item.Delivery.NoWebsite() && !item.Delivery.Redirect() {
 			result = append(result, item)
 		}
 	}

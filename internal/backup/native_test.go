@@ -21,7 +21,7 @@ func TestNativeArchiveRecoveryInventory(t *testing.T) {
 	state := recoveryFixture()
 	unit := state.UnitName()
 	units := []string{nativeUnitDir + unit + ".service", nativeUnitDir + unit + ".socket", socketWants + unit + ".socket"}
-	for _, tc := range []string{"complete", "wrong-owner", "missing-link", "wrong-link", "missing-previous", "unsafe-selection"} {
+	for _, tc := range []string{"complete", "package", "package-corrupt", "package-incomplete", "package-wrong-owner", "wrong-owner", "missing-link", "wrong-link", "missing-previous", "unsafe-selection"} {
 		t.Run(tc, func(t *testing.T) {
 			key := make([]byte, 32)
 			var archive bytes.Buffer
@@ -33,6 +33,20 @@ func TestNativeArchiveRecoveryInventory(t *testing.T) {
 			if err = w.AddBytes(ManifestName, manifest, 0600); err != nil {
 				t.Fatal(err)
 			}
+			state := state
+			files := []string{"4/app.mjs", "2/app.py"}
+			if strings.HasPrefix(tc, "package") {
+				var inv nativeapp.Inventory
+				for _, name := range []string{"app.mjs", "lib/server.js"} {
+					if err := inv.Add(name, []byte("#!")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				state.Current.PackageSHA256 = inv.Sum()
+				if tc != "package-incomplete" {
+					files = append(files, "4/lib/server.js")
+				}
+			}
 			selection, _ := json.Marshal(state)
 			mode := int64(0600)
 			if tc == "unsafe-selection" {
@@ -41,18 +55,22 @@ func TestNativeArchiveRecoveryInventory(t *testing.T) {
 			if err = w.AddBytes(TreePrefix+"var/lib/nakpanel-native/site-22.json", selection, mode); err != nil {
 				t.Fatal(err)
 			}
-			for _, name := range []string{"4/app.mjs", "2/app.py"} {
+			for _, name := range files {
 				if tc == "missing-previous" && strings.HasPrefix(name, "2/") {
 					continue
 				}
 				h := tar.Header{Name: TreePrefix + "var/lib/nakpanel-native/releases/11/22/" + name, Typeflag: tar.TypeReg, Mode: 0640, Gid: state.Owner.GID, Size: 2}
-				if tc == "wrong-owner" {
+				if tc == "wrong-owner" || tc == "package-wrong-owner" && name == "4/lib/server.js" {
 					h.Gid++
 				}
 				if err = w.tw.WriteHeader(&h); err != nil {
 					t.Fatal(err)
 				}
-				if _, err = w.tw.Write([]byte("#!")); err != nil {
+				data := []byte("#!")
+				if name == "4/lib/server.js" && tc == "package-corrupt" {
+					data = []byte("#?")
+				}
+				if _, err = w.tw.Write(data); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -78,7 +96,7 @@ func TestNativeArchiveRecoveryInventory(t *testing.T) {
 			if err = w.Close(); err != nil {
 				t.Fatal(err)
 			}
-			if err = CheckArchiveIntegrity(bytes.NewReader(archive.Bytes()), key); (err == nil) != (tc == "complete") {
+			if err = CheckArchiveIntegrity(bytes.NewReader(archive.Bytes()), key); (err == nil) != (tc == "complete" || tc == "package") {
 				t.Fatalf("integrity = %v", err)
 			}
 		})

@@ -436,6 +436,10 @@ func restoreMigrationSnapshot(path, target string, siteID int64) error {
 }
 
 func copyMigrationTree(source, target string) error {
+	return copySelectedTree(source, target, nil)
+}
+
+func copySelectedTree(source, target string, exclude func(string) bool) error {
 	resolvedSource, err := filepath.EvalSymlinks(source)
 	if err != nil || filepath.Clean(resolvedSource) != filepath.Clean(source) {
 		return errors.New("migration source is missing or is a symlink")
@@ -452,6 +456,12 @@ func copyMigrationTree(source, target string) error {
 		rel, err := filepath.Rel(source, current)
 		if err != nil {
 			return err
+		}
+		if exclude != nil && exclude(rel) {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		destination := filepath.Join(target, rel)
 		if destination != target && !strings.HasPrefix(destination, target+string(filepath.Separator)) {

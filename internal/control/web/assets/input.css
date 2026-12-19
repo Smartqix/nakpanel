@@ -4546,6 +4546,10 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   }
 
   .np-side-brand-text strong {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--np-side-text);
     font-size: 16px;
     line-height: 1.05;
@@ -8558,4 +8562,35 @@ dialog.np-dialog.np-drawer.np-editor-drawer .np-drawer-body.np-editor-drawer-bod
     .np-security-links a, .np-account-security button { min-height: 44px; }
     .np-account-security .np-panel-title { gap: 6px; }
   }
+}
+
+@layer features {
+  .np-extension-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: 16px;
+    margin-block: 16px;
+  }
+  .np-extension-grid .np-panel { display: flex; flex-direction: column; min-width: 0; }
+  .np-extension-grid .np-card-body { flex: 1; }
+  .np-extension-grid .np-card-foot { display: flex; align-items: center; }
+  .np-extension-label {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
+    color: var(--np-primary-ink); font-size: var(--np-text-secondary); font-weight: 600;
+  }
+  .np-extension-grid :is(p,details), .np-extension-grid + section :is(p,details) {
+    color: var(--np-muted); line-height: 1.55; margin-block: 10px; overflow-wrap: anywhere;
+  }
+  .np-extension-grid summary, .np-extension-grid + section summary {
+    cursor: pointer; font-weight: 600; color: var(--np-primary-ink); padding-block: 10px;
+  }
+  .np-extension-grid code, .np-extension-grid + section code {
+    overflow-wrap: anywhere; font-size: var(--np-text-secondary); color: var(--np-ink);
+  }
+}
+
+@layer features {
+  .np-usage-sample { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+  .np-usage-sample meter { inline-size: min(100%, 84px); accent-color: var(--np-primary); }
+  .np-usage-sample meter::-webkit-meter-optimum-value { background: var(--np-primary); }
 }

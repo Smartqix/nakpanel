@@ -91,12 +91,12 @@ func TestSubscriptionServicesRetainsLaterInventoryAfterGitFailure(t *testing.T) 
 		mock.ExpectQuery("FROM " + table + " ").WillReturnRows(sqlmock.NewRows([]string{"unused"}))
 	}
 	mock.ExpectQuery("FROM git_repositories ").WillReturnError(errors.New("git unavailable"))
-	mock.ExpectQuery("FROM mailboxes ").WillReturnRows(sqlmock.NewRows([]string{"id", "subscription_id", "mail_domain_id", "address", "quota_mb", "enabled"}).AddRow(1, 42, 2, "hello@example.test", 128, true))
+	mock.ExpectQuery("FROM mailboxes ").WillReturnRows(sqlmock.NewRows([]string{"id", "subscription_id", "mail_domain_id", "address", "quota_mb", "enabled", "pending", "rules"}).AddRow(1, 42, 2, "hello@example.test", 128, true, true, true))
 	data, err := NewStore(db).ListSubscriptionServices(context.Background(), auth.SessionUser{Role: auth.RoleAdmin})
 	if err == nil || !strings.Contains(err.Error(), "git_repositories") {
 		t.Fatalf("partial load error = %v", err)
 	}
-	if len(data.Mailboxes) != 1 || data.Mailboxes[0].Address != "hello@example.test" {
+	if len(data.Mailboxes) != 1 || data.Mailboxes[0].Address != "hello@example.test" || !data.Mailboxes[0].RulesPending || !data.Mailboxes[0].HasRules {
 		t.Fatal("unrelated Git query hid mail inventory")
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {

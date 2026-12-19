@@ -28,6 +28,7 @@ type serverSecurityManager interface {
 }
 
 func (s *Server) registerServerSecurityRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /tools-settings/security/malware", s.handleSiteMalwareScan)
 	mux.HandleFunc("GET /tools-settings/security/status", s.handleServerSecurityStatus)
 	mux.HandleFunc("GET /tools-settings/security/bans", s.handleServerSecurityBans)
 	mux.HandleFunc("POST /tools-settings/security/bans/unban", s.handleServerSecurityUnban)

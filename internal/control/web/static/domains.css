@@ -1,7 +1,9 @@
 @layer features {
 .np-native { margin-block-end: 24px; overflow-wrap: anywhere; }
-.np-native .np-native-source { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 16px; }
-.np-native .np-native-source select { max-width: 24rem; }
+.np-native :is(.np-native-source, .np-native-package) { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 16px; }
+.np-native .np-native-package label, .np-native .np-native-package input { min-width: 0; max-width: 100%; }
+.np-native .np-native-package [role=status]:empty { display: none; }
+.np-native :is(.np-native-source, .np-native-package) select { max-width: 24rem; }
 .np-native .np-native-source textarea { font-family: ui-monospace, monospace; line-height: 1.5; width: 100%; }
 .np-native .np-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; }
 .np-native .np-row-actions button { min-height: 44px; }

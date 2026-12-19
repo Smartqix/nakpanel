@@ -93,6 +93,8 @@ func guardAccount(req types.Request, p types.EnsureSubscriptionAccountReq, regis
 }
 func prepareSiteGuard(req types.Request, registry SiteIdentityGuard) (preparedSiteGuard, error) {
 	switch req.Op {
+	case types.OpScanSiteMalware:
+		return guardOne[types.SiteIdentity](req, func(p types.SiteIdentity) types.SiteIdentity { return p }, false)
 	case types.OpInspectSiteReadiness:
 		return guardOne[types.InspectSiteReadinessReq](req, func(p types.InspectSiteReadinessReq) types.SiteIdentity {
 			return guardIdentity(p.SiteID, p.SubscriptionID, p.Username, p.Domain)

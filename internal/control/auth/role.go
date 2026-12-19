@@ -32,6 +32,7 @@ type User struct {
 }
 
 type SessionUser struct {
+	PanelBrand      string `json:"-"`
 	ID              int64
 	Email           string
 	Role            Role

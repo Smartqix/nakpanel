@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/nativeapp"
@@ -18,7 +19,7 @@ func (s nativeState) plan(a types.EnsureSubscriptionAccountReq) (nativeapp.Plan,
 }
 
 func (s nativeState) status(enabled bool) types.NativeStatus {
-	return types.NativeStatus{Enabled: enabled, Revision: s.Revision, Running: s.Running, ReleaseID: s.Current.ID, PreviousID: s.Previous.ID, Runtime: string(s.Current.Runtime)}
+	return types.NativeStatus{Enabled: enabled, Revision: s.Revision, Running: s.Running, ReleaseID: s.Current.ID, PreviousID: s.Previous.ID, Runtime: string(s.Current.Runtime), Packaged: s.Current.PackageSHA256 != ""}
 }
 
 // A different generation, disabled vhost or intervening reconciliation must
@@ -70,31 +71,88 @@ func (s nativeState) change(c types.NativeCommand, rev int64) (nativeState, erro
 	return s, nil
 }
 
-func (p *SiteProvisioner) startNative(ctx context.Context, state nativeState, plan nativeapp.Plan, source string) error {
-	file := "app.mjs"
-	if state.Current.Runtime == nativeapp.Python {
-		file = "app.py"
+func verifyNativeRelease(dir string, release nativeRelease, gid int) error {
+	var inventory nativeapp.Inventory
+	err := filepath.WalkDir(dir, func(file string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(dir, file)
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			if release.PackageSHA256 != "" {
+				st, ok := info.Sys().(*syscall.Stat_t)
+				if !ok || int(st.Gid) != gid || info.Mode().Perm() != 0750 {
+					return nativeapp.ErrPackage
+				}
+			}
+			if !siteIdentityOwnedByAgent(info) || info.Mode().Perm()&0022 != 0 || name != "." && !nativeapp.PackagePath(name, true) {
+				return nativeapp.ErrPackage
+			}
+			return nil
+		}
+		if err = nativeFile(file, nativeapp.MaxPackageFileBytes, gid); err != nil {
+			return err
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		return inventory.Add(name, data)
+	})
+	if err != nil {
+		return err
 	}
+	if !inventory.Match(release) {
+		return nativeapp.ErrPackage
+	}
+	return nil
+}
+
+func (p *SiteProvisioner) startNative(ctx context.Context, state nativeState, plan nativeapp.Plan, files map[string][]byte) error {
 	dir := plan.ReleaseDirectory()
-	path := filepath.Join(dir, file)
 	if err := nativeDirs(filepath.Dir(dir), true); err != nil {
 		return err
 	}
-	if source != "" {
-		if err := os.Mkdir(dir, 0711); err != nil {
+	if len(files) > 0 {
+		if err := os.Mkdir(dir, 0700); err != nil {
 			return err
 		}
-		if err := writeFileAtomic(path, []byte(source), 0640); err != nil {
-			return err
-		}
-		if err := os.Chown(path, 0, state.Owner.GID); err != nil {
-			return err
+		// Python's isolated importer enumerates package directories. Only the
+		// subscription group can read this tree, which stays root-owned.
+		ready := make(map[string]bool)
+		for name, data := range files {
+			if !nativeapp.PackagePath(name, false) {
+				return nativeapp.ErrPackage
+			}
+			dest := filepath.Join(dir, name)
+			if err := nativeDirs(filepath.Dir(dest), true); err != nil {
+				return err
+			}
+			for d := filepath.Dir(dest); d != filepath.Dir(dir) && !ready[d]; d = filepath.Dir(d) {
+				if err := os.Chown(d, 0, state.Owner.GID); err != nil {
+					return err
+				}
+				if err := os.Chmod(d, 0750); err != nil {
+					return err
+				}
+				ready[d] = true
+			}
+			if err := writeFileAtomic(dest, data, 0640); err != nil {
+				return err
+			}
+			if err := os.Chown(dest, 0, state.Owner.GID); err != nil {
+				return err
+			}
 		}
 	}
-	if err := nativeDirs(dir, false); err != nil {
-		return err
-	}
-	if err := nativeFile(path, types.MaxNativeSource, state.Owner.GID); err != nil {
+	if err := verifyNativeRelease(dir, state.Current, state.Owner.GID); err != nil {
 		return err
 	}
 	if err := nativeDirs(nativeUnits, false); err != nil {
@@ -187,6 +245,22 @@ func (p *SiteProvisioner) NativeApp(ctx context.Context, r types.NativeRequest) 
 	if err != nil {
 		return out, err
 	}
+	var files map[string][]byte
+	if len(c.Archive) > 0 {
+		files, err = nativeapp.Unpack(next.Current.Runtime, c.Archive)
+		if err != nil {
+			return out, err
+		}
+		var inventory nativeapp.Inventory
+		for name, data := range files {
+			if err = inventory.Add(name, data); err != nil {
+				return out, err
+			}
+		}
+		next.Current.PackageSHA256 = inventory.Sum()
+	} else if c.Action == "deploy" {
+		files = map[string][]byte{nativeapp.EntryPoint(next.Current.Runtime): []byte(c.Source)}
+	}
 	sitePlan, err := NewSitePlan(types.CreateSiteReq{SiteID: d.SiteID, SubscriptionID: a.SubscriptionID, Username: a.Username, Domain: d.Domain, SharedAccount: true, PHPVersion: d.CurrentPHPVersion, Limits: siteLimitsFromPolicy(d.Policy)}, p.paths)
 	if err != nil {
 		return out, err
@@ -244,7 +318,7 @@ func (p *SiteProvisioner) NativeApp(ctx context.Context, r types.NativeRequest) 
 				return out, err
 			}
 		}
-		if err = p.startNative(ctx, next, candidate, c.Source); err != nil {
+		if err = p.startNative(ctx, next, candidate, files); err != nil {
 			return out, err
 		}
 	}

@@ -1,0 +1,31 @@
+package web
+
+templ usageTrend(view WorkspaceView) {
+ <section class="np-panel">
+  <div class="np-card-body">
+   <h2>Resource history</h2>
+   if view.UsageHistoryError {
+    <p role="status">Usage history is unavailable. Refresh to try again.</p>
+   } else if len(view.UsageHistory)==0 {
+    <p class="np-muted">No complete measurements in the last 14 days.</p>
+   } else {
+    <p class="np-form-help">Last measurement each day in UTC, newest first. Traffic is cumulative for the billing period. Missing days have no sample.</p>
+    {{ peak:=formatJobID(usagePeak(view.UsageHistory)) }}
+    <div class="np-table-wrap">
+     <table class="np-table">
+      <thead><tr><th scope="col">Last 14 days</th><th scope="col">Disk usage</th><th scope="col">Period traffic</th></tr></thead>
+      <tbody>
+       for _,point:=range view.UsageHistory {
+        <tr>
+         <td data-label="Date">{ point.Recorded.UTC().Format("02 Jan 15:04") }</td>
+         <td data-label="Disk usage"><span class="np-usage-sample"><meter aria-hidden="true" value={ formatJobID(point.Disk) } max={ peak }></meter>{ formatBytes(point.Disk) }</span></td>
+         <td data-label="Period traffic"><span class="np-usage-sample"><meter aria-hidden="true" value={ formatJobID(point.Traffic) } max={ peak }></meter>{ formatBytes(point.Traffic) }</span></td>
+        </tr>
+       }
+      </tbody>
+     </table>
+    </div>
+   }
+  </div>
+ </section>
+}

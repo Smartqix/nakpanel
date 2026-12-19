@@ -92,35 +92,45 @@ func TestSuccessfulCredentialMutationRetiresRetrySecret(t *testing.T) {
 }
 
 func TestWordPressUpdateRequiresCompletedBackup(t *testing.T) {
-	loaded := loadedOperation{operation: Operation{Kind: types.WordPressActionUpdate}, backupStatus: "pending",
-		identity: SiteIdentity{HostingMode: types.PHPHostingModeClassic}, policy: types.HostingPolicy{Permissions: types.HostingPermissionPolicy{WordPressToolkit: true}, Resources: types.HostingResourcePolicy{MaxWordPressSites: 1}},
-		subscriptionStatus: "active", customerStatus: "active", siteStatus: "active", providerActive: true}
-	if !errors.Is(loaded.validate(), errDependencyPending) {
-		t.Fatalf("validate = %v, want pending dependency", loaded.validate())
-	}
-	loaded.backupStatus = "active"
-	loaded.instance = Instance{ID: 3, SiteID: 7, SubscriptionID: 5, DatabaseID: 11}
-	loaded.operation.BackupID = 13
-	loaded.backupSiteID, loaded.backupSubscriptionID, loaded.backupSize = 8, 5, 4500
-	loaded.backupArchive, loaded.backupChecksum = "/backup.tar.zst", strings.Repeat("a", 64)
-	loaded.databaseName, loaded.databaseStatus = "wp_example", "active"
-	loaded.backupDatabases = []string{"wp_example"}
-	if loaded.validate() == nil {
-		t.Fatal("another site's backup accepted")
-	}
-	loaded.backupSiteID = 7
-	loaded.backupChecksum = strings.Repeat("z", 64)
-	if loaded.validate() == nil {
-		t.Fatal("non-hex archive digest accepted")
-	}
-	loaded.backupChecksum = strings.Repeat("a", 64)
-	loaded.backupDatabases = []string{"other"}
-	if loaded.validate() == nil {
-		t.Fatal("files without the WordPress database accepted")
-	}
-	loaded.backupDatabases = []string{"wp_example"}
-	if err := loaded.validate(); err != nil {
-		t.Fatalf("completed backup validation: %v", err)
+	for _, action := range []types.WordPressAction{types.WordPressActionAddComponent, types.WordPressActionActivate, types.WordPressActionDeactivate, types.WordPressActionRepairCore, types.WordPressActionUpdate} {
+		t.Run(string(action), func(t *testing.T) {
+			loaded := loadedOperation{operation: Operation{Kind: action}, backupStatus: "pending",
+				identity: SiteIdentity{HostingMode: types.PHPHostingModeClassic}, policy: types.HostingPolicy{Permissions: types.HostingPermissionPolicy{WordPressToolkit: true}, Resources: types.HostingResourcePolicy{MaxWordPressSites: 1}},
+				subscriptionStatus: "active", customerStatus: "active", siteStatus: "active", providerActive: true}
+			if !errors.Is(loaded.validate(), errDependencyPending) {
+				t.Fatalf("validate = %v, want pending dependency", loaded.validate())
+			}
+			loaded.backupStatus = "active"
+			loaded.instance = Instance{ID: 3, SiteID: 7, SubscriptionID: 5, DatabaseID: 11}
+			loaded.operation.BackupID = 13
+			loaded.backupSiteID, loaded.backupSubscriptionID, loaded.backupSize = 8, 5, 4500
+			loaded.backupArchive, loaded.backupChecksum = "/backup.tar.zst", strings.Repeat("a", 64)
+			loaded.databaseName, loaded.databaseStatus = "wp_example", "active"
+			loaded.backupDatabases = []string{"wp_example"}
+			if loaded.validate() == nil {
+				t.Fatal("another site's backup accepted")
+			}
+			loaded.backupSiteID = 7
+			loaded.backupChecksum = strings.Repeat("z", 64)
+			if loaded.validate() == nil {
+				t.Fatal("non-hex archive digest accepted")
+			}
+			loaded.backupChecksum = strings.Repeat("a", 64)
+			loaded.backupDatabases = []string{"other"}
+			if loaded.validate() == nil {
+				t.Fatal("files without the WordPress database accepted")
+			}
+			loaded.backupDatabases = []string{"wp_example"}
+			if err := loaded.validate(); err != nil {
+				t.Fatalf("completed backup validation: %v", err)
+			}
+			if action != types.WordPressActionUpdate {
+				loaded.operation.Status = "running"
+				if loaded.validate() == nil {
+					t.Fatal("replayed a change with an unknown result")
+				}
+			}
+		})
 	}
 }
 

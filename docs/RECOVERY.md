@@ -38,6 +38,18 @@ an active restore, backup creation, or website-removal operation cannot be remov
 WordPress-linked safety backups remain protected while operation history
 references them, including completed operations.
 
+### Recover one website file
+
+Use **Backups → Browse files** in the account or subscription. Search by part of a path and download one verified file, including from a retained recovery point. Only regular website files are listed. Database dumps, the archive manifest and symbolic links are excluded from individual recovery.
+
+To recover a missing file, confirm **Restore** beside its original path. The original website must be active, the plan must permit hosting and backups, and the parent folder must still exist. Recovery uses the website identity and records an audit event. Existing paths cannot be overwritten. To replace an existing file, download and review the recovered version first, then use File Manager. A full restore remains separate.
+
+Browsing is limited to 512 MiB compressed, 2 GiB expanded, 100,000 archive entries, 16 MiB of entry names, 50 matches per page and a 45-second request budget. A single file can be downloaded up to 16 MiB. Restoration additionally respects the upload limit. Download the full backup for larger archives. The archive checksum, gzip stream and website identity must match before any file is released.
+
+Website backups stream regular files from a confined document root. Links within the website are stored as relative links and recreated last on full restore. Links outside the tree and special files fail capture. Keep application state outside the website tree covered by a separate server backup.
+
+**Server Backups & Disaster Recovery** shows the next scheduled run in UTC using the same calculation as the worker. A due time does not prove completion. Check the verification timestamp and rehearse a restore from independent storage. Archives remain independent full copies.
+
 ## Individual Website Removal
 
 See [Domain Removal](DOMAIN_REMOVAL.md) for durable progress, same-scope retry

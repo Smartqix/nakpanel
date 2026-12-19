@@ -222,6 +222,7 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 				}
 				@domainWorkspaceTool(item.ID, "php", "PHP settings", "file-code", view)
 				@domainWorkspaceTool(item.ID, "ssl", "SSL/TLS", "shield-check", view)
+				@websiteMalwareLink(view,item.Domain)
 				@domainWorkspaceTool(item.ID, "dns", "DNS settings", "globe", view)
 				@domainWorkspaceTool(item.ID, "mail", "Mail accounts", "mail", view)
 				@domainWorkspaceTool(item.ID, "databases", "Databases", "database", view)
@@ -250,6 +251,7 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 					@domainWorkspaceTool(item.ID, "web-server", "Hosting settings", "server", view)
 					@domainWorkspaceTool(item.ID, "php", "PHP settings", "file-code", view)
 					@domainWorkspaceTool(item.ID, "ssl", "SSL/TLS certificates", "shield-check", view)
+					@websiteMalwareLink(view,item.Domain)
 				</section>
 				<section class="np-domain-hub-group">
 					<h2>Applications &amp; data</h2>
@@ -327,6 +329,7 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 				<div class="np-domain-usage">
 					<span>Domains</span><strong>{ formatQuotaCompactCount(subscription.DomainsUsed,subscription.MaxSites,true) }</strong>@tableMeter(subscription.DomainsUsed, subscription.MaxSites, true)
 				</div>
+				<a class="np-domain-context-link" href={ templ.SafeURL(workspacePath(view, "/subscriptions/"+formatJobID(subscription.ID)+"?tab=resources")) }>@icon("chart")<span>Usage history &amp; limits</span></a>
 				<p class="np-domain-caption">Shared across this subscription. This is not an isolated per-domain disk quota.</p>
 			</section>
 			<section>
@@ -344,6 +347,7 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 						<div><dt>Site files</dt><dd>{ formatBytes(usage.DocumentRootBytes) }</dd></div>
 						<div><dt>Monthly traffic</dt><dd>{ formatBytes(usage.TrafficBytes) }</dd></div>
 					}
+					<div><dt>Website backup</dt><dd><a href={ templ.SafeURL(domainToolURL(item.ID,"backups",view)) }>{ lastWebsiteBackup(data.Phase6.Backups,item) }</a></dd></div>
 					<div><dt>Document root</dt><dd><code>{ displayFallback(item.DocumentRoot,"Not available") }</code></dd></div>
 					<div><dt>System account</dt><dd>{ displayFallback(item.Username,"Not available") }</dd></div>
 				</dl>
@@ -458,6 +462,9 @@ templ deliveryOverview(item dashboard.Site, actions DashboardActions, view Works
 						<a class="np-primary-link" href={ templ.SafeURL(fileBasePath(view, item.ID)) }>Upload files</a>
 					}
 					<a href={ templ.SafeURL(domainToolURL(item.ID, "git", view)) }>Connect Git</a>
+					if view.SupportCustomerID == 0 && view.MalwareDomain == item.Domain {
+						<a href={ templ.SafeURL("/tools-settings/security?domain="+item.Domain+"#malware") }>Malware scan</a>
+					}
 				}
 				<a href={ templ.SafeURL(domainToolURL(item.ID, "dns", view)) }>Review DNS</a>
 				if !item.Delivery.NoWebsite() {

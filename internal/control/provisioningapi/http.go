@@ -102,7 +102,11 @@ func (h *Handler) serveIdempotent(w *apiRecorder, r *http.Request, key APIKey, r
 		writeAPIError(w, http.StatusBadRequest, "invalid_idempotency_key", "Idempotency-Key must contain 1-128 characters", requestID, nil)
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	body, err := io.ReadAll(io.LimitReader(r.Body, (1<<20)+1))
+	if len(body) > 1<<20 {
+		writeAPIError(w, 413, "request_too_large", "Request exceeds 1 MiB.", requestID, nil)
+		return
+	}
 	if err != nil {
 		writeAPIError(w, 400, "invalid_json", "could not read request body", requestID, nil)
 		return
@@ -177,6 +181,8 @@ func (h *Handler) serveAuthenticated(w *apiRecorder, r *http.Request, requestID 
 		h.handleProviders(w, r, requestID)
 	case path == "/api/v1/plans" && r.Method == http.MethodGet:
 		h.handlePlans(w, r, requestID)
+	case path == "/api/v1/accounts" && r.Method == http.MethodGet:
+		h.handleIndex(w, r, requestID)
 	case path == "/api/v1/accounts" && r.Method == http.MethodPost:
 		h.handleCreateAccount(w, r, requestID)
 	case strings.HasPrefix(path, "/api/v1/accounts/"):
@@ -242,7 +248,8 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func decodeStrictJSON(reader io.Reader, dst any) error {
-	decoder := json.NewDecoder(io.LimitReader(reader, 1<<20))
+	limited := &io.LimitedReader{R: reader, N: (1 << 20) + 1}
+	decoder := json.NewDecoder(limited)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(dst); err != nil {
 		return err
@@ -253,6 +260,9 @@ func decodeStrictJSON(reader io.Reader, dst any) error {
 			return errors.New("request must contain one JSON value")
 		}
 		return err
+	}
+	if limited.N == 0 {
+		return errors.New("request exceeds 1 MiB")
 	}
 	return nil
 }

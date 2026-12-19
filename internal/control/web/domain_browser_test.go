@@ -174,6 +174,16 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			actor.Role = auth.RoleReseller
 		}
 		pageData, pageActions := data, actions
+		if r.URL.Path == "/backups/1/files" {
+			view.Route, view.DetailID = "backup-files", 20
+			view.BackupFiles = &BackupFilesView{ID: 1, Domain: "example.test", Query: r.URL.Query().Get("q"), Version: strings.Repeat("a", 64), CreatedAt: time.Date(2026, 12, 19, 2, 0, 0, 0, time.UTC), DownloadLimit: 16 << 20, RestoreLimit: 16 << 20}
+			for _, file := range []BackupFileItem{{Path: "public/index.php", Size: 227}, {Path: "wp-content/uploads/" + strings.Repeat("x", 100) + ".jpg", Size: 21 << 20}} {
+				if strings.Contains(file.Path, view.BackupFiles.Query) {
+					view.BackupFiles.Files = append(view.BackupFiles.Files, file)
+					view.BackupFiles.Total++
+				}
+			}
+		}
 		if r.URL.Path == "/backups" {
 			view.Route = "backups"
 			if r.URL.Query().Get("role") == "support" {

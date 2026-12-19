@@ -1,0 +1,67 @@
+package web
+
+templ migrationWizard(view WorkspaceView) {
+ <div class="np-settings-focus-head">
+  <div>
+   <h1 id="settings-focus-title">Website migration</h1>
+   <p>Check a Plesk or cPanel inventory against this server before creating destinations. Source servers and public DNS stay unchanged.</p>
+  </div>
+ </div>
+ <div class="np-extension-grid">
+  <form method="post" class="np-panel" action="/tools-settings/migration" data-np-full-nav>
+   @csrfInput(view)
+   <div class="np-card-body np-form">
+    <h2>1. Check compatibility</h2>
+    <label>Source panel<select name="source"><option>Plesk</option><option selected?={ view.Migration.Source=="cPanel" }>cPanel</option></select></label>
+    <label>Domain, PHP, database, mail<textarea name="inventory" rows="5" required maxlength="65536" spellcheck="false" placeholder="example.com,8.5,mariadb,imap" aria-describedby="np-migrate-format"></textarea></label>
+    <p id="np-migrate-format">Paste up to 100 CSV rows without a header. Use a PHP minor version or static, mariadb or none, and imap, external or none. Omit passwords and customer details.</p>
+    if view.Migration.Error!="" {
+<p role="alert">{ view.Migration.Error }</p>
+}
+    <button class="np-btn np-btn-primary" type="submit">Check inventory</button>
+   </div>
+  </form>
+  <section class="np-panel">
+   <div class="np-card-body">
+    <h2>2. Prepare each website</h2>
+    <p>Create the target in the correct subscription. Keep external MX records and defer certificate requests until validation is possible.</p>
+    <p>Copy files with SFTP and import SQL in <a href="/databases">Databases</a>. For hosted mail, create the destination mailbox and run <a href="/mail">Mail import</a>.</p>
+    <h2>3. Verify before switching DNS</h2>
+    <p>Compare file and data counts, permissions, scheduled tasks and application health. Freeze source writes and synchronize final changes.</p>
+    <p>Take a <a href="/backups">backup</a>. Update DNS only after verifying the destination. Test HTTPS and mail, keeping the source available for rollback.</p>
+   </div>
+  </section>
+ </div>
+ if len(view.Migration.Rows)>0 {
+  <section class="np-panel">
+   <div class="np-card-body">
+    <h2>{ view.Migration.Source } inventory review</h2>
+    <p role="status">No domains or files have been changed. Open each destination in a new tab to keep this review.</p>
+    <div class="np-extension-grid">
+     for _, row:= range view.Migration.Rows {
+      <article class="np-panel">
+       <div class="np-card-body">
+        <h3>{ row.Domain }</h3>
+        <p>{ row.PHP } · { row.Database } · { row.Mail }</p>
+        <p>{ row.Reason }</p>
+       </div>
+       <div class="np-card-foot">
+        if row.URL=="" {
+         <span>Review required</span>
+        } else {
+         <a class="np-btn np-btn-secondary" target="_blank" rel="noopener" href={ templ.SafeURL(row.URL) }>
+          if row.Existing {
+<span>Review website</span>
+} else {
+<span>Prepare destination</span>
+}
+         </a>
+        }
+       </div>
+      </article>
+     }
+    </div>
+   </div>
+  </section>
+ }
+}

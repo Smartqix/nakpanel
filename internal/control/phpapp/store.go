@@ -392,6 +392,9 @@ func (s *SQLStore) QueueDeployment(ctx context.Context, actorID, siteID int64, i
 		return types.PHPDeployment{}, err
 	}
 	input.RequestedRevision = strings.TrimSpace(input.RequestedRevision)
+	if input.CacheLaravelRoutes && (!record.spec.AllowsLaravelRouteCache() || !resolvedRevisionPattern.MatchString(input.RequestedRevision)) {
+		return types.PHPDeployment{}, invalidInput(errors.New("route caching needs a full reviewed Laravel commit, public web root, release-specific bootstrap/cache and code execution permission"))
+	}
 	var backupID int64
 	if input.RunMigrations {
 		backupID, err = migrationBackup(ctx, tx, record.spec, input.RequestedRevision, 0)
@@ -424,12 +427,12 @@ RETURNING id,release_number`, record.spec.SubscriptionID, record.spec.Applicatio
 			return types.PHPDeployment{}, err
 		}
 	}
-	args := DeployPHPReleaseArgs{MigrationBackupID: backupID, ApplicationID: record.spec.ApplicationID, DeploymentID: deploymentID, DesiredRevision: revision}
+	args := DeployPHPReleaseArgs{CacheLaravelRoutes: input.CacheLaravelRoutes, MigrationBackupID: backupID, ApplicationID: record.spec.ApplicationID, DeploymentID: deploymentID, DesiredRevision: revision}
 	if err = s.enqueueTx(ctx, tx, args); err != nil {
 		return types.PHPDeployment{}, err
 	}
 	if err = auditTx(ctx, tx, actorID, record.customerID, record.spec.SubscriptionID, "php.deployment.queued", "php_deployment", deploymentID,
-		map[string]any{"migration_backup_id": backupID, "application_id": record.spec.ApplicationID, "release_number": releaseNumber, "revision": revision}); err != nil {
+		map[string]any{"cache_laravel_routes": input.CacheLaravelRoutes, "migration_backup_id": backupID, "application_id": record.spec.ApplicationID, "release_number": releaseNumber, "revision": revision}); err != nil {
 		return types.PHPDeployment{}, err
 	}
 	if err = tx.Commit(); err != nil {

@@ -59,6 +59,19 @@ func TestMailWorkspaceBrowserPreview(t *testing.T) {
 			view.SupportCustomerID = 88
 			view.SupportCustomerName = "Example Customer"
 		}
+		if view.MailView == "rules" {
+			view.MailEditID = 51
+			view.MailClientAddress = "admin@example.test"
+			view.MailRules.AllowReply = true
+			view.MailRules.Revision = 1
+			view.MailRules.Reply = "Back on Monday."
+		}
+		if view.Tab == "ssl" && r.URL.Query().Get("verify") == "certificate" {
+			view.ServedCertificates = []ServedCertificate{{Name: "example.test", Result: "Trusted here until 10 Jan 2027, 12:00 UTC"}}
+		}
+		if view.Tab == "dns" && r.URL.Query().Get("verify") == "public" {
+			view.DNSAnswers = []DNSAnswer{{Name: "example.test", Resolver: "1.1.1.1", DNSSEC: "example.test · Resolver validated DS and DNSKEY. DS key tags: 2371."}}
+		}
 		if view.MailView == "connection" {
 			view.MailClientAddress = "admin@example.test"
 			if r.URL.Query().Get("mailbox_id") == "52" {

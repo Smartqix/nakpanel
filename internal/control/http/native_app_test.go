@@ -1,7 +1,10 @@
 package panelhttp
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -75,6 +78,89 @@ func TestNativeApplicationRequiresAdministratorAndBoundedSource(t *testing.T) {
 				if strings.Contains(string(audit.Metadata), marker) {
 					t.Fatal("application source in audit")
 				}
+			}
+		})
+	}
+}
+
+func TestNativeApplicationMultipart(t *testing.T) {
+	var archive bytes.Buffer
+	z := zip.NewWriter(&archive)
+	for _, name := range []string{"app.mjs", "lib/server.js"} {
+		f, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.Write([]byte("sample-code")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		want int
+	}{
+		{"valid", 303}, {"missing-token", 403}, {"duplicate", 400}, {"corrupt", 400}, {"oversized", 400}, {"mixed", 400}, {"wrong-runtime", 400}, {"support", 404}, {"client", 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &fakeNative{}
+			role, name, password := auth.RoleAdmin, "admin", "NakpanelAdmin!2026"
+			if tc.name == "client" {
+				role, name, password = auth.RoleClient, "client", "NakpanelClient!2026"
+			}
+			handler, _ := newTestHandlerWithOptions(t, role, ServerOptions{NativeApps: service, Workspace: &fakeWorkspaceService{}})
+			cookie := login(t, handler, name+"@nakpanel.test", password)
+			var body bytes.Buffer
+			w := multipart.NewWriter(&body)
+			req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/native-app", &body)
+			req.AddCookie(cookie)
+			fields := map[string]string{"action": "deploy", "revision": "9", "runtime": "node", "csrf_token": csrfToken(req)}
+			data := archive.Bytes()
+			count := 1
+			switch tc.name {
+			case "missing-token":
+				delete(fields, "csrf_token")
+			case "duplicate":
+				count = 2
+			case "corrupt":
+				data = []byte("invalid")
+			case "oversized":
+				data = make([]byte, types.MaxNativeArchive+1)
+			case "mixed":
+				fields["source"] = "another"
+			case "wrong-runtime":
+				fields["runtime"] = "python"
+			case "support":
+				fields["support_customer_id"] = "2"
+			}
+			for n, v := range fields {
+				if err := w.WriteField(n, v); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range count {
+				f, err := w.CreateFormFile("archive", "demo.zip")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err = f.Write(data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			req.ContentLength = int64(body.Len())
+			req.Header.Set("Content-Type", w.FormDataContentType())
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tc.want || (service.calls == 1) != (tc.want == 303) {
+				t.Fatalf("code %d want %d, calls=%d", rec.Code, tc.want, service.calls)
+			}
+			if tc.want == 303 && (service.command.Revision != 9 || !bytes.Equal(service.command.Archive, archive.Bytes())) {
+				t.Fatal("wrong command")
 			}
 		})
 	}

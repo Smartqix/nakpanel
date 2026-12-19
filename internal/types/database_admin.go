@@ -13,8 +13,21 @@ type DatabaseAdminTarget struct {
 	Principal  string `json:"principal"`
 }
 
+type DatabaseTableStorage struct {
+	Table string `json:"table"`
+	Bytes uint64 `json:"bytes"`
+}
+
+type DatabaseStorage struct {
+	Tables     int                    `json:"tables"`
+	DataBytes  uint64                 `json:"data_bytes"`
+	IndexBytes uint64                 `json:"index_bytes"`
+	Largest    []DatabaseTableStorage `json:"largest"`
+}
+
 type InspectDatabaseAdminReq struct {
-	Targets []DatabaseAdminTarget `json:"targets,omitempty"`
+	IncludeStorage bool                  `json:"include_storage,omitempty"`
+	Targets        []DatabaseAdminTarget `json:"targets,omitempty"`
 }
 
 type DatabaseServerHealth struct {
@@ -29,15 +42,16 @@ type DatabaseServerHealth struct {
 }
 
 type TrackedDatabaseState struct {
-	DatabaseID        int64  `json:"database_id"`
-	Name              string `json:"name"`
-	Principal         string `json:"principal"`
-	DatabaseExists    bool   `json:"database_exists"`
-	PrincipalExists   bool   `json:"principal_exists"`
-	OwnershipVerified bool   `json:"ownership_verified,omitempty"`
-	PrincipalShared   bool   `json:"principal_shared,omitempty"`
-	IntegrityChecked  bool   `json:"integrity_checked,omitempty"`
-	LastError         string `json:"last_error,omitempty"`
+	Storage           *DatabaseStorage `json:"storage,omitempty"`
+	DatabaseID        int64            `json:"database_id"`
+	Name              string           `json:"name"`
+	Principal         string           `json:"principal"`
+	DatabaseExists    bool             `json:"database_exists"`
+	PrincipalExists   bool             `json:"principal_exists"`
+	OwnershipVerified bool             `json:"ownership_verified,omitempty"`
+	PrincipalShared   bool             `json:"principal_shared,omitempty"`
+	IntegrityChecked  bool             `json:"integrity_checked,omitempty"`
+	LastError         string           `json:"last_error,omitempty"`
 }
 
 type DatabaseAdminSnapshot struct {

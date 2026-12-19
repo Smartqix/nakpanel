@@ -168,6 +168,8 @@ post_as phase32-install "sites/${site_id}/wordpress/install" \
 wait_for 'WordPress installation operation' "SELECT status FROM wordpress_operations WHERE instance_id=(SELECT id FROM wordpress_instances WHERE site_id=${site_id}) AND kind='install' ORDER BY id DESC LIMIT 1" 'succeeded'
 instance_id="$(db "SELECT id FROM wordpress_instances WHERE site_id=${site_id}")"
 wait_for 'WordPress observed state' "SELECT observed_state||':'||convergence_status||':'||installed_version FROM wordpress_instances WHERE id=${instance_id}" 'healthy:in_sync:7.1'
+post_as phase32-malware tools-settings/security/malware -d "domain=${domain}"
+wait_for 'read-only website malware scan' "SELECT status||':'||coalesce(result->>'alerts','')||':'||coalesce(result->>'incomplete','') FROM server_operations WHERE action='scan_malware' AND target_key='${domain}' ORDER BY id DESC LIMIT 1" 'succeeded:0:false'
 multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" wp core verify-checksums --path="${document_root}" --no-color
 [[ "$(multipass_exec_short "${VM_NAME}" -- sudo stat -c '%a' "${document_root}/wp-config.php" | tr -d '\r')" == '600' ]] || fail "wp-config.php is not mode 0600"
 if multipass_exec_short "${VM_NAME}" -- sudo -u nobody cat "${document_root}/wp-config.php" >/dev/null 2>&1; then
@@ -198,6 +200,13 @@ wait_for 'WordPress update operation' "SELECT status FROM wordpress_operations W
 post_update_version="$(db "SELECT installed_version FROM wordpress_instances WHERE id=${instance_id}")"
 native_version="$(multipass_exec_short "${VM_NAME}" -- sudo -u "${username}" wp core version --path="${document_root}" | tr -d '\r')"
 [[ -n "${post_update_version}" && "${post_update_version}" == "${native_version}" ]] || fail 'updated WordPress version is not verified against hosted files'
+
+echo "phase32: verify a backup-gated same-version core repair"
+post_as phase32-repair "sites/${site_id}/wordpress/operations" -d 'action=repair_core' -d 'target_type=core' -d 'confirm=repair_core' -d "version=${post_update_version}"
+repair_operation="$(db "SELECT id FROM wordpress_operations WHERE instance_id=${instance_id} AND kind='repair_core' ORDER BY id DESC LIMIT 1")"
+[[ "${repair_operation}" =~ ^[0-9]+$ ]] || fail "core repair was not queued"
+wait_for 'WordPress core repair' "SELECT status FROM wordpress_operations WHERE id=${repair_operation}" 'succeeded'
+[[ "$(db "SELECT b.status||':'||i.checksum_status||':'||i.installed_version FROM backups b JOIN wordpress_operations o ON o.backup_id=b.id JOIN wordpress_instances i ON i.id=o.instance_id WHERE o.id=${repair_operation} AND b.site_id=i.site_id")" == "active:valid:${post_update_version}" ]] || fail "WordPress core repair failed recovery or integrity checks"
 
 echo "phase32: prove explicit maintenance state"
 post_as phase32-maintenance-on "sites/${site_id}/wordpress/operations" -d 'action=maintenance' -d 'maintenance=true'

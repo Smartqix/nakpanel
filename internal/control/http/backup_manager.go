@@ -67,6 +67,8 @@ func (s *Server) loadBackupManager(w http.ResponseWriter, r *http.Request, user 
 
 func (s *Server) registerBackupManagerRoutes(mux *http.ServeMux) {
 	for _, prefix := range []string{"", "/support/customers/{customerID}"} {
+		mux.HandleFunc("GET "+prefix+"/backups/{id}/files", s.handleBackupFiles)
+		mux.HandleFunc("POST "+prefix+"/backups/{id}/files", s.handleBackupFiles)
 		mux.HandleFunc("GET "+prefix+"/subscriptions/{id}/backups/remove", s.handleBackupRemovalPreview)
 		mux.HandleFunc("POST "+prefix+"/subscriptions/{id}/backups/remove", s.handleBackupRemoval)
 		mux.HandleFunc("GET "+prefix+"/subscriptions/{id}/backups/status", s.handleBackupManagerStatus)

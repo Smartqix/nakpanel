@@ -312,3 +312,33 @@ func TestUninstallBackupFailureRestoresReservation(t *testing.T) {
 		t.Fatalf("uninstall=%v rollback=%d attached=%d", err, store.failUninstallCalls, store.backupAttachedCalls)
 	}
 }
+
+func TestComponentActionsRequireBackups(t *testing.T) {
+	for _, input := range []OperationInput{
+		{Action: "add_component", TargetType: "plugin", TargetSlug: "demo"},
+		{Action: "activate", TargetType: "theme", TargetSlug: "demo"},
+		{Action: "deactivate", TargetType: "plugin", TargetSlug: "demo"},
+		{Action: "repair_core", TargetType: "core", RequestedVersion: "7.1"},
+	} {
+		store := &fakeStore{site: SiteIdentity{SiteID: 1, SubscriptionID: 2, Domain: "example.test", Username: "npuser", HostingMode: types.PHPHostingModeClassic}}
+		provisioner := &fakeProvisioner{}
+		manager := NewManager(store, fakeAccess{allowed: true}, provisioner)
+		op, err := manager.QueueOperation(context.Background(), auth.SessionUser{ID: 7}, 1, input)
+		if err != nil || op.Status != "waiting_backup" || op.BackupID != 10 || provisioner.backups != 1 || store.backupAttachedCalls != 1 {
+			t.Fatalf("unsafe change %v %+v %v", input.Action, op, err)
+		}
+		provisioner.backupErr = errors.New("storage unavailable")
+		if _, err = manager.QueueOperation(context.Background(), auth.SessionUser{ID: 7}, 1, input); err == nil || store.backupAttachedCalls != 1 {
+			t.Fatalf("backup failure allowed %v", input.Action)
+		}
+	}
+	for _, input := range []OperationInput{
+		{Action: "add_component", TargetType: "plugin", TargetSlug: "foo.zip"},
+		{Action: "deactivate", TargetType: "theme", TargetSlug: "theme"},
+		{Action: "repair_core", TargetType: "core", RequestedVersion: "latest"},
+	} {
+		if _, err := normalizeOperation(input); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("accepted %+v", input)
+		}
+	}
+}

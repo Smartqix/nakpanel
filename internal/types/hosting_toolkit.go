@@ -293,6 +293,7 @@ type ValkeyInput struct {
 }
 
 type StagingOperationInput struct {
+	ConfirmDomain   string `json:"confirm_domain"`
 	SourceSiteID    int64  `json:"source_site_id"`
 	TargetSiteID    int64  `json:"target_site_id"`
 	Direction       string `json:"direction"`
@@ -315,7 +316,19 @@ type StagingOperation struct {
 	FinishedAt      time.Time `json:"finished_at,omitempty"`
 }
 
+type StagingWordPressSite struct {
+	PHPVersion string `json:"php_version"`
+	TLS        bool   `json:"tls"`
+	Database   string `json:"database"`
+}
+
+type StagingWordPressPair struct {
+	Source StagingWordPressSite `json:"source"`
+	Target StagingWordPressSite `json:"target"`
+}
+
 type RunStagingOperationReq struct {
+	WordPress    *StagingWordPressPair `json:"wordpress,omitempty"`
 	OperationID  int64                 `json:"operation_id"`
 	SourceSiteID int64                 `json:"source_site_id"`
 	TargetSiteID int64                 `json:"target_site_id"`

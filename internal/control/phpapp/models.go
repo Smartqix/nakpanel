@@ -73,8 +73,9 @@ type ConfigureApplicationInput struct {
 }
 
 type DeploymentInput struct {
-	RunMigrations     bool
-	RequestedRevision string
+	CacheLaravelRoutes bool
+	RunMigrations      bool
+	RequestedRevision  string
 }
 
 type EnvironmentInput struct {

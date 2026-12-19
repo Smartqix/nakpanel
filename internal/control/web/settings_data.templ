@@ -35,6 +35,7 @@ templ serverRecovery(view WorkspaceView) {
 	<p class="np-notice" data-np-backup-error role="status" hidden></p>
 	<section class="np-recovery-section np-data-panel">
 		<h2>Destinations</h2>
+		<p class="np-muted">Test the connection, then run a backup and check the verification time. A scheduled run waits for the archive key and an available worker.</p>
 		@remoteDestinationForm(view)
 		<div class="np-table-wrap">
 			<table class="np-table" aria-label="Backup destinations">

@@ -23,6 +23,7 @@ import (
 )
 
 const defaultWordPressOutputLimit = 1 << 20
+const defaultWordPressCLI = "/usr/local/lib/nakpanel/wp-cli.phar"
 
 var (
 	wordpressVersionRE          = regexp.MustCompile(`^(?:latest|[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?)$`)
@@ -61,7 +62,7 @@ func NewWordPressProvisioner(opts WordPressProvisionerOptions) *WordPressProvisi
 		opts.HomeRoot = DefaultSitePathConfig().HomeRoot
 	}
 	if opts.WPBinary == "" {
-		opts.WPBinary = "/usr/local/lib/nakpanel/wp-cli.phar"
+		opts.WPBinary = defaultWordPressCLI
 	}
 	if opts.Runner == nil {
 		opts.Runner = ExecRunner{}
@@ -110,6 +111,8 @@ func (p *WordPressProvisioner) RunWordPress(ctx context.Context, req types.WordP
 		return p.InspectWordPress(ctx, req)
 	case types.WordPressActionUpdate:
 		result, err = p.UpdateWordPress(ctx, req)
+	case types.WordPressActionAddComponent, types.WordPressActionActivate, types.WordPressActionDeactivate, types.WordPressActionRepairCore:
+		result, err = p.changeWordPressComponent(ctx, req)
 	case types.WordPressActionVerify:
 		return p.verifyWordPress(ctx, req)
 	case types.WordPressActionHarden:
@@ -137,6 +140,9 @@ func (p *WordPressProvisioner) RunWordPress(ctx context.Context, req types.WordP
 		return types.WordPressOperationResult{}, fmt.Errorf("refresh WordPress state after %s: %w", req.Action, err)
 	}
 	result.Inventory, result.Security = observed.Inventory, observed.Security
+	if req.Action.NeedsRecoveryPoint() && req.Action != types.WordPressActionUpdate && !componentChangeVerified(req, result) {
+		return types.WordPressOperationResult{}, errors.New("WordPress verification failed after the change. Check the installation and its recovery point")
+	}
 	return result, nil
 }
 
