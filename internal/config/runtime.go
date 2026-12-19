@@ -24,6 +24,7 @@ type PanelRuntimeConfig struct {
 	PublicURL            string
 	BillingWebhookURL    string
 	BillingWebhookSecret string
+	SiteWebhookFile      string
 }
 
 func PanelRuntimeConfigFromEnv() PanelRuntimeConfig {
@@ -62,6 +63,7 @@ func PanelRuntimeConfigFromEnv() PanelRuntimeConfig {
 		PublicURL:            strings.TrimRight(strings.TrimSpace(os.Getenv("NAKPANEL_PUBLIC_URL")), "/"),
 		BillingWebhookURL:    strings.TrimSpace(os.Getenv("NAKPANEL_BILLING_WEBHOOK_URL")),
 		BillingWebhookSecret: os.Getenv("NAKPANEL_BILLING_WEBHOOK_SECRET"),
+		SiteWebhookFile:      strings.TrimSpace(os.Getenv("NAKPANEL_SITE_WEBHOOK_FILE")),
 	}
 }
 

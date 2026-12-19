@@ -18,6 +18,7 @@ Important environment variables:
 | `NAKPANEL_PUBLIC_URL` | Canonical HTTPS panel origin used for five-minute customer SSO links. A DNS hostname enables opt-in [passkeys](PHASE_8_5_ACCOUNT_SECURITY.md) at this exact origin. |
 | `NAKPANEL_BILLING_WEBHOOK_URL` | Optional external billing webhook endpoint; HTTPS is required except for loopback tests. |
 | `NAKPANEL_BILLING_WEBHOOK_SECRET` | HMAC-SHA256 webhook secret. Configure it only with the webhook URL. |
+| `NAKPANEL_SITE_WEBHOOK_FILE` | Optional absolute path to an owner-only [site status webhook configuration](HOSTING_PHASE_8_7.md). Disabled by default. |
 | `NAKPANEL_MULTIPASS_VM` | Multipass VM name for deployment verification. Defaults to `nakpanel-lab`. |
 | `NAKPANEL_MULTIPASS_IMAGE` | Multipass image for deployment verification. Defaults to `26.04`; the default PHP provider is Surý with 8.3/8.4/8.5. |
 

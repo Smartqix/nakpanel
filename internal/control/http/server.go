@@ -483,6 +483,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /subscriptions/{id}/mode", s.handleSetSubscriptionMode)
 	mux.HandleFunc("GET /db", s.handleAdminer)
 	mux.HandleFunc("GET /search", s.handleSearch)
+	mux.HandleFunc("GET /api/workspace/sites/{id}/status", s.handleSiteStatus)
 	mux.HandleFunc("GET /api/workspace/tasks", s.handleTasks)
 	mux.HandleFunc("GET /api/workspace/operations/preferences", s.handleOperationsPreferences)
 	mux.HandleFunc("POST /api/workspace/operations/preferences", s.handleOperationsPreferences)

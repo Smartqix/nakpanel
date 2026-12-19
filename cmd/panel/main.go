@@ -30,6 +30,7 @@ import (
 	"github.com/nakroteck/nakpanel/internal/control/provisioningapi"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
+	"github.com/nakroteck/nakpanel/internal/control/sitehook"
 	"github.com/nakroteck/nakpanel/internal/control/store"
 	paneltls "github.com/nakroteck/nakpanel/internal/control/tls"
 	"github.com/nakroteck/nakpanel/internal/control/webstatistics"
@@ -323,6 +324,8 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	webhookSweepWorker := provisioningapi.NewSweepWebhookWorker(db, webhookConfig.URL != "")
 	river.AddWorker(workers, webhookSweepWorker)
 	river.AddWorker(workers, provisioningapi.NewDeliverWebhookWorker(db, webhookConfig))
+	siteHookPath := runtimeConfig.SiteWebhookFile
+	river.AddWorker(workers, sitehook.New(db, siteHookPath))
 	river.AddWorker(workers, serveradmin.NewRefreshInventoryWorker(serverAdminManager))
 	river.AddWorker(workers, serveradmin.NewControlServiceWorker(serverAdminManager))
 	river.AddWorker(workers, databaseadmin.NewMutationWorker(databaseAdminManager))
@@ -416,6 +419,11 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	})
 	if err != nil {
 		return nil, nil, nil, nil, nil, nil, err
+	}
+	if siteHookPath != "" {
+		client.PeriodicJobs().Add(river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) {
+			return sitehook.Args{}, nil
+		}, &river.PeriodicJobOpts{RunOnStart: true}))
 	}
 	operationsManager.SetQueue(client)
 	usageWorker.SetRiverClient(client)
