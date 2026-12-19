@@ -83,6 +83,9 @@ type WorkspaceView struct {
 	SiteCreateError       string
 	SiteCreateDomain      string
 	SiteCreateKind        string
+	DeploymentGuide       string
+	SiteIssues            []operations.Issue
+	SiteIssuesUnavailable bool
 	SiteCreateTitle       string
 	SiteCreateEmail       string
 	SiteCreated           *SiteCreationResult
@@ -135,6 +138,7 @@ type WorkspaceView struct {
 	KeepShell             bool
 	Target                string
 	ManagerReady          bool
+	ManagerAdmin          bool
 	ComponentsChecked     time.Time
 	ServerPulse           *types.ServerInventory
 	ServerPulseFresh      bool
@@ -303,10 +307,10 @@ func phpApplicationTab(value string) string {
 
 func phpApplicationTabURL(view WorkspaceView, siteID int64, tab string) templ.SafeURL {
 	base := workspacePath(view, "/sites/"+formatJobID(siteID)+"/applications")
-	if tab == "overview" {
-		return templ.SafeURL(base)
+	if tab != "overview" {
+		base += "?app_tab=" + url.QueryEscape(phpApplicationTab(tab))
 	}
-	return templ.SafeURL(base + "?app_tab=" + url.QueryEscape(phpApplicationTab(tab)))
+	return templ.SafeURL(withGuide(base, siteID, view))
 }
 
 func phpApplicationTabClass(view WorkspaceView, tab string) string {
@@ -2169,22 +2173,22 @@ func fileBasePath(view WorkspaceView, siteID int64) string {
 
 func fileManagerPath(view WorkspaceView, siteID int64, rel string) string {
 	base := fileBasePath(view, siteID)
-	if strings.Trim(rel, "/") == "" {
-		return base
+	if clean := strings.Trim(rel, "/"); clean != "" {
+		base += "?path=" + url.QueryEscape(clean)
 	}
-	return base + "?path=" + url.QueryEscape(strings.Trim(rel, "/"))
+	return withGuide(base, siteID, view)
 }
 
 func fileActionPath(view WorkspaceView, siteID int64, action string, rel string) string {
 	base := fileBasePath(view, siteID) + "/" + action
-	if strings.Trim(rel, "/") == "" {
-		return base
+	if clean := strings.Trim(rel, "/"); clean != "" {
+		base += "?path=" + url.QueryEscape(clean)
 	}
-	return base + "?path=" + url.QueryEscape(strings.Trim(rel, "/"))
+	return withGuide(base, siteID, view)
 }
 
 func fileEntryPath(view WorkspaceView, siteID int64, action, rel string) string {
-	return fileBasePath(view, siteID) + "/" + action + "?path=" + url.QueryEscape(rel)
+	return withGuide(fileBasePath(view, siteID)+"/"+action+"?path="+url.QueryEscape(rel), siteID, view)
 }
 
 func fileParent(rel string) string {
@@ -2255,7 +2259,7 @@ func filePagePath(view WorkspaceView, data *FileManagerView, pageNumber int) str
 		values.Set("order", data.Order)
 	}
 	values.Set("page", strconv.Itoa(pageNumber))
-	return fileBasePath(view, data.SiteID) + "?" + values.Encode()
+	return withGuide(fileBasePath(view, data.SiteID)+"?"+values.Encode(), data.SiteID, view)
 }
 
 func fileSortPath(view WorkspaceView, data *FileManagerView, field string) string {
@@ -2276,7 +2280,7 @@ func fileSortPath(view WorkspaceView, data *FileManagerView, field string) strin
 	} else {
 		values.Set("order", "asc")
 	}
-	return fileBasePath(view, data.SiteID) + "?" + values.Encode()
+	return withGuide(fileBasePath(view, data.SiteID)+"?"+values.Encode(), data.SiteID, view)
 }
 
 func fileSortClass(data *FileManagerView, field string) string {

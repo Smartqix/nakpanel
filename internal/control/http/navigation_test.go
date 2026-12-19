@@ -623,3 +623,34 @@ func TestSiteSettingsAndTLSAutoRenewHardening(t *testing.T) {
 		}
 	}
 }
+
+func TestDeploymentGuideRedirectBoundToSiteAndSupportScope(t *testing.T) {
+	const site = "/sites/7"
+	const support = "/support/customers/88"
+	const origin = "https://panel.test"
+	for _, tc := range []struct {
+		from, target, customer, want string
+	}{
+		{origin + site + "/applications?guide=laravel&app_tab=releases", site + "/applications?notice=saved", "", site + "/applications?guide=laravel&notice=saved"},
+		{origin + site + "?tab=ssl&guide=zip", site + "?tab=ssl&notice=saved", "", site + "?guide=zip&notice=saved&tab=ssl"},
+		{origin + support + site + "?guide=git", site + "/git", "88", support + site + "/git?guide=git"},
+		{origin + support + site + "?guide=git", site, "", site},
+		{origin + support + site + "?guide=git", site, "89", "/support/customers/89/sites/7"},
+		{origin + site + "?guide=git", site, "88", support + site},
+		{origin + site + "?guide=git", "/sites/70/git", "", "/sites/70/git"},
+		{origin + site + "?guide=git", "/subscriptions/7", "", "/subscriptions/7"},
+		{origin + site + "?guide=git", "https://other.test/sites/7", "", "https://other.test/sites/7"},
+		{origin + site + "?guide=git", site + "?guide=laravel", "", site + "?guide=laravel"},
+		{origin + site + "?guide=unknown", site, "", site},
+		{"https://other.test/sites/7?guide=git", site, "", site},
+		{origin + site + "/../8?guide=git", site, "", site},
+		{"", site, "", site},
+	} {
+		r := httptest.NewRequest(http.MethodPost, origin+site+"/php-application", nil)
+		r.Header.Set("Referer", tc.from)
+		r.Form = url.Values{"support_customer_id": {tc.customer}}
+		if got := supportRedirectPath(r, auth.SessionUser{Role: auth.RoleAdmin}, tc.target); got != tc.want {
+			t.Errorf("from %q to %q in support scope %q: got %q, want %q", tc.from, tc.target, tc.customer, got, tc.want)
+		}
+	}
+}

@@ -47,8 +47,15 @@ func (s *SQLPhase6Store) GetPhase6(ctx context.Context) (Phase6Data, error) {
 	return Phase6Data{Backups: backups, Restores: restores, WebmailHosts: webmail, DNSZones: dns, DNSRecords: records, Reconciliations: reconciliations}, nil
 }
 
+// BackupSiteID narrows a detail view before applying the inventory limit.
+// It never replaces the caller's authorization predicate.
+func BackupSiteID(ctx context.Context) int64 {
+	scope, _ := ctx.Value(serviceScopeKey{}).(serviceScope)
+	return scope.siteID
+}
+
 func (s *SQLPhase6Store) listBackups(ctx context.Context) ([]Backup, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, target_name, status, archive_path, size_bytes, last_error, created_at, COALESCE(site_id,0), COALESCE(subscription_id,0) FROM backups ORDER BY created_at DESC, id DESC LIMIT 50`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, target_name, status, archive_path, size_bytes, last_error, created_at, COALESCE(site_id,0), COALESCE(subscription_id,0) FROM backups WHERE ($1::bigint = 0 OR site_id = $1) ORDER BY created_at DESC, id DESC LIMIT 50`, BackupSiteID(ctx))
 	if err != nil {
 		return nil, err
 	}

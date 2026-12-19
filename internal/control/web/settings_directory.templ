@@ -26,7 +26,7 @@ templ settingsDirectory(data dashboard.Data, actions DashboardActions) {
 			<section class="np-tool-group" data-np-settings-category>
 				<header><span>@icon(group.Icon)</span><h2>{ group.Name }</h2></header>
 				for _, tool := range group.Tools {
-					<a href={ templ.SafeURL(tool.URL) } data-np-settings-tool data-np-settings-keywords={ group.Name + " " + tool.Keywords }>
+					<a href={ templ.SafeURL(tool.URL) } data-np-no-prefetch?={ tool.URL == "/tools-settings/components" } data-np-settings-tool data-np-settings-keywords={ group.Name + " " + tool.Keywords }>
 						<span><strong>{ tool.Name }</strong><small>{ tool.Description }</small></span>
 						if tool.URL == "/tools-settings/capacity" && (data.PlanLoadError != "" || committedExceedsCapacity(data.CommittedDiskMB, data.Settings.ServerDiskCapacityMB)) {
 							<span class="np-pill np-pill-pend">Review</span>

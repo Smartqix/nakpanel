@@ -1,0 +1,109 @@
+package web
+
+import (
+ "github.com/nakroteck/nakpanel/internal/control/dashboard"
+ "github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ guideReturn(id int64,view WorkspaceView) {
+ <div class="np-guide-return" data-np-guide-return={ view.DeploymentGuide }>
+  <a href={ templ.SafeURL(guideURL(id,"overview",view)) }>Back to { guideTitle(view.DeploymentGuide) }</a>
+  if view.DeploymentGuide=="zip" {
+   <span>Upload the ZIP, extract public files and delete the archive.</span>
+  } else if view.DeploymentGuide=="laravel" {
+   <span>Use No deployment in Git, then configure Laravel in PHP applications.</span>
+  } else {
+   <span>Return to the checklist to check progress.</span>
+  }
+ </div>
+}
+
+templ domainLaunch(item dashboard.Site,subscription types.SubscriptionSummary,data dashboard.Data,actions DashboardActions,view WorkspaceView) {
+ {{ policy,_:=sitePolicyView(data.SubscriptionServices.SitePolicies,item.ID) }}
+ {{ repo,hasRepo:=gitForSite(data.SubscriptionServices.Git,item.ID) }}
+ {{ backup,hasBackup:=newestSiteBackup(data.Phase6.Backups,item.ID) }}
+ <section class="np-launch" aria-label="Deployment and recovery">
+  if view.DeploymentGuide!="" {
+   <div class="np-launch-head"><h2>{ guideTitle(view.DeploymentGuide) }</h2><a href={ templ.SafeURL(domainToolURL(item.ID,"overview",view)) }>Close checklist</a></div>
+   <ol class="np-launch-steps">
+    for index,step:=range launchSteps(item,data,actions,view) {
+     <li class="np-check-item">
+      <div><strong>{ formatPlanLimit(index+1) }. { step.Title }</strong><p class="np-muted">{ step.Detail }</p></div>
+      if step.State=="waiting" {
+ <span class="np-muted">Waiting</span>
+ } else {
+ @statusPill(step.State)
+ }
+      if step.State!="waiting" || step.Tool!="applications" {
+ <a href={ templ.SafeURL(guideURL(item.ID,step.Tool,view)) }>{ domainCurrentLabel(step.Tool) }</a>
+ }
+     </li>
+    }
+   </ol>
+   <div class="np-launch-head">
+    <a class="np-secondary-link" data-np-full-nav href={ templ.SafeURL(guideURL(item.ID,"overview",view)) }>@icon("refresh-cw") Check progress</a>
+    if item.Status=="active" {
+     <a href={ templ.SafeURL(siteWebsiteURL(item)) } target="_blank" rel="noopener noreferrer"><span>Visit website</span>
+ @icon("external-link")
+</a>
+    }
+   </div>
+  } else {
+   <div class="np-launch-head">
+    <h2>Deployment &amp; recovery</h2>
+    <details class="np-guide-options"><summary>Deployment guide</summary>
+     <div>
+      for _,guide:=range []string{"blank","zip","git","laravel","wordpress"} {
+       if guide!="wordpress" || actions.CanUseWordPress {
+        <a href={ templ.SafeURL(domainToolURL(item.ID,"overview",view)+"&guide="+guide) }>{ guideTitle(guide) }</a>
+       }
+      }
+     </div>
+    </details>
+   </div>
+  }
+  <div class="np-launch-summary">
+   if policy.ManagedPHPVersion!="" {
+    <a href={ phpApplicationTabURL(view,item.ID,"releases") }><strong>Managed releases</strong>
+     if policy.LatestReleaseID>0 {
+      <span>Latest #{ formatJobID(policy.LatestReleaseID) } · { policy.ReleaseStatus }</span>
+     } else {
+      <span>No release yet</span>
+     }
+     if policy.ActiveReleaseID>0 {
+      <span>Active #{ formatJobID(policy.ActiveReleaseID) }</span>
+     }
+     if policy.PreviousReleaseID>0 {
+      <span>Review rollback options</span>
+     }
+    </a>
+   } else if hasRepo {
+    <a href={ templ.SafeURL(guideURL(item.ID,"git",view)) }><strong>Git deployment</strong><span>{ repo.Branch } · { displayFallback(repo.ConvergenceStatus,"Review") }</span>
+     if repo.DeployedRevision!="" {
+      <span>{ repo.DeployedRevision }</span>
+     }
+    </a>
+   } else if state:=siteOverviewWordPressState(view.WordPress);state!="" && state!="removed" {
+    <a href={ templ.SafeURL(guideURL(item.ID,"wordpress",view)) }><strong>WordPress</strong><span>{ state }</span></a>
+   } else {
+    <a href={ templ.SafeURL(guideURL(item.ID,"applications",view)) }><strong>PHP applications</strong><span>{ displayFallback(item.PHPVersion,"Review runtime") }</span></a>
+   }
+   <a href={ templ.SafeURL(guideURL(item.ID,"backups",view)) }><strong>Latest site backup</strong>
+    if data.Phase6Error!="" {
+     <span>Backup status unavailable</span>
+    } else if hasBackup {
+     <span>{ backupRecoveryLabel(backup) } · { formatTime(backup.CreatedAt) } UTC</span>
+    } else {
+      <span>No site backup recorded</span>
+     }
+   </a>
+   <a href={ templ.SafeURL(guideURL(item.ID,"logs",view)) }><strong>Website logs</strong><span>Review recent requests and errors</span></a>
+  </div>
+  if view.SiteIssuesUnavailable {
+      <p class="np-gate">Current issues could not be loaded.</p>
+     }
+  for _,issue:=range view.SiteIssues {
+   <button type="button" class="np-secondary-button" data-np-op-detail="issues" data-np-op-id={ formatJobID(issue.ID) }>@icon("triangle-alert") { issue.Title } · Review issue</button>
+  }
+ </section>
+}

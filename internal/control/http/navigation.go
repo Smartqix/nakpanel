@@ -3,14 +3,58 @@ package panelhttp
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/operations"
 	"github.com/nakroteck/nakpanel/internal/control/web"
 )
+
+// deploymentGuideRedirect retains only an allowed hint from a same-site
+// form. Never use the referring URL as the destination or as access authority.
+func deploymentGuideRedirect(r *http.Request, user auth.SessionUser, target string) string {
+	if r.Method != http.MethodPost || !strings.HasPrefix(target, "/sites/") {
+		return target
+	}
+	from, err := url.Parse(sameOriginReturnPath(r))
+	if err != nil || path.Clean(from.Path) != from.Path {
+		return target
+	}
+	guide := web.DeploymentGuide(from.Query().Get("guide"))
+	if guide == "" {
+		return target
+	}
+	dest, err := url.Parse(target)
+	if err != nil || dest.Query().Has("guide") {
+		return target
+	}
+	id, tool, _ := strings.Cut(strings.TrimPrefix(dest.Path, "/sites/"), "/")
+	siteID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || siteID <= 0 || id != strconv.FormatInt(siteID, 10) {
+		return target
+	}
+	switch tool {
+	case "", "git", "applications", "wordpress", "access", "web-server", "redis":
+	default:
+		return target
+	}
+	scope := "/sites/" + id
+	if customerID := parseFormInt64Default(r, "support_customer_id", 0); user.Role == auth.RoleAdmin && customerID > 0 {
+		scope = "/support/customers/" + strconv.FormatInt(customerID, 10) + scope
+	}
+	if from.Path != scope && !strings.HasPrefix(from.Path, scope+"/") {
+		return target
+	}
+	values := dest.Query()
+	values.Set("guide", guide)
+	dest.RawQuery = values.Encode()
+	return dest.String()
+}
 
 func wantsWorkspaceFragment(r *http.Request) bool {
 	return (r.Method == http.MethodGet || r.Method == http.MethodPost) && r.Header.Get("X-Nakpanel-Fragment") == "main"
@@ -116,6 +160,19 @@ func (s *Server) fragmentRequests(next http.Handler) http.Handler {
 func (s *Server) renderRoutedPage(w http.ResponseWriter, r *http.Request, title string, user auth.SessionUser, data dashboard.Data, actions web.DashboardActions, view web.WorkspaceView) {
 	target, keepShell := workspaceFragmentTarget(r)
 	view.KeepShell = keepShell
+	if view.Route == "site-detail" || view.Route == "site-files" || view.Route == "site-file-edit" {
+		view.DeploymentGuide = web.DeploymentGuide(r.URL.Query().Get("guide"))
+	}
+	if view.Route == "site-detail" && view.Tab == "overview" && s.operations != nil && workspaceDetailVisible(view.Route, view.DetailID, data) {
+		resource := operations.Resource{Kind: operations.ResourceSite, ID: view.DetailID}
+		page, err := s.operations.Page(r.Context(), user, "issues", operations.Filter{Resource: resource, Status: "open", Limit: 3})
+		view.SiteIssuesUnavailable = err != nil
+		for _, issue := range page.Issues {
+			if issue.Resource == resource && issue.State != "resolved" {
+				view.SiteIssues = append(view.SiteIssues, issue)
+			}
+		}
+	}
 	view.Target = target
 	if !keepShell || view.Route == "activity" || view.Route == "dashboard" {
 		s.loadOperationsView(r, user, &view)

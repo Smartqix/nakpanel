@@ -539,11 +539,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /tools-settings/dns", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/server", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/capacity", s.handleServerAdminWorkspace)
-	mux.HandleFunc("GET /tools-settings/components", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/mail-server", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/php", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/security", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/backups", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/components", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/services", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/logs", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/mail", s.handleServerAdminWorkspace)
@@ -667,18 +667,6 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		if route == "subscription-new" {
 			view.DetailID = parseQueryInt64(r, "customer_id")
 		}
-		if route == "tools-settings" && view.SettingsFocus == "components" && user.Role == auth.RoleAdmin {
-			p := s.databaseManager
-			view.ManagerReady = p != nil && p.service != nil && len(p.key) >= 32 && p.ready(r.Context())
-			if s.serverAdmin != nil {
-				inventory, inspectErr := s.serverAdmin.InspectServer(r.Context())
-				if inspectErr == nil || errors.Is(inspectErr, serveradmin.ErrInventoryCacheFallback) {
-					view.ServerPulse = &inventory
-					view.ServerPulseFresh = inspectErr == nil
-				}
-			}
-			view.ComponentsChecked = time.Now().UTC()
-		}
 		if route == "tools-settings" && view.SettingsFocus == "mail-server" && user.Role == auth.RoleAdmin {
 			if s.mail == nil {
 				view.MailSettingsError = "Mail management is not configured."
@@ -742,6 +730,37 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 			if !s.loadWebStatistics(w, r, user, view.DetailID, &view) {
 				return
 			}
+		}
+		components := route == "tools-settings" && user.Role == auth.RoleAdmin && view.SettingsFocus == "components"
+		if components || (route == "site-detail" && view.Tab == "databases" && len(data.Databases) > 0) {
+			view.ManagerAdmin = user.Role == auth.RoleAdmin
+			p := s.databaseManager
+			view.ManagerReady = p != nil && p.service != nil && len(p.key) >= 32 && p.ready(r.Context())
+		}
+		if components {
+			// A recheck must never present the dashboard's last known values
+			// as fresh. Keep service and bridge results independent of this probe.
+			data.Capabilities = types.RuntimeCapabilities{}
+			data.CapabilityLoadError = "runtime capabilities unavailable"
+			if s.phpApplications != nil {
+				ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+				caps, probeErr := s.phpApplications.RuntimeCapabilities(ctx)
+				cancel()
+				if probeErr == nil {
+					data.Capabilities = sanitizedPHPCapabilities(caps)
+					data.CapabilityLoadError = ""
+				}
+			}
+			if s.serverAdmin != nil {
+				ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+				inventory, inspectErr := s.serverAdmin.InspectServer(ctx)
+				cancel()
+				if inspectErr == nil || errors.Is(inspectErr, serveradmin.ErrInventoryCacheFallback) {
+					view.ServerPulse = &inventory
+					view.ServerPulseFresh = inspectErr == nil
+				}
+			}
+			view.ComponentsChecked = time.Now().UTC()
 		}
 		if route == "tools-settings" && view.SettingsFocus == "php" {
 			if !s.loadPHPRuntimeInventory(w, r, &view) {
@@ -919,6 +938,10 @@ func (s *Server) handleSupportWorkspace(w http.ResponseWriter, r *http.Request) 
 		if !s.loadWebStatistics(w, r, user, detailID, &view) {
 			return
 		}
+	}
+	if page == "site-detail" && tab == "databases" && len(data.Databases) > 0 {
+		p := s.databaseManager
+		view.ManagerReady = p != nil && p.service != nil && len(p.key) >= 32 && p.ready(r.Context())
 	}
 	s.renderRoutedPage(w, r, "Support · "+name, user, data, s.dashboardActions(auth.SessionUser{Role: auth.RoleClient}), view)
 }
@@ -1262,7 +1285,8 @@ func workspaceSections(r *http.Request, route, tab string, supportID int64, incl
 		case "/tools-settings/capacity":
 			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadQuotas
 		case "/tools-settings/components":
-			sections |= dashboard.LoadCapabilities
+			// The dedicated live probe also supplies the shell's capabilities.
+			sections &^= dashboard.LoadCapabilities
 		}
 	}
 	if route == "site-detail" && tab == "dns" && r.URL.Query().Get("verify") == "public" && !isPrefetchRequest(r) {
@@ -4500,6 +4524,7 @@ func firstNonEmpty(values ...string) string {
 }
 
 func supportRedirectPath(r *http.Request, user auth.SessionUser, target string) string {
+	target = deploymentGuideRedirect(r, user, target)
 	if user.Role != auth.RoleAdmin {
 		return target
 	}

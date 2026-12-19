@@ -13,6 +13,7 @@ import (
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
+	"github.com/nakroteck/nakpanel/internal/types"
 )
 
 func postWebsiteForTest(t *testing.T, handler http.Handler, cookie *http.Cookie, values url.Values) *httptest.ResponseRecorder {
@@ -397,7 +398,7 @@ func TestDomainHostingChoices(t *testing.T) {
 		if got.Limits.Delivery.Mode != mode || got.PHPVersion != form.Get("php_version") || got.IncludeWWW != (mode == "spa") || (got.Limits.Delivery.Redirect() && got.Limits.Delivery.Target != "example.test") {
 			t.Fatalf("%s: %+v", kind, got)
 		}
-		next := map[string]string{"git": "git", "laravel": "git", "dns": "dns", "mail": "mail"}[kind]
+		next := map[string]string{"git": "git", "laravel": "laravel", "dns": "dns", "mail": "mail"}[kind]
 		statusURL := "/sites/7/setup/status"
 		if next != "" {
 			statusURL += "?next=" + next
@@ -410,6 +411,27 @@ func TestDomainHostingChoices(t *testing.T) {
 		rec := postWebsiteForTest(t, handler, cookie, url.Values{"subscription_id": {"20"}, "website_type": {"forward"}, "domain": {"demo.test"}, "destination": {bad}})
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("invalid destination %q: %d", bad, rec.Code)
+		}
+	}
+}
+
+func TestGuidedSetupSource(t *testing.T) {
+	for _, source := range []string{"blank", "zip", "git", "../unsupported"} {
+		req := httptest.NewRequest(http.MethodPost, "/websites", strings.NewReader("subscription_id=1&domain=guide.test&website_type=php&source="+source))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		input, err := parseWebsiteCreateInput(req)
+		if source == "../unsupported" {
+			if err == nil {
+				t.Fatal("unsupported source accepted")
+			}
+			continue
+		}
+		if err != nil || input.Guide != source {
+			t.Fatal("source dropped", source, err)
+		}
+		dest := setupDestination(httptest.NewRequest(http.MethodGet, "/sites/7/setup?next="+source, nil), 3, types.SiteSetupStatus{SiteID: 7})
+		if !strings.HasPrefix(dest, "/support/customers/3/sites/7?tab=overview") || !strings.HasSuffix(dest, "&guide="+source) {
+			t.Fatal(dest)
 		}
 	}
 }

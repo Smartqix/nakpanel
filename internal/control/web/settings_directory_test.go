@@ -67,3 +67,22 @@ func TestComponentsPrioritizeFailuresAndLabelStaleInventory(t *testing.T) {
 		t.Fatalf("independent checks must remain accurate when capabilities fail: %v", states)
 	}
 }
+
+func TestComponentServiceResultMatchesManagedServices(t *testing.T) {
+	for _, tc := range []struct {
+		result, want string
+	}{{"success", "active"}, {"", "active"}, {"exit-code", "failed"}} {
+		view := WorkspaceView{ServerPulseFresh: true, ServerPulse: &types.ServerInventory{
+			Services: []types.ManagedService{{ID: "web", ActiveState: "active", Available: true, Result: tc.result}},
+		}}
+		var service componentCheck
+		for _, row := range componentChecks(dashboard.Data{}, view) {
+			if row.ID == "unit-web" {
+				service = row
+			}
+		}
+		if service.State != tc.want || (service.Guidance != "") != (tc.want == "failed") || service.URL != "/tools-settings/services#service-web" {
+			t.Errorf("result %q produced unexpected component %+v", tc.result, service)
+		}
+	}
+}

@@ -541,3 +541,24 @@ func TestInventoryOnlyReusesFreshSnapshotOnRead(t *testing.T) {
 		}
 	}
 }
+
+func TestComponentChecksAreAdminOnly(t *testing.T) {
+	for _, tc := range []struct {
+		role          auth.Role
+		email, pass   string
+		status, calls int
+	}{
+		{auth.RoleAdmin, "admin@nakpanel.test", "NakpanelAdmin!2026", 200, 1},
+		{auth.RoleClient, "client@nakpanel.test", "NakpanelClient!2026", 403, 0},
+	} {
+		provider := &phase26ServerAdminFake{}
+		handler, _ := newTestHandlerWithOptions(t, tc.role, ServerOptions{ServerAdmin: provider, DashboardReader: &fakeDashboardReader{}})
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test/tools-settings/components", nil)
+		addAuthenticatedCookie(req, login(t, handler, tc.email, tc.pass))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.status || provider.inspectCalls != tc.calls || strings.Contains(rec.Body.String(), "Component checks") != (tc.calls == 1) {
+			t.Fatalf("role %s got %d, %d calls", tc.role, rec.Code, provider.inspectCalls)
+		}
+	}
+}

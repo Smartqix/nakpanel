@@ -1425,12 +1425,42 @@ func TestSettingsFragmentLoadsOnlyRequiredData(t *testing.T) {
 	for path, want := range map[string]dashboard.LoadSection{
 		"/tools-settings":            dashboard.LoadPlansAndSettings,
 		"/tools-settings/capacity":   dashboard.LoadPlansAndSettings | dashboard.LoadQuotas,
-		"/tools-settings/components": dashboard.LoadCapabilities,
+		"/tools-settings/components": 0,
 		"/tools-settings/services":   0, "/tools-settings/mail-server": 0, "/tools-settings/web-statistics": 0,
 	} {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		if got := workspaceSections(r, "tools-settings", "", 0, false); got != want {
 			t.Errorf("fragment %s loads %v, want %v", path, got, want)
+		}
+	}
+	req := httptest.NewRequest(http.MethodGet, "/tools-settings/components", nil)
+	if workspaceSections(req, "tools-settings", "", 0, true)&dashboard.LoadCapabilities != 0 {
+		t.Error("the full components page should not also request cached capabilities")
+	}
+}
+
+func TestComponentsRecheckLiveCapabilities(t *testing.T) {
+	reader := &fakeDashboardReader{data: dashboard.Data{
+		Capabilities: types.RuntimeCapabilities{ComposerAvailable: true, ComposerVersion: "cached-version"},
+	}}
+	probe := &fakePHPApplicationService{capabilities: types.RuntimeCapabilities{ComposerAvailable: true, ComposerVersion: "live-version"}}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: reader, PHPApplications: probe})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+	for _, fail := range []bool{false, true} {
+		probe.called = ""
+		if fail {
+			probe.err = errors.New("private agent failure")
+		}
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test/tools-settings/components", nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || probe.called != "capabilities" || strings.Contains(body, "cached-version") || strings.Contains(body, "private agent failure") {
+			t.Fatalf("recheck failed=%t: status %d, probe %q or stale/sensitive response", fail, rec.Code, probe.called)
+		}
+		if strings.Contains(body, "live-version") == fail || strings.Contains(body, "Runtime checks did not finish") != fail {
+			t.Fatalf("recheck failed=%t: expected fresh capabilities or an explicit unknown result", fail)
 		}
 	}
 }

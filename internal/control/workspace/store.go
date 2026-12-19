@@ -218,7 +218,8 @@ WHERE c.login_user_id = $1 OR c.reseller_id=(SELECT id FROM reseller_accounts WH
 func (s *Store) GetPhase6ForUser(ctx context.Context, userID int64) (dashboard.Phase6Data, error) {
 	data := dashboard.Phase6Data{}
 	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.target_name, b.status, b.archive_path, b.size_bytes, b.last_error, b.created_at, COALESCE(b.site_id,0), COALESCE(b.subscription_id,0)
-FROM backups b JOIN customers c ON c.id = b.customer_id WHERE c.login_user_id = $1 OR c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$1) ORDER BY b.created_at DESC LIMIT 50`, userID)
+FROM backups b JOIN customers c ON c.id = b.customer_id WHERE (c.login_user_id = $1 OR c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$1))
+AND ($2::bigint = 0 OR b.site_id = $2) ORDER BY b.created_at DESC, b.id DESC LIMIT 50`, userID, dashboard.BackupSiteID(ctx))
 	if err != nil {
 		return data, err
 	}
@@ -229,6 +230,10 @@ FROM backups b JOIN customers c ON c.id = b.customer_id WHERE c.login_user_id = 
 			return data, err
 		}
 		data.Backups = append(data.Backups, b)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return data, err
 	}
 	if err := rows.Close(); err != nil {
 		return data, err

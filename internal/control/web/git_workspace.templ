@@ -16,7 +16,7 @@ templ gitWorkspace(item dashboard.Site, subscription types.SubscriptionSummary, 
    <p class="np-gate">Git deployment is disabled by this subscription policy.</p>
   } else {
    if item.Delivery.Mode=="" && policy.Permissions.ManagedPHPDeployments {
-   <p class="np-callout"><strong>Deploying Laravel?</strong> Choose No deployment in Git settings and pull the reviewed commit. Open <a href={templ.SafeURL(domainToolURL(item.ID,"applications",view))}>PHP applications</a> to select the Laravel profile, add secrets and deploy. Keep the project root outside public_html.</p>
+   <p class="np-callout"><strong>Deploying Laravel?</strong> Choose No deployment in Git settings and pull the reviewed commit. Open <a href={templ.SafeURL(guideURL(item.ID,"applications",view))}>PHP applications</a> to select the Laravel profile, add secrets and deploy. Keep the project root outside public_html.</p>
    }
    <p class="np-git-message" data-git-message role="status" aria-live="polite"></p><button type="button" class="np-secondary-button" data-git-refresh>Refresh status</button>
    <nav class="np-git-tabs" aria-label="Git workspace" data-git-tabs><a href="#git-overview">Overview</a><a href="#git-deployments">Deployments</a><a href="#git-history">Commit History</a><a href="#git-settings">Settings</a></nav>
@@ -76,6 +76,7 @@ templ gitAction(item dashboard.Site, subscription types.SubscriptionSummary, rep
 }
 
 templ gitSettingsForm(item dashboard.Site, subscription types.SubscriptionSummary, repository types.GitRepository, view WorkspaceView) {
+ {{ if view.DeploymentGuide=="laravel" && repository.RemoteURL=="" { repository.DeploymentMode="disabled" } }}
  <form class="np-form np-git-settings" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/git") } data-git-form data-git-action="save"><div class="np-drawer-body">
   @csrfInput(view)<input type="hidden" name="subscription_id" value={ formatJobID(subscription.ID) }/><input type="hidden" name="resource_id" value={ formatJobID(repository.ID) }/><input type="hidden" name="expected_revision" value={ formatJobID(repository.OperationRevision) }/><input type="hidden" name="mode" value={ repository.Mode }/><input type="hidden" name="return_to" value="site-git"/>
   <input type="hidden" name="connect" value="yes"/>

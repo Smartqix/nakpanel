@@ -22,7 +22,7 @@ templ serverComponents(data dashboard.Data, view WorkspaceView) {
 			<div class="np-component-row" id={ row.ID }>
 				<div><strong>{ row.Name }</strong> { row.Version }<p>{ row.Dependency }</p></div>
 				@statusPill(row.State)
-				<a href={ templ.SafeURL(row.URL) }>{ row.Action } @icon("chevron-right")</a>
+				<a href={ templ.SafeURL(row.URL) }>{ row.Action }<span class="np-sr-only">{ " for " + row.Name }</span> @icon("chevron-right")</a>
 				if row.Guidance != "" {
 					<details><summary>How to resolve<span class="np-sr-only"> { row.Name }</span></summary><p>{ row.Guidance }</p></details>
 				}

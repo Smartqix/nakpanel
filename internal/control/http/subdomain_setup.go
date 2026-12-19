@@ -76,8 +76,8 @@ func setupPath(supportID, siteID int64, suffix string) string {
 
 func setupNext(kind string) string {
 	switch kind {
-	case "git", "laravel":
-		return "git"
+	case "git", "laravel", "blank", "zip":
+		return kind
 	case "mail", "dns", "wordpress":
 		return kind
 	}
@@ -86,6 +86,12 @@ func setupNext(kind string) string {
 
 func setupDestination(r *http.Request, supportID int64, setup types.SiteSetupStatus) string {
 	tab := setupNext(r.URL.Query().Get("next"))
+	if guide := web.DeploymentGuide(tab); guide != "" {
+		if guide != "wordpress" {
+			tab = "overview"
+		}
+		return setupPath(supportID, setup.SiteID, "?tab="+tab+"&notice="+setupNotice(setup)+"&guide="+guide)
+	}
 	if tab == "" {
 		tab = "overview"
 	}

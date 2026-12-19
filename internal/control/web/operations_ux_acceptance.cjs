@@ -17,6 +17,20 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
   return posts;
  }
  try {
+  for(const kind of ['issue','task'])await run('direct '+kind+' link survives dialog remount and explains failure',async page=>{
+   const task={operation:{id:17,title:'Deploy release',kind:'deploy_php_release',target:'studio.example',state:'failed'},attempts:[]};
+   const path=kind==='issue'?'issues/9':'tasks/17';
+   await page.route('**/api/workspace/operations/'+path,async route=>{
+    await new Promise(resolve=>setTimeout(resolve,120));
+    await route.fulfill({json:kind==='issue'?issue:task});
+   });
+   await page.goto(new URL('/activity?tab='+kind+'s&'+kind+'='+(kind==='issue'?9:17),base).href);
+   const dialog=page.locator('#np-operation-detail[open]');
+   await dialog.getByText('Explain failure',{exact:true}).click();
+   await dialog.locator('details[open] p').waitFor();
+   await page.keyboard.press('Escape');
+   await dialog.waitFor({state:'detached'});
+  });
   for(const status of ['', 'unread'])await run('paginated '+(status||'all')+' inbox refreshes after mark all read',async page=>{
    await fetch(new URL('/__reset?mode=many',base),{method:'POST'});
    await page.goto(new URL('/activity?tab=inbox'+(status?'&status='+status:''),base).href);
@@ -112,6 +126,8 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
   await run('issue settings link preserves customer support context',async page=>{
    await fixture(page);await page.goto(new URL('/support/customers/10/activity',base).href);
    await page.getByRole('button',{name:'Scheduled backup failed',exact:true}).click();await page.getByRole('button',{name:'Acknowledge',exact:true}).waitFor();
+   await page.getByText('Explain failure',{exact:true}).click();
+   await page.getByText(/Check public A and AAAA/).waitFor();
    const link=page.getByRole('link',{name:'Open SSL/TLS settings',exact:true});assert.equal(await link.count(),1);assert.equal(await link.getAttribute('href'),'/support/customers/10/sites/51?tab=ssl');
   });
   await run('removed and denied issue details expose no stale settings action or read receipt',async page=>{

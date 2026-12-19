@@ -95,3 +95,25 @@ test('a PHP refresh keeps another open editor and its draft in place', async () 
   assert.equal(page.workspace.replacement, undefined);
   assert.equal(page.workspace.notice.textContent, 'PHP environment variable saved.');
 });
+
+test('Laravel guide sets defaults only for a new managed application', () => {
+  const start = app.indexOf('mountEach("[data-np-php-setup]"');
+  const setup = app.slice(start, app.indexOf('mountEach(".np-php-app form', start));
+  for (const [mode, guide, expected] of [['managed', true, 'plain'], ['classic', false, 'plain'], ['classic', true, 'laravel']]) {
+    const fields = {
+      profile: {value: 'plain', addEventListener() {}},
+      public: {value: ''}, health: {value: '/'}, shared: {value: ''}
+    };
+    const form = {
+      querySelector: selector => fields[selector.replace('[data-np-php-', '').replace(']', '')],
+      querySelectorAll: () => [],
+      closest: selector => selector === '[data-np-site-scope]'
+        ? {querySelector: name => guide && name === '[data-np-guide-return="laravel"]'}
+        : selector === '[data-np-php-mode="' + mode + '"]'
+    };
+    vm.runInNewContext(setup, {root: {}, mountEach: (_, __, mount) => mount(form)});
+    assert.equal(fields.profile.value, expected);
+    assert.equal(fields.health.value, expected === 'laravel' ? '/up' : '/');
+    assert.equal(fields.public.value, expected === 'laravel' ? 'public' : '');
+  }
+});

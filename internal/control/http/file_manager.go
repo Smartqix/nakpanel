@@ -50,6 +50,7 @@ type fileRequest struct {
 	site      controlfiles.Site
 	siteID    int64
 	supportID int64
+	guide     string
 }
 
 func (s *Server) currentFileRequest(w http.ResponseWriter, r *http.Request) (fileRequest, bool) {
@@ -83,7 +84,7 @@ func (s *Server) currentFileRequest(w http.ResponseWriter, r *http.Request) (fil
 			return fileRequest{}, false
 		}
 	}
-	return fileRequest{user: user, site: site, siteID: siteID, supportID: supportID}, true
+	return fileRequest{user: user, site: site, siteID: siteID, supportID: supportID, guide: web.DeploymentGuide(r.URL.Query().Get("guide"))}, true
 }
 
 func (s *Server) handleFileList(w http.ResponseWriter, r *http.Request) {
@@ -472,6 +473,9 @@ func fileListURL(request fileRequest, currentPath, notice string) string {
 		base = "/support/customers/" + strconv.FormatInt(request.supportID, 10) + base
 	}
 	values := url.Values{}
+	if request.guide != "" {
+		values.Set("guide", request.guide)
+	}
 	if cleaned := strings.Trim(strings.TrimSpace(currentPath), "/"); cleaned != "" && cleaned != "." {
 		values.Set("path", cleaned)
 	}

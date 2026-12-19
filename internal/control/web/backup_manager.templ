@@ -179,13 +179,7 @@ templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscript
 								<td data-label="Created (UTC)">{ formatTime(backup.CreatedAt) }</td>
 								<td data-label="Size">{ formatBytes(backup.SizeBytes) }</td>
 								<td data-label="Status">
-									if backup.Status == "active" && !canRestoreBackup(backup) {
-										@statusPill("Unavailable")
-									} else if backup.Status == "active" && backup.SiteID == 0 {
-										@statusPill("Retained")
-									} else {
-										@statusPill(backupStatusLabel(backup.Status))
-									}
+									@statusPill(backupRecoveryLabel(backup))
 								</td>
 								<td data-label="Actions">@backupRecoveryActions(backup, sites, view)</td>
 							</tr>

@@ -146,12 +146,15 @@ type SubscriptionServicesData struct {
 }
 
 type SitePolicy struct {
-	ManagedPHPVersion string
-	SiteID            int64
-	SubscriptionID    int64
-	InheritedPolicy   types.HostingPolicy
-	SiteOverride      json.RawMessage
-	EffectivePolicy   types.HostingPolicy
+	ManagedPHPVersion                                   string
+	ManagedProfile                                      string
+	ActiveReleaseID, PreviousReleaseID, LatestReleaseID int64
+	ReleaseStatus                                       string
+	SiteID                                              int64
+	SubscriptionID                                      int64
+	InheritedPolicy                                     types.HostingPolicy
+	SiteOverride                                        json.RawMessage
+	EffectivePolicy                                     types.HostingPolicy
 }
 
 type SFTPIdentity struct {

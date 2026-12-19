@@ -128,12 +128,17 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "state": "preview", "html": html.String()})
 			return
 		}
-		view := WorkspaceView{Route: "sites", CSRFToken: "fixture", Tab: r.URL.Query().Get("tab")}
+		view := WorkspaceView{DeploymentGuide: DeploymentGuide(r.URL.Query().Get("guide")), Route: "sites", CSRFToken: "fixture", Tab: r.URL.Query().Get("tab")}
 		if view.Tab == "" {
 			view.Tab = "overview"
 		}
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-		if r.URL.Path == "/tools-settings/backups" {
+		if r.URL.Path == "/tools-settings/components" {
+			view.Route, view.SettingsFocus = "tools-settings", "components"
+			view.ComponentsChecked = time.Now()
+			view.ServerPulseFresh = true
+			view.ServerPulse = &types.ServerInventory{Services: []types.ManagedService{{ID: "web", DisplayName: "nginx", Available: true, ActiveState: "inactive"}}}
+		} else if r.URL.Path == "/tools-settings/backups" {
 			view.Route = "tools-settings"
 			view.SettingsFocus = "backups"
 		} else if r.URL.Path == "/sites/new" {
@@ -177,6 +182,9 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			if r.URL.Query().Get("empty") == "1" {
 				pageData.Phase6.Backups = nil
 			}
+		}
+		if view.DeploymentGuide != "" || view.Tab == "logs" {
+			pageData.SubscriptionServices.SitePolicies = []dashboard.SitePolicy{{SiteID: view.DetailID, EffectivePolicy: types.HostingPolicy{Permissions: types.HostingPermissionPolicy{Git: true, ManagedPHPDeployments: true, Logs: true, Valkey: true}}}}
 		}
 		if view.Tab == "mail" {
 			view.MailView = r.URL.Query().Get("mail_view")

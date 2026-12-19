@@ -174,7 +174,7 @@ func TestFileUploadUsesHeaderCSRFAndLargerRouteLimit(t *testing.T) {
 	}
 	_, _ = part.Write(bytes.Repeat([]byte("a"), maxFormBodyBytes+1024))
 	_ = writer.Close()
-	req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/upload", &body)
+	req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/upload?guide=zip", &body)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("Origin", "https://panel.test")
 	req.AddCookie(cookie)
@@ -183,6 +183,22 @@ func TestFileUploadUsesHeaderCSRFAndLargerRouteLimit(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !files.staged || !files.imported {
 		t.Fatalf("upload=%d staged=%v imported=%v body=%s", rec.Code, files.staged, files.imported, rec.Body.String())
+	}
+	var result struct{ Redirect string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || result.Redirect != "/sites/7/files?guide=zip&notice=file-uploaded" {
+		t.Fatalf("upload redirect=%q err=%v", result.Redirect, err)
+	}
+	for _, action := range []string{"extract", "delete"} {
+		form := url.Values{"path": {"folder"}, "file_path": {"folder/test.zip"}, "paths": {"folder/test.zip"}}
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/sites/7/files/"+action+"?guide=zip", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		location, err := rec.Result().Location()
+		if rec.Code != http.StatusSeeOther || err != nil || location.Path != "/sites/7/files" || location.Query().Get("guide") != "zip" || location.Query().Get("path") != "folder" {
+			t.Errorf("%s status=%d location=%v err=%v", action, rec.Code, location, err)
+		}
 	}
 }
 

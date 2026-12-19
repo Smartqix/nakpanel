@@ -284,11 +284,11 @@ func (s *Server) handleFTPAccount(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Get("return_to") == "site-access" && input.SiteID > 0 {
 		continuePath = "/sites/" + strconv.FormatInt(input.SiteID, 10) + "/access"
 	}
-	continuePath = supportRedirectPath(r, user, continuePath)
 	if password == "" {
-		http.Redirect(w, r, continuePath+"?notice=service-saved", http.StatusSeeOther)
+		http.Redirect(w, r, supportRedirectPath(r, user, continuePath+"?notice=service-saved"), http.StatusSeeOther)
 		return
 	}
+	continuePath = supportRedirectPath(r, user, continuePath)
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Header.Get("X-Nakpanel-Fragment") == "main" {
 		w.Header().Add("Vary", "X-Nakpanel-Fragment")
@@ -369,11 +369,11 @@ func (s *Server) handleValkey(w http.ResponseWriter, r *http.Request) {
 			continuePath = "/sites/" + strconv.FormatInt(siteID, 10) + "/redis"
 		}
 	}
-	continuePath = supportRedirectPath(r, user, continuePath)
 	if credential == "" {
-		http.Redirect(w, r, continuePath+"?notice="+notice, http.StatusSeeOther)
+		http.Redirect(w, r, supportRedirectPath(r, user, continuePath+"?notice="+notice), http.StatusSeeOther)
 		return
 	}
+	continuePath = supportRedirectPath(r, user, continuePath)
 	const note = "This password is shown once. Save it now and update every application using this subscription’s cache. Connect as app over the private socket."
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
@@ -753,11 +753,11 @@ func (s *Server) handleProtectedDirectory(w http.ResponseWriter, r *http.Request
 	if r.Form.Get("return_to") == "site-access" && input.SiteID > 0 {
 		continuePath = "/sites/" + strconv.FormatInt(input.SiteID, 10) + "/access"
 	}
-	continuePath = supportRedirectPath(r, user, continuePath)
 	if password == "" {
-		http.Redirect(w, r, continuePath+"?notice=service-saved", http.StatusSeeOther)
+		http.Redirect(w, r, supportRedirectPath(r, user, continuePath+"?notice=service-saved"), http.StatusSeeOther)
 		return
 	}
+	continuePath = supportRedirectPath(r, user, continuePath)
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Header.Get("X-Nakpanel-Fragment") == "main" {
 		w.Header().Add("Vary", "X-Nakpanel-Fragment")

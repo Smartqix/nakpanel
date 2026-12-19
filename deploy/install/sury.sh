@@ -14,11 +14,11 @@ sury_prepare_source() (
   python3 "${here}/sury_verify.py" key "${here}/sury-php-archive-keyring.gpg"
   work="$(mktemp -d /tmp/nakpanel-sury-source.XXXXXX)"
   trap 'rm -rf "${work}"' EXIT
-  curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://packages.sury.org/debsuryorg-archive-keyring.deb -o "${work}/keyring.deb"
+  curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 300 --speed-limit 1024 --speed-time 45 --retry 3 --retry-delay 2 --retry-max-time 600 --proto-redir '=https' https://packages.sury.org/debsuryorg-archive-keyring.deb -o "${work}/keyring.deb"
   # Do not dpkg-install: upstream keyring package also adds global APT trust.
   python3 "${here}/sury_verify.py" extract-key "${work}/keyring.deb" "${work}/sury.gpg"
   cmp "${here}/sury-php-archive-keyring.gpg" "${work}/sury.gpg"
-  curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://packages.sury.org/php/dists/resolute/InRelease -o "${work}/InRelease"
+  curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 300 --speed-limit 1024 --speed-time 45 --retry 3 --retry-delay 2 --retry-max-time 600 --proto-redir '=https' https://packages.sury.org/php/dists/resolute/InRelease -o "${work}/InRelease"
   gpgv --status-fd 1 --keyring "${work}/sury.gpg" "${work}/InRelease" > "${work}/signature.status"
   python3 "${here}/sury_verify.py" status "${work}/signature.status"
   python3 "${here}/sury_verify.py" release "${work}/InRelease" "${architecture}"

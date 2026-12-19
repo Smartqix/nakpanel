@@ -67,6 +67,9 @@ func componentChecks(data dashboard.Data, v WorkspaceView) []componentCheck {
 			case !svc.Available:
 				state = "unavailable"
 				hint = "Check whether this service is installed on this host."
+			case svc.Result != "" && svc.Result != "success":
+				state = "failed"
+				hint = "Review the last service result and logs before restarting the service."
 			case state != "active":
 				hint = "Review service status and logs before starting or restarting the service."
 			}

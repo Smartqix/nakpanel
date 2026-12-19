@@ -113,6 +113,14 @@
     }
     if (!prefix && normalizedRole === 'admin') {
       actions.push({
+        id: 'server-components',
+        label: 'Server Components',
+        detail: 'Check hosting dependencies and repair services',
+        kind: 'action',
+        url: '/tools-settings/components',
+        keywords: 'components service health phpmyadmin composer valkey repair'
+      });
+      actions.push({
         id: 'tools-settings',
         label: 'Tools & Settings',
         detail: 'Server administration and system settings',

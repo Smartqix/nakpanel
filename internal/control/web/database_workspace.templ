@@ -15,7 +15,13 @@ templ databasePasswordInput() {
 templ databaseRowActions(database dashboard.Database, actions DashboardActions, view WorkspaceView) {
  <div class="np-domain-db-actions">
   if database.Status == "active" {
-   if actions.CanCreateDatabase {
+   if actions.CanCreateDatabase && !view.ManagerReady {
+    if view.ManagerAdmin {
+     <a href="/tools-settings/components#database-manager" data-np-no-prefetch>Check phpMyAdmin</a>
+    } else {
+     <span class="np-muted">phpMyAdmin unavailable · Contact your provider</span>
+    }
+   } else if actions.CanCreateDatabase {
     <form method="post" action={templ.SafeURL("/databases/"+formatJobID(database.ID)+"/manager")} target="_blank" rel="noopener">@csrfInput(view)<button type="submit" class="np-secondary-button">@icon("external-link")<span>Open phpMyAdmin</span></button></form>
    }
    <button type="button" class="np-secondary-button" data-np-db-connection={formatJobID(database.ID)}>Connection details</button>

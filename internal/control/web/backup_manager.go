@@ -21,6 +21,18 @@ func backupCountLabel(count int) string {
 func backupRemovable(status string) bool {
 	return status == "active" || status == "failed" || status == "delete_failed"
 }
+func backupRecoveryLabel(backup dashboard.Backup) string {
+	if backup.Status == "active" {
+		if !canRestoreBackup(backup) {
+			return "Unavailable"
+		}
+		if backup.SiteID == 0 {
+			return "Retained"
+		}
+	}
+	return backupStatusLabel(backup.Status)
+}
+
 func backupStatusLabel(status string) string {
 	switch status {
 	case "active":

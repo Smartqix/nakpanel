@@ -58,11 +58,18 @@ LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id WHERE `
 	if err := accountRows.Close(); err != nil {
 		return data, err
 	}
-	siteRows, err := s.db.QueryContext(ctx, `SELECT site.id,site.subscription_id,e.hosting_policy,COALESCE(subscription_override.policy_patch,'{}'::jsonb),COALESCE(site_override.policy_patch,'{}'::jsonb),COALESCE(managed.php_version,'')
+	siteRows, err := s.db.QueryContext(ctx, `SELECT site.id,site.subscription_id,e.hosting_policy,COALESCE(subscription_override.policy_patch,'{}'::jsonb),COALESCE(site_override.policy_patch,'{}'::jsonb),COALESCE(managed.php_version,''),
+ COALESCE(managed.framework_profile,''),COALESCE(managed.active_deployment_id,0),COALESCE(managed.previous_deployment_id,0),
+ COALESCE(latest.id,0),COALESCE(latest.status,'')
 FROM sites site JOIN subscriptions sub ON sub.id=site.subscription_id JOIN customers customer ON customer.id=sub.customer_id
 JOIN subscription_entitlements e ON e.subscription_id=sub.id
 LEFT JOIN subscription_policy_overrides subscription_override ON subscription_override.subscription_id=sub.id
 LEFT JOIN php_applications managed ON managed.site_id=site.id AND managed.hosting_mode='managed'
+LEFT JOIN LATERAL (
+ SELECT id,status FROM php_deployments
+ WHERE application_id=managed.id AND subscription_id=site.subscription_id
+ ORDER BY release_number DESC LIMIT 1
+ ) latest ON true
 LEFT JOIN site_policy_overrides site_override ON site_override.site_id=site.id
 LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id WHERE `+where+` ORDER BY site.id`, args...)
 	if err != nil {
@@ -71,7 +78,7 @@ LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id WHERE `
 	for siteRows.Next() {
 		var item dashboard.SitePolicy
 		var baseRaw, subscriptionPatch, sitePatch []byte
-		if err := siteRows.Scan(&item.SiteID, &item.SubscriptionID, &baseRaw, &subscriptionPatch, &sitePatch, &item.ManagedPHPVersion); err != nil {
+		if err := siteRows.Scan(&item.SiteID, &item.SubscriptionID, &baseRaw, &subscriptionPatch, &sitePatch, &item.ManagedPHPVersion, &item.ManagedProfile, &item.ActiveReleaseID, &item.PreviousReleaseID, &item.LatestReleaseID, &item.ReleaseStatus); err != nil {
 			siteRows.Close()
 			return data, err
 		}
