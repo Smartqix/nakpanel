@@ -16,7 +16,7 @@ func TestDomainDatabaseWorkspaceActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Open phpMyAdmin", "Connection details", "Laravel · .env", "WordPress · wp-config.php", "Storage and largest tables", "Reset password", `name="password"`, `data-np-domain-db-form`, `data-np-db-status-url`} {
+	for _, want := range []string{"Open phpMyAdmin", "Connection details", `aria-label="Close connection details"`, `data-np-dialog-close>Close</button>`, "Laravel · .env", "WordPress · wp-config.php", "Storage and largest tables", "Reset password", `name="password"`, `data-np-domain-db-form`, `data-np-db-status-url`} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q", want)
 		}

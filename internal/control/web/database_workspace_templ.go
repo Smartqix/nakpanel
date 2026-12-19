@@ -802,7 +802,7 @@ func databaseConnectionDialog() templ.Component {
 			templ_7745c5c3_Var39 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<dialog class=\"np-dialog\" id=\"database-connection-dialog\" data-np-dialog aria-labelledby=\"database-connection-title\"><div class=\"np-dialog-head\"><h2 id=\"database-connection-title\">Connection details</h2><button type=\"button\" class=\"np-icon-button\" data-np-dialog-close aria-label=\"Close\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<dialog class=\"np-dialog\" id=\"database-connection-dialog\" data-np-dialog aria-labelledby=\"database-connection-title\"><div class=\"np-dialog-head\"><h2 id=\"database-connection-title\">Connection details</h2><button type=\"button\" class=\"np-icon-button\" data-np-dialog-close aria-label=\"Close connection details\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
