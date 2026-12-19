@@ -137,7 +137,7 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			view.Route, view.SettingsFocus = "tools-settings", "components"
 			view.ComponentsChecked = time.Now()
 			view.ServerPulseFresh = true
-			view.ServerPulse = &types.ServerInventory{Services: []types.ManagedService{{ID: "web", DisplayName: "nginx", Available: true, ActiveState: "inactive"}}}
+			view.ServerPulse = &types.ServerInventory{Services: []types.ManagedService{{ID: "web", DisplayName: "nginx", Available: true, ActiveState: "inactive"}, {ID: "panel", DisplayName: "Nakpanel", Available: true, ActiveState: "active"}, {ID: "time_sync", DisplayName: "Chrony", Available: true, ActiveState: "active"}}}
 		} else if r.URL.Path == "/tools-settings/backups" {
 			view.Route = "tools-settings"
 			view.SettingsFocus = "backups"

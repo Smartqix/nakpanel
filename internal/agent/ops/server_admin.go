@@ -111,7 +111,7 @@ var managedServiceDescriptors = []managedServiceDescriptor{
 	{id: "mariadb", displayName: "MariaDB", unit: "mariadb.service", componentID: "mariadb", allowedActions: []string{"restart", "start", "stop"}},
 	{id: "postgresql", displayName: "PostgreSQL", unit: "postgresql.service", componentID: "postgresql", allowedActions: []string{"reload", "restart", "start", "stop"}},
 	{id: "mail", displayName: "Stalwart Mail", unit: "stalwart-mail.service", componentID: "stalwart", allowedActions: []string{"restart", "start", "stop"}},
-	{id: "time_sync", displayName: "systemd-timesyncd", unit: "systemd-timesyncd.service", componentID: "time", allowedActions: []string{"restart", "start", "stop"}},
+	{id: "time_sync", displayName: "Chrony", unit: "chrony.service", componentID: "time"},
 	{id: "php-8.3", displayName: "PHP 8.3 FPM", unit: "php8.3-fpm.service", componentID: "php_83", allowedActions: []string{"reload", "restart", "start", "stop"}},
 	{id: "php-8.4", displayName: "PHP 8.4 FPM", unit: "php8.4-fpm.service", componentID: "php_84", allowedActions: []string{"reload", "restart", "start", "stop"}},
 	{id: "php-8.5", displayName: "PHP 8.5 FPM", unit: "php8.5-fpm.service", componentID: "php_85", allowedActions: []string{"reload", "restart", "start", "stop"}},
@@ -209,7 +209,7 @@ func (i *ServerAdminInspector) InspectServer(ctx context.Context) (types.ServerI
 	} else {
 		result.Listeners = listeners
 	}
-	timeState, err := i.InspectTime(ctx)
+	timeState, err := i.inspectClock(ctx)
 	if err != nil {
 		problems = append(problems, err.Error())
 	} else if timeState.LastError != "" {
@@ -224,6 +224,9 @@ func (i *ServerAdminInspector) InspectServer(ctx context.Context) (types.ServerI
 	result.Services = services
 	result.Components = componentsFromServices(services)
 	for _, service := range services {
+		if service.ID == "time_sync" {
+			result.Time.Backend = activeTimeBackend(service)
+		}
 		if service.LastError != "" {
 			problems = append(problems, service.DisplayName+": "+service.LastError)
 		} else if service.Available && service.ActiveState == "failed" {
@@ -269,6 +272,19 @@ func (i *ServerAdminInspector) InspectManagedServices(ctx context.Context, req t
 	result := make([]types.ManagedService, 0, len(descriptors))
 	for _, descriptor := range descriptors {
 		service, inspectErr := i.inspectSystemdUnit(ctx, descriptor)
+		if descriptor.id == "time_sync" && ctx.Err() == nil && (inspectErr != nil || !service.Available || service.ActiveState != "active") {
+			// Ubuntu images can provide either service. Preserve a failed
+			// installed provider when the alternative is absent.
+			alternate, altErr := i.inspectSystemdUnit(ctx, managedServiceDescriptor{id: "time_sync", displayName: "systemd-timesyncd", unit: "systemd-timesyncd.service", componentID: "time"})
+			if altErr == nil && alternate.Available && (alternate.ActiveState == "active" || !service.Available) {
+				service, inspectErr = alternate, nil
+			} else if !service.Available {
+				service.DisplayName = "Time synchronization"
+				if inspectErr == nil {
+					inspectErr = altErr
+				}
+			}
+		}
 		if inspectErr != nil {
 			if ctx.Err() != nil {
 				return result, ctx.Err()
@@ -281,6 +297,25 @@ func (i *ServerAdminInspector) InspectManagedServices(ctx context.Context, req t
 }
 
 func (i *ServerAdminInspector) InspectTime(ctx context.Context) (types.TimeState, error) {
+	state, err := i.inspectClock(ctx)
+	if err != nil {
+		return state, err
+	}
+	services, err := i.InspectManagedServices(ctx, types.InspectManagedServicesReq{ServiceIDs: []string{"time_sync"}})
+	if err == nil && len(services) == 1 {
+		state.Backend = activeTimeBackend(services[0])
+	}
+	return state, ctx.Err()
+}
+
+func activeTimeBackend(service types.ManagedService) string {
+	if service.Available && service.ActiveState == "active" && service.LastError == "" {
+		return service.DisplayName
+	}
+	return ""
+}
+
+func (i *ServerAdminInspector) inspectClock(ctx context.Context) (types.TimeState, error) {
 	if i == nil {
 		return types.TimeState{}, errors.New("server administration inspector is not configured")
 	}
@@ -290,7 +325,7 @@ func (i *ServerAdminInspector) InspectTime(ctx context.Context) (types.TimeState
 	}
 	output, err := i.run(ctx, "timedatectl", "show", "--no-pager",
 		"--property=Timezone", "--property=LocalRTC", "--property=NTP",
-		"--property=NTPSynchronized", "--property=CanNTP",
+		"--property=NTPSynchronized",
 		"--property=RuntimeNTPServers", "--property=SystemNTPServers")
 	if err != nil {
 		result.LastError = "system time inspection unavailable"
@@ -306,9 +341,6 @@ func (i *ServerAdminInspector) InspectTime(ctx context.Context) (types.TimeState
 	result.Synchronized = parseServerAdminBool(values["NTPSynchronized"])
 	result.Available = result.Timezone != ""
 	result.Source = firstNonempty(values["RuntimeNTPServers"], values["SystemNTPServers"])
-	if parseServerAdminBool(values["CanNTP"]) {
-		result.Backend = "systemd-timesyncd"
-	}
 	if !result.Available {
 		result.LastError = "timedatectl did not return a timezone"
 	}

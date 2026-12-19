@@ -138,6 +138,12 @@ func TestServerAdminInspectTimeParsesFixedTimedatectlProperties(t *testing.T) {
 	now := time.Date(2026, 7, 23, 11, 45, 0, 0, time.FixedZone("EDT", -4*60*60))
 	runner := &serverAdminScriptedRunner{
 		handler: func(_ context.Context, name string, args []string) ([]byte, error) {
+			if name == "systemctl" {
+				if args[len(args)-1] == "systemd-timesyncd.service" {
+					return []byte("LoadState=loaded\nActiveState=active\n"), nil
+				}
+				return []byte("LoadState=not-found\nActiveState=inactive\n"), nil
+			}
 			if name != "timedatectl" {
 				return nil, fmt.Errorf("unexpected command %q", name)
 			}
@@ -365,5 +371,44 @@ func TestServerAdminInspectServerBuildsCompleteReadOnlySnapshot(t *testing.T) {
 	}
 	if len(inventory.Components) != len(managedServiceDescriptors)+len(phpHandlerDescriptors) {
 		t.Fatalf("components = %#v", inventory.Components)
+	}
+}
+
+func TestServerTimeSyncProviders(t *testing.T) {
+	for _, tc := range []struct{ chrony, timesyncd, name, state, backend string }{
+		{"active", "absent", "Chrony", "active", "Chrony"},
+		{"absent", "active", "systemd-timesyncd", "active", "systemd-timesyncd"},
+		{"inactive", "active", "systemd-timesyncd", "active", "systemd-timesyncd"},
+		{"failed", "absent", "Chrony", "failed", ""},
+		{"absent", "absent", "Time synchronization", "inactive", ""},
+	} {
+		t.Run(tc.chrony+"-"+tc.timesyncd, func(t *testing.T) {
+			runner := &serverAdminScriptedRunner{handler: func(_ context.Context, name string, args []string) ([]byte, error) {
+				if name == "timedatectl" {
+					return []byte("Timezone=UTC\nCanNTP=yes\nNTP=yes\n"), nil
+				}
+				if name != "systemctl" || args[0] != "show" {
+					t.Fatalf("unexpected command %s %v", name, args)
+				}
+				states := map[string]string{"chrony.service": tc.chrony, "systemd-timesyncd.service": tc.timesyncd}
+				state, ok := states[args[len(args)-1]]
+				if !ok {
+					t.Fatalf("unknown unit %v", args)
+				}
+				if state == "absent" {
+					return []byte("LoadState=not-found\nActiveState=inactive\n"), nil
+				}
+				return []byte("LoadState=loaded\nActiveState=" + state + "\n"), nil
+			}}
+			i := NewServerAdminInspector(ServerAdminInspectorOptions{Runner: runner})
+			services, err := i.InspectManagedServices(t.Context(), types.InspectManagedServicesReq{ServiceIDs: []string{"time_sync"}})
+			if err != nil || len(services) != 1 || services[0].DisplayName != tc.name || services[0].ActiveState != tc.state || len(services[0].AllowedActions) > 0 {
+				t.Fatalf("services=%+v error=%v", services, err)
+			}
+			clock, err := i.InspectTime(t.Context())
+			if err != nil || clock.Backend != tc.backend {
+				t.Fatalf("clock=%+v error=%v", clock, err)
+			}
+		})
 	}
 }
