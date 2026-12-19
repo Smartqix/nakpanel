@@ -4241,6 +4241,10 @@
       var download = workspace.querySelector("[data-np-site-log-download]");
       var help = workspace.querySelector("[data-np-log-help]");
       var guidance = workspace.querySelector("[data-np-log-guidance]");
+      var explanationScope;
+      lifetime(workspace).addEventListener("abort", function () {
+        if (explanationScope) explanationScope.abort();
+      }, {once: true});
       var requestNumber = 0;
       var cursor = 0;
       function load(reset) {
@@ -4252,6 +4256,7 @@
         var ticket = ++requestNumber;
         more.hidden = true;
         download.hidden = true;
+        if (explanationScope) explanationScope.abort();
         if (help) { help.hidden = true; help.open = false; guidance.replaceChildren(); }
         output.textContent = "Loading…";
         fetch("/sites/" + workspace.dataset.siteId + "/logs/data?" + params.toString(), {headers: {"Accept": "application/json"}})
@@ -4268,6 +4273,10 @@
                 guidance.append(title, text);
               });
               help.hidden = !findings.length;
+              if (findings.length && window.NakpanelLocalHelp) {
+                explanationScope = new AbortController();
+                window.NakpanelLocalHelp(guidance, findings.map(function (finding) { return finding.title; }), explanationScope.signal);
+              }
             }
             download.hidden = false;
             output.textContent = (result.lines || []).join("\n") || "No matching log entries.";

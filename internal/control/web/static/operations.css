@@ -146,4 +146,16 @@
  .np-notification-toolbar-actions .np-secondary-button{font-size:13px;gap:6px;padding:8px 10px}
  .np-notification-detail-meta{grid-template-columns:65px minmax(0,1fr);padding:12px}
 }
+
+.np-local-help { border-top: 1px solid var(--np-border); display: grid; gap: 10px; padding: 12px 0 16px; }
+.np-local-help .np-check { cursor: pointer; font-size: var(--np-text-secondary, 13px); font-weight: 600; }
+.np-local-help .np-check input { width: 18px; height: 18px; margin: 0; }
+.np-local-help small { color: var(--np-muted); line-height: 1.5; }
+.np-local-help select { max-width: 100%; min-width: 0; }
+.np-local-help [role="status"] { background: var(--np-surface); border: 1px solid var(--np-border); border-radius: var(--np-radius-sm); padding: 12px; margin: 0; overflow-wrap: anywhere; }
+.np-local-help [hidden] { display: none !important; }
+@media(max-width:760px) {
+ .np-local-help .np-check,.np-local-help select,.np-local-help button { min-height: 44px; }
+ .np-local-help .np-button-row { flex-wrap: wrap; }
+}
 }

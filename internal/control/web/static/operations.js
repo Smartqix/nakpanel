@@ -298,33 +298,50 @@
   }
 
   // Local, fixed guidance. Never echo log lines or pass them to another service.
+  const diagnostics = {
+    storage: ['Storage limit reached', 'Check disk space, inode usage and the subscription quota. Preserve backups before removing unused files.'],
+    access: ['Access was denied', 'Check the site account, file ownership and database grants. Keep permissions limited to the application.'],
+    memory: ['Memory limit reached', 'Compare the PHP memory limit with the workload. Check plugins, workers and the plan limit.'],
+    upstream: ['The web server lost contact with the application', 'Check PHP-FPM, slow database queries and worker capacity at the same time as the request.'],
+    php: ['PHP stopped while processing a request', 'Compare the runtime and required extensions with the last working release. Review the application error at this time.'],
+    dns: ['Domain validation or DNS needs review', 'Check public A and AAAA records, delegation and challenge routing for each hostname. Verify DNS before retrying SSL.'],
+    backup: ['The recovery point needs verification', 'Check storage access, free space and the encryption key. Confirm the last successful backup before retrying or restoring.'],
+    mail: ['Mail delivery or import needs review', 'Check mailbox quota, routing and the queue for the affected address. Verify delivery before resending.'],
+    wordpress: ['WordPress could not finish the requested change', 'Refresh the Toolkit inventory. Verify database access and PHP compatibility before retrying the affected step.'],
+    deployment: ['The deployment needs review', 'Check the selected commit, Composer requirements, environment and health path. Verify the active release before retrying or rolling back.'],
+    task: ['A background process needs review', 'Check the command, working directory, runtime and dependencies. Confirm whether it already changed data before running it again.'],
+    hosting: ['Check the hosting configuration', 'Review website status, PHP runtime and web server logs. Verify which changes took effect before retrying.'],
+    unknown: ['No specific cause identified', 'Compare the time of the event with recent changes and the affected service logs. Check current state before repeating the action.'],
+  };
+  const diagnosticTopics = new Set(Object.values(diagnostics).map(([title]) => title));
+
   function explainFailure(kind, line = '') {
     const sample = String(line).slice(0, 4096).toLowerCase();
     if (/no space left|disk quota exceeded/.test(sample))
-      return ['Storage limit reached', 'Check disk space, inode usage and the subscription quota. Preserve backups before removing unused files.'];
+      return diagnostics.storage;
     if (/permission denied|access denied/.test(sample))
-      return ['Access was denied', 'Check the site account, file ownership and database grants. Keep permissions limited to the application.'];
+      return diagnostics.access;
     if (/allowed memory size|out of memory/.test(sample))
-      return ['Memory limit reached', 'Compare the PHP memory limit with the workload. Check plugins, workers and the plan limit.'];
+      return diagnostics.memory;
     if (/upstream timed out|gateway timeout|upstream prematurely|bad gateway/.test(sample))
-      return ['The web server lost contact with the application', 'Check PHP-FPM, slow database queries and worker capacity at the same time as the request.'];
+      return diagnostics.upstream;
     if (/uncaught|fatal error|parse error/.test(sample))
-      return ['PHP stopped while processing a request', 'Compare the runtime and required extensions with the last working release. Review the application error at this time.'];
+      return diagnostics.php;
     if (/certificate|acme|nxdomain/.test(sample) || ['tls','dns','issue_certificate','renew_certificate','apply_dns_zone'].includes(kind))
-      return ['Domain validation or DNS needs review', 'Check public A and AAAA records, delegation and challenge routing for each hostname. Verify DNS before retrying SSL.'];
+      return diagnostics.dns;
     if (['backup','create_backup','restore_backup','server_backup'].includes(kind))
-      return ['The recovery point needs verification', 'Check storage access, free space and the encryption key. Confirm the last successful backup before retrying or restoring.'];
+      return diagnostics.backup;
     if (['mail','mail_import','notification_delivery'].includes(kind))
-      return ['Mail delivery or import needs review', 'Check mailbox quota, routing and the queue for the affected address. Verify delivery before resending.'];
+      return diagnostics.mail;
     if (['wordpress_operation','wordpress'].includes(kind))
-      return ['WordPress could not finish the requested change', 'Refresh the Toolkit inventory. Verify database access and PHP compatibility before retrying the affected step.'];
+      return diagnostics.wordpress;
     if (['deploy_php_release','rollback_php_release','php_deployment','git_deploy','git_fetch'].includes(kind))
-      return ['The deployment needs review', 'Check the selected commit, Composer requirements, environment and health path. Verify the active release before retrying or rolling back.'];
+      return diagnostics.deployment;
     if (['task','run_scheduled_task','php_worker'].includes(kind))
-      return ['A background process needs review', 'Check the command, working directory, runtime and dependencies. Confirm whether it already changed data before running it again.'];
+      return diagnostics.task;
     if (['hosting','create_site','php_fpm','nginx_error'].includes(kind))
-      return ['Check the hosting configuration', 'Review website status, PHP runtime and web server logs. Verify which changes took effect before retrying.'];
-    return ['No specific cause identified', 'Compare the time of the event with recent changes and the affected service logs. Check current state before repeating the action.'];
+      return diagnostics.hosting;
+    return diagnostics.unknown;
   }
 
   function explainLog(lines, source) {
@@ -339,11 +356,134 @@
     return [...matches.values()];
   }
 
+  // Input to the browser model comes exclusively from the fixed catalog.
+  // Never copy DOM content, task fields, source names, line numbers or logs.
+  async function localExplanation(model, topic, signal) {
+    if (!diagnosticTopics.has(topic) || !model?.availability || !model?.create) return {state:'unsupported'};
+    const options = {
+      expectedInputs: [{type:'text', languages:['en']}],
+      expectedOutputs: [{type:'text', languages:['en']}]
+    };
+    let session;
+    try {
+      signal.throwIfAborted();
+      const availability = await model.availability(options);
+      signal.throwIfAborted();
+      if (availability !== 'available') return {state:'unavailable'};
+      session = await model.create({...options, signal});
+      signal.throwIfAborted();
+      const prompt = 'Explain the following generic web hosting problem to a site owner in plain English. ' +
+        'Use two short sentences. Give a possible cause and a safe read-only check. ' +
+        'Do not include links, commands, code, requests for secrets or configuration changes. ' +
+        'Do not claim access to any system. Problem category: ' + topic;
+      const answer = await session.prompt(prompt, {signal});
+      signal.throwIfAborted();
+      if (typeof answer !== 'string' || !answer.trim()) return {state:'failed'};
+      return {state:'ready', text:answer.trim().slice(0, 900)};
+    } catch (_) {
+      return {state:signal.aborted ? 'cancelled' : 'failed'};
+    } finally {
+      try { session?.destroy(); } catch (_) { /* Already destroyed by abort. */ }
+    }
+  }
+
+  function appendLocalHelp(root, topics, scope) {
+    const allowed = [...new Set(topics)].filter(topic => diagnosticTopics.has(topic));
+    if (!allowed.length || scope?.aborted) return;
+    const details = root.closest('details');
+    const box = node('div', null, 'np-local-help');
+    const choice = node('label', null, 'np-check');
+    const consent = node('input');
+    consent.type = 'checkbox';
+    consent.autocomplete = 'off';
+    choice.append(consent, node('span', 'Allow on-device AI for this explanation'));
+    box.append(choice, node('small', 'Only the problem category goes to the browser model. Logs and account details stay private. No changes are made.'));
+    const picker = node('select');
+    if (allowed.length > 1) {
+      const label = node('label', 'Problem category');
+      allowed.forEach(topic => picker.append(node('option', topic)));
+      label.append(picker);
+      box.append(label);
+    }
+    const actions = node('div', null, 'np-button-row');
+    const status = node('div');
+    status.setAttribute('role','status');
+    status.setAttribute('aria-live','polite');
+    status.hidden = true;
+    let active;
+    const ask = button('Explain with AI', run);
+    const cancel = button('Cancel', () => {
+      stop('Cancelled. The standard checks are still available.');
+      ask.focus();
+    });
+    actions.append(ask, cancel);
+    box.append(actions, status);
+    root.append(box);
+    function sync() {
+      ask.disabled = !consent.checked || !!active;
+      picker.disabled = !consent.checked || !!active;
+      cancel.hidden = !active;
+    }
+    function show(message) {
+      status.textContent = message;
+      status.hidden = !message;
+    }
+    function stop(message = '') {
+      if (active) {
+        clearTimeout(active.timer);
+        active.abort();
+        active = null;
+      }
+      show(message);
+      sync();
+    }
+    function clear() {
+      consent.checked = false;
+      stop();
+    }
+    function visibility() {
+      if (!details.open) clear();
+    }
+    consent.addEventListener('change', () => consent.checked ? sync() : clear());
+    picker.addEventListener('change', () => show(''));
+    details.addEventListener('toggle', visibility);
+    window.addEventListener('pagehide', clear);
+    scope?.addEventListener('abort', () => {
+      clear();
+      details.removeEventListener('toggle', visibility);
+      window.removeEventListener('pagehide', clear);
+    }, {once:true});
+    clear();
+    async function run() {
+      if (active || !consent.checked || !details.open || scope?.aborted) return;
+      const controller = new AbortController();
+      active = controller;
+      sync();
+      show('Checking for an on-device model…');
+      controller.timer = setTimeout(() => {
+        if (active === controller) stop('The local model took too long. Use the standard checks or try again.');
+      }, 20000);
+      const topic = allowed.length === 1 ? allowed[0] : allowed[picker.selectedIndex];
+      const result = await localExplanation(window.LanguageModel, topic, controller.signal);
+      if (active !== controller || !root.isConnected || !details.open) return;
+      if (result.state === 'ready') {
+        stop('AI suggestion · Check this against the standard guidance. ' + result.text);
+      } else if (result.state === 'unsupported') {
+        stop('This browser does not support on-device AI. Use the standard checks above.');
+      } else if (result.state === 'unavailable') {
+        stop('No on-device model is ready. Nakpanel will not download one. Use the standard checks above.');
+      } else {
+        stop('The local model could not explain this problem. Use the standard checks above.');
+      }
+    }
+  }
+
   function failureHelp(root, kind) {
     const [title, detail] = explainFailure(kind);
     const help = node('details', null, 'np-failure-help');
     help.append(node('summary', 'Explain failure'), node('strong', title), node('p', detail));
     root.append(help);
+    appendLocalHelp(help, [title], detailController?.signal);
   }
 
   function settingsDestination(path, pathname) {
@@ -416,7 +556,7 @@
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-      explainFailure, explainLog,
+      explainFailure, explainLog, localExplanation,
       createOperationsPoller,
       createOperationsStream,
       terminalResults,
@@ -430,6 +570,7 @@
 
   if (typeof window === 'undefined') return;
   window.NakpanelExplainLog = explainLog;
+  window.NakpanelLocalHelp = appendLocalHelp;
   const doc = window.document, ui = window.NakpanelUI, notifications = window.NakpanelNotifications;
   if (!ui || !notifications) return;
 

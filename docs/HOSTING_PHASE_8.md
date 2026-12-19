@@ -28,3 +28,39 @@ Check again reads live runtime capabilities. A failed capability probe cannot ma
 The guide stays with the selected website through file actions, searches, Git settings and PHP application tabs. Close checklist ends it. A Laravel guide can suggest defaults for a new application. It leaves existing managed application profiles intact. Git and managed PHP deployments must both be enabled in the effective hosting policy for Laravel.
 
 The overview selects the most recent backup for that website before applying the inventory limit. It distinguishes an unavailable inventory from an empty one. Use Backups to filter by website, check retained copies or review a restore before confirming.
+
+## 8.9 Optional on-device troubleshooting
+
+Open **Explain failure** on a failed task or an open issue, or **Explain log
+errors** in a website’s logs. The standard checks are available without AI.
+
+To request a second explanation, check **Allow on-device AI for this
+explanation** and choose **Explain with AI**. If several log categories match,
+choose one from the list first. Consent starts off and resets when the details
+close, the logs refresh or the page changes.
+
+Nakpanel checks the browser's [Prompt API](https://developer.chrome.com/docs/ai/prompt-api)
+only after this request. It proceeds only when an English text model is already
+available. There is no model download request, external provider, API key or
+network fallback in Nakpanel. A browser without a ready model keeps showing the
+standard checks. A ready model can work offline. Use **Cancel** to stop an
+explanation, or wait up to 20 seconds for a result.
+
+The prompt uses one fixed category from the diagnostic catalog. It excludes
+raw logs, searches, addresses, task descriptions and credentials. The result
+appears as plain text and cannot initiate a retry, repair or configuration
+change. It can be wrong. Compare it with the standard checks before acting.
+
+### Local checks
+
+Run the two loopback fixtures in separate terminals, then export the displayed
+URLs as `NP_DOMAIN_PREVIEW_URL` and `NP_OPERATIONS_PREVIEW_URL` for the browser
+test. The test uses Playwright and a simulated local model. It does not require
+a downloaded model or a real account.
+
+```sh
+NAKPANEL_DOMAIN_UI_PREVIEW=1 go test -run '^TestDomainWorkspaceBrowserPreview$' -v ./internal/control/web
+NAKPANEL_OPERATIONS_UI_PREVIEW=1 NAKPANEL_OPERATIONS_UI_NAVIGATION=1 go test -run '^TestOperationsBrowserPreview$' -v ./internal/control/web
+node internal/control/web/assistant_browser_acceptance.cjs
+node --test internal/control/web/static/diagnostics.test.cjs
+```
