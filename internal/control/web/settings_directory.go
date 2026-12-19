@@ -23,7 +23,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 	}}
 	web := settingsGroup{"Web & DNS", "globe", []settingsTool{
 		{"DNS settings", "Record templates, nameservers and zone changes", "/tools-settings/dns", "bind soa axfr sync transfer"},
-		{"PHP runtimes", "Compare PHP versions and extensions", "/tools-settings/php", "inventory fpm cli opcache"},
+		{"PHP runtimes", "Compare extensions and manage APCu", "/tools-settings/php", "inventory fpm cli opcache apcu versions"},
 		{"Web server", "Inspect nginx in Managed services", "/tools-settings/services#service-web", "http hosting"},
 		{"Web statistics", "Report schedule, retention and visitor privacy", "/tools-settings/web-statistics", "analytics goaccess"},
 		{"Website applications", "Choose a website to manage its apps", "/sites", "php laravel wordpress git deployments workers"},

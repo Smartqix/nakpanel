@@ -234,7 +234,7 @@ func reloadActivePHPAfterCleanup(ctx context.Context, runner CommandRunner, reso
 }
 
 func historicalPHPVersions(homeRoot string) []string {
-	versions := []string{"8.1", "8.2", "8.3", "8.4", "8.5"}
+	versions := []string{"8.1", "8.2", "8.3", "8.4", "8.5", "8.6"}
 	if homeRoot == "/home" {
 		for _, root := range []string{"/etc/php", "/opt/nakpanel/php"} {
 			if entries, err := os.ReadDir(root); err == nil {

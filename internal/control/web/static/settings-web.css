@@ -31,6 +31,15 @@
   .np-extension-matrix p, .np-extension-repair { padding: 0 16px 14px; color: var(--np-muted); }
   .np-extension-repair h3 { font-weight: 600; color: var(--np-ink); }
   .np-extension-repair ul { margin: 8px 0; }
+  .np-extension-control { padding: 0 16px 16px; color: var(--np-muted); }
+  .np-extension-control p { margin: 6px 0; }
+  .np-extension-control h3, .np-extension-matrix caption {
+    color: var(--np-ink);
+    font-size: var(--np-text-body);
+    font-weight: 600;
+    text-align: start;
+  }
+  .np-extension-matrix caption { padding: 10px 16px; }
   .np-extension-matrix table { width: 100%; table-layout: fixed; }
   .np-extension-matrix :is(th, td) {
     border-top: 1px solid var(--np-border-soft);

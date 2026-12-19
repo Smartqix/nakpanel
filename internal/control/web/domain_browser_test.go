@@ -135,7 +135,8 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 		if r.URL.Path == "/tools-settings/php" {
 			view.Route, view.SettingsFocus = "tools-settings", "php"
-			view.PHPRuntimeInventory = &types.RuntimeCapabilities{PHPVersions: []string{"8.4"}, PHPRuntimes: []types.PHPRuntimeCapability{
+			view.PHPRuntimeInventory = &types.RuntimeCapabilities{PHPVersions: []string{"8.6", "8.4"}, PHPRuntimes: []types.PHPRuntimeCapability{
+				{Version: "8.6", Ready: true, CLIAvailable: true, FPMAvailable: true, FPMConfigValid: true, OPcacheAvailable: true, Extensions: append(types.HostingPHPExtensions(), "apcu"), FPMExtensions: append(types.HostingPHPExtensions(), "apcu")},
 				{Version: "8.5", CLIAvailable: true, Extensions: []string{"curl", "dom"}, MissingExtensions: []string{"intl", "redis"}},
 				{Version: "8.4", CLIAvailable: true, FPMAvailable: true, Ready: true, FPMConfigValid: true, OPcacheAvailable: true, Extensions: types.HostingPHPExtensions()},
 				{Version: "8.3", ValidationErrors: []string{"CLI check failed"}},

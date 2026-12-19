@@ -37,7 +37,7 @@ func main() {
 		log.Fatalf("resolve allowed panel uid: %v", err)
 	}
 
-	reloader := ops.NewSystemdReloader(ops.SystemdReloaderOptions{AllowedServices: []string{"nginx", "php8.1-fpm", "php8.2-fpm", "php8.3-fpm", "php8.4-fpm", "php8.5-fpm", "bind9", "named.service", "stalwart-mail.service"}})
+	reloader := ops.NewSystemdReloader(ops.SystemdReloaderOptions{AllowedServices: []string{"nginx", "php8.1-fpm", "php8.2-fpm", "php8.3-fpm", "php8.4-fpm", "php8.5-fpm", "php8.6-fpm", "bind9", "named.service", "stalwart-mail.service"}})
 	identityRegistry := ops.NewSiteIdentityRegistry("")
 	if err := identityRegistry.Initialize(); err != nil {
 		log.Fatalf("initialize website identity registry: %v", err)
@@ -103,7 +103,7 @@ func main() {
 			SiteGuard:        identityRegistry,
 			SiteTeardown:     siteTeardown,
 			SiteDependencies: siteDependencies,
-			AllowedServices:  []string{"nginx", "php8.1-fpm", "php8.2-fpm", "php8.3-fpm", "php8.4-fpm", "php8.5-fpm", "bind9", "named.service", "stalwart-mail.service"},
+			AllowedServices:  []string{"nginx", "php8.1-fpm", "php8.2-fpm", "php8.3-fpm", "php8.4-fpm", "php8.5-fpm", "php8.6-fpm", "bind9", "named.service", "stalwart-mail.service"},
 			SiteProvisioner:  siteProvisioner,
 			DatabaseProvisioner: ops.NewDatabaseProvisioner(map[types.DBEngine]ops.DatabaseEngine{
 				types.EngineMariaDB: ops.NewLazyMariaDBEngine(os.Getenv("NAKPANEL_MARIADB_DSN")),

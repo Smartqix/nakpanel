@@ -92,9 +92,10 @@ var managedServiceActions = map[string]map[string]struct{}{
 	"web":     actionRegistry("reload", "restart", "start", "stop"),
 	"dns":     actionRegistry("reload", "restart", "start", "stop"),
 	"mail":    actionRegistry("reload", "restart", "start", "stop"),
-	"php-8.3": actionRegistry("reload", "restart", "start", "stop"),
-	"php-8.4": actionRegistry("reload", "restart", "start", "stop"),
-	"php-8.5": actionRegistry("reload", "restart", "start", "stop"),
+	"php-8.3": actionRegistry("reload", "restart", "start", "stop", "enable_apcu", "disable_apcu"),
+	"php-8.4": actionRegistry("reload", "restart", "start", "stop", "enable_apcu", "disable_apcu"),
+	"php-8.6": actionRegistry("reload", "restart", "start", "stop", "enable_apcu", "disable_apcu"),
+	"php-8.5": actionRegistry("reload", "restart", "start", "stop", "enable_apcu", "disable_apcu"),
 }
 
 type managedServiceActionInput struct {
@@ -176,7 +177,7 @@ func (s *Server) handleManagedServiceAction(w http.ResponseWriter, r *http.Reque
 		writeSPAError(w, http.StatusBadRequest, "Managed service or action is not allowed")
 		return
 	}
-	if (input.Action == "restart" || input.Action == "stop") && !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
+	if (input.Action == "restart" || input.Action == "stop" || input.Action == "enable_apcu" || input.Action == "disable_apcu") && !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
 		writeSPAError(w, http.StatusPreconditionRequired, "Recent authentication is required")
 		return
 	}

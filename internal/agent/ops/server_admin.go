@@ -114,6 +114,7 @@ var managedServiceDescriptors = []managedServiceDescriptor{
 	{id: "time_sync", displayName: "Chrony", unit: "chrony.service", componentID: "time"},
 	{id: "php-8.3", displayName: "PHP 8.3 FPM", unit: "php8.3-fpm.service", componentID: "php_83", allowedActions: []string{"reload", "restart", "start", "stop"}},
 	{id: "php-8.4", displayName: "PHP 8.4 FPM", unit: "php8.4-fpm.service", componentID: "php_84", allowedActions: []string{"reload", "restart", "start", "stop"}},
+	{id: "php-8.6", displayName: "PHP 8.6 FPM", unit: "php8.6-fpm.service", componentID: "php_86", allowedActions: []string{"reload", "restart", "start", "stop"}},
 	{id: "php-8.5", displayName: "PHP 8.5 FPM", unit: "php8.5-fpm.service", componentID: "php_85", allowedActions: []string{"reload", "restart", "start", "stop"}},
 }
 
@@ -122,6 +123,7 @@ var phpHandlerDescriptors = []phpHandlerDescriptor{
 	{id: "php82", version: "8.2", serviceID: "php-8.2", unit: "php8.2-fpm.service"},
 	{id: "php83", version: "8.3", serviceID: "php-8.3", unit: "php8.3-fpm.service"},
 	{id: "php84", version: "8.4", serviceID: "php-8.4", unit: "php8.4-fpm.service"},
+	{id: "php86", version: "8.6", serviceID: "php-8.6", unit: "php8.6-fpm.service"},
 	{id: "php85", version: "8.5", serviceID: "php-8.5", unit: "php8.5-fpm.service"},
 }
 
@@ -271,6 +273,11 @@ func (i *ServerAdminInspector) InspectManagedServices(ctx context.Context, req t
 	}
 	result := make([]types.ManagedService, 0, len(descriptors))
 	for _, descriptor := range descriptors {
+		if descriptor.id == "php-8.6" {
+			if _, err := resolvePHPRuntime(nil, "8.6"); err != nil {
+				continue
+			}
+		}
 		service, inspectErr := i.inspectSystemdUnit(ctx, descriptor)
 		if descriptor.id == "time_sync" && ctx.Err() == nil && (inspectErr != nil || !service.Available || service.ActiveState != "active") {
 			// Ubuntu images can provide either service. Preserve a failed
@@ -355,6 +362,11 @@ func (i *ServerAdminInspector) InspectPHP(ctx context.Context) ([]types.PHPHandl
 	defaultVersion := i.inspectDefaultPHPVersion(ctx)
 	result := make([]types.PHPHandlerState, 0, len(phpHandlerDescriptors))
 	for _, descriptor := range phpHandlerDescriptors {
+		if descriptor.version == "8.6" {
+			if _, err := resolvePHPRuntime(nil, "8.6"); err != nil {
+				continue
+			}
+		}
 		handler, err := i.inspectPHPHandler(ctx, descriptor, checkedAt)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -617,6 +629,7 @@ func (i *ServerAdminInspector) inspectPHPHandler(ctx context.Context, descriptor
 	}
 	for _, extension := range parseServerAdminPHPExtensions(moduleOutput) {
 		_, protected := protectedPHPExtensions[strings.ToLower(extension)]
+		protected = protected || containsFold(requiredPHPExtensions, extension)
 		handler.Extensions = append(handler.Extensions, types.PHPExtensionState{
 			Name: extension, Installed: true, Enabled: true, Protected: protected,
 		})

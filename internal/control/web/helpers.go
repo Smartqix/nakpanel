@@ -347,6 +347,8 @@ func phpRuntimeRecommendation(runtime types.PHPRuntimeCapability) string {
 	switch runtime.Version {
 	case "8.4":
 		return "Recommended default"
+	case "8.6":
+		return "Optional hosting runtime · enable in a service plan"
 	case "8.5":
 		return "Available when healthy"
 	case "8.3":
@@ -3090,7 +3092,7 @@ func cockpitCoreServices(inv *types.ServerInventory) []cockpitServiceStatus {
 	if _, ok := byID["database"]; ok && byID["mariadb"].ID == "" {
 		dbID = "database"
 	}
-	return []cockpitServiceStatus{
+	pills := []cockpitServiceStatus{
 		cockpitServicePill("Web", "web", byID, phpByID),
 		cockpitServicePill("Database", dbID, byID, phpByID),
 		cockpitServicePill("DNS", "dns", byID, phpByID),
@@ -3099,6 +3101,10 @@ func cockpitCoreServices(inv *types.ServerInventory) []cockpitServiceStatus {
 		cockpitServicePill("PHP 8.4", "php-8.4", byID, phpByID),
 		cockpitServicePill("PHP 8.5", "php-8.5", byID, phpByID),
 	}
+	if _, ok := byID["php-8.6"]; ok {
+		pills = append(pills, cockpitServicePill("PHP 8.6", "php-8.6", byID, phpByID))
+	}
+	return pills
 }
 
 type cockpitAttentionItem struct {

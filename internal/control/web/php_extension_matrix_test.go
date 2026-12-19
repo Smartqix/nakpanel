@@ -12,7 +12,7 @@ import (
 func TestExtensionComparisonAndRepairScope(t *testing.T) {
 	rt := types.PHPRuntimeCapability{Version: "8.4", CLIAvailable: true, Extensions: []string{"CURL"}, MissingExtensions: []string{"SimpleXML", "dom", "mysqli", "xml", "made-up"}}
 	missingCLI := types.PHPRuntimeCapability{Version: "8.5", MissingExtensions: types.HostingPHPExtensions()}
-	rows := phpExtensionRows([]types.PHPRuntimeCapability{rt, missingCLI})
+	rows := phpExtensionRows([]types.PHPRuntimeCapability{rt, missingCLI}, "CLI")
 	for _, row := range rows {
 		if row.States[1] != "Unknown" || row.Name == "curl" && row.States[0] != "Loaded" || row.Name == "dom" && row.States[0] != "Missing" {
 			t.Fatalf("bad comparison: %+v", row)
@@ -30,7 +30,7 @@ func TestExtensionComparisonAndRepairScope(t *testing.T) {
 			t.Errorf("missing %s", part)
 		}
 	}
-	rt.Version = "8.6"
+	rt.Version = "8.7"
 	if len(phpExtensionRepairPackages(rt)) != 0 {
 		t.Fatal("unqualified candidate was recommended")
 	}

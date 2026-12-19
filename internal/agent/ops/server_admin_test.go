@@ -363,13 +363,13 @@ func TestServerAdminInspectServerBuildsCompleteReadOnlySnapshot(t *testing.T) {
 		inventory.Listeners[1].ServiceID != "panel" {
 		t.Fatalf("listeners = %#v", inventory.Listeners)
 	}
-	if len(inventory.Services) != len(managedServiceDescriptors) {
-		t.Fatalf("services = %d, want %d", len(inventory.Services), len(managedServiceDescriptors))
+	if len(inventory.Services) != len(managedServiceDescriptors)-1 {
+		t.Fatalf("services = %d, want %d", len(inventory.Services), len(managedServiceDescriptors)-1)
 	}
-	if len(inventory.PHPHandlers) != len(phpHandlerDescriptors) {
+	if len(inventory.PHPHandlers) != len(phpHandlerDescriptors)-1 {
 		t.Fatalf("PHP handlers = %#v", inventory.PHPHandlers)
 	}
-	if len(inventory.Components) != len(managedServiceDescriptors)+len(phpHandlerDescriptors) {
+	if len(inventory.Components) != len(inventory.Services)+len(inventory.PHPHandlers) {
 		t.Fatalf("components = %#v", inventory.Components)
 	}
 }

@@ -1306,7 +1306,7 @@
           var controllable = {
             "web": true, "dns": true, "mail": true,
             "php-8.3": true,
-            "php-8.4": true, "php-8.5": true
+            "php-8.4": true, "php-8.5": true, "php-8.6": true
           };
           var groupDefinitions = [
             {id: "control", name: "Control plane", description: "Nakpanel application and privileged host agent.", icon: "settings"},
@@ -1532,7 +1532,7 @@
       }
       return null;
     }
-    return document.querySelector("[data-np-service-operation]");
+    return (form.querySelector && form.querySelector("[data-np-extension-status]")) || document.querySelector("[data-np-service-operation]");
   }
 
   function getServiceTracker() {
@@ -1732,6 +1732,15 @@
         document.body && document.body.dataset && document.body.dataset.npRoute === "account-2fa";
       var message = operationID ? "Service action queued. Follow progress in Tasks or the service row." : "Authentication refreshed for 10 minutes.";
       if (status) status.textContent = message;
+      if (status && status.hasAttribute && status.hasAttribute("data-np-extension-status") && operationID) {
+        status.textContent = "APCu change queued. Refresh the inventory after completion. ";
+        if (payload.result && Number.isSafeInteger(payload.result.task_id) && payload.result.task_id > 0) {
+          var taskLink = document.createElement("a");
+          taskLink.href = "/activity?tab=tasks&task=" + payload.result.task_id;
+          taskLink.textContent = "View task";
+          status.appendChild(taskLink);
+        }
+      }
       if (onTwoFactorPage) {
         if (typeof refreshPage === "function") refreshPage();
         else if (typeof window !== "undefined" && window.location && typeof window.location.reload === "function") window.location.reload();

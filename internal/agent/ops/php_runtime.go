@@ -31,7 +31,7 @@ func defaultPHPRuntimeResolver() PHPRuntimeResolver {
 func distroPHPRuntime(version string) PHPRuntimeDescriptor {
 	root := "/etc/php/" + version
 	// Ubuntu's packaged non-ZTS modules use the upstream PHP API directory.
-	extensionAPI := map[string]string{"8.1": "20210902", "8.2": "20220829", "8.3": "20230831", "8.4": "20240924", "8.5": "20250925"}[version]
+	extensionAPI := map[string]string{"8.1": "20210902", "8.2": "20220829", "8.3": "20230831", "8.4": "20240924", "8.5": "20250925", "8.6": "20261112"}[version]
 	return PHPRuntimeDescriptor{Provider: "distro", Version: version, CLIPath: "/usr/bin/php" + version, FPMPath: "/usr/sbin/php-fpm" + version, CLIINIPath: root + "/cli/php.ini", FPMINIPath: root + "/fpm/php.ini", CLIScanDir: root + "/cli/conf.d", FPMScanDir: root + "/fpm/conf.d", ExtensionDir: "/usr/lib/php/" + extensionAPI, PoolDir: root + "/fpm/pool.d", ManagedSocket: "/run/php/php" + version + "-fpm.sock"}
 }
 func privatePHPRuntime(version string) PHPRuntimeDescriptor {
@@ -116,6 +116,9 @@ func (r installedPHPRuntimeResolver) ResolvePHP(version string) (PHPRuntimeDescr
 	}
 	switch profile.Profile {
 	case "ubuntu-26.04-sury":
+		if len(profile.Hosting) == 4 {
+			allowed = append(allowed, "8.6")
+		}
 		if profile.VersionID != "26.04" || profile.Codename != "resolute" || profile.Internal != "8.5" || len(profile.Hosting) != len(allowed) {
 			return PHPRuntimeDescriptor{}, fmt.Errorf("invalid Resolute Sury PHP profile")
 		}

@@ -14,7 +14,7 @@ type phpExtensionRow struct {
 
 // Only show "Missing" for an explicitly probed requirement. If the CLI
 // could not be interrogated we cannot infer anything about its modules.
-func phpExtensionRows(runtimes []types.PHPRuntimeCapability) []phpExtensionRow {
+func phpExtensionRows(runtimes []types.PHPRuntimeCapability, sapi string) []phpExtensionRow {
 	if len(runtimes) == 0 {
 		return nil
 	}
@@ -23,12 +23,16 @@ func phpExtensionRows(runtimes []types.PHPRuntimeCapability) []phpExtensionRow {
 		row := phpExtensionRow{Name: name}
 		match := func(s string) bool { return strings.EqualFold(s, name) }
 		for _, runtime := range runtimes {
+			loaded, missing, available := runtime.Extensions, runtime.MissingExtensions, runtime.CLIAvailable
+			if sapi == "FPM" {
+				loaded, missing, available = runtime.FPMExtensions, runtime.MissingFPMExtensions, runtime.FPMAvailable
+			}
 			state := "Unknown"
 			switch {
-			case !runtime.CLIAvailable || len(runtime.Extensions) == 0:
-			case slices.ContainsFunc(runtime.MissingExtensions, match):
+			case !available || len(loaded) == 0:
+			case slices.ContainsFunc(missing, match):
 				state = "Missing"
-			case slices.ContainsFunc(runtime.Extensions, match):
+			case slices.ContainsFunc(loaded, match):
 				state = "Loaded"
 			}
 			row.States = append(row.States, state)
@@ -39,11 +43,18 @@ func phpExtensionRows(runtimes []types.PHPRuntimeCapability) []phpExtensionRow {
 }
 
 func phpExtensionRepairPackages(runtime types.PHPRuntimeCapability) []string {
-	if !runtime.CLIAvailable || len(runtime.Extensions) == 0 || !slices.Contains([]string{"8.3", "8.4", "8.5"}, runtime.Version) {
+	if !manageablePHPVersion(runtime.Version) {
 		return nil
 	}
 	var packages []string
-	for _, name := range runtime.MissingExtensions {
+	missing := []string{}
+	if runtime.CLIAvailable && len(runtime.Extensions) > 0 {
+		missing = append(missing, runtime.MissingExtensions...)
+	}
+	if runtime.FPMAvailable && len(runtime.FPMExtensions) > 0 {
+		missing = append(missing, runtime.MissingFPMExtensions...)
+	}
+	for _, name := range missing {
 		var suffix string
 		switch strings.ToLower(name) {
 		case "mysqli":
@@ -53,7 +64,7 @@ func phpExtensionRepairPackages(runtime types.PHPRuntimeCapability) []string {
 		case "fileinfo", "exif":
 			suffix = "common"
 		case "zend opcache":
-			if runtime.Version == "8.5" {
+			if runtime.Version == "8.5" || runtime.Version == "8.6" {
 				suffix = "cli"
 			} else {
 				suffix = "opcache"
@@ -72,4 +83,32 @@ func phpExtensionRepairPackages(runtime types.PHPRuntimeCapability) []string {
 	}
 	slices.Sort(packages)
 	return packages
+}
+
+func manageablePHPVersion(version string) bool {
+	return slices.Contains([]string{"8.3", "8.4", "8.5", "8.6"}, version)
+}
+func apcuState(extensions []string) string {
+	if len(extensions) == 0 {
+		return "Unknown"
+	}
+	if slices.ContainsFunc(extensions, func(s string) bool { return strings.EqualFold(s, "apcu") }) {
+		return "Loaded"
+	}
+	return "Not loaded"
+}
+func apcuAction(runtime types.PHPRuntimeCapability) string {
+	if !runtime.Ready || !manageablePHPVersion(runtime.Version) || len(runtime.Extensions) == 0 || len(runtime.FPMExtensions) == 0 || apcuState(runtime.Extensions) != apcuState(runtime.FPMExtensions) {
+		return ""
+	}
+	if apcuState(runtime.Extensions) == "Loaded" {
+		return "disable_apcu"
+	}
+	return "enable_apcu"
+}
+func apcuButton(action, version string) string {
+	if action == "enable_apcu" {
+		return "Enable APCu for PHP " + version
+	}
+	return "Disable APCu for PHP " + version
 }

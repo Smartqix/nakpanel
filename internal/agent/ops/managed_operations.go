@@ -55,15 +55,18 @@ var managedServiceRegistry = map[string]managedServiceSpec{
 	},
 	"php-8.3": {
 		unit:    "php8.3-fpm",
-		actions: actionSet("reload", "restart", "start", "stop"),
+		actions: actionSet("reload", "restart", "start", "stop", "enable_apcu", "disable_apcu"),
 	},
 	"php-8.4": {
 		unit:    "php8.4-fpm",
-		actions: actionSet("reload", "restart", "start", "stop"),
+		actions: actionSet("reload", "restart", "start", "stop", "enable_apcu", "disable_apcu"),
+	},
+	"php-8.6": {
+		unit: "php8.6-fpm", actions: actionSet("reload", "restart", "start", "stop", "enable_apcu", "disable_apcu"),
 	},
 	"php-8.5": {
 		unit:    "php8.5-fpm",
-		actions: actionSet("reload", "restart", "start", "stop"),
+		actions: actionSet("reload", "restart", "start", "stop", "enable_apcu", "disable_apcu"),
 	},
 }
 
@@ -72,7 +75,7 @@ var journalSourceRegistry = map[string][]string{
 	"agent": {"nakpanel-agent.service"},
 	"web": {
 		"nginx.service",
-		"php8.3-fpm.service", "php8.4-fpm.service", "php8.5-fpm.service",
+		"php8.3-fpm.service", "php8.4-fpm.service", "php8.5-fpm.service", "php8.6-fpm.service",
 	},
 	"dns":      {"bind9.service", "named.service"},
 	"mail":     {"stalwart-mail.service"},
@@ -123,6 +126,9 @@ func (m *ManagedOperations) ControlManagedService(ctx context.Context, req types
 		runtime, err := resolvePHPRuntime(nil, version)
 		if err != nil {
 			return types.ControlManagedServiceResult{}, err
+		}
+		if req.Action == "enable_apcu" || req.Action == "disable_apcu" {
+			return m.controlAPCu(ctx, req, runtime)
 		}
 		spec.validator = runtimeFPMCommand(runtime, "-t")
 	}

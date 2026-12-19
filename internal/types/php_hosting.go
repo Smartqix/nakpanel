@@ -36,18 +36,20 @@ const (
 // runtime. Ready is true only when the CLI, FPM configuration, required
 // extensions, and OPcache checks all pass.
 type PHPRuntimeCapability struct {
-	Version           string           `json:"version"`
-	Ready             bool             `json:"ready"`
-	SupportStatus     PHPSupportStatus `json:"support_status"`
-	CLIPath           string           `json:"cli_path,omitempty"`
-	FPMPath           string           `json:"fpm_path,omitempty"`
-	CLIAvailable      bool             `json:"cli_available"`
-	FPMAvailable      bool             `json:"fpm_available"`
-	FPMConfigValid    bool             `json:"fpm_config_valid"`
-	OPcacheAvailable  bool             `json:"opcache_available"`
-	Extensions        []string         `json:"extensions,omitempty"`
-	MissingExtensions []string         `json:"missing_extensions,omitempty"`
-	ValidationErrors  []string         `json:"validation_errors,omitempty"`
+	Version              string           `json:"version"`
+	Ready                bool             `json:"ready"`
+	SupportStatus        PHPSupportStatus `json:"support_status"`
+	CLIPath              string           `json:"cli_path,omitempty"`
+	FPMPath              string           `json:"fpm_path,omitempty"`
+	CLIAvailable         bool             `json:"cli_available"`
+	FPMAvailable         bool             `json:"fpm_available"`
+	FPMConfigValid       bool             `json:"fpm_config_valid"`
+	OPcacheAvailable     bool             `json:"opcache_available"`
+	Extensions           []string         `json:"extensions,omitempty"`
+	FPMExtensions        []string         `json:"fpm_extensions,omitempty"`
+	MissingFPMExtensions []string         `json:"missing_fpm_extensions,omitempty"`
+	MissingExtensions    []string         `json:"missing_extensions,omitempty"`
+	ValidationErrors     []string         `json:"validation_errors,omitempty"`
 }
 
 type PHPComposerSpec struct {
