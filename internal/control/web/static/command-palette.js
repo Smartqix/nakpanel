@@ -18,6 +18,7 @@
     { key: 'staging', aliases: ['staging'], label: 'Staging', suffix: '/staging' },
     { key: 'redis', aliases: ['redis', 'valkey', 'cache'], label: 'Valkey cache', suffix: '/redis' },
     { key: 'logs', aliases: ['logs'], label: 'Logs', suffix: '/logs' },
+    { key: 'api', aliases: ['api', 'webhook', 'webhooks'], label: 'API & webhooks', suffix: '/api' },
     { key: 'scheduled-tasks', aliases: ['cron', 'tasks', 'scheduled-tasks'], label: 'Scheduled tasks', suffix: '/scheduled-tasks' },
     { key: 'statistics', aliases: ['stats', 'statistics'], label: 'Statistics', suffix: '/statistics' }
   ];

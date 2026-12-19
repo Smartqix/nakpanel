@@ -523,3 +523,11 @@ test('domain jumps and current shortcuts honor the available services', () => {
   const shortcuts = buildQuickActions('admin', '/sites/6', '', tools).filter(x => x.kind === 'tool');
   assert.deepEqual(shortcuts.map(x => x.id), ['site-overview', 'site-hosting', 'site-dns']);
 });
+
+test('site API and webhook searches open the domain tool', () => {
+  for (const key of ['api', 'webhook', 'webhooks']) {
+    const { tools, searchQuery } = parseCommandQuery('owned.test ' + key);
+    assert.equal(searchQuery, 'owned.test');
+    assert.equal(tools[0].suffix, '/api');
+  }
+});

@@ -1279,6 +1279,15 @@ type SiteWebhookDelivery struct {
 	UpdatedAt     time.Time
 }
 
+type SiteWebhookPreference struct {
+	Binding  []byte
+	SiteID   int64
+	UserID   int64
+	Revision int64
+	Enabled  bool
+	Topics   json.RawMessage
+}
+
 type SiteWebsiteCheck struct {
 	SiteID           int64
 	Domain           string

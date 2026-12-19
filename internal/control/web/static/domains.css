@@ -375,3 +375,34 @@ details.np-domain-menu-up>.np-domain-actions-menu,details.np-domain-menu-up>.np-
   .np-domain-inventory *, .np-domain-object-header * { scroll-behavior: auto !important; transition: none !important; }
 }
 }
+
+@layer features {
+  .np-site-api {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,380px),1fr));
+    align-items: start;
+    gap: 16px;
+    overflow-wrap: anywhere;
+  }
+  .np-site-api .np-panel { min-width: 0; margin: 0; }
+  .np-site-api p { color: var(--np-muted); margin: 8px 0; }
+  .np-site-api strong { color: var(--np-ink); }
+  .np-site-api ul { list-style: none; padding: 0; margin: 12px 0; }
+  .np-site-api li { border-top: 1px solid var(--np-border-soft); }
+  .np-site-api li a { display: grid; align-items: center; grid-template-columns: 1fr auto; padding: 12px 8px; gap: 2px 8px; color: var(--np-primary-ink); text-decoration: none; border-radius: var(--np-radius-sm); }
+  .np-site-api li a:hover { background: var(--np-hover); }
+  .np-site-api li a span { color: var(--np-ink-soft); font-size: var(--np-text-secondary); grid-column: 1; }
+  .np-site-api li svg { grid-column: 2; grid-row: 1/3; }
+  .np-site-api code { white-space: pre-wrap; font-size: var(--np-text-secondary); }
+  .np-api-path { display: block; background: var(--np-surface-2); padding: 12px; border-radius: var(--np-radius-sm); }
+  .np-site-api details { border-top: 1px solid var(--np-border); margin-top: 12px; }
+  .np-site-api summary { cursor: pointer; color: var(--np-primary-ink); font-weight: 600; min-height: 44px; padding: 12px 0; }
+  .np-site-api fieldset { padding: 8px 12px; border: 1px solid var(--np-border); border-radius: var(--np-radius-md); min-width: 0; }
+  .np-site-api .np-check { min-height: 44px; }
+  .np-site-api .np-card-body { padding: 8px 16px 12px; }
+  .np-site-api form { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .np-site-api fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,160px), 1fr)); }
+  .np-site-api .np-status-pill { text-transform: capitalize; }
+  .np-site-api .np-btn { justify-self: start; }
+  @media (max-width:760px) { .np-site-api .np-btn { width: 100%; } }
+}

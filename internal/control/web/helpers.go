@@ -20,6 +20,7 @@ import (
 	"github.com/nakroteck/nakpanel/internal/control/operations"
 	controlphpapp "github.com/nakroteck/nakpanel/internal/control/phpapp"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
+	"github.com/nakroteck/nakpanel/internal/control/sitehook"
 	"github.com/nakroteck/nakpanel/internal/control/webstatistics"
 	controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
 	"github.com/nakroteck/nakpanel/internal/types"
@@ -56,6 +57,9 @@ type DashboardActions struct {
 type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPolicy string }
 
 type WorkspaceView struct {
+	SiteAPI               map[string]bool
+	SiteWebhook           *sitehook.Settings
+	SiteWebhookError      bool
 	OneTimeSecret         templ.Component
 	DNSAnswers            []DNSAnswer
 	DNSReplication        string
@@ -856,7 +860,7 @@ func domainMoreLabel(current string) string {
 
 func domainMoreActive(current string) string {
 	switch current {
-	case "access", "backups", "logs", "scheduled-tasks", "statistics", "git", "applications", "wordpress", "staging", "redis":
+	case "api", "access", "backups", "logs", "scheduled-tasks", "statistics", "git", "applications", "wordpress", "staging", "redis":
 		return "is-active"
 	default:
 		return ""
@@ -884,6 +888,8 @@ func domainToolLabel(current string) string {
 		return "Backups"
 	case "logs":
 		return "Logs"
+	case "api":
+		return "API & webhooks"
 	case "scheduled-tasks":
 		return "Scheduled Tasks"
 	case "statistics":

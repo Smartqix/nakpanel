@@ -169,6 +169,7 @@ func main() {
 		Phase6Manager:              siteManager,
 		QuotaManager:               siteManager,
 		Workspace:                  workspaceStore,
+		SiteHook:                   sitehook.New(db, cfg.SiteWebhookFile),
 		DomainManager:              siteManager,
 		FileManager:                fileManager,
 		MailManager:                siteManager,

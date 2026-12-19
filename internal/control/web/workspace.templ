@@ -829,6 +829,8 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 				@domainWebServer(item,data,view)
 			} else if view.Tab == "logs" {
 				@domainLogs(item,data,view)
+			} else if view.Tab == "api" {
+				@domainAPI(item,user,view)
 			} else if view.Tab == "scheduled-tasks" {
 				@domainScheduledTasks(item,subscription,data,view)
 			} else if view.Tab == "statistics" {
@@ -1616,6 +1618,7 @@ templ domainNavigation(siteID int64, current string, view WorkspaceView, canUseF
 					@domainDeepTab(siteID,"logs","Logs",current,view)
 					@domainDeepTab(siteID,"scheduled-tasks","Scheduled Tasks",current,view)
 					@domainDeepTab(siteID,"statistics","Statistics",current,view)
+					@domainDeepTab(siteID,"api","API & webhooks",current,view)
 					@domainDeepTab(siteID,"git","Git",current,view)
 					<strong>Applications</strong>
 					@domainDeepTab(siteID,"wordpress","WordPress Toolkit",current,view)

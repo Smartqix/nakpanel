@@ -1,5 +1,14 @@
 -- +goose Up
 -- No URLs, signing credentials, HTTP responses or customer snapshots.
+CREATE TABLE site_webhook_preferences (
+    binding bytea PRIMARY KEY CHECK (octet_length(binding)=32),
+    site_id bigint NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    revision bigint NOT NULL CHECK(revision>0),
+    enabled boolean NOT NULL,
+    topics jsonb NOT NULL CHECK(jsonb_typeof(topics)='array')
+);
+
 CREATE TABLE site_webhook_delivery (
     binding bytea PRIMARY KEY CHECK (octet_length(binding)=32),
     site_id bigint NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
@@ -14,3 +23,4 @@ CREATE TABLE site_webhook_delivery (
 
 -- +goose Down
 DROP TABLE site_webhook_delivery;
+DROP TABLE site_webhook_preferences;

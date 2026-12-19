@@ -166,7 +166,7 @@ See the [repository map](docs/DEVELOPMENT.md#repository-map).
 | [Backup and administrator recovery](docs/RECOVERY.md) | [Platform qualification](docs/PLATFORM_QUALIFICATION.md) |
 | [Mail](docs/MAIL.md) | [Mail import](docs/MAIL_IMPORT.md) |
 | [DNS templates](docs/DNS_TEMPLATES.md) | [Git hosting](docs/GIT.md) |
-| [Operations Center](docs/operations-center.md) | [Verification and evidence](docs/VERIFICATION.md) |
+| [Operations Center](docs/operations-center.md) · [Site API and webhooks](docs/HOSTING_PHASE_8_7.md) | [Verification and evidence](docs/VERIFICATION.md) |
 | [Signed application bundles](deploy/release/README.md) | [PHP security maintenance](docs/PHP_SECURITY_MAINTENANCE.md) |
 
 ## Contributing and support

@@ -106,6 +106,34 @@ func TestSiteStatusProjectionPostgres(t *testing.T) {
 		data, _ := json.Marshal(got)
 		t.Fatalf("incorrect projection: %s", data)
 	}
+	resource := func(name string) SiteResource {
+		t.Helper()
+		r, err := store.ReadSiteResource(t.Context(), client, id, name)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		data, err := json.Marshal(r)
+		if err != nil || strings.Contains(string(data), "sensitive") || r.SiteID != id {
+			t.Fatal("unsafe resource", name)
+		}
+		return r
+	}
+	if mail := resource("mail"); mail.Mail.Mailboxes != 1 || len(*mail.Mailboxes) != 1 || !(*mail.Mailboxes)[0].Enabled {
+		t.Fatal("mail mismatch")
+	}
+	if tasks := resource("cron"); tasks.Tasks.Total != 1 || len(*tasks.Cron) != 1 || (*tasks.Cron)[0].LastRun != "failed" {
+		t.Fatal("cron mismatch")
+	}
+	if backups := resource("backups"); len(*backups.Backups) != 1 || (*backups.Backups)[0].Size != 123 {
+		t.Fatal("backup mismatch")
+	}
+	if limits := resource("limits").Limits; *limits.Mailboxes != 10 || *limits.ScheduledTasks != 5 || *limits.Backups != 5 {
+		t.Fatal("limits mismatch")
+	}
+	exec("INSERT INTO mailboxes(mail_domain_id,local_part,password_hash) SELECT id,'sensitive'||x,'sensitive' FROM mail_domains CROSS JOIN generate_series(1,50) x WHERE site_id=$1", id)
+	if mail := resource("mail"); mail.Mail.Mailboxes != 51 || len(*mail.Mailboxes) != 50 || !mail.Truncated {
+		t.Fatal("mail list not bounded")
+	}
 	exec("INSERT INTO scheduled_task_runs(task_id,status,output) SELECT id,'succeeded','sensitive' FROM scheduled_tasks WHERE site_id=$1", id)
 	if read(client).Tasks.LastRunFailed != 0 {
 		t.Fatal("old failures counted")
@@ -119,6 +147,14 @@ func TestSiteStatusProjectionPostgres(t *testing.T) {
 	got = read(client)
 	if got.Tasks != nil || got.Mail != nil || got.Backup != nil || got.TLS != nil {
 		t.Fatal("subscription permissions ignored")
+	}
+	for _, name := range []string{"mail", "cron", "backups", "other"} {
+		if _, err := store.ReadSiteResource(t.Context(), client, id, name); !errors.Is(err, ErrNotFound) {
+			t.Fatal("exposed", name, err)
+		}
+	}
+	if limits := resource("limits").Limits; limits.Mailboxes != nil || limits.ScheduledTasks != nil || limits.Backups != nil {
+		t.Fatal("hidden limits exposed")
 	}
 	got = read(auth.SessionUser{ID: 1, Role: auth.RoleAdmin})
 	if got.Tasks == nil || got.Mail == nil || got.Backup == nil || got.TLS == nil || got.Deployment == nil {

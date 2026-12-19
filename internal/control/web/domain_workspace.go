@@ -119,7 +119,7 @@ func domainSwitchTool(site dashboard.Site, view WorkspaceView, actions Dashboard
 			return "overview"
 		}
 	case "hosting", "php", "mail", "dns", "ssl", "databases", "backups", "access",
-		"git", "logs", "scheduled-tasks", "statistics", "staging", "redis", "applications":
+		"api", "git", "logs", "scheduled-tasks", "statistics", "staging", "redis", "applications":
 	default:
 		return "overview"
 	}
@@ -175,10 +175,10 @@ func deliverySortLabel(item dashboard.Site) string {
 }
 
 func deliveryIcon(tab string) string {
-	return map[string]string{"overview": "home", "hosting": "server", "ssl": "shield-check", "files": "folder", "git": "git-branch", "logs": "activity", "backups": "archive", "dns": "network", "mail": "mail"}[tab]
+	return map[string]string{"api": "file-code", "overview": "home", "hosting": "server", "ssl": "shield-check", "files": "folder", "git": "git-branch", "logs": "activity", "backups": "archive", "dns": "network", "mail": "mail"}[tab]
 }
 func deliveryToolTitle(tab string) string {
-	return map[string]string{"overview": "Overview", "hosting": "Hosting", "ssl": "SSL/TLS", "files": "Files", "git": "Git", "logs": "Logs", "backups": "Backups", "dns": "DNS", "mail": "Mail"}[tab]
+	return map[string]string{"api": "API & webhooks", "overview": "Overview", "hosting": "Hosting", "ssl": "SSL/TLS", "files": "Files", "git": "Git", "logs": "Logs", "backups": "Backups", "dns": "DNS", "mail": "Mail"}[tab]
 }
 
 func inventoryCreatePath(view WorkspaceView) string {

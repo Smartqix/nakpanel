@@ -408,6 +408,10 @@ func (r *SQLPhase6Repository) CreateBackup(ctx context.Context, ownerID int64, r
 	if err != nil {
 		return 0, err
 	}
+	// Bind requests made through the site API to the exact locked site.
+	if req.SiteID > 0 && req.SiteID != site.id {
+		return 0, ErrForbidden
+	}
 	var databases []string
 	if req.SubscriptionID > 0 {
 		databases, err = selectActiveSubscriptionDatabases(ctx, tx, req.SubscriptionID)
