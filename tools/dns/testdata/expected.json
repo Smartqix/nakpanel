@@ -1,0 +1,15 @@
+{
+  "zone": "example.test",
+  "serial": 2026121901,
+  "records": [
+    {"name":"@", "type":"NS", "values":["ns1.example.test.", "ns2.example.test."]},
+    {"name":"@", "type":"A", "values":["192.0.2.20"]},
+    {"name":"@", "type":"AAAA", "values":["2001:db8::20"]},
+    {"name":"www", "type":"CNAME", "values":["example.test."]},
+    {"name":"@", "type":"MX", "values":["10 mail.example.test."]},
+    {"name":"mail", "type":"A", "values":["192.0.2.21"]},
+    {"name":"mail", "type":"AAAA", "values":[]},
+    {"name":"@", "type":"TXT", "values":["v=spf1 mx -all","verification=Example"]},
+    {"name":"_dmarc", "type":"TXT", "values":["v=DMARC1; p=none"]}
+  ]
+}

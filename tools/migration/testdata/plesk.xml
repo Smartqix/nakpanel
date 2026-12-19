@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<packet version="1.6.9.1">
+ <site><get>
+  <result>
+   <status>ok</status>
+   <id>10</id>
+   <data>
+    <gen_info>
+     <name>shop.example.test</name>
+     <ascii-name>shop.example.test</ascii-name>
+     <status>0</status>
+     <htype>vrt_hst</htype>
+    </gen_info>
+    <hosting><vrt_hst>
+     <property><name>php</name><value>true</value></property>
+     <property><name>php_handler_id</name><value>plesk-php84-fpm</value></property>
+    </vrt_hst></hosting>
+   </data>
+  </result>
+  <result>
+   <status>ok</status><id>11</id>
+   <data><gen_info><name>faq.example.test</name><status>0</status><htype>std_fwd</htype></gen_info></data>
+  </result>
+ </get></site>
+</packet>

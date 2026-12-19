@@ -1,0 +1,8 @@
+{
+  "metadata": {"command":"php_get_vhost_versions","result":1,"reason":"OK","version":1},
+  "data":{"versions":[
+    {"vhost":"Blog.example.test","version":"ea-php85","is_suspended":0},
+    {"vhost":"preview.example.test","version":"inherit","is_suspended":0},
+    {"vhost":"disabled.example.test","version":"ea-php84","is_suspended":1}
+  ]}
+}
