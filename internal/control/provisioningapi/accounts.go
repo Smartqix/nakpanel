@@ -331,12 +331,7 @@ func (s *AccountService) Create(ctx context.Context, keyID int64, req createAcco
 	if err = tx.QueryRowContext(ctx, `INSERT INTO subscriptions(customer_id,customer_user_id,plan_id,name,status,sync_mode,sync_status,plan_revision) VALUES($1,$2,$3,$4,'active','synced','pending',$5) RETURNING id`, customerID, userID, plan.ID, name, plan.Revision).Scan(&subscriptionID); err != nil {
 		return accountView{}, false, err
 	}
-	// The compatibility trigger seeds a basic snapshot for every subscription;
-	// replace it inside this transaction with the complete Phase 15 policy.
-	if _, err = tx.ExecContext(ctx, `DELETE FROM subscription_entitlements WHERE subscription_id=$1`, subscriptionID); err != nil {
-		return accountView{}, false, err
-	}
-	if err = copyPlanEntitlementsTx(ctx, tx, subscriptionID, plan.ID); err != nil {
+	if err = controlquota.ApplyProvisioningPlanTx(ctx, tx, subscriptionID); err != nil {
 		return accountView{}, false, err
 	}
 	if err = controlquota.ValidateProvisioningCapacityTx(ctx, tx, providerID, subscriptionID); err != nil {
@@ -430,12 +425,6 @@ func selectPlanTx(ctx context.Context, tx *sql.Tx, providerID, planID int64, slu
 		return p, &accountError{404, "plan_not_found", "active plan was not found for provider", nil}
 	}
 	return p, nil
-}
-
-func copyPlanEntitlementsTx(ctx context.Context, tx *sql.Tx, subscriptionID, planID int64) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO subscription_entitlements(subscription_id,plan_name,disk_mb,max_sites,max_databases,bandwidth_mb,max_mailboxes,allow_ssh,allow_dns,backup_retention_days,php_allowlist,php_fpm_max_children,php_memory_mb,site_disk_quota_mb,max_backups,backup_storage_mb,source_revision,overuse_policy,disk_warning_percent,traffic_warning_percent,max_subdomains,max_domain_aliases,max_ftp_accounts,validity_days,hosting_enabled,default_php_version,allow_tls,allow_backups,allow_php_settings,service_presets,hosting_policy)
-SELECT $1,p.name,p.disk_mb,p.max_sites,p.max_databases,p.bandwidth_mb,p.max_mailboxes,p.allow_ssh,p.allow_dns,p.backup_retention_days,p.php_allowlist,p.php_fpm_max_children,p.php_memory_mb,p.site_disk_quota_mb,p.max_backups,p.backup_storage_mb,p.revision,p.overuse_policy,p.disk_warning_percent,p.traffic_warning_percent,p.max_subdomains,p.max_domain_aliases,p.max_ftp_accounts,p.validity_days,p.hosting_enabled,p.default_php_version,p.allow_tls,p.allow_backups,p.allow_php_settings,jsonb_build_object('schema_version',COALESCE(ps.schema_version,1),'hosting',COALESCE(ps.hosting,'{}'),'php',COALESCE(ps.php,'{}'),'mail',COALESCE(ps.mail,'{}'),'dns',COALESCE(ps.dns,'{}'),'performance',COALESCE(ps.performance,'{}'),'logs',COALESCE(ps.logs,'{}')),p.hosting_policy FROM plans p LEFT JOIN plan_service_presets ps ON ps.plan_id=p.id WHERE p.id=$2`, subscriptionID, planID)
-	return err
 }
 
 func (s *AccountService) Get(ctx context.Context, ref string) (accountView, error) {
@@ -661,11 +650,11 @@ FROM billing_accounts WHERE public_id=$1 OR external_ref=$1 FOR UPDATE`, ref).Sc
 	if _, err = tx.ExecContext(ctx, `UPDATE subscriptions SET plan_id=$2,plan_revision=$3,sync_status='pending',updated_at=now() WHERE id=$1`, subscriptionID, plan.ID, plan.Revision); err != nil {
 		return view, err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM subscription_entitlements WHERE subscription_id=$1`, subscriptionID); err != nil {
+	if err = controlquota.ApplyProvisioningPlanTx(ctx, tx, subscriptionID); err != nil {
 		return view, err
 	}
-	if err = copyPlanEntitlementsTx(ctx, tx, subscriptionID, plan.ID); err != nil {
-		return view, err
+	if err = controlquota.ValidateProvisioningCapacityTx(ctx, tx, providerID, subscriptionID); err != nil {
+		return view, &accountError{409, "provider_capacity_exceeded", err.Error(), nil}
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE billing_accounts SET over_limit=$2,updated_at=now() WHERE subscription_id=$1`, subscriptionID, len(offending) > 0)
 	if err != nil {

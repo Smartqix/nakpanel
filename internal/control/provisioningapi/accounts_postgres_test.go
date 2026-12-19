@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
+
 	"github.com/nakroteck/nakpanel/internal/testutil/operationsdb"
 )
 
@@ -15,15 +17,16 @@ func TestAccountPlanSnapshotAndUsagePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	var planID int64
-	if err := tx.QueryRowContext(ctx, "SELECT plan_id FROM subscriptions WHERE id=1").Scan(&planID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE subscriptions SET sync_status='pending',sync_error='old error' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM subscription_entitlements WHERE subscription_id=1"); err != nil {
+	if err := controlquota.ApplyProvisioningPlanTx(ctx, tx, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := copyPlanEntitlementsTx(ctx, tx, 1, planID); err != nil {
-		t.Fatal(err)
+	var synced bool
+	if err := tx.QueryRowContext(ctx, `SELECT s.sync_status='in_sync' AND s.sync_error='' AND s.plan_revision=p.revision AND e.source_revision=p.revision
+    FROM subscriptions s JOIN plans p ON p.id=s.plan_id JOIN subscription_entitlements e ON e.subscription_id=s.id WHERE s.id=1`).Scan(&synced); err != nil || !synced {
+		t.Fatalf("billing plan did not synchronize: %v, %v", synced, err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO billing_accounts(subscription_id,public_id,external_ref) VALUES(1,'acc_12345678901234567890','billing-test')`); err != nil {
 		t.Fatal(err)

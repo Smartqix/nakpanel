@@ -1894,6 +1894,13 @@ func syncAddonSubscriptionsTx(ctx context.Context, tx *sql.Tx, addonID int64) er
 	return nil
 }
 
+// ApplyProvisioningPlanTx synchronizes a new or reassigned billing plan with
+// its add-ons and compliance result in the account writer's transaction.
+// Applying the host configuration remains a separate convergence task.
+func ApplyProvisioningPlanTx(ctx context.Context, tx *sql.Tx, subscriptionID int64) error {
+	return syncSubscriptionWithCauseTx(ctx, tx, subscriptionID, true, requireFullSync)
+}
+
 func syncSubscriptionTx(ctx context.Context, tx *sql.Tx, subscriptionID int64, force bool) error {
 	return syncSubscriptionWithCauseTx(ctx, tx, subscriptionID, force, resolvePlanHistory)
 }
