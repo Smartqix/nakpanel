@@ -11,6 +11,9 @@ import (
 // Shared jobs must reload or filter current surviving intent, not be cancelled
 // merely because their payload used to include a removed website.
 var removalJobClassification = map[string]string{
+	// Periodic, empty job payload. The worker reloads its configured binding
+	// and checks current site ownership before sending a snapshot.
+	"notify_site_status":        "node",
 	"dispatch_operation_events": "node",
 	"sweep_operations":          "node", "verify_operation_issue": "shared", "verify_operation_archive": "shared",
 	"create_site": "target", "issue_cert": "target", "install_custom_cert": "target", "set_hosting_state": "target",

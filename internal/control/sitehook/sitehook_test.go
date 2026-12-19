@@ -114,6 +114,7 @@ func TestSiteWebhookNoRedirectOrErrorLeak(t *testing.T) {
 
 func TestSiteWebhookPostgres(t *testing.T) {
 	db := removaldb.New(t, "")
+	removaldb.Site(t, db, 2, "primary.test", nil)
 	siteID := removaldb.Site(t, db, 2, "owned.test", nil)
 	c, path := testConfig(t, siteID)
 	w := New(db, path)
@@ -187,5 +188,12 @@ func TestSiteWebhookPostgres(t *testing.T) {
 	var failures int
 	if err := db.QueryRow("SELECT state,failures FROM site_webhook_delivery").Scan(&state, &failures); err != nil || state != "sent" || failures != 0 {
 		t.Fatalf("state=%s failures=%d err=%v", state, failures, err)
+	}
+	// A queued node-level tick must become a no-op after site removal.
+	exec("DELETE FROM sites WHERE id=$1", siteID)
+	run(nil, 3)
+	var receipts int
+	if err := db.QueryRow("SELECT count(*) FROM site_webhook_delivery").Scan(&receipts); err != nil || receipts != 0 {
+		t.Fatalf("site deletion retained webhook receipts=%d err=%v", receipts, err)
 	}
 }
