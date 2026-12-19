@@ -308,7 +308,7 @@
       showStep(0, false);
     });
 
-    mountEach(".np-php-app form[method='post']", root, function (form) {
+    mountEach("[data-np-php-app] form[method='post']", root, function (form) {
       form.addEventListener("submit", function (event) {
         if (event.defaultPrevented || !window.fetch || form.dataset.npNativeSubmit === "true") return;
         event.preventDefault();
@@ -319,7 +319,7 @@
 
   async function submitPHPApplication(form) {
     if (form.getAttribute("aria-busy") === "true") return;
-    var workspace = form.closest(".np-php-app");
+    var workspace = form.closest("[data-np-php-app]");
     var signal = lifetime(workspace);
     var body = new URLSearchParams(new FormData(form));
     var error = form.querySelector("[data-np-php-form-error]");
@@ -345,7 +345,7 @@
       workspace.prepend(notice);
       try {
         var page = await fetch(window.location.href, {headers:{Accept:"text/html", "X-Nakpanel-Fragment":"main"}, signal:signal});
-        var next = new DOMParser().parseFromString(await page.text(), "text/html").querySelector(".np-php-app");
+        var next = new DOMParser().parseFromString(await page.text(), "text/html").querySelector("[data-np-php-app]");
         if (signal.aborted) return;
         if (!page.ok || page.redirected || !next) throw new Error();
         // Keep a newly opened editor or a second pending submission in place.

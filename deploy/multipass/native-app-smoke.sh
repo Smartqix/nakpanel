@@ -15,8 +15,11 @@ read_state(){
   csrf="$(sed -n 's/.*name="nakpanel-csrf" content="\([^"]*\)".*/\1/p' "$tmp/page")"
   revision="$(python3 - "$tmp/page" <<'PY'
 import re,sys
-s=open(sys.argv[1]).read().split('id="native-app"',1)[1].split('</section>',1)[0]
-print(re.search(r'name="revision" value="([0-9]+)"',s)[1])
+s=open(sys.argv[1]).read().partition('id="native-app"')[2].partition('</section>')[0]
+revision=re.search(r'name="revision" value="([0-9]+)"',s)
+if not revision:
+    raise SystemExit("Native deployment unavailable. Check server opt-in, classic hosting, admin access and plan CPU, memory and process limits.")
+print(revision[1])
 PY
 )"
   [[ -n "$csrf" && "$revision" =~ ^[0-9]+$ ]]

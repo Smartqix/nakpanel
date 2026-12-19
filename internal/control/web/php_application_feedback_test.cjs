@@ -28,7 +28,7 @@ function workspaceWith(result, refreshFails = false) {
     requests.push({url, options});
     if (options.method === 'POST') return await result;
     if (refreshFails) throw new Error('offline');
-    return new Response('<section class="np-php-app"></section>', {headers:{'Content-Type':'text/html'}});
+    return new Response('<section data-np-php-app></section>', {headers:{'Content-Type':'text/html'}});
   }});
   const context = vm.createContext({
     window:{location:{href:tab}}, document:{createElement:node}, URLSearchParams,
@@ -98,7 +98,7 @@ test('a PHP refresh keeps another open editor and its draft in place', async () 
 
 test('Laravel guide sets defaults only for a new managed application', () => {
   const start = app.indexOf('mountEach("[data-np-php-setup]"');
-  const setup = app.slice(start, app.indexOf('mountEach(".np-php-app form', start));
+  const setup = app.slice(start, app.indexOf('mountEach("[data-np-php-app] form', start));
   for (const [mode, guide, expected] of [['managed', true, 'plain'], ['classic', false, 'plain'], ['classic', true, 'laravel']]) {
     const fields = {
       profile: {value: 'plain', addEventListener() {}},

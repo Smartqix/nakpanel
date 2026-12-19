@@ -42,7 +42,9 @@ install -d -o root -g root -m 0700 /etc/nakpanel/valkey
 # at the caller's umask, which otherwise blocks nginx workers under 077.
 install -d -o root -g root -m 0755 /etc/nginx/nakpanel
 install -d -o root -g www-data -m 0710 /etc/nginx/nakpanel/protected
-install -d -o root -g root -m 0700 /var/lib/nakpanel/git
+# Match the Git provisioner. Tenants need traversal but cannot list this
+# directory. Per-site directories stay private to their subscription.
+install -d -o root -g root -m 0711 /var/lib/nakpanel/git
 install -d -o root -g root -m 0700 /var/lib/nakpanel/staging
 install -d -o root -g root -m 0755 /var/log/nakpanel
 install -d -o root -g root -m 0755 /var/log/nakpanel/tasks

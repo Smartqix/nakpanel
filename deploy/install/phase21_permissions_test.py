@@ -39,7 +39,7 @@ class Phase21PermissionsTests(unittest.TestCase):
                 path.mkdir(mode=ancestors)
                 path.chmod(ancestors)
         private = ['etc/nakpanel/ssh', 'etc/nakpanel/ssh/authorized_keys',
-                   'var/lib/nakpanel/tls', 'var/lib/nakpanel/git']
+                   'var/lib/nakpanel/tls', 'var/lib/nakpanel/git/site-6']
         if ancestors is not None:
             private += ['etc/nginx/nakpanel/private', 'var/cache/nginx/private']
         for name in private:
@@ -124,6 +124,7 @@ sys.exit(37 if forced else 0 if allowed else 1)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         owners = json.loads((root / 'owners.json').read_text())
         for name, mode, owner in [('etc/nginx/nakpanel', 0o755, [0, 0]),
+                                 ('var/lib/nakpanel/git', 0o711, [0, 0]),
                                  ('var/cache/nginx', 0o755, [0, 0]),
                                  ('etc/nginx/nakpanel/protected', 0o710, [0, 33]),
                                  ('var/cache/nginx/nakpanel', 0o750, [33, 33])]:
