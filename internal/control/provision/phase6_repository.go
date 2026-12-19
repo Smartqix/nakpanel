@@ -827,9 +827,12 @@ VALUES ($1, 'pending', $2)
 RETURNING id`, ownerID, len(sites)).Scan(&runID); err != nil {
 		return 0, fmt.Errorf("insert reconciliation run: %w", err)
 	}
-	_, err = r.river.InsertTx(ctx, tx, ReconcileSystemArgs{RunID: runID, Sites: sites, Databases: databases}, nil)
+	inserted, err := r.river.InsertTx(ctx, tx, ReconcileSystemArgs{RunID: runID, Sites: sites, Databases: databases}, nil)
 	if err != nil {
 		return 0, fmt.Errorf("enqueue reconcile_system job: %w", err)
+	}
+	if inserted.UniqueSkippedAsDuplicate {
+		return 0, errors.New("reconciliation is already in progress for this scope")
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit reconciliation transaction: %w", err)
@@ -867,8 +870,12 @@ func (r *SQLPhase6Repository) ReconcileSite(ctx context.Context, ownerID int64, 
 	if err = tx.QueryRowContext(ctx, `INSERT INTO reconciliation_runs(owner_user_id,status,sites_total) VALUES($1,'pending',1) RETURNING id`, ownerID).Scan(&runID); err != nil {
 		return 0, err
 	}
-	if _, err = r.river.InsertTx(ctx, tx, ReconcileSystemArgs{RunID: runID, ScopeKey: "site:" + domain, Sites: selected}, nil); err != nil {
+	inserted, err := r.river.InsertTx(ctx, tx, ReconcileSystemArgs{RunID: runID, ScopeKey: "site:" + domain, Sites: selected}, nil)
+	if err != nil {
 		return 0, fmt.Errorf("enqueue site reconciliation: %w", err)
+	}
+	if inserted.UniqueSkippedAsDuplicate {
+		return 0, errors.New("reconciliation is already in progress for this scope")
 	}
 	if err = tx.Commit(); err != nil {
 		return 0, err

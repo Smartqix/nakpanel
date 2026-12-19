@@ -634,8 +634,12 @@ WHERE site.status<>'failed' ORDER BY site.domain`)
 	o := a.InsertOpts()
 	o.Queue = Queue
 	o.MaxAttempts = 3
-	if _, err = s.river.InsertTx(ctx, tx, a, &o); err != nil {
+	inserted, err := s.river.InsertTx(ctx, tx, a, &o)
+	if err != nil {
 		return err
+	}
+	if inserted.UniqueSkippedAsDuplicate {
+		return nil
 	}
 	return tx.Commit()
 }
