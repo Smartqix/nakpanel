@@ -93,8 +93,8 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 							}
 						</span>
 						<span class="np-runtime-support">{ phpSupportLabel(runtime.SupportStatus) }</span>
-						if len(runtime.MissingExtensions) > 0 {
-							<span class="np-php-check-fail">Missing extensions · { formatPlanLimit(len(runtime.MissingExtensions)) }</span>
+						if len(runtime.MissingExtensions)+len(runtime.MissingFPMExtensions) > 0 {
+							<span class="np-php-check-fail">Missing extensions</span>
 						} else if len(runtime.ValidationErrors) > 0 || !runtime.Ready {
 							<span class="np-php-check-fail">Review checks</span>
 						} else {
@@ -118,6 +118,20 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 						<div><dt>OPcache</dt><dd class={ phpCheckClass(runtime.OPcacheAvailable) }>@icon(phpCheckIcon(runtime.OPcacheAvailable))<span>{ yesNo(runtime.OPcacheAvailable) }</span></dd><small>Opcode cache</small></div>
 					</dl>
 					@phpExtensionSummary(runtime)
+                    <section class="np-extension-control">
+                         <h3>APCu · optional cache</h3>
+                         <p>CLI · { apcuState(runtime.Extensions) } &nbsp; FPM · { apcuState(runtime.FPMExtensions) }</p>
+                         if action:=apcuAction(runtime); action!="" {
+                            <p>This restarts all running PHP { runtime.Version } pools. Existing command-line workers keep their settings until restarted.</p>
+                            <form method="post" action="/tools-settings/services/action" data-np-service-form data-np-full-nav>
+                                <input type="hidden" name="service_id" value={ "php-"+runtime.Version }/>
+                                <button class="np-btn np-btn-secondary" type="submit" name="action" value={ action } data-np-confirm={ apcuButton(action,runtime.Version)+"? This may briefly interrupt every site on this version." }>{ apcuButton(action,runtime.Version) }</button>
+                                <p role="status" data-np-extension-status hidden></p>
+                            </form>
+                         } else {
+                            <p>Check runtime readiness and matching CLI and FPM settings before changing APCu.</p>
+                         }
+                    </section>
                     if packages := phpExtensionRepairPackages(runtime); len(packages)>0 {
                         <div class="np-extension-repair">
                             <h3>Review PHP { runtime.Version } packages</h3>
@@ -136,16 +150,17 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 		if len(inventory.PHPRuntimes)>0 {
             <details class="np-extension-matrix">
                 <summary>Compare required extensions</summary>
-                <p>These results come from each PHP command line. Expand a version above to review its FPM checks and any missing packages.</p>
+                <p>Required extensions are protected. These checks inspect the command line and the FPM binary. Running pools may need a restart after configuration changes.</p>
+                for _, sapi := range []string{"CLI","FPM"} {
                 <table>
-                   <caption class="np-sr-only">Required PHP extensions by CLI version</caption>
+                   <caption>Required { sapi } extensions</caption>
                    <thead><tr><th scope="col">Extension</th>
                       for _, runtime := range inventory.PHPRuntimes {
                          <th scope="col">{ runtime.Version }</th>
                       }
                    </tr></thead>
                    <tbody>
-                       for _, row := range phpExtensionRows(inventory.PHPRuntimes) {
+                       for _, row := range phpExtensionRows(inventory.PHPRuntimes,sapi) {
                            <tr><th scope="row">{ row.Name }</th>
                                for _, state := range row.States {
                                   <td data-state={ state }>{ state }</td>
@@ -154,7 +169,9 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
                        }
                    </tbody>
                 </table>
+                }
             </details>
+            @serverAuthorization("Authorize PHP extension changes","Confirm password for extension changes")
         }
         <section aria-labelledby="php-tool-title">
 			<h2 id="php-tool-title">Command-line tools</h2>
@@ -163,7 +180,7 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 				<div><dt>WP-CLI</dt><dd>{ phpToolStatus(inventory.WPCLIAvailable,"WP-CLI "+inventory.WPCLIVersion) }</dd><small>WordPress administration</small></div>
 			</dl>
 		</section>
-		<p class="np-muted">PHP 8.4 is the default for new sites. PHP 8.3 supports migrated sites while security support lasts. PHP 8.5 requires successful CLI, FPM, extension, OPcache and probe-pool checks.</p>
+		<p class="np-muted">PHP 8.4 is the default for new sites. PHP 8.3 supports migrated sites while security support lasts. Each runtime must pass CLI, FPM, extension, OPcache and isolated pool checks.</p>
 	</div>
 }
 

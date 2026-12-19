@@ -12,7 +12,7 @@ import (
 func TestExtensionComparisonAndRepairScope(t *testing.T) {
 	rt := types.PHPRuntimeCapability{Version: "8.4", CLIAvailable: true, Extensions: []string{"CURL"}, MissingExtensions: []string{"SimpleXML", "dom", "mysqli", "xml", "made-up"}}
 	missingCLI := types.PHPRuntimeCapability{Version: "8.5", MissingExtensions: types.HostingPHPExtensions()}
-	rows := phpExtensionRows([]types.PHPRuntimeCapability{rt, missingCLI})
+	rows := phpExtensionRows([]types.PHPRuntimeCapability{rt, missingCLI}, "CLI")
 	for _, row := range rows {
 		if row.States[1] != "Unknown" || row.Name == "curl" && row.States[0] != "Loaded" || row.Name == "dom" && row.States[0] != "Missing" {
 			t.Fatalf("bad comparison: %+v", row)
@@ -30,8 +30,22 @@ func TestExtensionComparisonAndRepairScope(t *testing.T) {
 			t.Errorf("missing %s", part)
 		}
 	}
-	rt.Version = "8.6"
+	rt.Version = "8.7"
 	if len(phpExtensionRepairPackages(rt)) != 0 {
 		t.Fatal("unqualified candidate was recommended")
+	}
+}
+
+func TestFPMOnlyFailureIsVisibleInSharedExtensionSummary(t *testing.T) {
+	rt := types.PHPRuntimeCapability{Version: "8.6", CLIAvailable: true, Extensions: types.HostingPHPExtensions(), FPMAvailable: true, FPMExtensions: []string{"curl"}, MissingFPMExtensions: []string{"intl"}}
+	var body bytes.Buffer
+	if err := phpExtensionSummary(rt).Render(t.Context(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body.String(), "FPM missing intl") || strings.Contains(body.String(), "0 missing required") || apcuAction(rt) != "" {
+		t.Fatal(body.String())
+	}
+	if !slices.Equal(phpExtensionRepairPackages(rt), []string{"php8.6-intl"}) {
+		t.Fatal("missing FPM package guidance")
 	}
 }

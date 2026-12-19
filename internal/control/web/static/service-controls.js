@@ -1,7 +1,7 @@
 (function(root){'use strict';
  const verbs={reload:'Reload',restart:'Restart',start:'Start',stop:'Stop'};
  function serviceActions(service){
-  if(!service?.available||!['web','dns','mail','php-8.3','php-8.4','php-8.5'].includes(service.id))return [];
+  if(!service?.available||!['web','dns','mail','php-8.3','php-8.4','php-8.5','php-8.6'].includes(service.id))return [];
   return (service.allowed_actions||[]).filter(action=>Object.hasOwn(verbs,action)&&(service.active_state==='active'?action!=='start':action==='start'));
  }
  function serviceProgress(operation){

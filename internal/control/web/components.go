@@ -30,7 +30,14 @@ func componentChecks(data dashboard.Data, v WorkspaceView) []componentCheck {
 	add("wp-cli", "WP-CLI", c.WPCLIVersion, "WordPress management", c.WPCLIAvailable, "PHP runtimes", "/tools-settings/php", "Verify WP-CLI and the internal PHP runtime before installing WordPress.")
 	add("acme", "ACME", "", "Certificate issuance", c.ACMEAvailable, "Certificates", "/certificates", "Verify ACME configuration and the certificate client before requesting SSL.")
 	add("goaccess", "GoAccess", c.GoAccessVersion, "Web statistics", c.GoAccessAvailable, "Statistics", "/tools-settings/web-statistics", "Verify the GoAccess package before enabling traffic reports.")
-	for _, php := range []string{"8.3", "8.4", "8.5"} {
+	versions := []string{"8.3", "8.4", "8.5"}
+	for _, runtime := range c.PHPRuntimes {
+		if runtime.Version == "8.6" {
+			versions = append(versions, "8.6")
+			break
+		}
+	}
+	for _, php := range versions {
 		ver := ""
 		if v.ServerPulse != nil {
 			for _, h := range v.ServerPulse.PHPHandlers {
@@ -44,8 +51,8 @@ func componentChecks(data dashboard.Data, v WorkspaceView) []componentCheck {
 		for _, runtime := range c.PHPRuntimes {
 			if runtime.Version == php {
 				ready = ready && runtime.Ready
-				if len(runtime.MissingExtensions) > 0 {
-					hint = "Missing extensions include " + strings.Join(runtime.MissingExtensions, ", ") + "."
+				if missing := slices.Concat(runtime.MissingExtensions, runtime.MissingFPMExtensions); len(missing) > 0 {
+					hint = "Missing extensions include " + strings.Join(missing, ", ") + "."
 				}
 			}
 		}

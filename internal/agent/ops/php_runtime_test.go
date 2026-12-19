@@ -343,3 +343,36 @@ func TestInstalledSuryPHPProfileRejectsWrongIdentityAndVersionList(t *testing.T)
 		})
 	}
 }
+
+func TestPHP86RequiresExplicitCompleteSuryProfileAndFPMModules(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "platform.json")
+	resolver := installedPHPRuntimeResolver{path: path, ownerUID: uint32(os.Getuid())}
+	enrolled := strings.Replace(suryPHPProfileFixture, `"8.5"]`, `"8.5","8.6"]`, 1)
+	for _, profile := range []string{"", suryPHPProfileFixture, strings.Replace(enrolled, "sury", "native", 1), strings.Replace(enrolled, `"8.3",`, "", 1), strings.Replace(enrolled, `"8.4",`, `"8.6",`, 1)} {
+		if profile != "" {
+			if err := os.WriteFile(path, []byte(profile), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := resolver.ResolvePHP("8.6"); err == nil {
+			t.Fatalf("unqualified profile allowed 8.6: %s", profile)
+		}
+	}
+	if err := os.WriteFile(path, []byte(enrolled), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := resolvePHPRuntime(resolver, "8.6")
+	if err != nil || d.ExtensionDir != "/usr/lib/php/20261112" || d.CLIPath != "/usr/bin/php8.6" || d.FPMPath != "/usr/sbin/php-fpm8.6" {
+		t.Fatal(d, err)
+	}
+	probe := completeRuntimeProbe("8.3", "8.4", "8.5", "8.6")
+	_, versions := probePHPRuntimes(t.Context(), probe, resolver)
+	if strings.Join(versions, ",") != "8.6,8.5,8.4,8.3" {
+		t.Fatal(versions)
+	}
+	probe.outputs[runtimeCommandKey(d.FPMPath, "-m")] = []byte("Zend OPcache\n")
+	runtimes, versions := probePHPRuntimes(t.Context(), probe, resolver)
+	if strings.Join(versions, ",") != "8.5,8.4,8.3" || !containsFold(runtimes[0].MissingFPMExtensions, "intl") || len(runtimes[0].MissingExtensions) != 0 {
+		t.Fatal(runtimes, versions)
+	}
+}

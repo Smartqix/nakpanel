@@ -155,6 +155,8 @@ func clone(value types.RuntimeCapabilities) types.RuntimeCapabilities {
 	for i := range value.PHPRuntimes {
 		runtime := &value.PHPRuntimes[i]
 		runtime.Extensions = slices.Clone(runtime.Extensions)
+		runtime.FPMExtensions = slices.Clone(runtime.FPMExtensions)
+		runtime.MissingFPMExtensions = slices.Clone(runtime.MissingFPMExtensions)
 		runtime.MissingExtensions = slices.Clone(runtime.MissingExtensions)
 		runtime.ValidationErrors = slices.Clone(runtime.ValidationErrors)
 	}

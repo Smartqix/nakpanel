@@ -80,10 +80,13 @@ try:
         actual = json.load(stream)
     expected = dict(os_id=osid, version_id=version, codename=codename, architecture=arch,
                     profile=profile, internal_php_version=php, hosting_php_versions=hosting)
+    if profile == 'ubuntu-26.04-sury' and actual.get('hosting_php_versions') == hosting + ['8.6']:
+        hosting.append('8.6')
     if any(actual.get(key) != value for key, value in expected.items()):
         raise ValueError('installed OS/profile differs from host; in-place OS upgrade is unsupported')
     if 'bootstrap_pending' in actual and type(actual['bootstrap_pending']) is not bool:
         raise ValueError('invalid platform bootstrap marker')
+    print(' '.join(hosting))
 except (OSError, ValueError, TypeError, AttributeError) as error:
     print('platform: ' + str(error), file=sys.stderr)
     sys.exit(1)
@@ -108,7 +111,11 @@ nakpanel_require_platform() {
     provider="${requested}"
   fi
   nakpanel_select_php_provider "${provider}" || return 1
-  nakpanel_check_platform_state /etc/nakpanel/platform.json || return 1
+  local recorded
+  recorded="$(nakpanel_check_platform_state /etc/nakpanel/platform.json)" || return 1
+  if [[ -n "$recorded" ]]; then
+    read -r -a NAKPANEL_HOSTING_PHP_VERSIONS <<<"$recorded"
+  fi
   local binaries=0 database=0 observed
   if [[ "${NAKPANEL_OS_VERSION}" == 26.04 && ! -e /etc/nakpanel/platform.json ]]; then
     if [[ -e /usr/local/bin/nakpanel-panel || -e /usr/local/bin/nakpanel-agent || -e /usr/local/bin/panelctl ]]; then binaries=1; fi

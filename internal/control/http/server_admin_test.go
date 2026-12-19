@@ -313,6 +313,10 @@ func TestManagedServiceActionUsesOnlyRegistryIdentifiers(t *testing.T) {
 	for _, form := range []url.Values{
 		{"service_id": {"../../nginx.service"}, "action": {"restart"}},
 		{"service_id": {"web"}, "action": {"daemon-reload"}},
+		{"service_id": {"php-8.6"}, "action": {"disable_redis"}},
+		{"service_id": {"php-8.6"}, "action": {"enable_apcu"}, "package": {"php8.6-other"}},
+		{"service_id": {"php-8.7"}, "action": {"disable_apcu"}},
+		{"service_id": {"web"}, "action": {"disable_apcu"}},
 		{"service_id": {"web"}, "action": {"reload"}, "unit": {"nginx.service"}},
 		{"service_id": {"web"}, "action": {"reload"}, "command": {"sh -c id"}},
 	} {
@@ -338,8 +342,12 @@ func TestServiceRestartAndStopRequireRecentPasswordReauthentication(t *testing.T
 
 	var req *http.Request
 	var rec *httptest.ResponseRecorder
-	for _, action := range []string{"restart", "stop"} {
-		form := url.Values{"service_id": {"web"}, "action": {action}}
+	for _, action := range []string{"restart", "stop", "enable_apcu", "disable_apcu"} {
+		service := "web"
+		if strings.HasSuffix(action, "_apcu") {
+			service = "php-8.6"
+		}
+		form := url.Values{"service_id": {service}, "action": {action}}
 		req = httptest.NewRequest(http.MethodPost, "https://panel.test/tools-settings/services/action", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		addAuthenticatedCookie(req, cookie)

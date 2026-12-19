@@ -160,6 +160,7 @@ func completeRuntimeProbe(versions ...string) *fakeRuntimeCapabilityProbe {
 		probe.paths["php-fpm"+version] = fpm
 		probe.outputs[runtimeCommandKey(php, "-r", `echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;`)] = []byte(version)
 		probe.outputs[runtimeCommandKey(php, "-m")] = []byte(extensions)
+		probe.outputs[runtimeCommandKey(fpm, "-m")] = []byte(extensions)
 		probe.outputs[runtimeCommandKey(fpm, "-v")] = []byte("PHP " + version + ".12 (fpm-fcgi)\n")
 		probe.outputs[runtimeCommandKey(fpm, "-t", "-y")] = nil
 	}

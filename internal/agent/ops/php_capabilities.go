@@ -36,6 +36,7 @@ var supportedPHPRuntimes = []struct {
 	version string
 	status  types.PHPSupportStatus
 }{
+	{version: "8.6", status: types.PHPSupportActive},
 	{version: "8.5", status: types.PHPSupportActive},
 	{version: "8.4", status: types.PHPSupportActive},
 	{version: "8.3", status: types.PHPSupportSecuritySupported},
@@ -191,12 +192,22 @@ func probePHPRuntimeWithResolver(ctx context.Context, probe RuntimeCapabilityPro
 		runtime.FPMPath = fpmPath
 		runtime.FPMAvailable = true
 		if validatePHPFPMVersion(ctx, probe, fpmPath, version, &runtime.ValidationErrors) {
+			loaded, err := loadedPHPExtensions(ctx, probe, fpmPath)
+			if err != nil {
+				runtime.ValidationErrors = append(runtime.ValidationErrors, "PHP-FPM: "+err.Error())
+			} else {
+				runtime.FPMExtensions = loaded
+				runtime.MissingFPMExtensions = missingPHPExtensions(loaded)
+				for _, name := range runtime.MissingFPMExtensions {
+					runtime.ValidationErrors = append(runtime.ValidationErrors, "required PHP-FPM extension "+name+" is unavailable")
+				}
+			}
 			runtime.FPMConfigValid, fpmHealthy = validateIsolatedFPMRuntime(ctx, probe, fpmPath, &runtime.ValidationErrors)
 		}
 	}
 
 	runtime.Ready = runtime.CLIAvailable && runtime.FPMAvailable && runtime.FPMConfigValid &&
-		fpmHealthy && runtime.OPcacheAvailable && len(runtime.MissingExtensions) == 0
+		fpmHealthy && len(runtime.FPMExtensions) > 0 && len(runtime.MissingFPMExtensions) == 0 && runtime.OPcacheAvailable && len(runtime.MissingExtensions) == 0
 	return runtime, true
 }
 

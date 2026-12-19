@@ -36,6 +36,11 @@ def allowed(policy, codename, provider="native", package=""):
                 and url.scheme == "https" and host == "packages.sury.org"
                 and url.path.rstrip("/") == "/php"
                 and re.fullmatch(r"php(?:-common|8\.[345]-[a-z0-9]+)", package))
+        if package.startswith("php8.6-"):
+            if (provider == "sury" and repository[1].rstrip("/") == "https://packages.sury.org/php"
+                    and repository[2] == "resolute/main" and re.fullmatch(r"php8\.6-[a-z0-9]+", package)):
+                return True
+            continue
         if ubuntu or sury:
             return True
     return False

@@ -7,6 +7,8 @@ test('service controls follow state and use only supported commands',()=>{
  assert.deepEqual(serviceActions({...running,active_state:'inactive'}),['start']);
  assert.deepEqual(serviceActions({...running,available:false}),[]);
  assert.deepEqual(serviceActions({...running,id:'php-8.2'}),[]);
+ assert.deepEqual(serviceActions({...running,id:'php-8.6'}),['reload','restart','stop']);
+ assert.deepEqual(serviceActions({...running,id:'php-8.7'}),[]);
 });
 test('progress names real stages and keeps failed commands distinct from service health',()=>{
  assert.deepEqual(serviceProgress({action:'restart',status:'running',stage:'verifying'}),{busy:true,label:'Verifying',tone:'run'});

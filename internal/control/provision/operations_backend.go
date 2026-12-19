@@ -195,7 +195,11 @@ func (m *OperationsManager) probeOperation(ctx context.Context, i operations.Iss
 		if err != nil {
 			return r, errors.New("hosting runtime validation is unavailable")
 		}
-		for _, required := range []string{"8.3", "8.4", "8.5"} {
+		requiredVersions := []string{"8.3", "8.4", "8.5"}
+		if in.PHPVersion == "8.6" {
+			requiredVersions = append(requiredVersions, in.PHPVersion)
+		}
+		for _, required := range requiredVersions {
 			ready := false
 			for _, runtime := range capabilities.PHPRuntimes {
 				if runtime.Version == required {

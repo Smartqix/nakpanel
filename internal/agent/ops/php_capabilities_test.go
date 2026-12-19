@@ -44,6 +44,9 @@ func TestProbePHPRuntimesConcurrentPreservesOrder(t *testing.T) {
 	// Reject FPM at its version check so this unit test needs no host sockets.
 	var wantRuntimes []types.PHPRuntimeCapability
 	for _, supported := range supportedPHPRuntimes {
+		if supported.version == "8.6" {
+			continue
+		}
 		fpm := probe.paths["php-fpm"+supported.version]
 		probe.outputs[runtimeCommandKey(fpm, "-v")] = []byte("PHP 7.4.33 (fpm-fcgi)\n")
 		runtime, _ := probePHPRuntime(context.Background(), probe.fakeRuntimeCapabilityProbe, supported.version, supported.status)
@@ -58,7 +61,7 @@ func TestProbePHPRuntimesConcurrentPreservesOrder(t *testing.T) {
 		defer close(done)
 		runtimes, ready = probePHPRuntimes(ctx, probe)
 	}()
-	for range supportedPHPRuntimes {
+	for range wantRuntimes {
 		select {
 		case <-probe.started:
 		case <-ctx.Done():
