@@ -22,7 +22,7 @@ nakpanel_prepare_stalwart_artifact() {
     chmod 0700 "${NAKPANEL_STALWART_STAGE}" || return 1
     python3 "${here}/stalwart_artifact.py" stage "${NAKPANEL_STALWART_STAGE}" || return 1
     url="$(python3 "${here}/stalwart_artifact.py" url "${architecture}")" || return 1
-    curl --proto '=https' --tlsv1.2 -fsSL --retry 3 "${url}" -o "${NAKPANEL_STALWART_STAGE}/stalwart-mail.tar.gz" || return 1
+    curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 300 --speed-limit 1024 --speed-time 45 --retry 3 --retry-delay 2 --retry-max-time 600 --proto-redir '=https' "${url}" -o "${NAKPANEL_STALWART_STAGE}/stalwart-mail.tar.gz" || return 1
   fi
   # An inherited or reused stage is always checked again; never redownload over
   # invalid supplied bytes or treat an environment path as proof of verification.

@@ -40,8 +40,8 @@ nakpanel_prepare_roundcube_artifact() {
   signature="${archive}.asc"
   base="https://github.com/roundcube/roundcubemail/releases/download/${NAKPANEL_ROUNDCUBE_VERSION}/roundcubemail-${NAKPANEL_ROUNDCUBE_VERSION}-complete.tar.gz"
   if [[ ! -s "${archive}" || ! -s "${signature}" ]]; then
-    curl -fSL --retry 3 --proto '=https' "${base}" -o "${archive}"
-    curl -fSL --retry 3 --proto '=https' "${base}.asc" -o "${signature}"
+    curl -fSL --connect-timeout 15 --max-time 300 --speed-limit 1024 --speed-time 45 --retry 3 --retry-delay 2 --retry-max-time 600 --proto-redir '=https' --proto '=https' "${base}" -o "${archive}"
+    curl -fSL --connect-timeout 15 --max-time 300 --speed-limit 1024 --speed-time 45 --retry 3 --retry-delay 2 --retry-max-time 600 --proto-redir '=https' --proto '=https' "${base}.asc" -o "${signature}"
   fi
   nakpanel_verify_roundcube_release "${archive}" "${signature}" || return 1
   export NAKPANEL_ROUNDCUBE_STAGE

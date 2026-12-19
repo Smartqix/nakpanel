@@ -24,7 +24,7 @@ install -d -m 0755 /opt/nakpanel-database-manager
 install -d -o root -g nakpanel-dbmgr -m 0750 /etc/nakpanel-database-manager
 install -d -o nakpanel-dbmgr -g nakpanel-dbmgr -m 0700 /var/lib/nakpanel-database-manager/{grants,tmp}
 ARCHIVE="phpMyAdmin-${VERSION}-all-languages.tar.xz"
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "https://files.phpmyadmin.net/phpMyAdmin/${VERSION}/${ARCHIVE}" -o "$WORK/$ARCHIVE"
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 --speed-limit 1024 --speed-time 45 --retry 3 --retry-delay 2 --retry-max-time 600 --proto-redir '=https' "https://files.phpmyadmin.net/phpMyAdmin/${VERSION}/${ARCHIVE}" -o "$WORK/$ARCHIVE"
 printf '%s  %s\n' "$SHA256" "$WORK/$ARCHIVE" | sha256sum --check --status
 tar -xJf "$WORK/$ARCHIVE" -C "$WORK" --no-same-owner
 SOURCE="$WORK/phpMyAdmin-${VERSION}-all-languages"
