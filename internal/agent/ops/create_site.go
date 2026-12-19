@@ -1483,12 +1483,6 @@ func (m *LinuxDiskQuotaManager) ApplyUserQuota(ctx context.Context, username, pa
 	return nil
 }
 
-// Keep newly allocated tenant identities clear of distribution system IDs.
-const (
-	tenantSystemIDMin = 10000
-	tenantSystemIDMax = 59999
-)
-
 type LinuxUserManagerOptions struct {
 	HomeRoot  string
 	MarkerDir string
@@ -1543,10 +1537,10 @@ func (m *LinuxUserManager) EnsureUser(ctx context.Context, username string) erro
 		"useradd",
 		"--system",
 		"--user-group",
-		"-K", "SYS_UID_MIN="+strconv.Itoa(tenantSystemIDMin),
-		"-K", "SYS_UID_MAX="+strconv.Itoa(tenantSystemIDMax),
-		"-K", "SYS_GID_MIN="+strconv.Itoa(tenantSystemIDMin),
-		"-K", "SYS_GID_MAX="+strconv.Itoa(tenantSystemIDMax),
+		"-K", "SYS_UID_MIN="+strconv.Itoa(site.TenantSystemIDMin),
+		"-K", "SYS_UID_MAX="+strconv.Itoa(site.TenantSystemIDMax),
+		"-K", "SYS_GID_MIN="+strconv.Itoa(site.TenantSystemIDMin),
+		"-K", "SYS_GID_MAX="+strconv.Itoa(site.TenantSystemIDMax),
 		"--home-dir", filepath.Join(m.homeRoot, username),
 		"--create-home",
 		"--shell", "/usr/sbin/nologin",
@@ -1566,9 +1560,9 @@ func (m *LinuxUserManager) EnsureUser(ctx context.Context, username string) erro
 		return err
 	}
 	gid, gidErr := strconv.Atoi(strings.Split(strings.TrimSpace(string(out)), ":")[3])
-	if uid < tenantSystemIDMin || uid > tenantSystemIDMax || gidErr != nil || gid < tenantSystemIDMin || gid > tenantSystemIDMax {
+	if uid < site.TenantSystemIDMin || uid > site.TenantSystemIDMax || gidErr != nil || gid < site.TenantSystemIDMin || gid > site.TenantSystemIDMax {
 		_, _ = m.runner.Run(ctx, "userdel", "--remove", username)
-		return fmt.Errorf("new account %q has UID/GID outside dedicated tenant range %d-%d", username, tenantSystemIDMin, tenantSystemIDMax)
+		return fmt.Errorf("new account %q has UID/GID outside dedicated tenant range %d-%d", username, site.TenantSystemIDMin, site.TenantSystemIDMax)
 	}
 	if err := m.writeMarker(username, uid, home, true); err != nil {
 		_, _ = m.runner.Run(ctx, "userdel", "--remove", username)
