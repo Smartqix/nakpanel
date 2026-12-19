@@ -156,11 +156,28 @@ func (s *SiteRemovalSharedServices) Converge(ctx context.Context, operation type
 	if err := controlquota.ConvergeRemovalAccess(ctx, s.db, s.agent, operation.SubscriptionID); err != nil {
 		return result, err
 	}
-	if err := s.mail.Work(ctx, &river.Job[controlquota.ConfigureMailArgs]{Args: controlquota.NewConfigureMailArgs()}); err != nil {
+	if err := reconcileSurvivingMail(ctx, func(ctx context.Context) error {
+		return s.mail.Work(ctx, &river.Job[controlquota.ConfigureMailArgs]{Args: controlquota.NewConfigureMailArgs()})
+	}); err != nil {
 		return result, err
 	}
 	result.Checkpoints = append(result.Checkpoints, "surviving-access", "surviving-mail")
 	return result, nil
+}
+
+// A parallel mail job can update the same domain between inspection and
+// acknowledgement. Reload current mail intent without repeating site teardown.
+// Permanent failures and sustained contention require an explicit retry.
+func reconcileSurvivingMail(ctx context.Context, apply func(context.Context) error) error {
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := apply(ctx)
+		if err != errMailIntentChanged || attempt == 2 {
+			return err
+		}
+	}
 }
 
 // Kept records and unrelated rows never acquire a broader deletion scope.

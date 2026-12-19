@@ -243,7 +243,10 @@ func TestPHPRuntimeToolsAreProviderOnlyAndScoped(t *testing.T) {
 	if rec.Code != http.StatusOK || service.called != "capabilities" {
 		t.Fatalf("admin PHP tools = %d call=%q", rec.Code, service.called)
 	}
-	for _, want := range []string{"PHP Runtime Inventory", "PHP 8.4", "FPM 8.4.29", "Recommended for new hosting plans", "Check for package updates", "/usr/bin/php8.4", "Composer 2.8.11", "WP-CLI 2.12.0", "mysqli"} {
+	if strings.Contains(rec.Body.String(), "is the default for new sites") {
+		t.Fatal("PHP inventory must respect the plan-specific default")
+	}
+	for _, want := range []string{"PHP Runtime Inventory", "Each plan sets its own default PHP version", "PHP 8.4", "FPM 8.4.29", "Recommended for new hosting plans", "Check for package updates", "/usr/bin/php8.4", "Composer 2.8.11", "WP-CLI 2.12.0", "mysqli"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Fatalf("runtime inventory missing %q: %s", want, rec.Body.String())
 		}

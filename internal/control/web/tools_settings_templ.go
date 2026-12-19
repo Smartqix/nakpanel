@@ -236,7 +236,7 @@ func phpRuntimeInventory(view WorkspaceView) templ.Component {
 			templ_7745c5c3_Var6 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">PHP Runtime Inventory</h1><p>Each plan sets its own default PHP version. <a href=\"/tools-settings/updates\">Check for package updates</a></p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">PHP Runtime Inventory</h1><p>Each plan sets its own default PHP version. <a class=\"np-php-update-link\" href=\"/tools-settings/updates\">Check for package updates</a></p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1005,7 +1005,7 @@ func phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) templ.Compo
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "</dd><small>WordPress administration</small></div></dl></section><p class=\"np-muted\">PHP 8.4 is the default for new sites. PHP 8.3 supports migrated sites while security support lasts. Each runtime must pass CLI, FPM, extension, OPcache and isolated pool checks.</p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "</dd><small>WordPress administration</small></div></dl></section><p class=\"np-muted\">Each runtime must pass CLI, FPM, extension, OPcache and isolated pool checks. PHP 8.3 receives security fixes only.</p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

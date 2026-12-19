@@ -331,3 +331,39 @@ func TestSiteRemovalDrainDeletesOnlyCancelledPrivateTLSStaging(t *testing.T) {
 		t.Fatal("sibling key staging changed", err)
 	}
 }
+
+func TestRemovalRefreshesOnlyStaleMailIntent(t *testing.T) {
+	permanent := errors.New("mail service unavailable")
+	for _, tc := range []struct {
+		name              string
+		first, next, want error
+		calls             int
+	}{
+		{"stable", nil, nil, nil, 1},
+		{"parallel edit", errMailIntentChanged, nil, nil, 2},
+		{"continued edits", errMailIntentChanged, errMailIntentChanged, errMailIntentChanged, 3},
+		{"permanent", permanent, nil, permanent, 1},
+		{"failed refresh", errMailIntentChanged, permanent, permanent, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			err := reconcileSurvivingMail(context.Background(), func(context.Context) error {
+				calls++
+				if calls == 1 {
+					return tc.first
+				}
+				return tc.next
+			})
+			if err != tc.want || calls != tc.calls {
+				t.Fatalf("calls=%d error=%v", calls, err)
+			}
+		})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	err := reconcileSurvivingMail(ctx, func(context.Context) error { calls++; cancel(); return errMailIntentChanged })
+	if calls != 1 || err != context.Canceled {
+		t.Fatalf("canceled retry calls=%d error=%v", calls, err)
+	}
+}

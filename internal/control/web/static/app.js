@@ -1859,7 +1859,12 @@
     setUpdateText("[data-np-update-standard]", String(Number(state.normal_count || 0)));
     setUpdateText("[data-np-update-reboot]", state.reboot_required ? "Required" : "Not required");
     setUpdateText("[data-np-update-freshness]", repositoryFresh ? "Current" : "Stale");
-    setUpdateText("[data-np-update-checked]", lastRefresh && !isNaN(lastRefresh.getTime()) ? ("Refreshed " + lastRefresh.toLocaleString()) : "Refresh time unavailable");
+    var checked = state.checked_at ? new Date(state.checked_at) : null;
+    var times = [];
+    if (checked && !isNaN(checked.getTime())) times.push("Inventory checked " + checked.toLocaleString());
+    times.push(lastRefresh && lastRefresh.getFullYear() > 1 ? "Repository data from " + lastRefresh.toLocaleString() : "Repository date unavailable");
+    setUpdateText("[data-np-update-checked]", times.join(" · "));
+    each("[data-np-update-list]", document, function (node) { node.hidden = !packages.length; });
     var eligible = packages.filter(function (item) { return item.name && !item.held && !item.maintenance; });
     target.dataset.eligible = String(eligible.length);
     var approval = document.querySelector("[data-np-update-approval]");
@@ -1867,7 +1872,7 @@
     if (summary) {
       summary.textContent = eligible.length
         ? eligible.length + " eligible · " + (packages.length - eligible.length) + " excluded. Simulation covers all eligible packages."
-        : packages.length ? "No packages can be installed through this form." : "No package updates available.";
+        : packages.length ? "No packages can be installed through this form." : repositoryFresh ? "No package updates available." : "Refresh the server’s repository data to check for updates.";
       if (state.automatic_policy && state.automatic_policy !== "unknown") summary.textContent += " Automatic policy " + state.automatic_policy + ".";
     }
     target.replaceChildren();
@@ -1916,14 +1921,6 @@
       row.appendChild(classCell);
       target.appendChild(row);
     });
-    if (!target.children.length) {
-      var row = document.createElement("tr");
-      var cell = document.createElement("td");
-      cell.colSpan = 5;
-      cell.textContent = "No available package updates were reported.";
-      row.appendChild(cell);
-      target.appendChild(row);
-    }
     var operation = document.querySelector("[data-np-update-operation]");
     if (dryRun && operation) {
       operation.hidden = false;
@@ -2034,7 +2031,7 @@
         if (!dryRun) {
           target.dataset.eligible = "0";
           target.replaceChildren();
-          each("[data-np-update-php], [data-np-update-approval]", document, function (node) { node.hidden = true; });
+          each("[data-np-update-php], [data-np-update-approval], [data-np-update-list]", document, function (node) { node.hidden = true; });
           each("[data-np-update-security], [data-np-update-standard], [data-np-update-reboot], [data-np-update-freshness]", document, function (node) { node.textContent = "—"; });
           each("[data-np-update-summary], [data-np-update-checked]", document, function (node) { node.textContent = "Refresh the inventory to try again."; });
           filterServerUpdates();

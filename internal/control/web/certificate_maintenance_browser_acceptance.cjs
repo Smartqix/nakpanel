@@ -76,6 +76,16 @@ assert.equal(base.hostname, '127.0.0.1');
    assert.ok(await page.locator('[data-np-update-approval]').isHidden());
    assert.equal(await page.locator('input[name="package_names"]:enabled').count(),0);
    assert.ok(await page.locator('[data-np-update-dry-run]').isDisabled());
+   await page.route('**/tools-settings/updates/inventory',route=>route.fulfill({json:{ok:true,updates:{
+    checked_at:new Date().toISOString(),last_refresh_at:new Date(Date.now()-3600000).toISOString(),packages:[]
+   }}}),{times:1});
+   await page.locator('[data-np-update-refresh]').click();
+   await page.getByText('No package updates available.',{exact:true}).waitFor();
+   assert.match(await page.locator('[data-np-update-checked]').innerText(), /Inventory checked .*Repository data from /);
+   assert.ok(await page.locator('[data-np-update-filter]').isHidden());
+   assert.ok(await page.locator('[data-np-update-php]').isHidden());
+   await page.locator('[data-np-update-refresh]').click();
+   await page.locator('[data-np-update-filter]').waitFor();
    await page.route('**/tools-settings/updates/inventory',route=>route.fulfill({status:503,json:{ok:false,error:'Inventory unavailable'}}));
    await page.locator('[data-np-update-refresh]').click();
    await page.getByText('Inventory unavailable',{exact:true}).waitFor();

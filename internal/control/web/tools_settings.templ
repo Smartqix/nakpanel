@@ -60,7 +60,7 @@ templ phpRuntimeInventory(view WorkspaceView) {
 	<div class="np-settings-focus-head">
 		<div>
 			<h1 id="settings-focus-title">PHP Runtime Inventory</h1>
-			<p>Each plan sets its own default PHP version. <a href="/tools-settings/updates">Check for package updates</a></p>
+			<p>Each plan sets its own default PHP version. <a class="np-php-update-link" href="/tools-settings/updates">Check for package updates</a></p>
 		</div>
 		if view.PHPRuntimeInventory != nil {
 			if len(view.PHPRuntimeInventory.PHPVersions) > 0 {
@@ -180,7 +180,7 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 				<div><dt>WP-CLI</dt><dd>{ phpToolStatus(inventory.WPCLIAvailable,"WP-CLI "+inventory.WPCLIVersion) }</dd><small>WordPress administration</small></div>
 			</dl>
 		</section>
-		<p class="np-muted">PHP 8.4 is the default for new sites. PHP 8.3 supports migrated sites while security support lasts. Each runtime must pass CLI, FPM, extension, OPcache and isolated pool checks.</p>
+		<p class="np-muted">Each runtime must pass CLI, FPM, extension, OPcache and isolated pool checks. PHP 8.3 receives security fixes only.</p>
 	</div>
 }
 

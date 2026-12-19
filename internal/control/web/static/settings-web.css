@@ -55,6 +55,7 @@
   .np-extension-matrix thead { background: var(--np-surface-2); }
 
   /* Keep every version and its health visible while the checks are folded. */
+  .np-php-update-link { color: var(--np-primary-ink); text-decoration: underline; text-underline-offset: 3px; }
   .np-php-runtime-list { gap: 8px; }
   .np-php-runtime > summary {
     align-items: center;
