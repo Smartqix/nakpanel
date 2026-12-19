@@ -184,6 +184,17 @@ test('changing subscription resets an unavailable PHP version and gates DNS, mai
   assert.equal(php.options[1].disabled, true);
   assert.equal(php.options[2].hidden, false);
   assert.equal(submit.disabled, false);
+  php.dataset = {npMigrationPhp: '8.4'};
+  context.updateV2CreateGate(form);
+  assert.equal(submit.disabled, true);
+  assert.match(gate.textContent, /PHP 8\.4 is unavailable/);
+  selected.dataset.phpVersions = '8.4,8.5';
+  context.updateV2CreateGate(form);
+  assert.equal(php.value, '8.4');
+  assert.equal(submit.disabled, false);
+  php.value = '8.5';
+  context.updateV2CreateGate(form);
+  assert.equal(php.value, '8.5');
   for (const [type, message] of [['dns', /DNS/], ['mail', /Mailboxes/], ['alias', /alias slots/]]) {
     kind.value = type;
     if (type === 'alias') fields['[data-np-alias-target]'] = {options: [{value: 'demo.test', dataset: {subscription: '12'}}]};

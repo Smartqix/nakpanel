@@ -3264,7 +3264,15 @@
       Array.from(php.options).forEach(function (option) {
         if (option.value) option.disabled = option.hidden = !allowed.includes(option.value);
       });
+      var requested = php.dataset && php.dataset.npMigrationPhp;
       if (!allowed.includes(current)) php.value = '';
+      if (requested && !php.value) {
+        if (allowed.includes(requested)) php.value = requested;
+        if (!php.value && !blocked) {
+          blocked = true;
+          message = 'PHP ' + requested + ' is unavailable here. Choose a compatible subscription or explicitly select another PHP version.';
+        }
+      }
       php.options[0].textContent = selected.dataset.defaultVersion ? 'Subscription default (' + selected.dataset.defaultVersion + ')' : 'Subscription default';
     }
     var alias = form.querySelector("[data-np-alias-target]");
@@ -4545,6 +4553,7 @@
 
   document.addEventListener("change", function (event) {
     if (event.target.matches('[data-np-create-site-form] select[name="subscription_id"]')) updateCreateGate(event.target.closest("form"));
+    if (event.target.matches('[data-np-creation-php][data-np-migration-php]')) updateV2CreateGate(event.target.closest("form"));
     if (event.target.matches('[data-np-v2-create-site-form] select[name="subscription_id"]')) updateV2CreateGate(event.target.closest("form"));
     if (event.target.matches('input[name="customer_mode"], [data-np-create-first-site], [data-np-onboarding-plan], [data-np-onboarding-login-toggle], [data-np-onboarding-ssl], [data-np-onboarding-php], [data-np-customer-select]')) {
       if (event.target.matches("[data-np-onboarding-ssl]") && event.target.dataset) {

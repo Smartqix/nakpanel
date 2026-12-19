@@ -29,12 +29,16 @@ func (s *SQLStore) mailboxRulesTx(ctx context.Context, tx *sql.Tx, subscription,
 	if err != nil || !p.Permissions.Mail || !p.Mail.Enabled || p.Resources.MaxMailboxes == 0 {
 		return item, mailrules.ErrUnavailable
 	}
+	// Domain mutations already serialize on the subscription advisory lock
+	// held above. The convergence worker takes a domain row lock before its
+	// account guard can get that advisory lock. Locking d here would invert
+	// the order and deadlock when editing rules during mail configuration.
 	var raw []byte
 	err = tx.QueryRowContext(ctx, `SELECT lower(m.local_part)||'@'||d.domain,m.password_hash,m.autoresponder
  FROM mailboxes m JOIN mail_domains d ON d.id=m.mail_domain_id
  JOIN sites s ON s.id=d.site_id AND s.subscription_id=d.subscription_id AND s.domain=d.domain
  WHERE d.subscription_id=$1 AND s.id=$2 AND m.id=$3 AND m.enabled AND d.enabled AND d.effective_enabled
- AND NOT d.delete_requested AND s.removal_state='none' FOR UPDATE OF m,d`, subscription, site, box).Scan(&item.address, &item.hash, &raw)
+ AND NOT d.delete_requested AND s.removal_state='none' FOR UPDATE OF m`, subscription, site, box).Scan(&item.address, &item.hash, &raw)
 	if err != nil || json.Unmarshal(raw, &item.Record) != nil {
 		return item, mailrules.ErrUnavailable
 	}

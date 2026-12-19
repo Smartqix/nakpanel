@@ -69,7 +69,11 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 					} else if view.SiteCreateKind!="wordpress" {
 						<label class="np-v2-create-field">
 							PHP version
-							<select name="php_version" data-np-creation-php>
+							<select name="php_version" data-np-creation-php
+                                if view.SiteCreateError=="" && view.SiteCreatePHP!="" {
+                                    data-np-migration-php={ view.SiteCreatePHP }
+                                }
+                            >
 								<option value="">Subscription default</option>
 								for _,version:=range subscriptionPHPVersions(subscriptions,capabilities) {
 									<option value={ version } selected?={ version==view.SiteCreatePHP }>{ version }</option>

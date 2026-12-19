@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/mailrules"
 )
@@ -74,5 +75,33 @@ func TestMailboxRulesOwnershipPolicyAndRecovery(t *testing.T) {
 	}
 	if err := f.store.DeleteMailbox(ctx, 1, box); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMailboxRulesDoNotLockConvergingDomain(t *testing.T) {
+	f := newSubdomainMailFixture(t)
+	id := f.enable(t, 1, f.child)
+	box := f.mailbox(t, 1, id)
+	if _, err := f.db.Exec("UPDATE mail_domains SET effective_enabled=true,convergence_status='in_sync' WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	// A convergence UPDATE locks the domain before the mutation gate trigger
+	// takes the subscription advisory lock. Simulate the point before that trigger.
+	worker, err := f.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Rollback()
+	if _, err = worker.Exec("SELECT id FROM mail_domains WHERE id=$1 FOR NO KEY UPDATE", id); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := f.store.ReadMailboxRules(ctx, 1, f.child, box); err != nil {
+		t.Fatal("rule lookup waited on the domain worker", err)
+	}
+	err = f.store.updateMailboxRules(ctx, 1, f.child, box, 0, "subdomain-mail-fixture-password", mailrules.Settings{Forward: "test@shop.example.test"}, func(context.Context, int64, string, string, mailrules.Settings) error { return nil })
+	if err != nil {
+		t.Fatal("rule change waited on the domain worker", err)
 	}
 }
