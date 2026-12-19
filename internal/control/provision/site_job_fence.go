@@ -98,7 +98,7 @@ func removalFenceQuery(kind string, args removalFenceArgs) (string, any) {
 	switch kind {
 	case "mail_import":
 		return `SELECT site.removal_state,site.created_at FROM mail_imports i JOIN mailboxes mb ON mb.id=i.mailbox_id JOIN mail_domains md ON md.id=mb.mail_domain_id JOIN sites site ON site.id=md.site_id WHERE i.id=$1`, args.ImportID
-	case "create_site", "issue_cert", "install_custom_cert", "set_hosting_state", "generate_web_statistics", "maintenance_prune_site_backups":
+	case "scan_site_malware", "create_site", "issue_cert", "install_custom_cert", "set_hosting_state", "generate_web_statistics", "maintenance_prune_site_backups":
 		return fenceSiteQuery, args.SiteID
 	case "create_backup", "restore_backup":
 		if args.SiteID > 0 {

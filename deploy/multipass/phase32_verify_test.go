@@ -88,7 +88,7 @@ func TestPhase32DocumentationMatchesToolkitBoundary(t *testing.T) {
 		},
 		"../../docs/FEATURES.md": {
 			"domain-scoped WordPress Toolkit", "guided installation", "backup-gated",
-			"stops short of cloning, staging", "update policies, multisite orchestration",
+			"WordPress components,", "staging and Laravel workflows", "HOSTING_PHASE_11_TOOLKITS.md",
 		},
 		"../../docs/VERIFICATION.md": {
 			"Phase 32 remains directly", "requires a completed backup", "per-subscription site",

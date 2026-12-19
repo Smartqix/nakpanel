@@ -487,7 +487,7 @@ func TestPhase30DocumentationMatchesProvenProductBoundary(t *testing.T) {
 		},
 		"../../docs/FEATURES.md": {
 			"PHP 8.3, 8.4, and 8.5", "Classic PHP", "Managed PHP", "WordPress 7.1 compatibility",
-			"domain-scoped WordPress Toolkit", "does not offer Node.js or Python applications",
+			"domain-scoped WordPress Toolkit", "[native apps](HOSTING_PHASE_9.md) for optional",
 		},
 		"../../docs/VERIFICATION.md": {
 			"Phase 30", "detailed PHP runtime inventory", "Classic WordPress 7.1", "Managed PHP release/worker behavior",
