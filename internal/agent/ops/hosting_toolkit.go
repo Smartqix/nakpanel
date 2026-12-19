@@ -646,6 +646,19 @@ func (p *HostingToolkitProvisioner) RunStagingOperation(ctx context.Context, req
 		if resolveErr != nil || !site.PathWithinDir(accountRoot, resolved) {
 			return types.RunStagingOperationResult{}, fmt.Errorf("staging root %q is missing or unsafe", root)
 		}
+		// Refuse aliases to private files before changing either databases
+		// or the destination. A link could bypass the filename exclusions.
+		if err := filepath.Walk(resolved, func(_ string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return validateStagingEntry(info)
+		}); err != nil {
+			return types.RunStagingOperationResult{}, err
+		}
 		roots = append(roots, resolved)
 	}
 	source, target := roots[0], roots[1]
@@ -712,12 +725,23 @@ func (p *HostingToolkitProvisioner) RunStagingOperation(ctx context.Context, req
 		}
 		databaseSnapshots = append(databaseSnapshots, databaseSnapshot)
 	}
+	restoreAccess := func(ctx context.Context) error {
+		// Preserve the nginx group on existing files and apply the standard
+		// hosted tree permissions to new files and restored snapshots.
+		if err := NewLinuxOwnershipManager(p.runner).ChownRecursive(ctx, target, req.Username); err != nil {
+			return fmt.Errorf("restore staging ownership: %w", err)
+		}
+		if err := secureHostedDocumentTree(target); err != nil {
+			return fmt.Errorf("restore staging web access: %w", err)
+		}
+		return nil
+	}
 	rollback := func(cause error) (types.RunStagingOperationResult, error) {
 		var rollbackErrors []error
 		if restoreErr := restoreMigrationSnapshot(snapshot, target, req.TargetSiteID); restoreErr != nil {
 			rollbackErrors = append(rollbackErrors, restoreErr)
-		} else if _, ownerErr := p.runner.Run(context.Background(), "chown", "-h", "-R", req.Username+":"+req.Username, target); ownerErr != nil {
-			rollbackErrors = append(rollbackErrors, errors.New("could not restore staging file ownership"))
+		} else if ownerErr := restoreAccess(context.Background()); ownerErr != nil {
+			rollbackErrors = append(rollbackErrors, ownerErr)
 		}
 		for index, database := range req.Databases {
 			if index < len(databaseSnapshots) {
@@ -736,8 +760,8 @@ func (p *HostingToolkitProvisioner) RunStagingOperation(ctx context.Context, req
 	if err := copySelectedTree(source, target, skipStagingFile); err != nil {
 		return rollback(err)
 	}
-	if output, err := p.runner.Run(ctx, "chown", "-h", "-R", req.Username+":"+req.Username, target); err != nil {
-		return rollback(fmt.Errorf("restore staging ownership: %w: %s", err, strings.TrimSpace(string(output))))
+	if err := restoreAccess(ctx); err != nil {
+		return rollback(err)
 	}
 	if req.WordPress != nil {
 		if err := p.rewriteStagedWordPress(ctx, target, req); err != nil {
@@ -749,6 +773,17 @@ func (p *HostingToolkitProvisioner) RunStagingOperation(ctx context.Context, req
 		return rollback(err)
 	}
 	return types.RunStagingOperationResult{SnapshotPath: snapshot, DatabaseSnapshots: databaseSnapshots, CopiedBytes: max(after-before, 0), Changed: true}, nil
+}
+
+func validateStagingEntry(info os.FileInfo) error {
+	if info.IsDir() {
+		return nil
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !info.Mode().IsRegular() || !ok || stat.Nlink != 1 {
+		return errors.New("staging requires regular files without symbolic or hard links")
+	}
+	return nil
 }
 
 func addStagingCapacity(parts ...int64) (int64, error) {

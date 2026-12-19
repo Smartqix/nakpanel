@@ -84,6 +84,13 @@ func TestRunStagingOperationCopiesFilesAndCreatesRollbackPoint(t *testing.T) {
 	if string(got) != "source" {
 		t.Fatalf("target content = %q", got)
 	}
+	resolved, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(runner.calls, "chown -h -R -- siteusr "+resolved) {
+		t.Fatalf("staging reset the published tree's nginx group: %v", runner.calls)
+	}
 }
 
 func TestRunStagingOperationRetryUsesDistinctRollbackPoint(t *testing.T) {
@@ -152,8 +159,9 @@ func TestRunStagingOperationRollsFilesBackAfterFailure(t *testing.T) {
 	}
 	_ = os.WriteFile(filepath.Join(source, "index.txt"), []byte("new"), 0o640)
 	_ = os.WriteFile(filepath.Join(target, "index.txt"), []byte("original"), 0o640)
+	runner := &toolkitRunner{failName: "chown"}
 	provisioner := NewHostingToolkitProvisioner(HostingToolkitOptions{
-		HomeRoot: home, StagingRoot: t.TempDir(), Runner: &toolkitRunner{failName: "chown"},
+		HomeRoot: home, StagingRoot: t.TempDir(), Runner: runner,
 	})
 	_, err := provisioner.RunStagingOperation(context.Background(), types.RunStagingOperationReq{
 		OperationID: 2, SourceSiteID: 10, TargetSiteID: 20, Username: "siteusr",
@@ -168,6 +176,66 @@ func TestRunStagingOperationRollsFilesBackAfterFailure(t *testing.T) {
 	}
 	if string(got) != "original" {
 		t.Fatalf("rollback content = %q", got)
+	}
+	resolved, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "chown -h -R -- siteusr " + resolved
+	if !slices.Equal(runner.calls, []string{want, want}) {
+		t.Fatalf("expected owner-only reconciliation after copy and rollback: %v", runner.calls)
+	}
+}
+
+func TestStagingPrivateFilesStayOwnerOnly(t *testing.T) {
+	for _, name := range []string{"wp-config.php", ".env", ".env.local", "nested/.env", "nested/.git/config"} {
+		if !privateHostedFile(filepath.Join("/home/user/domains/site.test/public_html", name)) {
+			t.Errorf("would grant web access to %q", name)
+		}
+	}
+	if privateHostedFile("/home/user/domains/site.test/public_html/index.php") {
+		t.Error("entry point must be readable by nginx")
+	}
+}
+
+func TestStagingRejectsLinkedContentBeforeMutation(t *testing.T) {
+	for _, domain := range []string{"source.test", "target.test"} {
+		for _, link := range []string{"symlink", "hardlink"} {
+			t.Run(domain+"/"+link, func(t *testing.T) {
+				home := t.TempDir()
+				root := func(domain string) string {
+					return filepath.Join(home, "siteusr", "domains", domain, "public_html")
+				}
+				for _, name := range []string{"source.test", "target.test"} {
+					if err := os.MkdirAll(root(name), 0750); err != nil {
+						t.Fatal(err)
+					}
+				}
+				private := filepath.Join(root(domain), ".env")
+				alias := filepath.Join(root(domain), "public.txt")
+				if err := os.WriteFile(private, []byte("fixture"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				var err error
+				if link == "hardlink" {
+					err = os.Link(private, alias)
+				} else {
+					err = os.Symlink(".env", alias)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				runner := &toolkitRunner{}
+				p := NewHostingToolkitProvisioner(HostingToolkitOptions{HomeRoot: home, StagingRoot: t.TempDir(), Runner: runner})
+				_, err = p.RunStagingOperation(t.Context(), types.RunStagingOperationReq{
+					OperationID: 1, SourceSiteID: 10, TargetSiteID: 20, Username: "siteusr",
+					SourceDomain: "source.test", TargetDomain: "target.test", Direction: "promote",
+				})
+				if err == nil || len(runner.calls) != 0 {
+					t.Fatalf("linked file entered staging: error=%v calls=%v", err, runner.calls)
+				}
+			})
+		}
 	}
 }
 

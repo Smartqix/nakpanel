@@ -122,7 +122,7 @@ func secureHostedPath(root, target string, info fs.FileInfo, gid int) error {
 	if info.IsDir() {
 		mode |= 0o2050
 	} else if info.Mode().IsRegular() {
-		if filepath.Base(target) != "wp-config.php" {
+		if !privateHostedFile(target) {
 			mode |= 0o040
 		}
 	} else {

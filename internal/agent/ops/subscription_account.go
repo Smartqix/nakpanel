@@ -457,11 +457,16 @@ func copySelectedTree(source, target string, exclude func(string) bool) error {
 		if err != nil {
 			return err
 		}
-		if exclude != nil && exclude(rel) {
-			if info.IsDir() {
-				return filepath.SkipDir
+		if exclude != nil {
+			if err := validateStagingEntry(info); err != nil {
+				return err
 			}
-			return nil
+			if exclude(rel) {
+				if info.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 		}
 		destination := filepath.Join(target, rel)
 		if destination != target && !strings.HasPrefix(destination, target+string(filepath.Separator)) {
@@ -722,6 +727,12 @@ func (p *SubscriptionAccountProvisioner) EnsureSubscriptionAccount(ctx context.C
 		return types.EnsureSubscriptionAccountResult{}, fmt.Errorf("reload OpenSSH: %w", err)
 	}
 	return types.EnsureSubscriptionAccountResult{Username: req.Username, HomePath: req.HomePath, LinuxUID: uid, Changed: true}, nil
+}
+
+// Local site configuration and repository metadata must stay owner-only,
+// including after a staging operation restores the nginx read group.
+func privateHostedFile(path string) bool {
+	return skipStagingFile(path) || strings.Contains(strings.ToLower(filepath.ToSlash(path)), "/.git/")
 }
 
 func secureHostedDocumentTree(root string) error {
