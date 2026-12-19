@@ -9,7 +9,7 @@ templ domainApplications(item dashboard.Site, subscription types.SubscriptionSum
 	if view.NativeUnavailable {
 		<p class="np-gate is-blocked">Node.js and Python status is unavailable. Check the site agent before making changes.</p>
 	} else if view.NativeApp != nil {
-		@nativeApplication(item, view, *view.NativeApp)
+		@nativeApplication(item, subscription, view, *view.NativeApp)
 	}
 	if view.PHPApplication != nil && view.PHPApplication.NativeReserved {
 		<p class="np-callout">An administrator has reserved this website for a native application. Remove it before switching to managed PHP.</p>
@@ -18,7 +18,7 @@ templ domainApplications(item dashboard.Site, subscription types.SubscriptionSum
 	}
 }
 
-templ nativeApplication(item dashboard.Site, view WorkspaceView, status types.NativeStatus) {
+templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSummary, view WorkspaceView, status types.NativeStatus) {
 	<section class="np-php-app np-native" id="native-app" aria-labelledby="native-heading">
 		<div class="np-section-heading np-php-app-heading">
 			<div>
@@ -45,12 +45,29 @@ templ nativeApplication(item dashboard.Site, view WorkspaceView, status types.Na
 				}
 			}
 		</div>
+		{{ limits := view.PHPApplication.Policy.Resources }}
+		{{ blocked := nativeLimitWarnings(limits) }}
 		if !status.Enabled {
 			<p class="np-form-help">Hosting is off on this server. The server operator can enable it with <code>deploy/install/enable-native-apps.sh</code>.</p>
 		} else {
-			{{ limits := view.PHPApplication.Policy.Resources }}
-			if limits.CPUPercent==0 || (limits.MaxTasks != -1 && limits.MaxTasks<8) || (limits.MemoryMB != -1 && limits.MemoryMB<64) {
-				<p class="np-gate is-blocked">Set the plan’s CPU quota to at least 1%, memory to at least 64 MB and process limit to at least 8, or choose unlimited.</p>
+			if len(blocked) > 0 {
+				<div class="np-native-limits">
+					<strong>Resource limits prevent deployment</strong>
+					<ul>
+						for _, warning := range blocked {
+							<li>{ warning }</li>
+						}
+					</ul>
+					<p>Review the limits for this website and its subscription. Plan changes can affect other websites.</p>
+					<div class="np-row-actions">
+						if subscription.ID > 0 {
+							<a class="np-secondary-button" href={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "?tab=resources") }>Subscription resources</a>
+						}
+						if subscription.PlanID > 0 {
+							<a class="np-secondary-button" href={ templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID)) }>Review service plan</a>
+						}
+					</div>
+				</div>
 			} else if item.Status!="active" {
 				<p class="np-gate is-blocked">Activate the website to start or deploy an application.</p>
 			} else {
@@ -78,10 +95,10 @@ templ nativeApplication(item dashboard.Site, view WorkspaceView, status types.Na
 			<div class="np-row-actions">
 				if status.Running {
 					@nativeAction(item.ID, view, status, "stop", "Stop", "Stop the application and serve a maintenance response?")
-				} else if status.Enabled && item.Status=="active" && status.ReleaseID>0 {
+				} else if status.Enabled && len(blocked)==0 && item.Status=="active" && status.ReleaseID>0 {
 					@nativeAction(item.ID, view, status, "start", "Start", "Start the application after a health check?")
 				}
-				if status.PreviousID>0 && item.Status=="active" && status.Enabled {
+				if status.PreviousID>0 && item.Status=="active" && status.Enabled && len(blocked)==0 {
 					@nativeAction(item.ID, view, status, "rollback", "Roll back", "Publish release "+formatJobID(status.PreviousID)+" after a health check?")
 				}
 				@nativeAction(item.ID, view, status, "remove", "Remove application", "Delete both native releases and restore the classic website?")

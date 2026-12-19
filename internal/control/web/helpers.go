@@ -352,7 +352,7 @@ func phpSupportLabel(status types.PHPSupportStatus) string {
 func phpRuntimeRecommendation(runtime types.PHPRuntimeCapability) string {
 	switch runtime.Version {
 	case "8.4":
-		return "Recommended default"
+		return "Recommended for new hosting plans"
 	case "8.6":
 		return "Optional hosting runtime · enable in a service plan"
 	case "8.5":
@@ -362,6 +362,20 @@ func phpRuntimeRecommendation(runtime types.PHPRuntimeCapability) string {
 	default:
 		return "Detected runtime"
 	}
+}
+
+func nativeLimitWarnings(limits types.HostingResourcePolicy) []string {
+	var warnings []string
+	if limits.CPUPercent != -1 && limits.CPUPercent < 1 {
+		warnings = append(warnings, fmt.Sprintf("CPU quota is %d%%. At least 1%% is required.", limits.CPUPercent))
+	}
+	if limits.MemoryMB != -1 && limits.MemoryMB < 64 {
+		warnings = append(warnings, fmt.Sprintf("Memory limit is %d MB. At least 64 MB is required.", limits.MemoryMB))
+	}
+	if limits.MaxTasks != -1 && limits.MaxTasks < 8 {
+		warnings = append(warnings, fmt.Sprintf("Process limit is %d. At least 8 processes are required.", limits.MaxTasks))
+	}
+	return warnings
 }
 
 func phpRuntimeState(runtime types.PHPRuntimeCapability) string {

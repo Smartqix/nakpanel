@@ -90,3 +90,20 @@ func TestProbePHPRuntimesConcurrentPreservesOrder(t *testing.T) {
 		t.Fatalf("runtimes = %#v, ready = %v; want ordered runtimes %#v and no ready versions", runtimes, ready, wantRuntimes)
 	}
 }
+
+func TestInventoryReportsOnlyValidatedFPMVersion(t *testing.T) {
+	probe := completeRuntimeProbe("8.5")
+	const path = "/usr/sbin/php-fpm8.5"
+	for _, tc := range []struct{ output, want string }{
+		{"PHP 8.5.14 (fpm-fcgi) (built: today)\n", "8.5.14"},
+		{"PHP 8.4.29 (fpm-fcgi)", ""},
+		{"invalid output", ""},
+	} {
+		probe.outputs[runtimeCommandKey(path, "-v")] = []byte(tc.output)
+		var failures []string
+		got := validatedPHPFPMVersion(context.Background(), probe, path, "8.5", &failures)
+		if got != tc.want || (got == "") != (len(failures) > 0) {
+			t.Fatalf("output %q got %q errors %v", tc.output, got, failures)
+		}
+	}
+}

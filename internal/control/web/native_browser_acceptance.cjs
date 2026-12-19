@@ -24,6 +24,16 @@ assert.equal(origin.hostname,'127.0.0.1');
     await visit(role);
     assert.equal(await page.locator('.np-native-source').count(),0);
    }
+   await page.goto(new URL('/sites/7/applications?native=yes&limited=yes&role=admin',origin).href);
+   const limits=page.locator('.np-native-limits');
+   await limits.waitFor();
+   assert.equal(await limits.locator('li').count(),1);
+   assert.match(await limits.innerText(),/32 MB/);
+   assert.equal(await limits.locator('a[href="/service-plans/5"]').count(),1);
+   assert.equal(await limits.locator('a[href="/subscriptions/20?tab=resources"]').count(),1);
+   assert.equal(await page.locator('.np-native-source, #native-app input[value="rollback"], #native-app input[value="start"]').count(),0);
+   assert.equal(await page.locator('#native-app input[value="remove"]').count(),1);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await visit('admin');
    const form=page.locator('.np-native-source');
    await page.getByText('Deploy a single-file application',{exact:true}).press('Enter');

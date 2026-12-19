@@ -73,6 +73,21 @@
   .np-settings-focus .np-service-action-danger { border-top: 1px solid var(--np-border); }
   .np-settings-focus .np-settings-service-actions button { min-height: 36px; }
   .np-settings-focus .np-settings-service-group h2 { font-size: var(--np-text-card, 14px); }
+  .np-runtime-maintenance {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    border: 1px solid var(--np-pend-border);
+    background: var(--np-pend-bg);
+    color: var(--np-pend-ink);
+    border-radius: var(--np-radius-md);
+  }
+  .np-runtime-maintenance > div { flex: 1 1 320px; }
+  .np-runtime-maintenance p { margin: 4px 0 0; font-size: var(--np-text-secondary); }
+  .np-runtime-maintenance[hidden], [data-np-update-approval][hidden] { display: none; }
   .np-settings-focus .np-update-inventory { margin-top: 12px; }
   .np-settings-focus .np-update-toolbar { grid-template-columns: minmax(0, 1fr) minmax(120px, 175px) auto auto; }
   .np-settings-focus .np-update-inventory-head { flex-wrap: wrap; }

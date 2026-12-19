@@ -60,7 +60,7 @@ templ phpRuntimeInventory(view WorkspaceView) {
 	<div class="np-settings-focus-head">
 		<div>
 			<h1 id="settings-focus-title">PHP Runtime Inventory</h1>
-			<p>Only validated runtimes are available to websites and hosting plans.</p>
+			<p>Each plan sets its own default PHP version. <a href="/tools-settings/updates">Check for package updates</a></p>
 		</div>
 		if view.PHPRuntimeInventory != nil {
 			if len(view.PHPRuntimeInventory.PHPVersions) > 0 {
@@ -88,8 +88,8 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 					<summary>
 						<span class="np-php-runtime-title">
 							<strong>PHP { runtime.Version }</strong>
-							if runtime.Version == "8.4" {
-								<span class="np-pill np-pill-run">Default</span>
+							if runtime.FPMVersion != "" {
+								<span class="np-muted">FPM { runtime.FPMVersion }</span>
 							}
 						</span>
 						<span class="np-runtime-support">{ phpSupportLabel(runtime.SupportStatus) }</span>

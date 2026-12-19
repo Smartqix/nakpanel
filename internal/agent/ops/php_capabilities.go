@@ -22,7 +22,7 @@ var (
 	composerVersionRE = regexp.MustCompile(`(?i)\bcomposer(?:\s+version)?\s+([0-9]+(?:\.[0-9]+){1,2})\b`)
 	wpCLIVersionRE    = regexp.MustCompile(`(?i)\bwp-cli\s+([0-9]+(?:\.[0-9]+){1,2})\b`)
 	goAccessVersionRE = regexp.MustCompile(`(?i)\bgoaccess\s+(?:-\s*)?([0-9]+(?:\.[0-9]+){1,2})\b`)
-	phpFPMVersionRE   = regexp.MustCompile(`(?i)\bPHP\s+([0-9]+\.[0-9]+)(?:\.[0-9]+)?\b`)
+	phpFPMVersionRE   = regexp.MustCompile(`(?i)\bPHP\s+(([0-9]+\.[0-9]+)(?:\.[0-9]+)?)\b`)
 )
 
 const (
@@ -191,7 +191,8 @@ func probePHPRuntimeWithResolver(ctx context.Context, probe RuntimeCapabilityPro
 		fpmPath = absoluteRuntimeBinaryPath(fpmPath)
 		runtime.FPMPath = fpmPath
 		runtime.FPMAvailable = true
-		if validatePHPFPMVersion(ctx, probe, fpmPath, version, &runtime.ValidationErrors) {
+		runtime.FPMVersion = validatedPHPFPMVersion(ctx, probe, fpmPath, version, &runtime.ValidationErrors)
+		if runtime.FPMVersion != "" {
 			loaded, err := loadedPHPExtensions(ctx, probe, fpmPath)
 			if err != nil {
 				runtime.ValidationErrors = append(runtime.ValidationErrors, "PHP-FPM: "+err.Error())
@@ -233,22 +234,22 @@ func validatePHPCLIVersion(ctx context.Context, probe RuntimeCapabilityProbe, pa
 	return true
 }
 
-func validatePHPFPMVersion(ctx context.Context, probe RuntimeCapabilityProbe, path, expected string, validationErrors *[]string) bool {
+func validatedPHPFPMVersion(ctx context.Context, probe RuntimeCapabilityProbe, path, expected string, validationErrors *[]string) string {
 	output, err := probe.Run(ctx, path, "-v")
 	if err != nil {
 		*validationErrors = append(*validationErrors, fmt.Sprintf("PHP-FPM version check failed: %v: %s", err, strings.TrimSpace(string(output))))
-		return false
+		return ""
 	}
 	match := phpFPMVersionRE.FindStringSubmatch(string(output))
-	if len(match) != 2 {
+	if len(match) != 3 {
 		*validationErrors = append(*validationErrors, fmt.Sprintf("PHP-FPM reported an unrecognized version: %q", strings.TrimSpace(string(output))))
-		return false
+		return ""
 	}
-	if match[1] != expected {
+	if match[2] != expected {
 		*validationErrors = append(*validationErrors, fmt.Sprintf("PHP-FPM reported %q; expected %s", match[1], expected))
-		return false
+		return ""
 	}
-	return true
+	return match[1]
 }
 
 func loadedPHPExtensions(ctx context.Context, probe RuntimeCapabilityProbe, path string) ([]string, error) {

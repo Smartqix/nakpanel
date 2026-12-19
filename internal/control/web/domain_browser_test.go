@@ -136,7 +136,7 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		if r.URL.Path == "/tools-settings/php" {
 			view.Route, view.SettingsFocus = "tools-settings", "php"
 			view.PHPRuntimeInventory = &types.RuntimeCapabilities{PHPVersions: []string{"8.6", "8.4"}, PHPRuntimes: []types.PHPRuntimeCapability{
-				{Version: "8.6", SupportStatus: types.PHPSupportActive, Ready: true, CLIAvailable: true, FPMAvailable: true, FPMConfigValid: true, OPcacheAvailable: true, Extensions: append(types.HostingPHPExtensions(), "apcu"), FPMExtensions: append(types.HostingPHPExtensions(), "apcu")},
+				{Version: "8.6", FPMVersion: "8.6.1", SupportStatus: types.PHPSupportActive, Ready: true, CLIAvailable: true, FPMAvailable: true, FPMConfigValid: true, OPcacheAvailable: true, Extensions: append(types.HostingPHPExtensions(), "apcu"), FPMExtensions: append(types.HostingPHPExtensions(), "apcu")},
 				{Version: "8.5", SupportStatus: types.PHPSupportActive, CLIAvailable: true, Extensions: []string{"curl", "dom"}, MissingExtensions: []string{"intl", "redis"}},
 				{Version: "8.4", SupportStatus: types.PHPSupportActive, CLIAvailable: true, FPMAvailable: true, Ready: true, FPMConfigValid: true, OPcacheAvailable: true, Extensions: types.HostingPHPExtensions()},
 				{Version: "8.3", SupportStatus: types.PHPSupportSecuritySupported, ValidationErrors: []string{"CLI check failed"}},
@@ -262,6 +262,11 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 				workspace.Policy.Resources = types.HostingResourcePolicy{CPUPercent: 100, MemoryMB: 512, MaxTasks: 64}
 				if actor.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
 					view.NativeApp = &types.NativeStatus{Enabled: true, Running: true, Healthy: true, Reserved: true, Revision: 123, ReleaseID: 1797664400892596, PreviousID: 1797664400235019, Runtime: "node"}
+					if r.URL.Query().Get("limited") == "yes" {
+						pageData.Subscriptions[0].PlanID = 5
+						workspace.Policy.Resources.MemoryMB = 32
+						view.NativeApp.Running = false
+					}
 				}
 			}
 			view.PHPApplication = &workspace

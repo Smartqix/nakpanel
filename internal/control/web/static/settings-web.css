@@ -72,6 +72,7 @@
   .np-php-runtime-list .np-php-runtime > summary:focus-visible { outline: 2px solid var(--np-primary-ink); outline-offset: -3px; }
   .np-php-runtime > summary > svg { color: var(--np-primary-ink); }
   .np-php-runtime[open] > summary > svg { transform: rotate(180deg); }
+  .np-php-runtime-title { display: grid; gap: 2px; overflow-wrap: anywhere; }
   .np-php-runtime-title strong { color: var(--np-ink); font-size: var(--np-text-body); }
   .np-runtime-support, .np-runtime-purpose { color: var(--np-muted); }
   .np-php-runtime .np-runtime-purpose { margin: 14px 16px 0; }

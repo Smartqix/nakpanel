@@ -116,6 +116,13 @@ templ serverUpdates() {
 		<div><span>Restart</span><strong data-np-update-reboot>—</strong></div>
 		<div><span>Repository data</span><strong data-np-update-freshness>—</strong></div>
 	</div>
+	<div class="np-runtime-maintenance" data-np-update-php hidden>
+		<div>
+			<strong data-np-php-update-count></strong>
+			<p>PHP packages are maintained separately to protect running websites. Review the installed versions and extensions before scheduling maintenance.</p>
+		</div>
+		<a class="np-secondary-button" href="/tools-settings/php">Review PHP runtimes</a>
+	</div>
 	<p class="np-notice" data-np-update-operation role="status" aria-live="polite" hidden></p>
 	<section class="np-update-inventory" aria-labelledby="update-inventory-title">
 		<header class="np-update-inventory-head">
@@ -152,7 +159,7 @@ templ serverUpdates() {
 		</div>
 		<p class="np-update-empty" data-np-update-empty hidden>No packages match this filter.</p>
 	</section>
-	<section class="np-host-section">
+	<section class="np-host-section" data-np-update-approval hidden>
 		<h2>
 			@icon("download")
 			Review installation
@@ -160,7 +167,6 @@ templ serverUpdates() {
 		@serverAuthorization("Protected update controls", "Authorize installation")
 		<form id="np-update-install-form" class="np-host-install" method="post" action="/tools-settings/operations/updates" data-np-update-install-form data-np-full-nav>
 			<input type="hidden" name="inventory_id" value=""/>
-			<p class="np-muted" data-np-update-php hidden>PHP updates require a separate runtime review. <a href="/tools-settings/php">Review PHP runtimes</a></p>
 			<label class="np-check"><input type="checkbox" name="security_only" value="true" disabled/> Select all eligible security updates only</label>
 			<strong data-np-update-selected-count aria-live="polite">0 packages selected</strong>
 			<p data-np-update-review>Select packages above to review them here.</p>

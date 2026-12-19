@@ -36,6 +36,7 @@ const (
 // runtime. Ready is true only when the CLI, FPM configuration, required
 // extensions, and OPcache checks all pass.
 type PHPRuntimeCapability struct {
+	FPMVersion           string           `json:"fpm_version,omitempty"`
 	Version              string           `json:"version"`
 	Ready                bool             `json:"ready"`
 	SupportStatus        PHPSupportStatus `json:"support_status"`

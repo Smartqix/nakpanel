@@ -451,3 +451,17 @@ func TestNativeSiteToolsUseReadableStatusAndOneCacheHeading(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeLimitsShowOnlyBlockingResources(t *testing.T) {
+	for _, r := range []types.HostingResourcePolicy{
+		{CPUPercent: -1, MemoryMB: -1, MaxTasks: -1},
+		{CPUPercent: 1, MemoryMB: 64, MaxTasks: 8},
+	} {
+		if w := nativeLimitWarnings(r); len(w) != 0 {
+			t.Fatalf("valid policy blocked: %v", w)
+		}
+	}
+	if w := nativeLimitWarnings(types.HostingResourcePolicy{CPUPercent: 100, MemoryMB: 32, MaxTasks: 8}); len(w) != 1 || !strings.Contains(w[0], "32 MB") {
+		t.Fatalf("incorrect memory warning %v", w)
+	}
+}

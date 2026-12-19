@@ -1841,7 +1841,8 @@
     var typedConfirmation = document.querySelector('[data-np-update-install-form] input[name="confirmation"]');
     if (typedConfirmation) typedConfirmation.value = "";
     var phpNotice = document.querySelector("[data-np-update-php]");
-    if (phpNotice) phpNotice.hidden = !packages.some(function (p) { return !!p.maintenance; });
+    var runtimeCount = packages.filter(function (item) { return !!item.maintenance; }).length;
+    if (phpNotice) phpNotice.hidden = !runtimeCount;
     var lastRefresh = state.last_refresh_at ? new Date(state.last_refresh_at) : null;
     var indexAge = lastRefresh ? Date.now() - lastRefresh.getTime() : NaN;
     var repositoryFresh = !state.last_error && indexAge >= 0 && indexAge <= 24 * 60 * 60 * 1000;
@@ -1853,16 +1854,21 @@
       var element = document.querySelector(selector);
       if (element) element.textContent = value;
     };
+    setUpdateText("[data-np-php-update-count]", runtimeCount + (runtimeCount === 1 ? " PHP package requires review" : " PHP packages require review"));
     setUpdateText("[data-np-update-security]", String(Number(state.security_count || 0)));
     setUpdateText("[data-np-update-standard]", String(Number(state.normal_count || 0)));
     setUpdateText("[data-np-update-reboot]", state.reboot_required ? "Required" : "Not required");
     setUpdateText("[data-np-update-freshness]", repositoryFresh ? "Current" : "Stale");
     setUpdateText("[data-np-update-checked]", lastRefresh && !isNaN(lastRefresh.getTime()) ? ("Refreshed " + lastRefresh.toLocaleString()) : "Refresh time unavailable");
-    var eligible = packages.filter(function (item) { return item.name && !item.held; });
+    var eligible = packages.filter(function (item) { return item.name && !item.held && !item.maintenance; });
     target.dataset.eligible = String(eligible.length);
+    var approval = document.querySelector("[data-np-update-approval]");
+    if (approval) approval.hidden = !eligible.length;
     if (summary) {
-      summary.textContent = eligible.length + " eligible · " + (packages.length - eligible.length) +
-        " excluded · Automatic policy " + (state.automatic_policy || "unknown") + ". Simulation ignores your selection.";
+      summary.textContent = eligible.length
+        ? eligible.length + " eligible · " + (packages.length - eligible.length) + " excluded. Simulation covers all eligible packages."
+        : packages.length ? "No packages can be installed through this form." : "No package updates available.";
+      if (state.automatic_policy && state.automatic_policy !== "unknown") summary.textContent += " Automatic policy " + state.automatic_policy + ".";
     }
     target.replaceChildren();
     packages.forEach(function (item) {
@@ -1878,7 +1884,7 @@
       select.value = item.name || "";
       select.setAttribute("form", "np-update-install-form");
       select.setAttribute("aria-label", "Select " + (item.name || "package"));
-      select.disabled = !item.name || item.held;
+      select.disabled = !item.name || item.held || !!item.maintenance;
       selectCell.appendChild(select);
       row.appendChild(selectCell);
       var packageCell = document.createElement("td");
@@ -2028,6 +2034,10 @@
         if (!dryRun) {
           target.dataset.eligible = "0";
           target.replaceChildren();
+          each("[data-np-update-php], [data-np-update-approval]", document, function (node) { node.hidden = true; });
+          each("[data-np-update-security], [data-np-update-standard], [data-np-update-reboot], [data-np-update-freshness]", document, function (node) { node.textContent = "—"; });
+          each("[data-np-update-summary], [data-np-update-checked]", document, function (node) { node.textContent = "Refresh the inventory to try again."; });
+          filterServerUpdates();
           var security = document.querySelector('[data-np-update-install-form] input[name="security_only"]');
           if (security) security.disabled = true;
           updateInstallSelection();

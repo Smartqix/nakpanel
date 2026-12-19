@@ -8506,7 +8506,20 @@ dialog.np-dialog.np-drawer.np-editor-drawer .np-drawer-body.np-editor-drawer-bod
 }
 
 @layer features {
-  .np-account-security { max-width: 940px; }
+  .np-native-limits {
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+    background: var(--np-surface);
+    border: 1px solid var(--np-border);
+    border-inline-start: 3px solid var(--np-pend);
+    border-radius: var(--np-radius-md);
+    overflow-wrap: anywhere;
+  }
+  .np-native-limits strong { color: var(--np-pend-ink); }
+  .np-native-limits ul { margin: 0; padding-inline-start: 20px; list-style: disc; }
+  .np-native-limits p { color: var(--np-muted); margin: 0; }
+  .np-account-security { max-width: 940px; min-width: 0; }
   .np-account-security > section { scroll-margin-block-start: 96px; }
   .np-account-security > section:target { border-color: var(--np-primary-ink); }
   .np-account-security .np-card-body { display: grid; gap: 14px; overflow-wrap: anywhere; }
@@ -8538,6 +8551,8 @@ dialog.np-dialog.np-drawer.np-editor-drawer .np-drawer-body.np-editor-drawer-bod
   .np-account-security .np-panel-title, .np-security-row > .np-button-row { flex-wrap: wrap; }
   @media (max-width: 760px) {
     .np-account-security .np-card-body { padding: 14px; }
+    .np-account-security > section { scroll-margin-block-start: 128px; }
+    .np-native-limits .np-row-actions a { width: 100%; min-height: 44px; }
     .np-account-security .np-settings-reauth > :is(label,button) { width: 100%; }
     .np-security-links { gap: 0 12px; }
     .np-security-links a, .np-account-security button { min-height: 44px; }

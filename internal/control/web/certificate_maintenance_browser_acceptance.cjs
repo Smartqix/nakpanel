@@ -64,8 +64,23 @@ assert.equal(base.hostname, '127.0.0.1');
    assert.ok(await names.nth(4).isDisabled());
    assert.equal(await page.locator('[name="inventory_id"]').inputValue(),'reviewed');
    await page.locator('[data-np-update-php] a').waitFor();
+   assert.equal(await page.locator('[data-np-php-update-count]').innerText(),'1 PHP package requires review');
+   assert.ok(await page.locator('[data-np-update-approval]').isVisible());
    await page.locator('[data-np-update-filter]').selectOption('runtime');
    assert.equal(await page.locator('[data-update-name]:visible').count(),1);
+   await page.route('**/tools-settings/updates/inventory',route=>route.fulfill({json:{ok:true,inventory_id:'runtime',updates:{
+    last_refresh_at:new Date().toISOString(),packages:[{name:'php8.5-cli',maintenance:'PHP runtime'},{name:'php8.4-cli',maintenance:'PHP runtime'}]
+   }}}));
+   await page.locator('[data-np-update-refresh]').click();
+   await page.getByText('2 PHP packages require review',{exact:true}).waitFor();
+   assert.ok(await page.locator('[data-np-update-approval]').isHidden());
+   assert.equal(await page.locator('input[name="package_names"]:enabled').count(),0);
+   assert.ok(await page.locator('[data-np-update-dry-run]').isDisabled());
+   await page.route('**/tools-settings/updates/inventory',route=>route.fulfill({status:503,json:{ok:false,error:'Inventory unavailable'}}));
+   await page.locator('[data-np-update-refresh]').click();
+   await page.getByText('Inventory unavailable',{exact:true}).waitFor();
+   assert.ok(await page.locator('[data-np-update-php]').isHidden());
+   assert.equal(await page.locator('[data-np-update-security]').innerText(),'—');
    await fits();
    assert.deepEqual(errors,[]);
    assert.deepEqual(posts,[]);

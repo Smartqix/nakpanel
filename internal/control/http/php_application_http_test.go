@@ -230,7 +230,7 @@ func TestPHPApplicationSupportMutationRejectsWrongCustomerBeforeService(t *testi
 func TestPHPRuntimeToolsAreProviderOnlyAndScoped(t *testing.T) {
 	service := &fakePHPApplicationService{capabilities: types.RuntimeCapabilities{
 		PHPVersions: []string{"8.4"}, ComposerAvailable: true, ComposerVersion: "2.8.11", WPCLIAvailable: true, WPCLIVersion: "2.12.0",
-		PHPRuntimes: []types.PHPRuntimeCapability{{Version: "8.4", Ready: true, SupportStatus: types.PHPSupportActive,
+		PHPRuntimes: []types.PHPRuntimeCapability{{Version: "8.4", FPMVersion: "8.4.29", Ready: true, SupportStatus: types.PHPSupportActive,
 			CLIPath: "/usr/bin/php8.4", FPMPath: "/usr/sbin/php-fpm8.4", CLIAvailable: true, FPMAvailable: true,
 			FPMConfigValid: true, OPcacheAvailable: true, Extensions: []string{"curl", "mysqli", "opcache"}}},
 	}}
@@ -243,7 +243,7 @@ func TestPHPRuntimeToolsAreProviderOnlyAndScoped(t *testing.T) {
 	if rec.Code != http.StatusOK || service.called != "capabilities" {
 		t.Fatalf("admin PHP tools = %d call=%q", rec.Code, service.called)
 	}
-	for _, want := range []string{"PHP Runtime Inventory", "PHP 8.4", "Recommended default", "/usr/bin/php8.4", "Composer 2.8.11", "WP-CLI 2.12.0", "mysqli"} {
+	for _, want := range []string{"PHP Runtime Inventory", "PHP 8.4", "FPM 8.4.29", "Recommended for new hosting plans", "Check for package updates", "/usr/bin/php8.4", "Composer 2.8.11", "WP-CLI 2.12.0", "mysqli"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Fatalf("runtime inventory missing %q: %s", want, rec.Body.String())
 		}

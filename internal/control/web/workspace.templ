@@ -1278,7 +1278,11 @@ templ phpApplicationOverview(item dashboard.Site, subscription types.Subscriptio
 				} else {
 					<span>None</span>
 				}
-			</dd><small>previous #{ formatJobID(workspace.PreviousDeploymentID) }</small></div>
+			</dd>
+				if workspace.PreviousDeploymentID > 0 {
+					<small>Previous release #{ formatJobID(workspace.PreviousDeploymentID) }</small>
+				}
+			</div>
 		</dl>
 		if workspace.LastError != "" {
 			<p class="np-gate is-blocked"><strong>Last convergence error</strong><br/>{ workspace.LastError }</p>
@@ -4417,7 +4421,7 @@ templ emptyState(iconName string, title string, detail string) {
 }
 
 templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
-	<section class="np-section np-account-security" aria-labelledby="twofactor-title">
+	<section class="np-account-security" aria-labelledby="twofactor-title">
 		<div class="np-routed-page-head"><div><span class="np-kicker">My account</span><h1 id="twofactor-title">Account security</h1><p>Manage how you sign in and review your devices.</p></div></div>
 		<section class="np-panel" id="security-access"><div class="np-card-body">
 			if view.TwoFactor != nil {
@@ -4434,13 +4438,13 @@ templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
 					<a href="#sessions">Active sessions</a>
 				</nav>
 				if tf.Error != "" {
-					<p class="np-notice" role="alert">{ tf.Error }</p>
+					<p class="np-notice np-notice-fail" role="alert">{ tf.Error }</p>
 				}
 				if !tf.PasswordConfirmed {
 					if !tf.RecentAuth {
-						<p class="np-notice">Confirm your account password to change your security settings.</p>
+						<p class="np-muted">Confirm your account password to change your security settings.</p>
 					} else {
-					<p class="np-notice">Confirm your password to manage passkeys and sign out other devices. Authorization lasts 10 minutes.</p>
+					<p class="np-muted">Confirm your password to manage passkeys and sign out other devices for the next 10 minutes.</p>
 					}
 					<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
 						@csrfInput(view)

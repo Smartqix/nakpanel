@@ -17,16 +17,16 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		{"Server overview", "Host identity, date and time, CPU and memory", "/tools-settings/server", "hostname ntp timezone clock resource monitoring disk load"},
 		{"Managed services", "Check, restart or stop a service", "/tools-settings/services", "systemd reload start service management fpm"},
 		{"Server components", "Check dependencies and resolve missing tools", "/tools-settings/components", "health repair phpmyadmin composer wp-cli goaccess"},
-		{"System updates", "Review packages and simulate updates", "/tools-settings/updates", "apt patch install security"},
+		{"System updates", "Review packages and simulate updates", "/tools-settings/updates", "apt patch install security php maintenance"},
 		{"Server logs", "Inspect recent system and service events", "/tools-settings/logs", "diagnostics journal"},
 		{"Host operations", "Reboot or shut down this server", "/tools-settings/operations", "power restart shutdown"},
 	}}
 	web := settingsGroup{"Web & DNS", "globe", []settingsTool{
 		{"DNS settings", "Record templates, nameservers and zone changes", "/tools-settings/dns", "bind soa axfr sync transfer"},
-		{"PHP runtimes", "Compare extensions and manage APCu", "/tools-settings/php", "inventory fpm cli opcache apcu versions"},
+		{"PHP runtimes", "Compare extensions and manage APCu", "/tools-settings/php", "inventory fpm cli opcache apcu versions 8.3 8.4 8.5 8.6"},
 		{"Web server", "Inspect nginx in Managed services", "/tools-settings/services#service-web", "http hosting"},
 		{"Web statistics", "Report schedule, retention and visitor privacy", "/tools-settings/web-statistics", "analytics goaccess"},
-		{"Website applications", "Choose a website to manage its apps", "/sites", "php laravel wordpress git deployments workers"},
+		{"Website applications", "Choose a website to manage its apps", "/sites", "php laravel wordpress git deployments workers node node.js python native"},
 		{"Scheduled tasks", "Choose a subscription to manage its tasks", "/subscriptions", "cron timers jobs"},
 	}}
 	security := settingsGroup{"Security", "shield", []settingsTool{
