@@ -14,6 +14,7 @@ templ serverComponents(data dashboard.Data, view WorkspaceView) {
 		</div>
 		<a class="np-back-link" href="/tools-settings/components" data-np-full-nav>@icon("refresh-cw") Check again</a>
 	</div>
+	@componentMaintenance(view.ComponentUpdates)
 	if !view.ServerPulseFresh {
 		<p class="np-notice" role="status">Live service status is unavailable. <a href="/tools-settings/services">Check managed services</a></p>
 	}

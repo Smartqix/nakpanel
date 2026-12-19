@@ -767,6 +767,16 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 				}
 			}
 			view.ComponentsChecked = time.Now().UTC()
+			if r.URL.Query().Get("updates") == "check" && !isPrefetchRequest(r) {
+				var state types.UpdateState
+				inspectErr := errors.New("package inventory unavailable")
+				if reader, ok := s.serverAdmin.(serverAdminCoreReader); ok {
+					ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+					state, inspectErr = reader.InspectUpdates(ctx)
+					cancel()
+				}
+				view.ComponentUpdates = web.NewComponentMaintenance(state, time.Now().UTC(), inspectErr)
+			}
 		}
 		if route == "tools-settings" && view.SettingsFocus == "php" {
 			if !s.loadPHPRuntimeInventory(w, r, &view) {
@@ -1377,7 +1387,7 @@ func sectionsForRoute(route, tab string, supportID int64, includeShell bool) das
 	case "dns":
 		sections = dashboard.LoadPhase6 | dashboard.LoadSites
 	case "certificates":
-		sections = dashboard.LoadSites
+		sections = dashboard.LoadSites | dashboard.LoadSubscriptions
 	default:
 		sections = dashboard.LoadAll
 	}
@@ -2061,8 +2071,9 @@ func (s *Server) handleIssueCertificate(w http.ResponseWriter, r *http.Request) 
 	}
 
 	issuer := types.CertIssuer(strings.TrimSpace(r.Form.Get("issuer")))
-	if issuer == "" {
-		issuer = types.CertIssuerLocalSelfSigned
+	if issuer != types.CertIssuerACME && issuer != types.CertIssuerLocalSelfSigned {
+		formFailure(w, r, "Choose a certificate issuer")
+		return
 	}
 	domain := strings.TrimSpace(r.Form.Get("domain"))
 	certificateID, err := s.certificates.IssueCertificate(r.Context(), user, domain, issuer)

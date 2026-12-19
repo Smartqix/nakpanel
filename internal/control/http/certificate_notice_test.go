@@ -65,8 +65,8 @@ func TestCertificateQueuedNoticeUsesCurrentSiteTLSState(t *testing.T) {
 				t.Fatal("GET must not replay certificate issuance")
 			}
 			for _, action := range []string{`action="/certificates"`, `action="/sites/7/tls-auto-renew"`, `action="/sites/7/certificates/custom"`} {
-				if !strings.Contains(rec.Body.String(), action) {
-					t.Errorf("TLS form missing %s", action)
+				if strings.Contains(rec.Body.String(), action) == (tc.status == "pending") {
+					t.Errorf("unexpected TLS form visibility for %s: %s", tc.status, action)
 				}
 			}
 		})

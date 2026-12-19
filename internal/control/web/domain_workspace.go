@@ -33,30 +33,14 @@ func domainKind(site dashboard.Site, subscription types.SubscriptionSummary) str
 }
 
 func domainTLSLabel(site dashboard.Site) string {
-	if site.TLSStatus == "active" {
-		if site.TLSExpiresAt.Valid && !site.TLSExpiresAt.Time.After(time.Now()) {
-			return "Expired"
-		}
-		if site.TLSExpiresAt.Valid && time.Until(site.TLSExpiresAt.Time) <= certificateExpiryWindow {
-			return "Expires soon"
-		}
-		return "Secured"
-	}
-	switch site.TLSStatus {
-	case "pending", "provisioning", "issuing":
-		return "Issuing"
-	case "failed":
-		return "Needs attention"
-	default:
-		return "Not secured"
-	}
+	return reviewCertificate(site, time.Now()).Label
 }
 
 func domainTLSTone(site dashboard.Site) string {
-	switch domainTLSLabel(site) {
-	case "Secured":
+	switch reviewCertificate(site, time.Now()).Tone {
+	case "ok":
 		return "success"
-	case "Expired":
+	case "fail":
 		return "danger"
 	default:
 		return "warning"
@@ -195,16 +179,6 @@ func deliveryIcon(tab string) string {
 }
 func deliveryToolTitle(tab string) string {
 	return map[string]string{"overview": "Overview", "hosting": "Hosting", "ssl": "SSL/TLS", "files": "Files", "git": "Git", "logs": "Logs", "backups": "Backups", "dns": "DNS", "mail": "Mail"}[tab]
-}
-
-func certificateDomains(sites []dashboard.Site) []dashboard.Site {
-	var eligible []dashboard.Site
-	for _, site := range sites {
-		if !site.Delivery.NoWebsite() {
-			eligible = append(eligible, site)
-		}
-	}
-	return eligible
 }
 
 func inventoryCreatePath(view WorkspaceView) string {

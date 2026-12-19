@@ -32,7 +32,7 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 	}
 	actions.CanCreateDatabase, actions.CanIssueCertificate = true, true
 	expiry := dashboard.NullableTime{Time: time.Now().Add(90 * 24 * time.Hour), Valid: true}
-	data.Sites[0].TLSExpiresAt, data.Sites[0].TLSAutoRenew = expiry, true
+	data.Sites[0].TLSExpiresAt, data.Sites[0].TLSAutoRenew, data.Sites[0].TLSIssuer = expiry, true, "acme"
 	data.Sites[0].Username, data.Sites[0].DocumentRoot = "nps3", "/home/nps3/domains/example.test/public_html"
 	data.Sites[1].TLSLastError = "HTTP-01 validation returned HTTP 403. Check challenge routing and permissions."
 	data.Sites = append(data.Sites, dashboard.Site{ID: 9, Domain: "example.net", SubscriptionID: 20, Status: "active", DesiredStatus: "active", PHPVersion: "8.5", TLSStatus: "active", TLSExpiresAt: expiry})
@@ -136,8 +136,15 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		if r.URL.Path == "/tools-settings/components" {
 			view.Route, view.SettingsFocus = "tools-settings", "components"
 			view.ComponentsChecked = time.Now()
+			if r.URL.Query().Get("updates") == "check" {
+				view.ComponentUpdates = NewComponentMaintenance(types.UpdateState{SecurityCount: 2, NormalCount: 3, RebootRequired: true, LastRefreshAt: time.Now().Add(-time.Hour), CheckedAt: time.Now()}, time.Now(), nil)
+			}
 			view.ServerPulseFresh = true
 			view.ServerPulse = &types.ServerInventory{Services: []types.ManagedService{{ID: "web", DisplayName: "nginx", Available: true, ActiveState: "inactive"}}}
+		} else if r.URL.Path == "/certificates" {
+			view.Route = "certificates"
+		} else if r.URL.Path == "/tools-settings/updates" {
+			view.Route, view.SettingsFocus = "tools-settings", "updates"
 		} else if r.URL.Path == "/tools-settings/backups" {
 			view.Route = "tools-settings"
 			view.SettingsFocus = "backups"

@@ -183,8 +183,8 @@ func TestGuardCertificateOperationRejectsCrossKindActiveJob(t *testing.T) {
 	mock.ExpectQuery(`SELECT EXISTS`).
 		WithArgs("7").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
-	if err := guardCertificateOperationTx(context.Background(), tx, 7); !errors.Is(err, ErrCertificateOperationInProgress) {
-		t.Fatalf("guardCertificateOperationTx error = %v", err)
+	if err := GuardCertificateOperationTx(context.Background(), tx, 7); !errors.Is(err, ErrCertificateOperationInProgress) {
+		t.Fatalf("GuardCertificateOperationTx error = %v", err)
 	}
 	mock.ExpectRollback()
 	if err := tx.Rollback(); err != nil {

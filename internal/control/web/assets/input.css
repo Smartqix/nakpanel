@@ -3319,7 +3319,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-confirmation-actions { --np-control-h:44px; }
   }
   .np-confirmation-actions { padding: 16px 20px 20px; }
-  .np-settings-focus { container: settings / inline-size; margin-bottom: 16px; padding: 0; }
+  .np-settings-focus { min-width: 0; container: settings / inline-size; margin-bottom: 16px; padding: 0; }
   .np-settings-focus-head { align-items: flex-start; display: flex; gap: 16px; justify-content: space-between; margin: 0 0 16px; }
   .np-settings-focus-head h1 { color: var(--np-ink); font-size: var(--np-text-page, 22px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; margin: 4px 0 6px; }
   .np-settings-focus-head h3 { font-size: 16px; font-weight: 600; margin: 2px 0 4px; }
@@ -5493,11 +5493,11 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-tls-hero { align-items: center; background: var(--np-surface-2); border-bottom: 1px solid var(--np-border-soft); display: grid; gap: 14px; grid-template-columns: 48px minmax(0,1fr) auto; padding: 20px; }
   .np-tls-hero-icon { align-items: center; background: var(--np-susp-bg); border-radius: var(--np-radius); color: var(--np-muted); display: inline-flex; height: 46px; justify-content: center; width: 46px; }
   .np-tls-hero-icon .np-icon { height: 23px; width: 23px; }
-  .np-tls-hero h2 { font-size: 15px; margin: 2px 0 4px; }
+  .np-tls-hero h2 { overflow-wrap: anywhere; font-size: 15px; margin: 2px 0 4px; }
   .np-tls-hero p { color: var(--np-faint); font-size: 12px; margin: 0; }
   .np-tls-workspace.is-secured .np-tls-hero { background: var(--np-ok-bg); }
   .np-tls-workspace.is-secured .np-tls-hero-icon { background: var(--np-ok-bg); color: var(--np-ok-ink); }
-  .np-tls-actions { align-items: center; display: flex; gap: 10px; padding: 16px 16px 4px; }
+  .np-tls-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 16px 4px; }
   .np-tls-actions form { margin: 0; }
   .np-tls-actions button { align-items: center; display: inline-flex; gap: 8px; width: auto; }
   .np-tls-actions .np-icon { height: 16px; width: 16px; }

@@ -329,9 +329,10 @@ func (m *ManagedOperations) ApplyUpdates(ctx context.Context, req types.ApplyUpd
 	}
 	names := append([]string(nil), req.PackageNames...)
 	expected := make(map[string]types.UpdatePackage, len(req.Packages))
+	useBoundSelection := len(names) == 0
 	for _, item := range req.Packages {
 		expected[item.Name] = item
-		if len(names) == 0 {
+		if useBoundSelection {
 			names = append(names, item.Name)
 		}
 	}
@@ -435,11 +436,17 @@ func parseAPTUpgradeSimulation(output []byte) []types.UpdatePackage {
 				}
 				if len(candidateFields) > 1 {
 					item.Origin = candidateFields[1]
+					// Classify only repository pockets. A package called security-tool
+					// in the standard repository is not itself a security update.
+					for _, origin := range candidateFields[1:] {
+						if strings.HasSuffix(strings.TrimSuffix(strings.ToLower(origin), ","), "-security") {
+							item.Security = true
+							break
+						}
+					}
 				}
 			}
 		}
-		lower := strings.ToLower(line)
-		item.Security = strings.Contains(lower, "-security") || strings.Contains(lower, "security")
 		result = append(result, item)
 	}
 	return result
@@ -453,7 +460,7 @@ func latestAPTListModTime(root string) time.Time {
 	var latest time.Time
 	for _, entry := range entries {
 		info, err := entry.Info()
-		if err == nil && info.ModTime().After(latest) {
+		if err == nil && info.Mode().IsRegular() && (strings.HasSuffix(entry.Name(), "_InRelease") || strings.HasSuffix(entry.Name(), "_Release")) && info.ModTime().After(latest) {
 			latest = info.ModTime().UTC()
 		}
 	}

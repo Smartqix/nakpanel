@@ -199,7 +199,7 @@ func (r *SQLSiteRepository) enqueueCertificate(ctx context.Context, ownerID int6
 	if site.Status != "active" {
 		return 0, fmt.Errorf("site must be active before issuing tls: status %q", site.Status)
 	}
-	if err := guardCertificateOperationTx(ctx, tx, site.ID); err != nil {
+	if err := GuardCertificateOperationTx(ctx, tx, site.ID); err != nil {
 		return 0, err
 	}
 	if integrated {
@@ -271,7 +271,7 @@ func (r *SQLSiteRepository) InstallCustomCertificate(ctx context.Context, ownerI
 	if siteRow.Status != "active" {
 		return 0, fmt.Errorf("site must be active before installing TLS: status %q", siteRow.Status)
 	}
-	if err := guardCertificateOperationTx(ctx, tx, siteRow.ID); err != nil {
+	if err := GuardCertificateOperationTx(ctx, tx, siteRow.ID); err != nil {
 		return 0, err
 	}
 	limits, err := controlquota.EffectiveSiteResourceLimitsTx(ctx, tx, siteRow.ID)
@@ -300,7 +300,10 @@ func (r *SQLSiteRepository) InstallCustomCertificate(ctx context.Context, ownerI
 	return inserted.Job.ID, nil
 }
 
-func guardCertificateOperationTx(ctx context.Context, tx *sql.Tx, siteID int64) error {
+// GuardCertificateOperationTx serializes certificate changes for one site.
+// Keep the transaction open through the job insert so manual and scheduled
+// requests cannot overwrite each other's issuer or pending state.
+func GuardCertificateOperationTx(ctx context.Context, tx *sql.Tx, siteID int64) error {
 	var lockedID int64
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM sites WHERE id = $1 FOR UPDATE`, siteID).Scan(&lockedID); err != nil {
 		return fmt.Errorf("lock site certificate state: %w", err)

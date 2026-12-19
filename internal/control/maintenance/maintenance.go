@@ -97,55 +97,93 @@ func (w *RenewCertsWorker) Work(ctx context.Context, _ *river.Job[RenewCertsArgs
 	return w.service.renewCertificates(ctx)
 }
 
+const renewalCandidates = `
+FROM sites site JOIN subscriptions sub ON sub.id=site.subscription_id
+JOIN customers c ON c.id=site.customer_id JOIN subscription_entitlements e ON e.subscription_id=sub.id
+WHERE site.status='active' AND site.desired_status='active' AND site.removal_state='none'
+AND site.tls_status IN ('active','failed') AND site.tls_auto_renew=true
+AND site.tls_issuer='acme' AND site.tls_expires_at < now()+interval '30 days'
+AND site.tls_cert_path<>'' AND site.tls_key_path<>''
+AND sub.status='active' AND c.status='active' AND e.allow_tls=true`
+
 func (s *Service) renewCertificates(ctx context.Context) error {
 	actorID, err := s.schedulerID(ctx)
 	if err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT site.id,site.username,site.domain,site.php_version,site.document_root,site.tls_issuer,site.subscription_id,site.customer_id
-FROM sites site JOIN subscriptions sub ON sub.id=site.subscription_id
-JOIN customers c ON c.id=site.customer_id JOIN subscription_entitlements e ON e.subscription_id=sub.id
-WHERE site.status='active' AND site.tls_status IN ('active','failed') AND site.tls_auto_renew=true
-AND site.tls_issuer='acme' AND site.tls_expires_at < now()+interval '30 days'
-	AND site.tls_cert_path<>'' AND site.tls_key_path<>''
-AND sub.status='active' AND c.status='active' AND e.allow_tls=true ORDER BY site.id`)
+	rows, err := s.db.QueryContext(ctx, "SELECT site.id"+renewalCandidates+" ORDER BY site.id")
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	var ids []int64
 	for rows.Next() {
-		var a provision.IssueCertArgs
-		var documentRoot string
-		if err := rows.Scan(&a.SiteID, &a.Username, &a.Domain, &a.PHPVersion, &documentRoot, &a.Issuer, &a.SubscriptionID, &a.CustomerID); err != nil {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
 			return err
 		}
-		a.SharedAccount = controlquota.IsSharedSiteDocumentRoot(a.Username, a.Domain, documentRoot)
-		a.Automated, a.ActorUserID = true, actorID
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		a.Limits, err = controlquota.EffectiveSiteResourceLimitsTx(ctx, tx, a.SiteID)
-		if err != nil {
-			tx.Rollback()
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `UPDATE sites SET tls_status='pending',tls_last_error='',updated_at=now() WHERE id=$1 AND tls_status IN ('active','failed')`, a.SiteID); err == nil {
-			opts := a.InsertOpts()
-			opts.Queue = Queue
-			opts.MaxAttempts = 3
-			_, err = s.river.InsertTx(ctx, tx, a, &opts)
-		}
-		if err == nil {
-			err = tx.Commit()
-		} else {
-			_ = tx.Rollback()
-		}
-		if err != nil {
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := s.queueRenewal(ctx, id, actorID); err != nil {
 			return err
 		}
 	}
-	return rows.Err()
+	return nil
+}
+
+func (s *Service) queueRenewal(ctx context.Context, siteID, actorID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = provision.GuardCertificateOperationTx(ctx, tx, siteID); err != nil {
+		if errors.Is(err, provision.ErrCertificateOperationInProgress) || errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	// The site may have changed owners, switched to a custom certificate or
+	// disabled renewal since discovery. Only use state read under the site lock.
+	a := provision.IssueCertArgs{SiteID: siteID, Automated: true, ActorUserID: actorID}
+	var documentRoot string
+	err = tx.QueryRowContext(ctx, `SELECT site.username,site.domain,site.php_version,site.document_root,site.tls_issuer,site.subscription_id,site.customer_id`+renewalCandidates+" AND site.id=$1", siteID).Scan(&a.Username, &a.Domain, &a.PHPVersion, &documentRoot, &a.Issuer, &a.SubscriptionID, &a.CustomerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	a.SharedAccount = controlquota.IsSharedSiteDocumentRoot(a.Username, a.Domain, documentRoot)
+	a.Limits, err = controlquota.EffectiveSiteResourceLimitsTx(ctx, tx, siteID)
+	if err != nil {
+		return err
+	}
+	if a.Limits.Delivery.NoWebsite() {
+		return nil
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE sites SET tls_status='pending',tls_last_error='',updated_at=now() WHERE id=$1 AND tls_status IN ('active','failed')`, siteID)
+	if err != nil {
+		return err
+	}
+	if count, err := result.RowsAffected(); err != nil || count != 1 {
+		return err
+	}
+	opts := a.InsertOpts()
+	opts.Queue = Queue
+	opts.MaxAttempts = 3
+	inserted, err := s.river.InsertTx(ctx, tx, a, &opts)
+	if err != nil {
+		return err
+	}
+	if inserted.UniqueSkippedAsDuplicate {
+		return nil
+	}
+	return tx.Commit()
 }
 
 type ScheduledBackupsWorker struct {

@@ -2,6 +2,7 @@ package web
 
 import (
 	"strings"
+	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 )
@@ -136,7 +137,17 @@ func launchSteps(item dashboard.Site, data dashboard.Data, actions DashboardActi
 		}
 		steps = append(steps, launchStep{"Native Valkey", state, "Review the shared subscription cache and socket before enabling it in your application.", "redis"})
 	}
-	steps = append(steps, launchStep{"SSL/TLS", displayFallback(item.TLSStatus, "review"), "Confirm public DNS before issuing a certificate.", "ssl"})
+	review := reviewCertificate(item, time.Now())
+	state := "review"
+	switch review.Tone {
+	case "ok":
+		state = "ready"
+	case "run":
+		state = "pending"
+	case "fail":
+		state = "blocked"
+	}
+	steps = append(steps, launchStep{"SSL/TLS", state, review.Label + ". " + review.Guidance, "ssl"})
 	return steps
 }
 

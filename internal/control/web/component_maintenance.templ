@@ -1,0 +1,39 @@
+package web
+
+import "strconv"
+
+templ componentMaintenance(m *ComponentMaintenance) {
+	<section class="np-panel" aria-label="Package maintenance" data-np-component-maintenance>
+		<div class="np-check-item">
+			<div>
+				<strong>Package maintenance</strong>
+				if m==nil {
+					<p class="np-muted">Check the signed Ubuntu package inventory without installing updates or restarting services.</p>
+				} else {
+					<p class="np-muted">{ m.Guidance }</p>
+				}
+			</div>
+			if m!=nil {
+				@tonePill(m.State, m.Tone)
+			}
+			<a href="/tools-settings/components?updates=check" data-np-full-nav data-np-no-prefetch>Check for updates</a>
+		</div>
+		if m!=nil && m.Tone!="fail" {
+			<dl class="np-settings-facts">
+				<div><dt>Package updates</dt><dd>{ strconv.Itoa(m.Security) } security · { strconv.Itoa(m.Standard) } standard · { strconv.Itoa(m.Held) } held</dd></div>
+				<div><dt>Package index (UTC)</dt><dd>{ m.LastRefresh }</dd></div>
+				<div><dt>Restart required</dt><dd>{ yesNo(m.Reboot) }</dd></div>
+			</dl>
+			<div class="np-check-item">
+				<div>
+					<strong>Before installation</strong>
+					<p class="np-muted">Review <a href="/tools-settings/backups">server backups</a> and check <a href="/tools-settings/php">PHP runtimes</a> separately.</p>
+				</div>
+				<a href="/tools-settings/updates">System Updates</a>
+				if m.Reboot {
+					<a href="/tools-settings/operations">Restart options</a>
+				}
+			</div>
+		}
+	</section>
+}

@@ -140,6 +140,7 @@ type WorkspaceView struct {
 	ManagerReady          bool
 	ManagerAdmin          bool
 	ComponentsChecked     time.Time
+	ComponentUpdates      *ComponentMaintenance
 	ServerPulse           *types.ServerInventory
 	ServerPulseFresh      bool
 }
@@ -2380,27 +2381,6 @@ func displayFallback(value, fallback string) string {
 		return fallback
 	}
 	return value
-}
-
-func tlsWorkspaceClass(site dashboard.Site) string {
-	if strings.EqualFold(site.TLSStatus, "active") {
-		return "is-secured"
-	}
-	return "is-unsecured"
-}
-
-func tlsWorkspaceTitle(site dashboard.Site) string {
-	if strings.EqualFold(site.TLSStatus, "active") {
-		return "This domain is secured"
-	}
-	return "This domain is not fully secured"
-}
-
-func tlsWorkspaceCopy(site dashboard.Site) string {
-	if strings.EqualFold(site.TLSStatus, "active") {
-		return "A certificate is installed. Keep renewal and HTTPS redirect aligned with the hosting policy."
-	}
-	return "Issue an ACME certificate or upload a trusted certificate before enabling HTTPS redirect."
 }
 
 func formatTime(value time.Time) string {

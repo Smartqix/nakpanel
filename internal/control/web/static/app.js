@@ -1828,7 +1828,8 @@
     var summary = document.querySelector("[data-np-update-summary]");
     var packages = state.packages || [];
     var lastRefresh = state.last_refresh_at ? new Date(state.last_refresh_at) : null;
-    var repositoryFresh = lastRefresh && !isNaN(lastRefresh.getTime()) && (Date.now() - lastRefresh.getTime()) <= 24 * 60 * 60 * 1000;
+    var indexAge = lastRefresh ? Date.now() - lastRefresh.getTime() : NaN;
+    var repositoryFresh = !state.last_error && indexAge >= 0 && indexAge <= 24 * 60 * 60 * 1000;
     if (badge) {
       badge.textContent = packages.length ? "updates available" : (repositoryFresh ? "up to date" : "inventory stale");
       badge.className = "np-pill " + (packages.length ? "np-pill-pend" : (repositoryFresh ? "np-pill-ok" : "np-pill-susp"));

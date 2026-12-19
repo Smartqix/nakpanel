@@ -619,7 +619,7 @@ func TestServiceToolsAcrossDomainEntryPoints(t *testing.T) {
 				}
 			}
 			var out bytes.Buffer
-			if err := routedCertificates(data.Sites, DashboardActions{CanIssueCertificate: true}, view).Render(context.Background(), &out); err != nil {
+			if err := routedCertificates(auth.SessionUser{Role: auth.RoleAdmin}, data.Sites, data.Subscriptions, DashboardActions{CanIssueCertificate: true}, view).Render(context.Background(), &out); err != nil {
 				t.Fatal(err)
 			}
 			if strings.Contains(out.String(), item.Domain) == item.Delivery.NoWebsite() {
