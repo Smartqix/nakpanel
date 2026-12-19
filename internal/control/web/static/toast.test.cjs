@@ -449,36 +449,32 @@ test('task dock filters active tasks, preserves collapse state, opens tasks, and
   assert.equal(doc.body.querySelector('.np-task-dock'), null);
 });
 
-test('task dock coordinates --np-task-dock-offset across render, collapse, expand, hide, and destroy', () => {
+test('task progress follows the page instead of obscuring its controls', () => {
   const { doc, env } = createEnv();
-  const cssProps = new Map();
-  doc.documentElement.style.setProperty = (k, v) => cssProps.set(k, v);
+  const shell = doc.createElement('div');
+  shell.className = 'np-routed-main';
+  const main = doc.createElement('main');
+  shell.append(main);
+  doc.body.append(shell);
+  const manager = createTaskDock(env);
+  const tasks = [{ id: 2, title: 'Issue cert', state: 'queued' }];
+  manager.render(tasks);
+  const dock = shell.querySelector('.np-task-dock');
+  assert.equal(shell.children[0], main);
+  assert.equal(shell.children[1], dock);
+  assert.equal(dock.hidden, false);
 
-  const dockMgr = createTaskDock(env);
-  const dock = doc.body.querySelector('.np-task-dock');
-  assert.equal(cssProps.get('--np-task-dock-offset'), '0px');
-
-  dock.offsetHeight = 160;
-  dockMgr.render([{ id: 1, title: 'Create backup', state: 'running' }], { identity: 'admin|all' });
-  assert.equal(cssProps.get('--np-task-dock-offset'), '172px');
-
-  dock.offsetHeight = 44;
-  dock.querySelector('.np-task-dock-toggle').dispatchEvent({ type: 'click' });
-  assert.equal(cssProps.get('--np-task-dock-offset'), '56px');
-
-  dock.offsetHeight = 0;
-  dock.querySelector('.np-task-dock-toggle').dispatchEvent({ type: 'click' });
-  assert.equal(cssProps.get('--np-task-dock-offset'), '140px');
-
-  dockMgr.render([], { identity: 'admin|all' });
-  assert.equal(cssProps.get('--np-task-dock-offset'), '0px');
-
-  dock.offsetHeight = 100;
-  dockMgr.render([{ id: 2, title: 'Issue cert', state: 'queued' }], { identity: 'admin|all' });
-  assert.equal(cssProps.get('--np-task-dock-offset'), '112px');
-
-  dockMgr.destroy();
-  assert.equal(cssProps.get('--np-task-dock-offset'), '0px');
+  // Navigation can replace the shell while background work continues.
+  shell.remove();
+  const next = doc.createElement('div');
+  next.className = 'np-routed-main';
+  doc.body.append(next);
+  manager.render(tasks);
+  assert.equal(next.querySelector('.np-task-dock'), dock);
+  manager.render([]);
+  assert.equal(dock.hidden, true);
+  manager.destroy();
+  assert.equal(next.querySelector('.np-task-dock'), null);
 });
 
 test('toast.js registers window.NakpanelToasts in browser context', () => {

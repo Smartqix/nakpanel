@@ -20,6 +20,16 @@ const {chromium}=require('playwright');
     await page.setViewportSize({width,height:900});
     await page.goto(url+'sites/1?tab=mail');
     assert.equal(await page.locator('html').getAttribute('data-np-theme'),theme);
+    // A burst of concurrent jobs must leave mailbox controls accessible.
+    const inFlow=await page.evaluate(()=>{
+     const progress=window.NakpanelToasts.createTaskDock({window,document});
+     progress.render(Array.from({length:5},(_,i)=>({
+      id:i+1,state:'running',title:'Create backup',target:'mail.example.test',stage:'Saving mail'
+     })));
+     const dock=document.querySelector('.np-task-dock:not([hidden])');
+     return dock && dock.getBoundingClientRect().top>=document.getElementById('main-content').getBoundingClientRect().bottom;
+    });
+    assert.equal(inFlow,true);
     await check();
     await page.getByLabel('More actions for admin@example.test').first().click();
     const link=page.getByRole('link',{name:'Replies and forwarding'}).first();

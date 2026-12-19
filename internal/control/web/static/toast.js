@@ -348,8 +348,9 @@
     dock.append(header, list);
 
     function assertMount() {
-      const host = doc.body || doc.documentElement;
-      if (host && !dock.parentNode) host.append(dock);
+      // Stay outside the replaceable page region without covering its actions.
+      const host = doc.querySelector('.np-routed-main') || doc.body || doc.documentElement;
+      if (host && dock.parentNode !== host) host.append(dock);
     }
 
     assertMount();
@@ -358,11 +359,6 @@
     let currentIdentity;
     let destroyed = false;
 
-    function syncToastOffset() {
-      const offset = dock.hidden ? '0px' : ((dock.offsetHeight || 128) + 12) + 'px';
-      doc.documentElement?.style?.setProperty?.('--np-task-dock-offset', offset);
-    }
-
     function syncCollapse() {
       list.hidden = collapsed;
       toggleBtn.setAttribute('aria-expanded', String(!collapsed));
@@ -370,12 +366,10 @@
     }
 
     syncCollapse();
-    syncToastOffset();
 
     toggleBtn.addEventListener('click', () => {
       collapsed = !collapsed;
       syncCollapse();
-      syncToastOffset();
     });
 
     return {
@@ -393,7 +387,6 @@
         if (!activeTasks.length) {
           list.replaceChildren();
           dock.hidden = true;
-          syncToastOffset();
           return;
         }
 
@@ -434,7 +427,6 @@
         }
         syncCollapse();
         dock.hidden = false;
-        syncToastOffset();
       },
       destroy() {
         if (destroyed) return;
@@ -442,7 +434,6 @@
         list.replaceChildren();
         dock.hidden = true;
         dock.remove();
-        syncToastOffset();
       }
     };
   }

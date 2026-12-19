@@ -6931,7 +6931,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   /* Wave 3: Popover Toast Stack & Task Progress Dock */
   [popover].np-toast-stack {
     position: fixed;
-    inset: auto 20px calc(20px + var(--np-task-dock-offset, 0px)) auto;
+    inset: auto 20px 20px auto;
     z-index: 60;
     margin: 0;
     padding: 0;
@@ -6939,7 +6939,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     background: transparent;
     color: var(--np-ink);
     width: min(380px, calc(100vw - 24px));
-    max-height: min(45dvh, calc(100dvh - 40px - var(--np-task-dock-offset, 0px)));
+    max-height: min(45dvh, calc(100dvh - 40px));
     overflow-y: auto;
     overscroll-behavior: contain;
     display: none;
@@ -7035,11 +7035,9 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   }
 
   .np-task-dock {
-    position: fixed;
-    right: 20px;
-    bottom: 20px;
-    z-index: 55;
-    width: min(360px, calc(100vw - 24px));
+    margin: 0 clamp(16px, 3vw, 32px) 24px;
+    max-width: 1356px;
+    overflow-wrap: anywhere;
     border: 1px solid var(--np-border);
     border-radius: var(--np-radius-lg);
     background: var(--np-surface-elevated);
@@ -7096,6 +7094,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-task-dock-item,
   .np-task-dock-row {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     padding: 10px 14px;
     border-bottom: 1px solid var(--np-border-soft);
@@ -7140,7 +7139,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   }
 
   .np-task-dock-stage {
-    flex: none;
+    min-width: 0;
+    text-align: right;
     color: var(--np-primary-ink);
     font-weight: 500;
   }
