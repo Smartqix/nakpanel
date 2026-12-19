@@ -251,3 +251,12 @@ func (p HostingPolicy) PHPApplicationTaskLimit() int {
 
 // Leave room for the FPM master and at least one on-demand web process.
 func (p HostingPolicy) PHPWorkerCapacity() int { return p.PHPApplicationTaskLimit() - 2 }
+
+// HostingPHPExtensions returns an independent copy of the hosting readiness baseline.
+func HostingPHPExtensions() []string {
+	return []string{
+		"bcmath", "curl", "dom", "exif", "fileinfo", "gd", "imagick", "intl",
+		"mbstring", "mysqli", "openssl", "redis", "SimpleXML", "soap", "xml",
+		"zip", "Zend OPcache",
+	}
+}

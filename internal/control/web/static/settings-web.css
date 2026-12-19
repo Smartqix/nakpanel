@@ -15,6 +15,36 @@
     margin: 0 0 8px;
   }
 
+  .np-extension-matrix {
+    min-width: 0;
+    border: 1px solid var(--np-border);
+    border-radius: var(--np-radius-md);
+    background: var(--np-surface);
+  }
+  .np-extension-matrix summary {
+    padding: 14px 16px;
+    cursor: pointer;
+    color: var(--np-primary-ink);
+    font-weight: 600;
+  }
+  .np-extension-matrix summary:focus-visible { outline: 2px solid var(--np-primary-ink); }
+  .np-extension-matrix p, .np-extension-repair { padding: 0 16px 14px; color: var(--np-muted); }
+  .np-extension-repair h3 { font-weight: 600; color: var(--np-ink); }
+  .np-extension-repair ul { margin: 8px 0; }
+  .np-extension-matrix table { width: 100%; table-layout: fixed; }
+  .np-extension-matrix :is(th, td) {
+    border-top: 1px solid var(--np-border-soft);
+    padding: 9px clamp(3px, 1vw, 16px);
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: left;
+    font-size: var(--np-text-secondary);
+  }
+  .np-extension-matrix th:first-child { width: 31%; }
+  .np-extension-matrix td[data-state="Missing"] { color: var(--np-danger); font-weight: 700; }
+  .np-extension-matrix td[data-state="Unknown"] { color: var(--np-muted); }
+  .np-extension-matrix thead { background: var(--np-surface-2); }
+
   /* Keep every version and its health visible while the checks are folded. */
   .np-php-runtime-list { gap: 8px; }
   .np-php-runtime > summary {

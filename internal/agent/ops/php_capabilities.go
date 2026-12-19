@@ -41,11 +41,7 @@ var supportedPHPRuntimes = []struct {
 	{version: "8.3", status: types.PHPSupportSecuritySupported},
 }
 
-var requiredPHPExtensions = []string{
-	"bcmath", "curl", "dom", "exif", "fileinfo", "gd", "imagick", "intl",
-	"mbstring", "mysqli", "openssl", "redis", "SimpleXML", "soap", "xml",
-	"zip", "Zend OPcache",
-}
+var requiredPHPExtensions = types.HostingPHPExtensions()
 
 // RuntimeCapabilityProbe isolates host binary discovery and execution so PHP
 // readiness can be tested without depending on the test host's installed PHP.

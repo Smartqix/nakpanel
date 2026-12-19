@@ -118,10 +118,45 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 						<div><dt>OPcache</dt><dd class={ phpCheckClass(runtime.OPcacheAvailable) }>@icon(phpCheckIcon(runtime.OPcacheAvailable))<span>{ yesNo(runtime.OPcacheAvailable) }</span></dd><small>Opcode cache</small></div>
 					</dl>
 					@phpExtensionSummary(runtime)
+                    if packages := phpExtensionRepairPackages(runtime); len(packages)>0 {
+                        <div class="np-extension-repair">
+                            <h3>Review PHP { runtime.Version } packages</h3>
+                            <p>Check the enabled CLI and FPM modules before repairing these packages through the signed provider. Changes affect every site on this PHP version.</p>
+                            <ul>
+                                for _, pkg := range packages {
+                                    <li><code>{ pkg }</code></li>
+                                }
+                            </ul>
+                            <a class="np-back-link" href={ "/tools-settings/services#service-php-"+runtime.Version }>Inspect PHP { runtime.Version } FPM</a>
+                        </div>
+                    }
 				</details>
 			}
 		</section>
-		<section aria-labelledby="php-tool-title">
+		if len(inventory.PHPRuntimes)>0 {
+            <details class="np-extension-matrix">
+                <summary>Compare required extensions</summary>
+                <p>These results come from each PHP command line. Expand a version above to review its FPM checks and any missing packages.</p>
+                <table>
+                   <caption class="np-sr-only">Required PHP extensions by CLI version</caption>
+                   <thead><tr><th scope="col">Extension</th>
+                      for _, runtime := range inventory.PHPRuntimes {
+                         <th scope="col">{ runtime.Version }</th>
+                      }
+                   </tr></thead>
+                   <tbody>
+                       for _, row := range phpExtensionRows(inventory.PHPRuntimes) {
+                           <tr><th scope="row">{ row.Name }</th>
+                               for _, state := range row.States {
+                                  <td data-state={ state }>{ state }</td>
+                               }
+                           </tr>
+                       }
+                   </tbody>
+                </table>
+            </details>
+        }
+        <section aria-labelledby="php-tool-title">
 			<h2 id="php-tool-title">Command-line tools</h2>
 			<dl class="np-php-tool-summary">
 				<div><dt>Composer</dt><dd>{ phpToolStatus(inventory.ComposerAvailable,"Composer "+inventory.ComposerVersion) }</dd><small>Self-update disabled</small></div>
