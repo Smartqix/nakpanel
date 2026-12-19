@@ -1,0 +1,116 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+)
+
+templ siteEndpoint(base, name, description string) {
+	<li>
+		<a href={ templ.SafeURL(base + name) } rel="noopener" target="_blank">
+			<code>GET /{ name }</code>
+			<span>{ description }</span>
+			@icon("external-link")
+		</a>
+	</li>
+}
+
+templ domainAPI(item dashboard.Site, user auth.SessionUser, view WorkspaceView) {
+	{{ base := "/api/workspace/sites/" + formatJobID(item.ID) + "/" }}
+	<div class="np-site-api">
+		if view.SupportCustomerID > 0 {
+			<p class="np-callout">API requests use your own session permissions. Exit support view to inspect endpoints or manage webhooks.</p>
+		} else if view.SiteAPI == nil {
+			<p class="np-gate" role="alert">The site API is unavailable. Check account access and refresh this page.</p>
+		} else {
+			<section class="np-panel">
+				<div class="np-panel-title"><h2>Site API</h2><span class="np-muted">Session access</span></div>
+				<div class="np-card-body">
+					<p>Open a JSON response in a new tab. Only resources available to your account are listed.</p>
+					<code class="np-api-path">{ base }</code>
+					<ul>
+						@siteEndpoint(base, "status", "Site health, TLS and latest deployment")
+						@siteEndpoint(base, "limits", "Effective resource limits")
+						if view.SiteAPI["mail"] {
+							@siteEndpoint(base, "mail", "Mail service, mailbox quotas and alias count")
+						}
+						if view.SiteAPI["cron"] {
+							@siteEndpoint(base, "cron", "Scheduled tasks and latest runs")
+						}
+						if view.SiteAPI["backups"] {
+							@siteEndpoint(base, "backups", "Recent backups and archive sizes")
+						}
+						if view.SiteWebhook != nil {
+							@siteEndpoint(base, "webhook", "Delivery settings and retry status")
+						}
+					</ul>
+					<details>
+						<summary>Request guide</summary>
+						<p>Use the panel session on this origin. Omit query parameters and Authorization headers. Collections show the latest 50 records. A missing section means the data is unavailable.</p>
+						<code class="np-api-path">{ "await fetch('"+base+"status').then(r => r.json())" }</code>
+						if view.SiteAPI["backups"] || view.SiteWebhook!=nil {
+							<p>Send JSON with Content-Type application/json and the X-Nakpanel-CSRF header from the nakpanel-csrf meta tag.</p>
+							if view.SiteAPI["backups"] {
+								<p><code>POST /backups</code> queues a real backup and consumes quota. Check recent backups before retrying.</p>
+								<code class="np-api-path">{ "{\"confirm_domain\":\""+item.Domain+"\"}" }</code>
+							}
+							if view.SiteWebhook!=nil {
+								<p><code>POST /webhook</code> accepts enabled, topics, binding and revision from GET /webhook. Refresh after a 409 conflict.</p>
+							}
+						}
+					</details>
+				</div>
+			</section>
+			<section class="np-panel">
+				<div class="np-panel-title">
+					<h2>Signed webhook</h2>
+					if hook:=view.SiteWebhook;hook!=nil {
+						@statusPill(hook.State)
+					}
+				</div>
+				<div class="np-card-body">
+					if user.Role!=auth.RoleAdmin {
+						<p>Ask the server administrator to approve a receiver for this site. Deliveries follow the client’s current permissions.</p>
+					} else if view.SiteWebhookError {
+						<p class="np-error" role="alert">Delivery settings are unavailable. Check the protected receiver file and panel service.</p>
+					} else if hook:=view.SiteWebhook;hook!=nil {
+						<p>Send changes for <strong>{ item.Domain }</strong> to <strong>{ hook.Receiver }</strong> over HTTPS. Every snapshot includes the site identity and hosting state.</p>
+						if hook.Updated!=nil {
+							<p>Last attempt { formatTime(*hook.Updated) } UTC</p>
+						}
+						if hook.Retry!=nil {
+							<p role="status">Failed attempts { formatJobID(int64(hook.Failures)) }. Next retry from { formatTime(*hook.Retry) } UTC.</p>
+						}
+						<form class="np-form" method="post" action={ templ.SafeURL("/sites/" + formatJobID(item.ID) + "/api/webhook") }>
+							@csrfInput(view)
+							<input type="hidden" name="binding" value={ hook.Binding }/>
+							<input type="hidden" name="revision" value={ formatJobID(hook.Revision) }/>
+							<input type="hidden" name="action" value="save"/>
+							<label class="np-check"><input type="checkbox" name="enabled" value="true" checked?={ hook.Enabled }/>Enable delivery</label>
+							<fieldset>
+								<legend>Include when available to the client</legend>
+								for _, topic:=range []struct{key,label string}{{"tls","TLS certificate"},{"deployment","Deployment"},{"backup","Latest backup"},{"mail","Mail counts"},{"scheduled_tasks","Task counts"}} {
+									<label class="np-check"><input type="checkbox" name="topics" value={ topic.key } checked?={ hook.Includes(topic.key) }/>{ topic.label }</label>
+								}
+							</fieldset>
+							<p>Saving with delivery enabled sends a fresh snapshot on the next minute check. Clear Enable delivery and save to pause future sends.</p>
+							<button class="np-btn np-btn-primary" type="submit">Save delivery settings</button>
+						</form>
+					} else {
+						<p>No approved receiver is available for <strong>{ item.Domain }</strong>. Delivery stays paused until an administrator enables it.</p>
+						<details>
+							<summary>Set up a receiver</summary>
+							<p>On the server, set <code>NAKPANEL_SITE_WEBHOOK_FILE</code> to a private JSON file owned by the panel service with mode 0600. Use an array of up to four entries, one per site.</p>
+							<p>Each entry needs site_id { formatJobID(item.ID) }, domain { item.Domain }, client_user_id, a public HTTPS url and a random 32-byte secret_hex. Restart the service and return here to choose data and enable delivery.</p>
+						</details>
+					}
+					<details>
+						<summary>Verify a delivery</summary>
+						<p>Read the X-Nakpanel-Timestamp, X-Nakpanel-Delivery and X-Nakpanel-Signature headers. Reject timestamps outside five minutes.</p>
+						<p>Use the decoded secret to compute HMAC-SHA256 over the timestamp, a dot, the delivery ID, a dot and the raw body. Compare <code>sha256=</code> plus the lowercase hex digest in constant time. Check the site and domain, deduplicate IDs and return 2xx within eight seconds.</p>
+					</details>
+				</div>
+			</section>
+		}
+	</div>
+}

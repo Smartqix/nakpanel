@@ -1,5 +1,4 @@
-// Package sitehook delivers signed, operator-configured snapshots of one
-// client's site. River jobs contain neither configuration nor customer data.
+// Package sitehook delivers signed, operator-configured site snapshots. River jobs contain neither configuration nor customer data.
 package sitehook
 
 import (
@@ -12,7 +11,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -51,35 +49,42 @@ var (
 	errDelivery    = errors.New("site webhook delivery failed")
 )
 
-func loadConfig(path string) (config, error) {
-	var c config
+func loadConfig(path string) ([]config, error) {
+	var list []config
 	info, err := os.Lstat(path)
 	if err != nil || !filepath.IsAbs(path) || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 8192 {
-		return config{}, errConfig
+		return nil, errConfig
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return config{}, errConfig
+		return nil, errConfig
 	}
 	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(info, opened) {
-		return config{}, errConfig
+		return nil, errConfig
 	}
 	dec := json.NewDecoder(io.LimitReader(f, 8193))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&c) != nil || dec.Decode(new(any)) != io.EOF {
-		return config{}, errConfig
+	if dec.Decode(&list) != nil || dec.Decode(new(any)) != io.EOF || len(list) == 0 || len(list) > 4 {
+		return nil, errConfig
 	}
-	key, err := hex.DecodeString(c.Secret)
-	if err != nil || len(key) != 32 || c.SiteID <= 0 || c.UserID <= 0 || site.ValidateDomain(c.Domain) != nil {
-		return config{}, errConfig
+	seen := map[int64]bool{}
+	for _, c := range list {
+		if seen[c.SiteID] {
+			return nil, errConfig
+		}
+		seen[c.SiteID] = true
+		key, err := hex.DecodeString(c.Secret)
+		if err != nil || len(key) != 32 || c.SiteID <= 0 || c.UserID <= 0 || site.ValidateDomain(c.Domain) != nil {
+			return nil, errConfig
+		}
+		u, err := url.Parse(c.URL)
+		if err != nil || u.Scheme != "https" || u.User != nil || u.Opaque != "" || u.Host != u.Hostname() || site.ValidateDomain(u.Hostname()) != nil || net.ParseIP(u.Hostname()) != nil || strings.ContainsAny(c.URL, "?#\\") {
+			return nil, errConfig
+		}
 	}
-	u, err := url.Parse(c.URL)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.Opaque != "" || u.Host != u.Hostname() || site.ValidateDomain(u.Hostname()) != nil || net.ParseIP(u.Hostname()) != nil || strings.ContainsAny(c.URL, "?#\\") {
-		return config{}, errConfig
-	}
-	return c, nil
+	return list, nil
 }
 
 // Resolve once per connection, validate the full answer and dial the
@@ -129,9 +134,26 @@ func (w *Worker) Work(ctx context.Context, _ *river.Job[Args]) error {
 	if w.path == "" {
 		return nil
 	}
-	c, err := loadConfig(w.path)
+	list, err := loadConfig(w.path)
 	if err != nil {
 		return err
+	}
+	var failed error
+	for _, c := range list {
+		if err := w.deliver(ctx, c); err != nil {
+			failed = err
+		}
+	}
+	return failed
+}
+
+func (w *Worker) deliver(ctx context.Context, c config) error {
+	settings, err := w.preferences(ctx, c)
+	if err != nil {
+		return errors.New("site webhook preferences unavailable")
+	}
+	if !settings.Enabled {
+		return nil
 	}
 	// Resolve the client and entitlement scope anew on every attempt. A
 	// transferred, renamed or inaccessible resource must never be delivered.
@@ -147,25 +169,41 @@ func (w *Worker) Work(ctx context.Context, _ *river.Job[Args]) error {
 	}
 	// Successful periodic probes are not changes to the hosting configuration.
 	current.LastSuccessfulCheck = nil
+	if !settings.Includes("tls") {
+		current.TLS = nil
+	}
+	if !settings.Includes("deployment") {
+		current.Deployment = nil
+	}
+	if !settings.Includes("backup") {
+		current.Backup = nil
+	}
+	if !settings.Includes("mail") {
+		current.Mail = nil
+	}
+	if !settings.Includes("scheduled_tasks") {
+		current.Tasks = nil
+	}
 	body, err := json.Marshal(current)
 	if err != nil {
 		return errors.New("site webhook encoding failed")
 	}
-	binding := sha256.Sum256([]byte(fmt.Sprintf("%d:%d:%s:%s", c.UserID, c.SiteID, c.Domain, c.URL)))
+	binding := c.binding()
 	digest := sha256.Sum256(body)
 	var id string
 	// Reserve a one-minute lease without holding a database transaction over
 	// the network. Keep the ID stable on retry, coalesce superseded changes.
 	err = w.db.QueryRowContext(ctx, `INSERT INTO site_webhook_delivery AS d
  (binding,site_id,user_id,digest,delivery_id,state,next_attempt_at)
- VALUES($1,$2,$3,$4,$5,'delivering',now()+interval '1 minute')
+ SELECT $1,$2,$3,$4,$5,'delivering',now()+interval '1 minute'
+ FROM site_webhook_preferences WHERE binding=$1 AND enabled AND revision=$6 FOR SHARE
  ON CONFLICT (binding) DO UPDATE SET
  delivery_id=CASE WHEN d.digest=excluded.digest THEN d.delivery_id ELSE excluded.delivery_id END,
  failures=CASE WHEN d.digest=excluded.digest THEN d.failures ELSE 0 END,
  digest=excluded.digest,state='delivering',next_attempt_at=excluded.next_attempt_at,updated_at=now()
  WHERE (d.state<>'delivering' OR d.next_attempt_at<=now())
  AND (d.digest<>excluded.digest OR (d.state<>'sent' AND d.next_attempt_at<=now()))
- RETURNING delivery_id`, binding[:], c.SiteID, c.UserID, digest[:], rand.Text()).Scan(&id)
+ RETURNING delivery_id`, binding[:], c.SiteID, c.UserID, digest[:], rand.Text(), settings.Revision).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

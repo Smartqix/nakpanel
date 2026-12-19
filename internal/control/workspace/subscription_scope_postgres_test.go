@@ -159,7 +159,7 @@ INSERT INTO sites VALUES(50,10,42,'zz-catalog.test','active','dns');`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if (tc.want && (len(results) != 1 || results[0].ID != 50 || results[0].Kind != "site" || strings.Join(results[0].Tools, ",") != "overview,hosting,dns")) || (!tc.want && len(results) != 0) {
+		if (tc.want && (len(results) != 1 || results[0].ID != 50 || results[0].Kind != "site" || strings.Join(results[0].Tools, ",") != "overview,hosting,dns,api")) || (!tc.want && len(results) != 0) {
 			t.Errorf("%s customer %d: got %v", tc.role, tc.customer, results)
 		}
 	}

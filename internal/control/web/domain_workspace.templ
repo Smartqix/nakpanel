@@ -150,6 +150,7 @@ templ domainDrawerGroups(siteID int64, current string, view WorkspaceView, canUs
 		@domainDrawerTool(siteID, "logs", "Logs", "file-code", current, view)
 		@domainDrawerTool(siteID, "scheduled-tasks", "Scheduled tasks", "activity", current, view)
 		@domainDrawerTool(siteID, "statistics", "Statistics", "chart", current, view)
+		@domainDrawerTool(siteID, "api", "API & webhooks", "file-code", current, view)
 	</section>
 }
 
@@ -265,6 +266,7 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 					@domainWorkspaceTool(item.ID, "dns", "DNS settings", "globe", view)
 					@domainWorkspaceTool(item.ID, "mail", "Mail accounts", "mail", view)
 					@domainWorkspaceTool(item.ID, "statistics", "Logs & statistics", "chart", view)
+					@domainWorkspaceTool(item.ID, "api", "API & webhooks", "file-code", view)
 				</section>
 			</div>
 			if item.ParentSiteID > 0 {
@@ -399,6 +401,7 @@ templ domainCardToolsFragment(item dashboard.Site, subscription types.Subscripti
 					@domainWorkspaceTool(item.ID, "dns", "DNS settings", "globe", view)
 					@domainWorkspaceTool(item.ID, "mail", "Mail accounts", "mail", view)
 					@domainWorkspaceTool(item.ID, "statistics", "Logs & statistics", "chart", view)
+					@domainWorkspaceTool(item.ID, "api", "API & webhooks", "file-code", view)
 				</section>
 			}
 		</div>

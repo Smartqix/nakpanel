@@ -314,7 +314,7 @@ func (d WebDelivery) DomainTools(files bool) []string {
 	if d.Mode != "dns" && !d.Redirect() {
 		tools = append(tools, "mail")
 	}
-	return tools
+	return append(tools, "api")
 }
 func (d WebDelivery) NoWebsite() bool { return d.Mode == "dns" || d.Mode == "mail" }
 func (d WebDelivery) Redirect() bool  { return d.Mode == "alias" || d.Mode == "forward" }

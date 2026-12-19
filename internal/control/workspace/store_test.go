@@ -137,7 +137,7 @@ func TestSearchUsesActorRoleAndIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
-	if len(results) != 2 || len(results[0].Tools) != 3 || results[0].URL != "/sites/7" || results[1].URL != "/sites/7?tab=mail" {
+	if len(results) != 2 || len(results[0].Tools) != 4 || results[0].Tools[3] != "api" || results[0].URL != "/sites/7" || results[1].URL != "/sites/7?tab=mail" {
 		t.Fatalf("results = %#v", results)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {

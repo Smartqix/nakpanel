@@ -13,22 +13,25 @@ import (
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
-// SiteStatus is the complete allowlist for both the API and webhooks. Never
+// SiteStatus is the shared allowlist for status and signed webhooks. Never
 // serialize dashboard records, diagnostic strings or configuration objects.
 type SiteStatus struct {
-	SiteID              int64             `json:"site_id"`
-	Domain              string            `json:"domain"`
-	Mode                string            `json:"mode"`
-	State               string            `json:"state"`
-	Desired             string            `json:"desired_state"`
-	Settings            string            `json:"settings_state"`
-	PHPVersion          string            `json:"php_version,omitempty"`
-	LastSuccessfulCheck *time.Time        `json:"last_successful_check,omitempty"`
-	TLS                 *TLSStatus        `json:"tls,omitempty"`
-	Deployment          *DeploymentStatus `json:"deployment,omitempty"`
-	Backup              *BackupStatus     `json:"backup,omitempty"`
-	Mail                *MailStatus       `json:"mail,omitempty"`
-	Tasks               *TaskStatus       `json:"scheduled_tasks,omitempty"`
+	subscriptionID, customerID int64
+	limits                     SiteLimits
+	backupAllowed              bool
+	SiteID                     int64             `json:"site_id"`
+	Domain                     string            `json:"domain"`
+	Mode                       string            `json:"mode"`
+	State                      string            `json:"state"`
+	Desired                    string            `json:"desired_state"`
+	Settings                   string            `json:"settings_state"`
+	PHPVersion                 string            `json:"php_version,omitempty"`
+	LastSuccessfulCheck        *time.Time        `json:"last_successful_check,omitempty"`
+	TLS                        *TLSStatus        `json:"tls,omitempty"`
+	Deployment                 *DeploymentStatus `json:"deployment,omitempty"`
+	Backup                     *BackupStatus     `json:"backup,omitempty"`
+	Mail                       *MailStatus       `json:"mail,omitempty"`
+	Tasks                      *TaskStatus       `json:"scheduled_tasks,omitempty"`
 }
 
 type TLSStatus struct {
@@ -73,11 +76,19 @@ type TaskStatus struct {
 // Keep authorization and inventory in one statement snapshot. A queued
 // webhook cannot rely on the user's role or ownership at configuration time.
 func (s *Store) ReadSiteStatus(ctx context.Context, actor auth.SessionUser, id int64) (SiteStatus, error) {
-	if !actor.Role.Valid() || actor.ID <= 0 || id <= 0 {
-		return SiteStatus{}, ErrNotFound
-	}
 	if s == nil || s.db == nil {
 		return SiteStatus{}, errorsNewWorkspaceDB()
+	}
+	return readSiteStatus(ctx, s.db, actor, id)
+}
+
+type siteQuery interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func readSiteStatus(ctx context.Context, q siteQuery, actor auth.SessionUser, id int64) (SiteStatus, error) {
+	if !actor.Role.Valid() || actor.ID <= 0 || id <= 0 {
+		return SiteStatus{}, ErrNotFound
 	}
 	scope, args, err := subscriptionScope(actor)
 	if err != nil {
@@ -95,7 +106,7 @@ func (s *Store) ReadSiteStatus(ctx context.Context, actor auth.SessionUser, id i
 	var tasks TaskStatus
 	var phpAllowed, tlsAllowed, backupsAllowed bool
 	var base, subscriptionPatch, sitePatch []byte
-	err = s.db.QueryRowContext(ctx, `SELECT site.id,site.domain,COALESCE(NULLIF(site.web_mode,''),'php'),site.status,site.desired_status,
+	err = q.QueryRowContext(ctx, `SELECT site.id,sub.id,customer.id,site.domain,COALESCE(NULLIF(site.web_mode,''),'php'),site.status,site.desired_status,
  site.settings_status,site.php_version,checks.last_successful_at,
  site.tls_status,site.tls_expires_at,site.tls_auto_renew,site.https_redirect,
  e.allow_php_settings,e.allow_tls,e.allow_backups,e.hosting_policy,so.policy_patch,po.policy_patch,
@@ -115,7 +126,7 @@ func (s *Store) ReadSiteStatus(ctx context.Context, actor auth.SessionUser, id i
  LEFT JOIN php_applications app ON app.site_id=site.id AND app.subscription_id=sub.id AND app.hosting_mode='managed'
  LEFT JOIN php_deployments active ON active.id=app.active_deployment_id AND active.application_id=app.id AND active.subscription_id=sub.id
  LEFT JOIN LATERAL (SELECT id,status,created_at FROM php_deployments WHERE application_id=app.id AND subscription_id=sub.id ORDER BY release_number DESC LIMIT 1) latest ON true
- LEFT JOIN LATERAL (SELECT id,status,created_at,size_bytes FROM backups WHERE site_id=site.id AND subscription_id=sub.id AND customer_id=customer.id ORDER BY created_at DESC,id DESC LIMIT 1) b ON true
+ LEFT JOIN LATERAL (SELECT id,status,created_at,size_bytes FROM backups WHERE target_kind='site' AND site_id=site.id AND subscription_id=sub.id AND customer_id=customer.id ORDER BY created_at DESC,id DESC LIMIT 1) b ON true
  LEFT JOIN mail_domains md ON md.site_id=site.id AND md.subscription_id=sub.id AND md.domain=site.domain
  CROSS JOIN LATERAL (SELECT count(*) total,count(*) FILTER (WHERE enabled) enabled FROM mailboxes WHERE mail_domain_id=md.id) mb
  CROSS JOIN LATERAL (
@@ -130,7 +141,7 @@ func (s *Store) ReadSiteStatus(ctx context.Context, actor auth.SessionUser, id i
  WHERE site.id=$3 AND (`+scope+`) AND (viewer.role='admin' OR
  (sub.status='active' AND customer.status='active' AND (customer.reseller_id IS NULL OR
   (reseller.status='active' AND EXISTS (SELECT 1 FROM reseller_subscriptions rs WHERE rs.reseller_id=reseller.id AND rs.status='active')))))`, args...).Scan(
-		&out.SiteID, &out.Domain, &out.Mode, &out.State, &out.Desired, &out.Settings, &out.PHPVersion, &out.LastSuccessfulCheck,
+		&out.SiteID, &out.subscriptionID, &out.customerID, &out.Domain, &out.Mode, &out.State, &out.Desired, &out.Settings, &out.PHPVersion, &out.LastSuccessfulCheck,
 		&tls.State, &tls.ExpiresAt, &tls.AutoRenew, &tls.HTTPSRedirect,
 		&phpAllowed, &tlsAllowed, &backupsAllowed, &base, &subscriptionPatch, &sitePatch,
 		&deployment.ActiveID, &deployment.LatestID, &deployment.State, &deployment.CreatedAt,
@@ -172,14 +183,31 @@ func (s *Store) ReadSiteStatus(ctx context.Context, actor auth.SessionUser, id i
 	if out.Mode == "php" && deployment.LatestID > 0 && (admin || phpAllowed && perm.PHPSettings && perm.ManagedPHPDeployments && perm.Git) {
 		out.Deployment = &deployment
 	}
-	if backup.ID > 0 && (admin || backupsAllowed && perm.Backups && effective.Backups.Enabled) {
+	out.backupAllowed = admin || backupsAllowed && perm.Backups && effective.Backups.Enabled && effective.Resources.MaxBackups != 0
+	if out.backupAllowed && backup.ID > 0 {
 		out.Backup = &backup
 	}
-	if mail.State != "" && (admin || perm.Mail && effective.Mail.Enabled && effective.Resources.MaxMailboxes != 0) {
+	if admin || perm.Mail && effective.Mail.Enabled && effective.Resources.MaxMailboxes != 0 {
+		if mail.State == "" {
+			mail.State = "not_configured"
+		}
 		out.Mail = &mail
 	}
 	if admin || perm.ScheduledTasks && effective.Resources.MaxScheduledTasks != 0 {
 		out.Tasks = &tasks
+	}
+	r := effective.Resources
+	out.limits = SiteLimits{DiskMB: r.DiskMB, TrafficMB: r.TrafficMB, CPUPercent: r.CPUPercent, MemoryMB: r.MemoryMB, MaxProcesses: r.MaxTasks}
+	if out.Mail != nil {
+		out.limits.Mailboxes = &r.MaxMailboxes
+		out.limits.MailAliases = &r.MaxMailAliases
+	}
+	if out.Tasks != nil {
+		out.limits.ScheduledTasks = &r.MaxScheduledTasks
+	}
+	if out.backupAllowed {
+		out.limits.Backups = &r.MaxBackups
+		out.limits.BackupStorageMB = &r.BackupStorageMB
 	}
 	return out, nil
 }

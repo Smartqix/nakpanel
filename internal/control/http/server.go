@@ -31,6 +31,7 @@ import (
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/control/servertiming"
+	"github.com/nakroteck/nakpanel/internal/control/sitehook"
 	"github.com/nakroteck/nakpanel/internal/control/web"
 	"github.com/nakroteck/nakpanel/internal/control/webstatistics"
 	controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
@@ -245,6 +246,7 @@ type FileManagerService interface {
 }
 
 type ServerOptions struct {
+	SiteHook                   *sitehook.Worker
 	WebmailEndpoint            func() string
 	DNSReplication             func(string, int64) (string, bool)
 	DisableInstantNav          bool
@@ -280,6 +282,7 @@ type ServerOptions struct {
 }
 
 type Server struct {
+	siteHook           *sitehook.Worker
 	WebmailEndpoint    func() string
 	DNSReplication     func(string, int64) (string, bool)
 	disableInstantNav  bool
@@ -320,6 +323,7 @@ func NewServer(users UserStore, sessions *auth.SessionManager, options ...Server
 		opts = options[0]
 	}
 	return &Server{
+		siteHook:          opts.SiteHook,
 		disableInstantNav: opts.DisableInstantNav,
 		users:             users, WebmailEndpoint: opts.WebmailEndpoint, DNSReplication: opts.DNSReplication,
 		sessions:           sessions,
@@ -483,7 +487,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /subscriptions/{id}/mode", s.handleSetSubscriptionMode)
 	mux.HandleFunc("GET /db", s.handleAdminer)
 	mux.HandleFunc("GET /search", s.handleSearch)
-	mux.HandleFunc("GET /api/workspace/sites/{id}/status", s.handleSiteStatus)
+	s.registerSiteAPI(mux)
 	mux.HandleFunc("GET /api/workspace/tasks", s.handleTasks)
 	mux.HandleFunc("GET /api/workspace/operations/preferences", s.handleOperationsPreferences)
 	mux.HandleFunc("POST /api/workspace/operations/preferences", s.handleOperationsPreferences)
@@ -711,6 +715,9 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		applyCertificateQueuedNotice(r, route, view.DetailID, &data)
 		if route == "site-detail" && view.Tab == "mail" && !s.loadMailClientWorkspace(w, r, user, data, &view) {
 			return
+		}
+		if route == "site-detail" && view.Tab == "api" {
+			s.loadSiteAPI(r.Context(), user, &view)
 		}
 		if route == "site-detail" && view.Tab == "applications" {
 			if !s.loadPHPApplicationWorkspace(w, r, user, view.DetailID, &view) {
@@ -996,7 +1003,7 @@ func validWorkspaceTab(route, tab string) bool {
 		return map[string]bool{"overview": true, "resources": true, "access": true, "cache": true, "mail": true, "tasks": true, "backups": true, "activity": true}[tab]
 	}
 	if route == "site-detail" {
-		return map[string]bool{"overview": true, "access": true, "hosting": true, "web-server": true, "php": true, "logs": true, "scheduled-tasks": true, "statistics": true, "git": true, "applications": true, "wordpress": true, "staging": true, "redis": true, "mail": true, "mail-imports": true, "dns": true, "ssl": true, "databases": true, "backups": true}[tab]
+		return map[string]bool{"overview": true, "access": true, "hosting": true, "web-server": true, "php": true, "logs": true, "scheduled-tasks": true, "api": true, "statistics": true, "git": true, "applications": true, "wordpress": true, "staging": true, "redis": true, "mail": true, "mail-imports": true, "dns": true, "ssl": true, "databases": true, "backups": true}[tab]
 	}
 	return map[string]bool{"overview": true, "hosting": true, "php": true, "dns": true, "ssl": true, "databases": true, "backups": true}[tab]
 }
@@ -1340,7 +1347,7 @@ func sectionsForRoute(route, tab string, supportID int64, includeShell bool) das
 			sections |= dashboard.LoadServices | dashboard.LoadUsage | dashboard.LoadCustomers | dashboard.LoadResellers
 		case "databases":
 			sections |= dashboard.LoadDatabases
-		case "dns", "ssl", "backups":
+		case "dns", "ssl", "backups", "api":
 		default:
 			sections |= dashboard.LoadServices
 		}
@@ -4038,6 +4045,8 @@ var noticeCatalogue = map[string]noticeEntry{
 	"wordpress-disabled":         {"WordPress Toolkit is disabled by this subscription. Update and synchronize its service plan first.", dashboard.NoticeError},
 	"wordpress-limit-reached":    {"This subscription has reached its WordPress site limit.", dashboard.NoticeError},
 	"wordpress-resource-limit":   {"The subscription has reached a resource limit. Free backup or database capacity, or ask your provider to increase the allowance, then try again.", dashboard.NoticeError},
+	"webhook-conflict":           {"Webhook settings changed. Review the current receiver and options before saving again.", dashboard.NoticeError},
+	"webhook-saved":              {"Webhook preferences saved. Enabled deliveries run on the next check.", dashboard.NoticeSuccess},
 	"wordpress-conflict":         {"The WordPress operation cannot run in the site's current state. Refresh the workspace and check the active subscription.", dashboard.NoticeError},
 	"wordpress-unavailable":      {"WordPress Toolkit is temporarily unavailable. Check the agent, secret store, and WP-CLI runtime.", dashboard.NoticeError},
 	"wordpress-operation-failed": {"The WordPress operation could not be queued. No secret details were exposed.", dashboard.NoticeError},
