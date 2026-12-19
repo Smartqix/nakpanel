@@ -664,6 +664,10 @@ def _canonical_group_exists(group):
         return True
     except ProcessLookupError:
         return False
+    except PermissionError:
+        # macOS can report EPERM while a killed group is being reaped.
+        # Only ESRCH proves absence. Persistent denial fails the bounded wait.
+        return True
 
 
 def _canonical_group_wait(group, grace):

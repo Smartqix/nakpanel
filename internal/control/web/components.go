@@ -59,6 +59,9 @@ func componentChecks(data dashboard.Data, v WorkspaceView) []componentCheck {
 			state, hint, ver := svc.ActiveState, "", ""
 			if svc.ID == "panel" {
 				ver = version.String()
+				if base, commit, ok := strings.Cut(ver, "+"); ok && len(commit) > 12 {
+					ver = base + "+" + commit[:12]
+				}
 			}
 			switch {
 			case !v.ServerPulseFresh || svc.LastError != "":

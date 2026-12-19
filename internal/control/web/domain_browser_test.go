@@ -147,7 +147,7 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 				view.ComponentUpdates = NewComponentMaintenance(types.UpdateState{SecurityCount: 2, NormalCount: 3, RebootRequired: true, LastRefreshAt: time.Now().Add(-time.Hour), CheckedAt: time.Now()}, time.Now(), nil)
 			}
 			view.ServerPulseFresh = true
-			view.ServerPulse = &types.ServerInventory{Services: []types.ManagedService{{ID: "web", DisplayName: "nginx", Available: true, ActiveState: "inactive"}}}
+			view.ServerPulse = &types.ServerInventory{Services: []types.ManagedService{{ID: "web", DisplayName: "nginx", Available: true, ActiveState: "inactive"}, {ID: "panel", DisplayName: "Nakpanel", Available: true, ActiveState: "active"}, {ID: "time_sync", DisplayName: "Chrony", Available: true, ActiveState: "active"}}}
 		} else if r.URL.Path == "/certificates" {
 			view.Route = "certificates"
 		} else if r.URL.Path == "/tools-settings/updates" {

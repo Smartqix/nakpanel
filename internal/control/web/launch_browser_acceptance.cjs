@@ -15,6 +15,12 @@ assert.equal(base.hostname, '127.0.0.1');
    await page.addInitScript(t=>localStorage.setItem('np-theme', t),theme);
    const go = path => page.goto(new URL(path,base).href);
    await go('/tools-settings/components');
+   await page.locator('#unit-time_sync').getByText('Chrony',{exact:true}).waitFor();
+   // Reproduce an installed build even when the preview was compiled as dev.
+   const panel = page.locator('#unit-panel > div').first();
+   await panel.evaluate(el => el.append(document.createTextNode(' 29.0.0+' + 'a'.repeat(40))));
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    await page.locator('#database-manager summary').press('Enter');
    await page.getByText(/Check the bridge key/).waitFor();
    await go('/sites/9');

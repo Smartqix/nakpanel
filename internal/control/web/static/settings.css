@@ -39,7 +39,7 @@
   .np-tool-group small, .np-component-row p, .np-capacity-layout p { font-size: var(--np-text-secondary); color: var(--np-muted); line-height: 1.45; }
   .np-tool-group > a > svg { flex-shrink: 0; color: var(--np-faint); width: 15px; }
   .np-component-row { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) 140px 164px; gap: 4px 14px; border-bottom: 1px solid var(--np-border-soft); padding: 14px 18px; }
-  .np-component-row { scroll-margin-top: 104px; }
+  .np-component-row { scroll-margin-top: 104px; overflow-wrap: anywhere; }
   .np-component-row:target { background: var(--np-primary-soft); }
   .np-component-row:last-child { border: 0; }
   .np-component-row .np-pill { width: fit-content; justify-self: start; }
