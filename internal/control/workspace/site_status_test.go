@@ -161,3 +161,33 @@ func TestSiteStatusProjectionPostgres(t *testing.T) {
 		t.Fatal("admin projection")
 	}
 }
+
+// Even with an aggressive JIT threshold the site lookup must not spend its
+// request budget compiling a plan for one row, or change the next pooled read.
+func TestSiteStatusLocalQuerySettingsPostgres(t *testing.T) {
+	db := removaldb.New(t, "")
+	id := removaldb.Site(t, db, 2, "jit.test", nil)
+	db.SetMaxOpenConns(1)
+	ctx := t.Context()
+	if _, err := db.ExecContext(ctx, "SET jit=on; SET jit_above_cost=0"); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = readSiteStatus(ctx, tx, auth.SessionUser{ID: 2, Role: auth.RoleClient}, id); err != nil {
+		t.Fatal(err)
+	}
+	var setting string
+	if err = tx.QueryRowContext(ctx, "SHOW jit").Scan(&setting); err != nil || setting != "off" {
+		t.Fatalf("status JIT %q: %v", setting, err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRowContext(ctx, "SHOW jit").Scan(&setting); err != nil || setting != "on" {
+		t.Fatalf("pooled JIT %q: %v", setting, err)
+	}
+}

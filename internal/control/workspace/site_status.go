@@ -79,14 +79,22 @@ func (s *Store) ReadSiteStatus(ctx context.Context, actor auth.SessionUser, id i
 	if s == nil || s.db == nil {
 		return SiteStatus{}, errorsNewWorkspaceDB()
 	}
-	return readSiteStatus(ctx, s.db, actor, id)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return SiteStatus{}, err
+	}
+	defer tx.Rollback()
+	status, err := readSiteStatus(ctx, tx, actor, id)
+	if err != nil {
+		return SiteStatus{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return SiteStatus{}, err
+	}
+	return status, nil
 }
 
-type siteQuery interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
-func readSiteStatus(ctx context.Context, q siteQuery, actor auth.SessionUser, id int64) (SiteStatus, error) {
+func readSiteStatus(ctx context.Context, q *sql.Tx, actor auth.SessionUser, id int64) (SiteStatus, error) {
 	if !actor.Role.Valid() || actor.ID <= 0 || id <= 0 {
 		return SiteStatus{}, ErrNotFound
 	}
@@ -98,6 +106,12 @@ func readSiteStatus(ctx context.Context, q siteQuery, actor auth.SessionUser, id
 		args = append(args, actor.ID)
 	}
 	args = append(args, string(actor.Role), id)
+	// This lookup returns at most one site. PostgreSQL can spend more time
+	// compiling its lateral aggregates than executing the entire request.
+	// Keep the setting local to this read-only transaction and its snapshot.
+	if _, err := q.ExecContext(ctx, "SET LOCAL jit = off"); err != nil {
+		return SiteStatus{}, fmt.Errorf("configure site status read: %w", err)
+	}
 	var out SiteStatus
 	var tls TLSStatus
 	var deployment DeploymentStatus
