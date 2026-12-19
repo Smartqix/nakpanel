@@ -212,7 +212,13 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		if r.URL.Path == "/sites/9/files" {
 			view.Route = "site-files"
 			view.FileDelivery = types.WebDelivery{Mode: "static"}
-			view.FileManager = &FileManagerView{SiteID: 9, Domain: "example.net", Entries: []types.FileEntry{{Name: "index.html", Path: "index.html", Kind: types.FileKindFile, Editable: true}}}
+			view.FileManager = &FileManagerView{
+				SiteID: 9, Domain: "example.net", Total: 1, Page: 1, PerPage: 50,
+				Entries: []types.FileEntry{{
+					Name: "index.html", Path: "index.html", Kind: types.FileKindFile,
+					Editable: true, Downloadable: true, Renamable: true, Chmod: true, Deletable: true,
+				}},
+			}
 		}
 		if mode := r.URL.Query().Get("mode"); mode != "" {
 			pageData.Sites = append([]dashboard.Site(nil), data.Sites...)

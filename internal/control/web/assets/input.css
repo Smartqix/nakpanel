@@ -1434,35 +1434,33 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-file-table code { padding: 4px 4px; border-radius: var(--np-radius); background: var(--np-surface-2); color: var(--np-muted); font-size: 12px; }
 
   .np-file-row-actions { text-align: right !important; }
-  .np-file-row-actions details { position: relative; display: inline-block; }
-  .np-file-row-actions summary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border: 1px solid var(--np-border);
-    border-radius: var(--np-radius);
-    background: var(--np-surface);
-    color: var(--np-muted);
-    cursor: pointer;
-    list-style: none;
-  }
-  .np-file-row-actions summary::-webkit-details-marker { display: none; }
-  .np-file-row-actions summary .np-icon { width: 17px; height: 17px; }
-
-  .np-file-menu {
-    position: absolute;
-    z-index: 30;
-    top: 38px;
-    right: 0;
+  .np-file-menu:popover-open {
+    position: fixed;
+    inset: auto 12px 12px auto;
+    margin: 0;
     display: grid;
     width: 190px;
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
     padding: 6px;
     border: 1px solid var(--np-border);
     border-radius: var(--np-radius);
     background: var(--np-surface-elevated);
     box-shadow: var(--np-shadow-md);
+  }
+  /* The popovertarget button is the implicit anchor. Keep the menu on screen
+     even when neither side of the row has enough room. */
+  @position-try --np-file-menu-bottom {
+    top: auto;
+    bottom: 12px;
+  }
+  @supports (top: anchor(bottom)) and (position-try-fallbacks: flip-block) {
+    .np-file-menu:popover-open {
+      position-anchor: auto;
+      inset: calc(anchor(bottom) + 6px) anchor(right) auto auto;
+      position-try-fallbacks: flip-block, --np-file-menu-bottom;
+    }
   }
   .np-file-menu a,
   .np-file-menu button {
@@ -1470,7 +1468,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     align-items: center;
     gap: 8px;
     width: 100%;
-    min-height: 34px;
+    min-height: var(--np-control-h);
     padding: 8px 8px;
     border: 0;
     border-radius: var(--np-radius);
@@ -1615,6 +1613,10 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-code-editor textarea, .np-ace-editor { height: calc(100vh - 330px); min-height: 430px; }
   }
 
+  @media (max-width: 760px) {
+    .np-file-menu { --np-control-h: 44px; }
+  }
+
   @media (max-width: 560px) {
     .np-file-toolbar .np-toolbar-primary span,
     .np-file-toolbar .np-toolbar-button span { display: none; }
@@ -1628,7 +1630,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-file-table th, .np-file-table td { padding-inline: 7px; }
     .np-file-check { width: 34px; }
     .np-file-table th:nth-child(4), .np-file-table td:nth-child(4) { display: none; }
-    .np-file-menu { position: fixed; top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; }
+    .np-file-menu:popover-open { inset: auto 12px 12px; width: auto; }
   }
 }
 

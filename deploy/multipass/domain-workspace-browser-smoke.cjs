@@ -44,25 +44,40 @@ async function screenshot(page,label) {await page.screenshot({path:path.join(out
   }
   await page.goto(base+'/sites');
   await layout(page,'list desktop');await screenshot(page,'01-list-desktop');
-  await page.locator('[data-np-dialog-open="site-dialog"]').click();
-  await page.waitForTimeout(150);
-  assert.equal(new URL(page.url()).pathname,'/sites','add-domain dialog navigated away');
-  await page.locator('#site-dialog').waitFor({state:'visible'});
+  await page.locator('[data-np-add-domain]').click();
+  await page.waitForURL(url=>url.pathname==='/sites/new');
+  const siteForm=page.locator('[data-np-v2-create-site-form]');
+  await siteForm.locator('[name=domain]').waitFor({state:'visible'});
+  assert.equal(await siteForm.locator('[name=website_type]').inputValue(),'php');
+  await layout(page,'add domain desktop');
+  await page.getByRole('link',{name:'Back to websites'}).click();
+  await page.waitForURL(url=>url.pathname==='/sites');
+  // Quick PHP setup still opens the shared drawer from the command palette.
+  await page.keyboard.press('Control+k');
+  await page.locator('[data-np-palette-input]').fill('Quick PHP setup');
+  await page.getByRole('option',{name:/Quick PHP setup/}).click();
+  const sharedDialog=page.locator('#site-dialog');
+  await sharedDialog.waitFor({state:'visible'});
+  assert.equal(new URL(page.url()).pathname,'/sites','quick setup navigated away');
+  assert.ok((await sharedDialog.boundingBox()).width<=640,'shared creation drawer too wide');
+  const closeDrawer=sharedDialog.getByRole('button',{name:'Close add domain'});
+  const desktopClose=await closeDrawer.boundingBox();
+  assert.ok(desktopClose.height>=40&&desktopClose.width>=40,'shared drawer Close too small on desktop');
+  await page.setViewportSize({width:390,height:844});
+  const mobileClose=await closeDrawer.boundingBox();
+  assert.ok(mobileClose.height>=44&&mobileClose.width>=44,'shared drawer Close loses its mobile touch target');
   await page.keyboard.press('Escape');
-  // The same shared dialog also opens from subscriptions and the dashboard.
-  await page.evaluate(()=>document.body.classList.remove('np-domains'));
-  await page.locator('[data-np-dialog-open="site-dialog"]').click();
-  const sharedDialog=await page.locator('#site-dialog').boundingBox();
-  assert.ok(sharedDialog.width<=640,'shared creation dialog loses design outside domain pages');
-  const sharedClose=await page.locator('#site-dialog .np-dialog-head button').boundingBox();
-  assert.ok(sharedClose.height>=44&&sharedClose.width>=44,'shared dialog Close loses its touch target outside domain pages');
-  await page.keyboard.press('Escape');
-  await page.evaluate(()=>document.body.classList.add('np-domains'));
-  await page.locator('[data-np-list-search]').fill(parent);
-  assert.ok(await page.locator('[data-np-list-row]:visible').count()>0);
-  await page.locator('[data-np-list-search]').fill('does-not-exist-qa');
-  assert.equal(await page.locator('[data-np-list-row]:visible').count(),0);
-  await page.locator('[data-np-list-search]').fill('');
+  await sharedDialog.waitFor({state:'hidden'});
+  await page.setViewportSize({width:1440,height:1000});
+  const search=page.locator('[data-np-list-search]');
+  for(const [view,item] of [['cards','[data-np-domain-card]'],['table','[data-np-list-row]']]){
+    await page.locator('[data-np-domain-view="'+view+'"]').click();
+    await search.fill(parent);
+    await page.locator(item).filter({hasText:parent}).first().waitFor({state:'visible'});
+    await search.fill('does-not-exist-qa');
+    await page.locator(item+':visible').first().waitFor({state:'hidden'});
+    await search.fill('');
+  }
   await page.goto(base+'/sites/'+rootID);
   await layout(page,'root desktop');await screenshot(page,'02-domain-desktop');
   assert.equal(await page.locator('.np-domain-status-strip').count(),1);
@@ -75,8 +90,9 @@ async function screenshot(page,label) {await page.screenshot({path:path.join(out
   assert.equal(await primary.locator('summary').evaluate(e=>e===document.activeElement),true);
   await page.setViewportSize({width:1440,height:620});
   await page.locator('.np-domain-more summary').click();
-  await page.waitForFunction(()=>document.querySelector('.np-domain-more-menu').style.maxHeight!=='');
-  const more=await page.locator('.np-domain-more-menu').boundingBox();
+  const moreMenu=page.locator('.np-domain-more .np-domain-more-menu');
+  await page.waitForFunction(()=>document.querySelector('.np-domain-more .np-domain-more-menu').style.maxHeight!=='');
+  const more=await moreMenu.boundingBox();
   assert.ok(more.y>=0&&more.y+more.height<=620,'More menu exceeds short desktop viewport');
   await page.keyboard.press('Escape');
   await page.setViewportSize({width:1440,height:1000});
@@ -162,6 +178,6 @@ async function screenshot(page,label) {await page.screenshot({path:path.join(out
   await screenshot(page,'08-removal-mobile');
   await page.keyboard.press('Escape');
   assert.deepEqual(errors,[]);
-  console.log('PASS: list, root/child, parent context, validation, focus, Escape, mobile drawer, short-view footer, default retention and removal gate.');
+  console.log('PASS: Add domain, Quick PHP setup, card/table search, root/child, parent context, validation, focus, Escape, mobile drawer, short-view footer, default retention and removal gate.');
   await browser.close();
 })().catch(async error=>{if(browser)await browser.close();console.error(error);process.exitCode=1;});

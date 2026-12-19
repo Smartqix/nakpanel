@@ -1908,7 +1908,8 @@ templ routedFileManager(view WorkspaceView) {
 						<div class="np-file-state">@icon("folder-open")<div><strong>{ fileEmptyTitle(data.Query) }</strong><p>{ fileEmptyCopy(data.Query) }</p></div></div>
 					} else {
 						<div class="np-file-table-wrap np-table-wrap"><table class="np-file-table"><thead><tr><th scope="col" class="np-file-check"><input type="checkbox" aria-label="Select all files" data-np-file-select-all/></th><th scope="col">@fileSortLink(view,data,"name","Name")</th><th scope="col">@fileSortLink(view,data,"modified","Modified")</th><th scope="col">@fileSortLink(view,data,"size","Size")</th><th scope="col">Permissions</th><th scope="col">Owner</th><th scope="col">Group</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
-							for _, item := range data.Entries {
+							for index, item := range data.Entries {
+								{{ menuID := "np-file-menu-" + strconv.Itoa(index) }}
 								<tr data-np-file-row data-file-name={ item.Name } data-editable={ boolAttr(item.Editable) } data-edit-url={ fileEntryEditURL(view, data.SiteID, item) }><td class="np-file-check" data-label="Select"><input type="checkbox" name="paths" value={ item.Path } aria-label={ "Select "+item.Name } data-np-file-select/></td><td data-label="Name"><span class={ "np-file-kind np-file-kind-"+string(item.Kind) }>@icon(fileKindIcon(item))</span>
 									if item.Kind == types.FileKindDirectory {
 										<a href={ templ.SafeURL(fileManagerPath(view,data.SiteID,item.Path)) }><strong>{ item.Name }</strong></a>
@@ -1921,7 +1922,9 @@ templ routedFileManager(view WorkspaceView) {
 									} else {
 										<span>{ formatBytes(item.Size) }</span>
 									}
-								</td><td data-label="Permissions"><code>{ fileMode(item.Mode) }</code></td><td data-label="Owner">{ item.Owner }</td><td data-label="Group">{ item.Group }</td><td class="np-file-row-actions" data-label="Actions"><details><summary aria-label={ "Actions for "+item.Name }>@icon("ellipsis")</summary><div class="np-file-menu">
+								</td><td data-label="Permissions"><code>{ fileMode(item.Mode) }</code></td><td data-label="Owner">{ item.Owner }</td><td data-label="Group">{ item.Group }</td><td class="np-file-row-actions" data-label="Actions">
+								<button type="button" class="np-icon-button" popovertarget={ menuID } aria-label={ "Actions for "+item.Name }>@icon("ellipsis")</button>
+								<div class="np-file-menu" id={ menuID } popover="auto">
 									if item.Editable {
 										<a href={ templ.SafeURL(fileEntryPath(view,data.SiteID,"edit",item.Path)) }>@icon("file-pen")<span>Edit</span></a>
 									}
@@ -1940,7 +1943,7 @@ templ routedFileManager(view WorkspaceView) {
 									if item.Deletable {
 										<form method="post" action={ templ.SafeURL(fileBasePath(view,data.SiteID)+"/delete") }>@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><input type="hidden" name="paths" value={ item.Path }/><button type="submit" class="is-danger" data-np-confirm={ "Delete "+item.Name+" permanently?" }>@icon("trash")<span>Delete</span></button></form>
 									}
-								</div></details></td></tr>
+								</div></td></tr>
 							}
 						</tbody></table></div>
 						if filePageCount(data.Total,data.PerPage) > 1 {

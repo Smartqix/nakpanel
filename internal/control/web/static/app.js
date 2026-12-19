@@ -3506,7 +3506,7 @@
     });
   }
 
-  function openFileRowDialog(trigger) {
+  function openFileRowDialog(trigger, returnFocus) {
     var action = trigger.getAttribute("data-np-file-row-action");
     var dialog = document.getElementById("file-" + action + "-dialog");
     if (!dialog) return;
@@ -3516,7 +3516,7 @@
     if (nameInput) nameInput.value = trigger.getAttribute("data-name") || "";
     var modeInput = dialog.querySelector("[data-np-row-mode]");
     if (modeInput) modeInput.value = trigger.getAttribute("data-mode") || "0644";
-    openDialog(dialog.id, trigger);
+    openDialog(dialog.id, returnFocus || trigger);
   }
 
   function uploadFiles(manager, input) {
@@ -4254,10 +4254,13 @@
       setMenu(false, false);
     }
     if (event.target.matches("dialog[open]")) closeDialog(event.target);
+    var fileMenu = event.target.closest(".np-file-menu");
+    var fileReturnFocus = fileMenu && fileMenu.previousElementSibling;
+    if (fileMenu && event.target.closest("a, button")) fileMenu.hidePopover();
     var confirmButton = event.target.closest("[data-np-confirm]");
     if (confirmButton && confirmButton.dataset.npConfirmBypass !== "true") {
       event.preventDefault();
-      askConfirmation(confirmButton.getAttribute("data-np-confirm"), confirmButton, serviceReturnFocus).then(function (confirmed) {
+      askConfirmation(confirmButton.getAttribute("data-np-confirm"), confirmButton, fileReturnFocus || serviceReturnFocus).then(function (confirmed) {
         if (!confirmed) return;
         confirmButton.dataset.npConfirmBypass = "true";
         confirmButton.click();
@@ -4381,7 +4384,12 @@
       }
     }
     var rowAction = event.target.closest("[data-np-file-row-action]");
-    if (rowAction) openFileRowDialog(rowAction);
+    if (rowAction) openFileRowDialog(rowAction, fileReturnFocus);
+    var editLink = event.target.closest('.np-file-menu a[href*="/files/edit"]');
+    if (editLink && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0) && document.getElementById("np-file-editor-drawer")) {
+      event.preventDefault();
+      openFileEditorDrawer(editLink.href, fileReturnFocus || editLink);
+    }
     if (event.target.closest("[data-np-file-tree-open]")) document.body.classList.add("np-file-tree-open");
     if (event.target.closest("[data-np-file-tree-close]")) document.body.classList.remove("np-file-tree-open");
     if (event.target.closest("[data-np-plan-confirm-submit]") && pendingPlanForm && pendingPlanForm.isConnected !== false && !pendingPlanSignal.aborted) {
@@ -5241,15 +5249,6 @@
         setFormDirtyState(resetForm, false);
       }
       return;
-    }
-    var editLink = target.closest('.np-file-menu a[href*="/files/edit"]');
-    if (editLink && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0)) {
-      if (document.getElementById("np-file-editor-drawer")) {
-        event.preventDefault();
-        var detailsMenu = editLink.closest("details");
-        if (detailsMenu) detailsMenu.open = false;
-        openFileEditorDrawer(editLink.href, editLink);
-      }
     }
   });
 
