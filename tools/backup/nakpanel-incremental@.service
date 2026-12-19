@@ -7,7 +7,8 @@ Wants=network-online.target
 Type=oneshot
 ExecStart=/usr/bin/python3 -I -B /usr/local/lib/nakpanel-incremental/scheduled.py poll %i
 TimeoutStartSec=100min
-User=root
+# Use the default system-service identity. Explicit User=root on systemd 259
+# drops CAP_SETUID needed by runuser to invoke panelctl as nakpanel.
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true

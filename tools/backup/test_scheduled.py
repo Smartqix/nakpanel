@@ -20,6 +20,13 @@ def fixture():
 
 
 class ScheduleTest(unittest.TestCase):
+    def test_service_can_drop_to_panel_account(self):
+        unit = Path(__file__).with_name("nakpanel-incremental@.service").read_text()
+        self.assertNotRegex(unit, r"(?m)^\s*User\s*=")
+        for option in ("NoNewPrivileges=true", "RestrictSUIDSGID=true",
+                       "ProtectSystem=strict", "ProtectHome=read-only"):
+            self.assertIn(option, unit.splitlines())
+
     def test_reject_unsafe_profile(self):
         self.assertEqual(scheduled.binding(fixture())["document_root"],
                          "/home/nps34/domains/example.test/public_html")
