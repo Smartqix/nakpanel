@@ -76,6 +76,7 @@ templ gitAction(item dashboard.Site, subscription types.SubscriptionSummary, rep
 }
 
 templ gitSettingsForm(item dashboard.Site, subscription types.SubscriptionSummary, repository types.GitRepository, view WorkspaceView) {
+ {{ if view.DeploymentGuide=="laravel" && repository.RemoteURL=="" { repository.DeploymentMode="disabled" } }}
  <form class="np-form np-git-settings" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/git") } data-git-form data-git-action="save"><div class="np-drawer-body">
   @csrfInput(view)<input type="hidden" name="subscription_id" value={ formatJobID(subscription.ID) }/><input type="hidden" name="resource_id" value={ formatJobID(repository.ID) }/><input type="hidden" name="expected_revision" value={ formatJobID(repository.OperationRevision) }/><input type="hidden" name="mode" value={ repository.Mode }/><input type="hidden" name="return_to" value="site-git"/>
   <input type="hidden" name="connect" value="yes"/>

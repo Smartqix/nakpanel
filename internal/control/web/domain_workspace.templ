@@ -212,7 +212,8 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 			<div><strong>Hosting is { item.Status }</strong><p>Review hosting status before making changes.</p></div><a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view, "/sites/"+formatJobID(item.ID)+"/setup")) }>View setup</a>
 		</div>
 	}
-	<div class="np-domain-overview-layout">
+	@domainLaunch(item,subscription,data,actions,view)
+ <div class="np-domain-overview-layout">
 		<div class="np-domain-main-tools">
 			<div class="np-domain-mobile-quick-tools" aria-label="Website tools">
 				if actions.CanUseFileManager {

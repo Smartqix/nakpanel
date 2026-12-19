@@ -2,6 +2,7 @@ package panelhttp
 
 import (
 	"context"
+	"github.com/nakroteck/nakpanel/internal/control/operations"
 	"net/http"
 	"slices"
 	"strconv"
@@ -116,6 +117,19 @@ func (s *Server) fragmentRequests(next http.Handler) http.Handler {
 func (s *Server) renderRoutedPage(w http.ResponseWriter, r *http.Request, title string, user auth.SessionUser, data dashboard.Data, actions web.DashboardActions, view web.WorkspaceView) {
 	target, keepShell := workspaceFragmentTarget(r)
 	view.KeepShell = keepShell
+	if view.Route == "site-detail" || view.Route == "site-files" {
+		view.DeploymentGuide = web.DeploymentGuide(r.URL.Query().Get("guide"))
+	}
+	if view.Route == "site-detail" && view.Tab == "overview" && s.operations != nil && workspaceDetailVisible(view.Route, view.DetailID, data) {
+		resource := operations.Resource{Kind: operations.ResourceSite, ID: view.DetailID}
+		page, err := s.operations.Page(r.Context(), user, "issues", operations.Filter{Resource: resource, Status: "open", Limit: 3})
+		view.SiteIssuesUnavailable = err != nil
+		for _, issue := range page.Issues {
+			if issue.Resource == resource && issue.State != "resolved" {
+				view.SiteIssues = append(view.SiteIssues, issue)
+			}
+		}
+	}
 	view.Target = target
 	if !keepShell || view.Route == "activity" || view.Route == "dashboard" {
 		s.loadOperationsView(r, user, &view)

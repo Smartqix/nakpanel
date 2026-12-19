@@ -223,6 +223,10 @@
         if (isKnownValue(sharedPaths, "sharedPaths")) sharedPaths.value = selected.sharedPaths;
       }
       if (profile) profile.addEventListener("change", applyProfile);
+      if (profile && form.closest("[data-np-site-scope]")?.querySelector('[data-np-guide-return="laravel"]') && profile.value === "plain") {
+        profile.value = "laravel";
+        applyProfile();
+      }
       if (!stepPanels.length) return;
 
       function stepIsValid(index) {
@@ -1426,6 +1430,7 @@
               stateBlock.append(statePill, stateDetail);
 
               row.dataset.npServiceId = service.id;
+              row.id = "service-" + service.id;
               statePill.dataset.npServiceBaseClass = statePill.className;
               statePill.dataset.npServiceBaseText = statePill.textContent;
               statePill.setAttribute("data-np-service-state", "");
@@ -1476,6 +1481,12 @@
             section.append(header, rows);
             serviceList.appendChild(section);
           });
+          var selectedService = document.getElementById(location.hash.slice(1));
+          if (selectedService && serviceList.contains(selectedService)) {
+            selectedService.tabIndex = -1;
+            selectedService.focus({preventScroll:true});
+            selectedService.scrollIntoView({block:"center"});
+          }
           if (!serviceList.children.length) {
             var serviceEmpty = document.createElement("p");
             serviceEmpty.className = "np-empty";
@@ -4167,6 +4178,9 @@
       var output = workspace.querySelector("[data-np-site-log-output]");
       var more = workspace.querySelector("[data-np-site-log-more]");
       var download = workspace.querySelector("[data-np-site-log-download]");
+      var help = workspace.querySelector("[data-np-log-help]");
+      var guidance = workspace.querySelector("[data-np-log-guidance]");
+      var requestNumber = 0;
       var cursor = 0;
       function load(reset) {
         if (reset) cursor = 0;
@@ -4174,17 +4188,34 @@
         params.set("cursor", String(cursor));
         params.set("limit", "250");
         params.set("bytes", String(512 * 1024));
+        var ticket = ++requestNumber;
+        more.hidden = true;
+        download.hidden = true;
+        if (help) { help.hidden = true; help.open = false; guidance.replaceChildren(); }
         output.textContent = "Loading…";
         fetch("/sites/" + workspace.dataset.siteId + "/logs/data?" + params.toString(), {headers: {"Accept": "application/json"}})
           .then(function (response) { if (!response.ok) throw new Error("Log source is unavailable"); return response.json(); })
           .then(function (result) {
+            if (ticket !== requestNumber || !workspace.isConnected) return;
+            if (help && window.NakpanelExplainLog) {
+              var findings = window.NakpanelExplainLog(result.lines || [], params.get("source"));
+              findings.forEach(function (finding) {
+                var title = document.createElement("strong");
+                var text = document.createElement("p");
+                title.textContent = finding.title + " · " + (finding.lines.length === 1 ? "Line " : "Lines ") + finding.lines.slice(0, 6).join(", ") + (finding.lines.length > 6 ? "…" : "");
+                text.textContent = finding.detail;
+                guidance.append(title, text);
+              });
+              help.hidden = !findings.length;
+            }
+            download.hidden = false;
             output.textContent = (result.lines || []).join("\n") || "No matching log entries.";
             cursor = result.next_cursor || 0;
             more.hidden = !result.truncated;
             params.delete("cursor");
             download.href = "/sites/" + workspace.dataset.siteId + "/logs/data?" + params.toString() + "&download=1";
           })
-          .catch(function (error) { output.textContent = error.message; more.hidden = true; });
+          .catch(function (error) { if (ticket === requestNumber) { output.textContent = error.message; more.hidden = true; } });
       }
       form.addEventListener("submit", function (event) { event.preventDefault(); load(true); });
       more.addEventListener("click", function () { load(false); });
@@ -5458,7 +5489,9 @@
         });
       });
     });
-    mountEach("[data-np-settings-inventory]", root, function () { loadServerInventory(); });
+    if (!document.querySelector("[data-np-components]")) {
+      mountEach("[data-np-settings-inventory]", root, function () { loadServerInventory(); });
+    }
     mountEach("[data-np-journal-entries]", root, function () { loadServerJournal(); });
     mountEach("[data-np-update-packages]", root, function () { loadServerUpdates(false); });
     mountEach("[data-np-mail-status]", root, function () { loadMailStatus(); });

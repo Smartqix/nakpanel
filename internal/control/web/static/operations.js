@@ -297,6 +297,55 @@
     }
   }
 
+  // Local, fixed guidance. Never echo log lines or pass them to another service.
+  function explainFailure(kind, line = '') {
+    const sample = String(line).slice(0, 4096).toLowerCase();
+    if (/no space left|disk quota exceeded/.test(sample))
+      return ['Storage limit reached', 'Check disk space, inode usage and the subscription quota. Preserve backups before removing unused files.'];
+    if (/permission denied|access denied/.test(sample))
+      return ['Access was denied', 'Check the site account, file ownership and database grants. Keep permissions limited to the application.'];
+    if (/allowed memory size|out of memory/.test(sample))
+      return ['Memory limit reached', 'Compare the PHP memory limit with the workload. Check plugins, workers and the plan limit.'];
+    if (/upstream timed out|gateway timeout|upstream prematurely|bad gateway/.test(sample))
+      return ['The web server lost contact with the application', 'Check PHP-FPM, slow database queries and worker capacity at the same time as the request.'];
+    if (/uncaught|fatal error|parse error/.test(sample))
+      return ['PHP stopped while processing a request', 'Compare the runtime and required extensions with the last working release. Review the application error at this time.'];
+    if (/certificate|acme|nxdomain/.test(sample) || ['tls','dns','issue_certificate','renew_certificate','apply_dns_zone'].includes(kind))
+      return ['Domain validation or DNS needs review', 'Check public A and AAAA records, delegation and challenge routing for each hostname. Verify DNS before retrying SSL.'];
+    if (['backup','create_backup','restore_backup','server_backup'].includes(kind))
+      return ['The recovery point needs verification', 'Check storage access, free space and the encryption key. Confirm the last successful backup before retrying or restoring.'];
+    if (['mail','mail_import','notification_delivery'].includes(kind))
+      return ['Mail delivery or import needs review', 'Check mailbox quota, routing and the queue for the affected address. Verify delivery before resending.'];
+    if (['wordpress_operation','wordpress'].includes(kind))
+      return ['WordPress could not finish the requested change', 'Refresh the Toolkit inventory. Verify database access and PHP compatibility before retrying the affected step.'];
+    if (['deploy_php_release','rollback_php_release','php_deployment','git_deploy','git_fetch'].includes(kind))
+      return ['The deployment needs review', 'Check the selected commit, Composer requirements, environment and health path. Verify the active release before retrying or rolling back.'];
+    if (['task','run_scheduled_task','php_worker'].includes(kind))
+      return ['A background process needs review', 'Check the command, working directory, runtime and dependencies. Confirm whether it already changed data before running it again.'];
+    if (['hosting','create_site','php_fpm','nginx_error'].includes(kind))
+      return ['Check the hosting configuration', 'Review website status, PHP runtime and web server logs. Verify which changes took effect before retrying.'];
+    return ['No specific cause identified', 'Compare the time of the event with recent changes and the affected service logs. Check current state before repeating the action.'];
+  }
+
+  function explainLog(lines, source) {
+    const entries = lines.slice(0, 250);
+    const matches = new Map();
+    entries.forEach((line, index) => {
+      if (!/error|failed|denied|fatal|timed out|no space left|quota exceeded|bad gateway|nxdomain/i.test(String(line).slice(0,4096))) return;
+      const [title, detail] = explainFailure(source, line);
+      if (!matches.has(title)) matches.set(title, {title, detail, lines:[]});
+      matches.get(title).lines.push(index + 1);
+    });
+    return [...matches.values()];
+  }
+
+  function failureHelp(root, kind) {
+    const [title, detail] = explainFailure(kind);
+    const help = node('details', null, 'np-failure-help');
+    help.append(node('summary', 'Explain failure'), node('strong', title), node('p', detail));
+    root.append(help);
+  }
+
   function settingsDestination(path, pathname) {
     if (typeof path !== 'string' || !path.startsWith('/') || /[\\\u0000-\u0020]/.test(path)) return '';
     let url;
@@ -367,6 +416,7 @@
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
+      explainFailure, explainLog,
       createOperationsPoller,
       createOperationsStream,
       terminalResults,
@@ -379,6 +429,7 @@
   }
 
   if (typeof window === 'undefined') return;
+  window.NakpanelExplainLog = explainLog;
   const doc = window.document, ui = window.NakpanelUI, notifications = window.NakpanelNotifications;
   if (!ui || !notifications) return;
 
@@ -667,7 +718,7 @@
       if (toastId && handledToastIDs.has(toastId)) return;
       const tone = e.kind === 'task.failed' ? 'error' : e.kind === 'task.cancelled' ? 'warning' : 'success';
       const title = e.kind === 'issue.resolved' ? 'Recovery verified' : e.kind === 'task.failed' ? 'Task failed' : e.kind === 'task.cancelled' ? 'Task cancelled' : 'Task completed';
-      const actionLabel = e.issue_id ? 'View issue' : e.operation_id ? 'View task' : '';
+      const actionLabel = e.kind === 'task.failed' && (e.issue_id || e.operation_id) ? 'Explain failure' : e.issue_id ? 'View issue' : e.operation_id ? 'View task' : '';
       const displayed = toastManager.show({
         id: toastId,
         title,
@@ -1016,6 +1067,9 @@
       selectedIssue = data;
       $('#np-op-detail-title').textContent = data.title;
       body.append(node('p', data.target), node('span', label(data.state), 'np-status-pill np-status-pill-' + (data.state === 'resolved' ? 'ok' : data.severity === 'critical' ? 'fail' : 'pend')), node('p', data.summary), node('p', 'Last observed ' + stamp(data.observed_at) + '. ' + data.occurrences + ' occurrence(s).'));
+      if (data.state !== 'resolved' && data.resource_available !== false) {
+        failureHelp(body, data.kind === 'operation_failed' ? String(data.condition || '').split(':')[0] : data.kind);
+      }
       const destination = settingsDestination(data.settings_url, window.location.pathname);
       if (destination) {
         const link = node('a', data.settings_label || 'Open resource settings', 'np-secondary-button');
@@ -1032,7 +1086,7 @@
         const actions = node('div', null, 'np-op-actions');
         if (!data.acknowledged_at) actions.append(button('Acknowledge', () => mutateIssue(id, 'acknowledge')));
         if (['backup', 'tls', 'hosting', 'mail'].includes(data.kind)) actions.append(button('Check recovery', () => mutateIssue(id, 'verify')));
-        if (doc.body.dataset.npRole === 'admin' && data.kind === 'backup') actions.append(button('Review backup retry', () => preflight(data)));
+        if (data.resource_available && data.state !== 'resolved' && doc.body.dataset.npRole === 'admin' && !location.pathname.startsWith('/support/') && data.kind === 'backup') actions.append(button('Review backup retry', () => preflight(data)));
         else body.append(node('p', 'Use the settings above or ask your provider for the required action. Automatic retry is not available for this operation.'));
         body.append(actions);
       }
@@ -1058,6 +1112,7 @@
     const op = data.operation;
     $('#np-op-detail-title').textContent = selectedIssue?.operation_id === op.id ? selectedIssue.title : op.title;
     root.append(node('h3', 'Task attempts'), node('p', label(op.state) + ' · ' + op.target));
+    if (op.state === 'failed' && !root.querySelector('.np-failure-help')) failureHelp(root, op.kind);
     (data.attempts || []).forEach(a => {
       const row = node('article', null, 'np-op-attempt');
       row.append(node('strong', 'Attempt ' + a.number + ' · ' + label(a.state)), node('p', stamp(a.started_at) + (a.finished_at ? ' → ' + stamp(a.finished_at) : '')));

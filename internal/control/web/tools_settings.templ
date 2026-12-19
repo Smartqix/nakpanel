@@ -164,7 +164,12 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 			<section class="np-settings-category" aria-labelledby="settings-server-title" data-np-settings-category>
 				<header><span class="np-settings-category-icon">@icon("activity")</span><div><h2 id="settings-server-title">Server Management</h2><p>Services, updates, diagnostics, and host operations.</p></div></header>
 				<div class="np-settings-tool-list">
-					<a class="np-settings-tool is-actionable" href="/tools-settings/services" data-np-settings-tool data-np-settings-keywords="services systemd start stop restart reload">
+					<a class="np-settings-tool is-actionable" href="/tools-settings/components" data-np-settings-tool data-np-settings-keywords="components repair health dependencies phpmyadmin composer wp-cli valkey">
+ <span class="np-settings-tool-icon">@icon("activity")</span>
+ <span class="np-settings-tool-copy"><strong>Server Components</strong><span>Check dependencies and resolve unavailable tools.</span></span>
+ <span class="np-settings-tool-meta">@icon("chevron-right")</span>
+ </a>
+ <a class="np-settings-tool is-actionable" href="/tools-settings/services" data-np-settings-tool data-np-settings-keywords="services systemd start stop restart reload">
 						<span class="np-settings-tool-icon">@icon("settings")</span>
 						<span class="np-settings-tool-copy"><strong>Service Management</strong><span data-np-server-service-count>Loading managed services...</span></span>
 						<span class="np-settings-tool-meta"><span class="np-pill np-pill-susp">inventory</span>@icon("chevron-right")</span>
@@ -315,7 +320,7 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 }
 
 templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
-	<section class="np-settings-focus" data-np-settings-inventory aria-labelledby="settings-focus-title">
+	<section class="np-settings-focus" data-np-settings-inventory?={ view.SettingsFocus!="components" } aria-labelledby="settings-focus-title">
 		@subpageBar("/tools-settings", "All tools and settings", settingsFocusTrail(view.SettingsFocus)) {
 			<span class="np-pill np-pill-run">admin only</span>
 		}
@@ -324,7 +329,9 @@ templ settingsFocusPanel(data dashboard.Data, view WorkspaceView) {
 				if view.StatisticsSettings != nil {
 					@statisticsSettings(*view.StatisticsSettings,view)
 				}
-			case "server":
+			case "components":
+ @serverComponents(data,view)
+ case "server":
 					<div class="np-settings-focus-head"><div><span class="np-kicker">Server Management</span><h1 id="settings-focus-title">Server Information</h1><p>Latest host, time, resource, and component inventory collected by the agent.</p></div><span class="np-pill np-pill-susp" data-np-server-inventory-state>unknown</span></div>
 				<dl class="np-settings-facts">
 					<div><dt>Hostname</dt><dd data-np-focus-hostname>Unknown</dd></div>

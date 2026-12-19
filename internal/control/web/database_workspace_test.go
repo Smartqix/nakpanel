@@ -12,7 +12,7 @@ import (
 
 func TestDomainDatabaseWorkspaceActions(t *testing.T) {
 	var out bytes.Buffer
-	err := domainDatabases(dashboard.Site{ID: 58, SubscriptionID: 39, Domain: "example.test"}, types.SubscriptionSummary{MaxDatabases: -1}, []dashboard.Database{{ID: 30, Name: "app_db", Status: "active"}}, DashboardActions{CanCreateDatabase: true}, WorkspaceView{}).Render(context.Background(), &out)
+	err := domainDatabases(dashboard.Site{ID: 58, SubscriptionID: 39, Domain: "example.test"}, types.SubscriptionSummary{MaxDatabases: -1}, []dashboard.Database{{ID: 30, Name: "app_db", Status: "active"}}, DashboardActions{CanCreateDatabase: true}, WorkspaceView{ManagerReady: true}).Render(context.Background(), &out)
 	if err != nil {
 		t.Fatal(err)
 	}

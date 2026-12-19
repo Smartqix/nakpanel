@@ -66,14 +66,16 @@ CREATE TABLE subscription_entitlements(subscription_id bigint,hosting_policy jso
 CREATE TABLE subscription_policy_overrides(subscription_id bigint,policy_patch jsonb);
 CREATE TABLE site_policy_overrides(site_id bigint,policy_patch jsonb);
 CREATE TABLE sites(id bigint,subscription_id bigint);
-CREATE TABLE php_applications(site_id bigint,hosting_mode text,php_version text);
+CREATE TABLE php_applications(id bigint,site_id bigint,hosting_mode text,php_version text,framework_profile text,active_deployment_id bigint,previous_deployment_id bigint);
+CREATE TABLE php_deployments(id bigint,application_id bigint,subscription_id bigint,release_number bigint,status text);
 CREATE TABLE subscription_system_accounts(id bigint,subscription_id bigint,username text,home_path text,linux_uid bigint,shell_mode text,desired_state text,applied_state text,convergence_status text,last_error text,migration_status text,migration_error text);
 CREATE TABLE sftp_access_identities(id bigint,subscription_id bigint,name text,relative_root text,enabled boolean);
 INSERT INTO reseller_accounts VALUES(1,100),(2,200);
 INSERT INTO customers VALUES(10,11,1),(20,22,2);
 INSERT INTO subscriptions VALUES(42,10),(43,10),(99,20);
 INSERT INTO sites VALUES(101,42),(102,43),(201,99);
-INSERT INTO php_applications VALUES(101,'managed','8.5'),(102,'classic','8.3'),(201,'managed','8.4');
+INSERT INTO php_applications VALUES(1,101,'managed','8.5','laravel',5,2),(2,102,'classic','8.3','plain',NULL,NULL),(3,201,'managed','8.4','plain',9,NULL);
+INSERT INTO php_deployments VALUES(5,1,42,1,'healthy'),(6,1,42,2,'failed'),(9,3,99,1,'healthy'),(10,1,99,3,'failed');
 INSERT INTO sftp_access_identities VALUES(1,42,'first','.',true),(2,43,'second','.',true),(3,99,'other tenant','.',true);
 `)
 	if err != nil {
@@ -106,6 +108,9 @@ INSERT INTO sftp_access_identities VALUES(1,42,'first','.',true),(2,43,'second',
 			t.Fatalf("%s user %d subscription %d: got policies %+v", tc.role, tc.user, tc.id, data.SitePolicies)
 		}
 		for _, item := range data.SitePolicies {
+			if item.LatestReleaseID != map[int64]int64{42: 6, 43: 0, 99: 9}[tc.id] || tc.id == 42 && (item.ReleaseStatus != "failed" || item.ActiveReleaseID != 5) {
+				t.Fatalf("wrong release for subscription %d", tc.id)
+			}
 			wantPHP := map[int64]string{42: "8.5", 43: "", 99: "8.4"}[tc.id]
 			if item.SubscriptionID != tc.id || item.ManagedPHPVersion != wantPHP {
 				t.Errorf("%s subscription %d: site %d managed runtime=%q, want %q", tc.role, tc.id, item.SiteID, item.ManagedPHPVersion, wantPHP)

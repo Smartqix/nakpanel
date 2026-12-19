@@ -780,8 +780,11 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 			}
 			@hostingNavigation(item.ID,item.Domain,item.Delivery,view.Tab,view,actions.CanUseFileManager)
 			<div data-np-nav-scope-body data-np-site-scope={ formatJobID(item.ID) }>
-			if removalBusy(item) {
-				<section class="np-panel"><h2>Website removal is { item.RemovalState }</h2><p>Hosting tools are unavailable while this approved removal is incomplete. Databases and backups remain under the subscription.</p><a class="np-secondary-button" href={ templ.SafeURL(removalActionPath(item,view)) }>View removal progress</a></section>
+			if !removalBusy(item) && item.Delivery.Mode=="" && view.DeploymentGuide!="" && view.Tab!="overview" {
+ @guideReturn(item.ID,view)
+ }
+ if removalBusy(item) {
+    <section class="np-panel"><h2>Website removal is { item.RemovalState }</h2><p>Hosting tools are unavailable while this approved removal is incomplete. Databases and backups remain under the subscription.</p><a class="np-secondary-button" href={ templ.SafeURL(removalActionPath(item,view)) }>View removal progress</a></section>
 			} else if data.ServiceLoadError != "" && siteServiceTab(view.Tab) {
 				<p class="np-gate is-blocked">Hosting service policy could not be loaded. Mutating tools are unavailable until the panel can verify this subscription.</p>
 			} else if view.Tab == "overview" {
@@ -1154,7 +1157,8 @@ templ domainLogs(item dashboard.Site, data dashboard.Data, view WorkspaceView) {
 	} else {
 	<section class="np-panel" data-np-site-logs data-site-id={ formatJobID(item.ID) }>
 		<form class="np-form np-log-filter" data-np-site-log-filter><label>Source<select name="source"><option value="nginx_access" selected?={ siteLogSource(view.LogSource)==types.SiteLogNginxAccess }>nginx access</option><option value="nginx_error" selected?={ siteLogSource(view.LogSource)==types.SiteLogNginxError }>nginx error</option><option value="php_fpm" selected?={ siteLogSource(view.LogSource)==types.SiteLogPHPFPM }>PHP-FPM</option><option value="php_deployment" selected?={ siteLogSource(view.LogSource)==types.SiteLogPHPDeployment }>PHP deployment</option><option value="php_worker" selected?={ siteLogSource(view.LogSource)==types.SiteLogPHPWorker }>PHP worker</option><option value="task" selected?={ siteLogSource(view.LogSource)==types.SiteLogTask }>Scheduled task</option></select></label><label>Search<input name="q" type="search"/></label><label>Severity<select name="severity"><option value="">All</option><option value="error">Error</option><option value="warn">Warning</option></select></label><button type="submit">Refresh</button></form>
-		<pre class="np-log-output" data-np-site-log-output aria-live="polite">Select a source and refresh.</pre><div class="np-panel-actions"><button type="button" class="np-secondary-button" data-np-site-log-more hidden>Load newer lines</button><a class="np-secondary-link" data-np-site-log-download href={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/logs/data?source=nginx_access&download=1") }>Download source</a></div>
+		<details class="np-failure-help" data-np-log-help hidden><summary>Explain log errors</summary><div data-np-log-guidance></div></details>
+  <pre class="np-log-output" data-np-site-log-output aria-live="polite">Select a source and refresh.</pre><div class="np-panel-actions"><button type="button" class="np-secondary-button" data-np-site-log-more hidden>Load newer lines</button><a class="np-secondary-link" data-np-site-log-download href={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/logs/data?source=nginx_access&download=1") }>Download source</a></div>
 	</section>
 	}
 }
@@ -1851,7 +1855,10 @@ templ routedFileManager(view WorkspaceView) {
 		}
 		@hostingNavigation(data.SiteID,data.Domain,view.FileDelivery,"files",view,true)
 		<div data-np-nav-scope-body data-np-site-scope={ formatJobID(data.SiteID) }>
-		<section class="np-file-manager" data-np-file-manager data-np-file-unavailable?={ data.Error != "" }>
+		if view.DeploymentGuide!="" {
+ @guideReturn(data.SiteID,view)
+ }
+ <section class="np-file-manager" data-np-file-manager data-np-file-unavailable?={ data.Error != "" }>
 			<div class="np-file-toolbar">
 				<div class="np-file-toolbar-actions">
 					<button type="button" class="np-toolbar-primary" data-np-file-upload-trigger="files" aria-label="Upload files" disabled?={ data.Error != "" }>@icon("upload")<span>Upload files</span></button>

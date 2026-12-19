@@ -83,7 +83,13 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 						} else if view.SiteCreateKind=="git" {
 							<p class="np-callout">After setup, connect a repository and choose how to deploy. For managed PHP releases, select No deployment in Git and configure the release in PHP applications.</p>
 						} else if view.SiteCreateKind=="php" {
-							<p class="np-form-help">Start with classic PHP. Upload files using File Manager or SFTP. You can set up managed releases later in PHP applications.</p>
+							<label class="np-v2-create-field">Website source
+ <select name="source">
+ <option value="blank">Blank website</option>
+ <option value="zip" selected?={ view.DeploymentGuide=="zip" }>Upload a ZIP in File Manager</option>
+ <option value="git" selected?={ view.DeploymentGuide=="git" }>Git repository</option>
+ </select></label>
+ <p class="np-form-help">After hosting is ready, follow the checklist to publish your code, review SSL and check the website.</p>
 						}
 						<label class="np-check"><input type="checkbox" name="include_www" value="true" checked?={ view.SiteCreateWWW }/>Redirect www to this domain</label>
 						<p class="np-form-help">Point both names here before requesting SSL. Leave unchecked to use your plan’s default.</p>

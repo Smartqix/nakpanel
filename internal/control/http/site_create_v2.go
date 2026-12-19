@@ -26,6 +26,7 @@ type websiteCreateInput struct {
 	SubscriptionID int64
 	Domain         string
 	Kind           string
+	Guide          string
 	WordPress      controlwordpress.InstallInput
 	GeneratedPass  bool
 	SecureWithSSL  bool
@@ -64,6 +65,14 @@ func parseWebsiteCreateInput(r *http.Request) (websiteCreateInput, error) {
 		}
 		return input, site.ValidateDelivery(site.NormalizeDomain(input.Domain), input.Delivery, input.SecureWithSSL)
 	case "php", "git", "laravel":
+		if input.Kind == "php" {
+			input.Guide = r.PostForm.Get("source")
+			switch input.Guide {
+			case "", "blank", "zip", "git":
+			default:
+				return input, errors.New("invalid deployment source")
+			}
+		}
 		input.PHPVersion = strings.TrimSpace(r.PostForm.Get("php_version"))
 		return input, nil
 	case "wordpress":
@@ -196,7 +205,15 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 	result.Redirect = supportRedirectPath(r, actor, result.Redirect)
 	result.SetupURL = supportRedirectPath(r, actor, "/sites/"+strconv.FormatInt(siteID, 10)+"/setup")
 	statusURL := result.SetupURL + "/status"
-	if next := setupNext(input.Kind); next != "" {
+	next := setupNext(input.Kind)
+	if input.Guide != "" {
+		next = input.Guide
+	}
+	if next == "zip" || next == "blank" || next == "git" || next == "laravel" {
+		result.Redirect = supportRedirectPath(r, actor, "/sites/"+strconv.FormatInt(siteID, 10)+"?tab=overview&guide="+next)
+		result.Message = "Hosting is being prepared. Continue with the deployment checklist when ready."
+	}
+	if next != "" {
 		result.SetupURL += "?next=" + next
 		statusURL += "?next=" + next
 	}
@@ -270,7 +287,7 @@ func (s *Server) renderWebsiteCreatePage(w http.ResponseWriter, r *http.Request,
 	view := web.WorkspaceView{
 		Route: "site-new", Title: dashboardTitle(actor.Role), CSRFToken: csrfToken(r),
 		SelectedSubscription: input.SubscriptionID, SiteCreateError: message, SiteCreateDomain: input.Domain,
-		SiteCreateKind: input.Kind, SiteCreateTarget: input.Delivery.Target, SiteCreateTitle: input.WordPress.Title, SiteCreateEmail: input.WordPress.AdminEmail,
+		SiteCreateKind: input.Kind, DeploymentGuide: input.Guide, SiteCreateTarget: input.Delivery.Target, SiteCreateTitle: input.WordPress.Title, SiteCreateEmail: input.WordPress.AdminEmail,
 		SiteCreated:   result,
 		SiteCreateSSL: &input.SecureWithSSL, SiteCreateWWW: input.IncludeWWW, SiteCreateSPA: input.Delivery.Mode == "spa", SiteCreatePHP: input.PHPVersion,
 	}

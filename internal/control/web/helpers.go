@@ -83,6 +83,9 @@ type WorkspaceView struct {
 	SiteCreateError       string
 	SiteCreateDomain      string
 	SiteCreateKind        string
+	DeploymentGuide       string
+	SiteIssues            []operations.Issue
+	SiteIssuesUnavailable bool
 	SiteCreateTitle       string
 	SiteCreateEmail       string
 	SiteCreated           *SiteCreationResult
@@ -134,6 +137,9 @@ type WorkspaceView struct {
 	DNSDomainPreviewError string
 	KeepShell             bool
 	Target                string
+	ManagerReady          bool
+	ManagerAdmin          bool
+	ComponentsChecked     time.Time
 	ServerPulse           *types.ServerInventory
 	ServerPulseFresh      bool
 }
@@ -444,7 +450,7 @@ func settingsFocusTrail(focus string) string {
 	switch focus {
 	case "php", "dns", "web-statistics":
 		return "Web & PHP"
-	case "server", "services", "updates", "operations":
+	case "server", "components", "services", "updates", "operations":
 		return "Server Management"
 	case "security", "backups":
 		return "Security"

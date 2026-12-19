@@ -1,0 +1,77 @@
+package web
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/version"
+)
+
+type componentCheck struct{ ID, Name, Version, Dependency, State, Action, URL, Guidance string }
+
+func componentChecks(data dashboard.Data, v WorkspaceView) []componentCheck {
+	c := data.Capabilities
+	var rows []componentCheck
+	add := func(id, name, ver, dep string, ok bool, action, url, hint string) {
+		state := "unavailable"
+		if ok {
+			state = "ready"
+			hint = ""
+		} else if data.CapabilityLoadError != "" && id != "database-manager" {
+			state = "unknown"
+			hint = "Runtime checks did not finish. Check the agent and run the checks again."
+		}
+		rows = append(rows, componentCheck{id, name, ver, dep, state, action, url, hint})
+	}
+	add("database-manager", "phpMyAdmin", "", "PHP 8.5 · private database bridge", v.ManagerReady, "Databases", "/databases", "Check the bridge key and both database manager services. For a new installation, run deploy/install/database-manager-install.sh --yes from the verified release as root, configure the bridge and restart Nakpanel.")
+	add("valkey", "Native Valkey", "", "Subscription service and socket", c.ValkeyAvailable, "Service plans", "/service-plans", "Verify the native Valkey installation and subscription service template before enabling cache access.")
+	add("composer", "Composer", c.ComposerVersion, "Managed PHP releases", c.ComposerAvailable, "PHP runtimes", "/tools-settings/php", "Check the trusted Composer installation and PHP CLI.")
+	add("wp-cli", "WP-CLI", c.WPCLIVersion, "WordPress management", c.WPCLIAvailable, "PHP runtimes", "/tools-settings/php", "Verify WP-CLI and the internal PHP runtime before installing WordPress.")
+	add("acme", "ACME", "", "Certificate issuance", c.ACMEAvailable, "Certificates", "/certificates", "Verify ACME configuration and the certificate client before requesting SSL.")
+	add("goaccess", "GoAccess", c.GoAccessVersion, "Web statistics", c.GoAccessAvailable, "Statistics", "/tools-settings/web-statistics", "Verify the GoAccess package before enabling traffic reports.")
+	for _, php := range []string{"8.3", "8.4", "8.5"} {
+		ver := ""
+		if v.ServerPulse != nil {
+			for _, h := range v.ServerPulse.PHPHandlers {
+				if h.Version == php && v.ServerPulseFresh {
+					ver = h.FullVersion
+				}
+			}
+		}
+		hint := "Inspect validation results for CLI, FPM and required extensions."
+		ready := slices.Contains(c.PHPVersions, php)
+		for _, runtime := range c.PHPRuntimes {
+			if runtime.Version == php {
+				ready = ready && runtime.Ready
+				if len(runtime.MissingExtensions) > 0 {
+					hint = "Missing extensions include " + strings.Join(runtime.MissingExtensions, ", ") + "."
+				}
+			}
+		}
+		add("runtime-"+php, "PHP "+php, ver, "CLI · FPM · extensions", ready, "Inspect PHP", "/tools-settings/php", hint)
+	}
+	if v.ServerPulse != nil {
+		for _, svc := range v.ServerPulse.Services {
+			if strings.HasPrefix(svc.ID, "php-") {
+				continue
+			}
+			state, hint, ver := svc.ActiveState, "", ""
+			if svc.ID == "panel" {
+				ver = version.String()
+			}
+			switch {
+			case !v.ServerPulseFresh || svc.LastError != "":
+				state = "unknown"
+				hint = "Refresh the service inventory before taking action."
+			case !svc.Available:
+				state = "unavailable"
+				hint = "Check whether this service is installed on this host."
+			case state != "active":
+				hint = "Review service status and logs before starting or restarting the service."
+			}
+			rows = append(rows, componentCheck{"unit-" + svc.ID, svc.DisplayName, ver, "System service", state, "Inspect service", "/tools-settings/services#service-" + svc.ID, hint})
+		}
+	}
+	return rows
+}

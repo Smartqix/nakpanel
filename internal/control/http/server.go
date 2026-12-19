@@ -541,6 +541,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /tools-settings/php", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/security", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/backups", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/components", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/services", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/logs", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/mail", s.handleServerAdminWorkspace)
@@ -724,6 +725,22 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 				return
 			}
 		}
+		components := route == "tools-settings" && user.Role == auth.RoleAdmin && view.SettingsFocus == "components"
+		if components || (route == "site-detail" && view.Tab == "databases" && len(data.Databases) > 0) {
+			view.ManagerAdmin = user.Role == auth.RoleAdmin
+			p := s.databaseManager
+			view.ManagerReady = p != nil && p.service != nil && len(p.key) >= 32 && p.ready(r.Context())
+		}
+		if components {
+			if s.serverAdmin != nil {
+				inventory, inspectErr := s.serverAdmin.InspectServer(r.Context())
+				if inspectErr == nil || errors.Is(inspectErr, serveradmin.ErrInventoryCacheFallback) {
+					view.ServerPulse = &inventory
+					view.ServerPulseFresh = inspectErr == nil
+				}
+			}
+			view.ComponentsChecked = time.Now().UTC()
+		}
 		if route == "tools-settings" && view.SettingsFocus == "php" {
 			if !s.loadPHPRuntimeInventory(w, r, &view) {
 				return
@@ -900,6 +917,10 @@ func (s *Server) handleSupportWorkspace(w http.ResponseWriter, r *http.Request) 
 		if !s.loadWebStatistics(w, r, user, detailID, &view) {
 			return
 		}
+	}
+	if page == "site-detail" && tab == "databases" && len(data.Databases) > 0 {
+		p := s.databaseManager
+		view.ManagerReady = p != nil && p.service != nil && len(p.key) >= 32 && p.ready(r.Context())
 	}
 	s.renderRoutedPage(w, r, "Support · "+name, user, data, s.dashboardActions(auth.SessionUser{Role: auth.RoleClient}), view)
 }
