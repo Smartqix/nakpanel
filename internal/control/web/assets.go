@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-//go:embed static/app.css static/app.js static/service-controls.js static/shell-init.js static/morph.js static/toast.js static/command-palette.js static/interaction.js static/navigation.js static/notifications.js static/operations.js static/operations.css static/git.js static/git.css static/domains.css static/domains.js static/mail.css static/mail.js static/fonts/* static/site-removal.js static/plan-sync.js static/mail-import.js static/dns-template.js static/icons.svg static/ace/* static/backups.css static/backups.js
+//go:embed static/passkeys.js static/app.css static/app.js static/service-controls.js static/shell-init.js static/morph.js static/toast.js static/command-palette.js static/interaction.js static/navigation.js static/notifications.js static/operations.js static/operations.css static/git.js static/git.css static/domains.css static/domains.js static/mail.css static/mail.js static/fonts/* static/site-removal.js static/plan-sync.js static/mail-import.js static/dns-template.js static/icons.svg static/ace/* static/backups.css static/backups.js
 var staticFiles embed.FS
 
 var appCSS = mustReadStatic("static/app.css")
@@ -24,6 +24,9 @@ func StaticHandler() http.Handler {
 			return
 		}
 		switch r.URL.Path {
+		case "passkeys.js", "/passkeys.js":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			http.ServeContent(w, r, "passkeys.js", time.Time{}, bytes.NewReader(mustReadStatic("static/passkeys.js")))
 		case "service-controls.js", "/service-controls.js":
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			http.ServeContent(w, r, "service-controls.js", time.Time{}, bytes.NewReader(mustReadStatic("static/service-controls.js")))

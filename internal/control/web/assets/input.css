@@ -8484,3 +8484,23 @@ dialog.np-dialog.np-drawer.np-editor-drawer .np-drawer-body.np-editor-drawer-bod
   .np-failure-help summary { cursor: pointer; line-height: 44px; color: var(--np-primary-ink); font-weight: 600; }
   .np-failure-help p { padding-bottom: 12px; color: var(--np-ink-soft); }
 }
+
+@layer features {
+  .np-security-row {
+    align-items: center;
+    border-top: 1px solid var(--np-border-soft);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: space-between;
+    overflow-wrap: anywhere;
+    padding-block: 14px;
+  }
+  .np-security-row[data-np-passkey] { align-items: end; justify-content: start; }
+  .np-security-row[data-np-passkey] [role="status"] { flex-basis: 100%; }
+  .np-security-row p { margin: 4px 0 0; }
+  .np-login-panel [data-np-passkey] { margin-top: 12px; }
+  @container (max-width: 460px) {
+    .np-security-row > :is(label, form, button) { width: 100%; }
+  }
+}

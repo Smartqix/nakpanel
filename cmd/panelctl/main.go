@@ -300,6 +300,19 @@ func runUser(ctx context.Context, service *operator.Service, args []string, stdi
 		}
 		fmt.Fprintf(stdout, "Password updated for %s; all sessions revoked.\n", set.Arg(0))
 		return nil
+	case "remove-passkeys":
+		yes, rest := extractBoolFlag(args[1:], "--yes")
+		if len(rest) != 1 {
+			return errors.New("usage: panelctl user remove-passkeys EMAIL --yes")
+		}
+		if err := confirm(stdin, stdout, yes, "Remove every passkey and revoke all sessions for "+rest[0]+"?"); err != nil {
+			return err
+		}
+		if err := service.RemovePasskeys(ctx, rest[0]); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Passkeys removed and sessions revoked for %s. Two-factor settings are unchanged.\n", rest[0])
+		return nil
 	case "disable-2fa":
 		yes, rest := extractBoolFlag(args[1:], "--yes")
 		if len(rest) != 1 {
@@ -341,7 +354,7 @@ func runUser(ctx context.Context, service *operator.Service, args []string, stdi
 		return nil
 	}
 	if len(args) < 2 || (args[0] != "suspend" && args[0] != "unsuspend") {
-		return errors.New("usage: panelctl user list | user suspend|unsuspend EMAIL [--yes] | user set-password EMAIL | user disable-2fa EMAIL --yes | user recovery-codes EMAIL --yes | user unlock EMAIL")
+		return errors.New("usage: panelctl user list | user suspend|unsuspend EMAIL [--yes] | user set-password EMAIL | user remove-passkeys EMAIL --yes | user disable-2fa EMAIL --yes | user recovery-codes EMAIL --yes | user unlock EMAIL")
 	}
 	yes, rest := extractBoolFlag(args[1:], "--yes")
 	if len(rest) != 1 {

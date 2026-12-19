@@ -1,6 +1,6 @@
 package web
 
-templ LoginPage() {
+templ LoginPage(passkeyToken string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -24,6 +24,13 @@ templ LoginPage() {
 						<label>Password <input type="password" name="password" autocomplete="current-password" required/></label>
 						<button type="submit">Sign in</button>
 					</form>
+					if passkeyToken != "" {
+						<div class="np-login-form" data-np-passkey={ passkeyToken }>
+							<button type="button" class="np-secondary-button">Sign in with a passkey</button>
+							<p role="status" class="np-notice" hidden></p>
+						</div>
+						<script defer src="/assets/passkeys.js"></script>
+					}
 				</section>
 			</main>
 			<script defer src="/assets/interaction.js"></script>

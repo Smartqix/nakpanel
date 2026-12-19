@@ -272,7 +272,7 @@ func (s *Server) handleServerReauthenticate(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	account, err := s.users.FindUserByEmail(r.Context(), user.Email)
-	if err != nil {
+	if err != nil || account.ID != user.ID {
 		replyError(http.StatusUnauthorized, "Password verification failed")
 		return
 	}

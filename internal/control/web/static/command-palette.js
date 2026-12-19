@@ -149,11 +149,11 @@
     if (!prefix) {
       actions.push({
         id: 'account-2fa',
-        label: 'Two-factor authentication',
-        detail: 'Manage TOTP and recovery codes',
+        label: 'Account security',
+        detail: 'Passkeys, two-factor authentication and active sessions',
         kind: 'action',
         url: '/account/2fa',
-        keywords: '2fa totp security authenticator password'
+        keywords: '2fa totp security authenticator password recovery codes passkeys devices sessions'
       });
     }
     actions.push(

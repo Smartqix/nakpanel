@@ -182,6 +182,7 @@ func main() {
 		DisableInstantNav:          instantNav == "off" || instantNav == "false" || instantNav == "0",
 		SMTPConfigured:             cfg.SMTPHost != "" && cfg.SMTPFrom != "",
 		SecurityDB:                 db,
+		PasskeyOrigin:              cfg.PublicURL,
 		SecurityKeyring:            securityKeyring,
 	}).Handler()
 	accountService := &provisioningapi.AccountService{DB: db, River: riverClient, PublicURL: cfg.PublicURL, Quota: quotaStore, Capabilities: agentCapabilities}

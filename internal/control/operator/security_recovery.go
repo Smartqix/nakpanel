@@ -204,3 +204,31 @@ func (s *Service) SetSecuritySettings(ctx context.Context, requireTOTPAdmin *boo
 	}
 	return current, tx.Commit()
 }
+
+// RemovePasskeys explicitly recovers a lost authenticator without modifying
+// the password, role, TOTP secret or recovery codes.
+func (s *Service) RemovePasskeys(ctx context.Context, email string) error {
+	id, _, err := s.lookupUserID(ctx, email)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, query := range []string{
+		"DELETE FROM passkey_accounts WHERE user_id=$1",
+		"DELETE FROM passkey_ceremonies WHERE user_id=$1",
+		"DELETE FROM login_challenges WHERE user_id=$1",
+		"DELETE FROM sessions WHERE user_id=$1",
+	} {
+		if _, err = tx.ExecContext(ctx, query, id); err != nil {
+			return err
+		}
+	}
+	if err = s.auditTx(ctx, tx, "user.passkeys_removed", "user", id, map[string]any{"email": email}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

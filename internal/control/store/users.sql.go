@@ -32,6 +32,7 @@ SET
     user_agent = EXCLUDED.user_agent,
     created_at = now(),
     authenticated_at = now(),
+    password_confirmed_at = NULL,
     last_seen_at = now(),
     revoked_at = NULL,
     revoked_reason = ''
@@ -235,6 +236,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 const markSessionReauthenticated = `-- name: MarkSessionReauthenticated :execrows
 UPDATE sessions
 SET authenticated_at = now(),
+    password_confirmed_at = now(),
     last_seen_at = now()
 WHERE token_hash = $1
   AND expires_at > now()

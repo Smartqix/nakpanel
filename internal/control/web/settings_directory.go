@@ -33,7 +33,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		{"Firewall & bans", "Review firewall rules and blocked addresses", "/tools-settings/security#firewall", "nftables fail2ban unban access"},
 		{"SSH access", "Inspect the SSH port and login policy", "/tools-settings/security#ssh", "terminal shell sftp root"},
 		{"SSL/TLS certificates", "Review certificates and renewals", "/certificates", "ssl tls acme https"},
-		{"Two-factor authentication", "Protect your administrator account", "/account/2fa", "2fa totp authenticator recovery codes"},
+		{"Account security", "Manage passkeys, two-factor authentication and active sessions", "/account/2fa", "2fa totp authenticator recovery codes devices"},
 	}}
 	mail := settingsGroup{"Mail & databases", "mail", []settingsTool{
 		{"Mail server settings", "Delivery, SMTP relay and queue alerts", "/tools-settings/mail-server", "stalwart smarthost limits"},

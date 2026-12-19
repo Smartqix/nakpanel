@@ -694,6 +694,30 @@ type OperationFeedClock struct {
 	Cursor    int64
 }
 
+type Passkey struct {
+	ID           int64
+	UserID       int64
+	CredentialID []byte
+	Credential   json.RawMessage
+	Label        string
+	CreatedAt    time.Time
+	UsedAt       sql.NullTime
+}
+
+type PasskeyAccount struct {
+	UserID int64
+	Handle []byte
+}
+
+type PasskeyCeremony struct {
+	Binding   string
+	UserID    sql.NullInt64
+	Label     string
+	Data      json.RawMessage
+	Address   string
+	ExpiresAt time.Time
+}
+
 type Phase25EntitlementSnapshotBackup struct {
 	SubscriptionID int64
 	HostingPolicy  json.RawMessage
@@ -1084,17 +1108,18 @@ type ServiceSecret struct {
 }
 
 type Session struct {
-	TokenHash       string
-	UserID          int64
-	ExpiresAt       time.Time
-	CreatedAt       time.Time
-	ID              int64
-	AuthenticatedAt time.Time
-	LastSeenAt      time.Time
-	RevokedAt       sql.NullTime
-	RevokedReason   string
-	IpAddress       string
-	UserAgent       string
+	TokenHash           string
+	UserID              int64
+	ExpiresAt           time.Time
+	CreatedAt           time.Time
+	ID                  int64
+	AuthenticatedAt     time.Time
+	LastSeenAt          time.Time
+	RevokedAt           sql.NullTime
+	RevokedReason       string
+	IpAddress           string
+	UserAgent           string
+	PasswordConfirmedAt sql.NullTime
 }
 
 type Setting struct {

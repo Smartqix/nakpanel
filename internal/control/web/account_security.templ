@@ -1,0 +1,73 @@
+package web
+
+import "strconv"
+
+templ accountPasskeys(view WorkspaceView, tf TwoFactorView) {
+	<section class="np-panel" id="passkeys" aria-labelledby="passkeys-title">
+		<div class="np-panel-title"><h2 id="passkeys-title">Passkeys</h2></div>
+		<div class="np-card-body">
+			<p>Sign in with your device PIN, biometrics or security key. Your password still works. If two-factor authentication is on, you’ll still need a code.</p>
+			if !tf.PasskeysLoaded {
+				<p class="np-notice" role="alert">Passkeys could not be loaded. Refresh this page to try again.</p>
+			} else {
+				for _, key := range tf.Passkeys {
+					<div class="np-security-row">
+						<div><strong>{ key.Label }</strong><p class="np-muted">Added { key.Created } · { key.LastUsed }</p></div>
+						<form method="post" action="/account/passkeys/remove" data-np-full-nav>
+							@csrfInput(view)
+							<input type="hidden" name="id" value={ strconv.FormatInt(key.ID, 10) }/>
+							<button class="np-danger-button" type="submit" disabled?={ !tf.PasswordConfirmed } aria-label={ "Remove " + key.Label } data-np-confirm="Remove this passkey and sign out all other sessions? You can still sign in with your password.">Remove</button>
+						</form>
+					</div>
+				}
+				if !tf.PasskeysAvailable {
+					<p class="np-muted">To add a passkey, open the configured HTTPS panel address. Ask your administrator if this option is unavailable.</p>
+				} else if tf.PasswordConfirmed {
+					<div class="np-security-row" data-np-passkey>
+						<label>Passkey name<input type="text" name="label" maxlength="64" placeholder="My laptop" required autocomplete="off"/></label>
+						<button type="button" class="np-secondary-button" data-np-create-passkey>Add passkey</button>
+						<p role="status" class="np-notice" hidden></p>
+					</div>
+				} else {
+					<p class="np-muted">Confirm your password above to manage passkeys.</p>
+				}
+			}
+		</div>
+	</section>
+}
+
+templ accountSessions(view WorkspaceView, tf TwoFactorView) {
+	<section class="np-panel" id="sessions" aria-labelledby="sessions-title">
+		<div class="np-panel-title"><h2 id="sessions-title">Active sessions</h2></div>
+		<div class="np-card-body">
+			if !tf.SessionsLoaded {
+				<p class="np-notice" role="alert">Could not load sessions. Refresh this page to try again.</p>
+			} else {
+				for _, item := range tf.Sessions {
+					<div class="np-security-row">
+						<div>
+							<strong>{ item.Browser } · { item.IP }</strong>
+							<p class="np-muted">Signed in { item.Started } · Expires { item.Expires }</p>
+						</div>
+						if item.Current {
+							<span class="np-pill np-pill-ok">This session</span>
+						} else {
+							<form method="post" action="/account/sessions/revoke" data-np-full-nav>
+								@csrfInput(view)
+								<input type="hidden" name="id" value={ strconv.FormatInt(item.ID, 10) }/>
+								<button class="np-secondary-button" type="submit" disabled?={ !tf.PasswordConfirmed } data-np-confirm="End this session? The device will need to sign in again.">End session</button>
+							</form>
+						}
+					</div>
+				}
+				if len(tf.Sessions)>1 {
+					<form method="post" action="/account/sessions/revoke" data-np-full-nav>
+						@csrfInput(view)
+						<input type="hidden" name="id" value="others"/>
+						<button class="np-danger-button" type="submit" disabled?={ !tf.PasswordConfirmed } data-np-confirm="Sign out all other sessions and cancel pending verification codes? This session will stay signed in.">Sign out all other sessions</button>
+					</form>
+				}
+			}
+		</div>
+	</section>
+}

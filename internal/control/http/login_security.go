@@ -123,7 +123,7 @@ func (s *Server) loginThrottled(ctx context.Context, email, ip string) bool {
 	}
 	var emailFails, ipFails int
 	err := s.securityDB.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM login_attempts WHERE email=$1 AND NOT succeeded AND attempted_at > now() - $3::interval),
+		(SELECT count(*) FROM login_attempts WHERE $1 <> '' AND email=$1 AND NOT succeeded AND attempted_at > now() - $3::interval),
 		(SELECT count(*) FROM login_attempts WHERE ip_address=$2 AND NOT succeeded AND attempted_at > now() - $3::interval)`,
 		email, ip, loginFailWindow.String()).Scan(&emailFails, &ipFails)
 	if err != nil {
@@ -577,7 +577,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.loginFailure(w, r, email, ip, "password")
 		return
 	}
-	s.recordLoginAttempt(r.Context(), email, ip, "password", true)
+	s.completeFirstFactor(w, r, user, email, ip, userAgent, "password")
+}
+
+func (s *Server) completeFirstFactor(w http.ResponseWriter, r *http.Request, user auth.User, email, ip, userAgent, stage string) {
+	s.recordLoginAttempt(r.Context(), email, ip, stage, true)
 
 	record, exists, err := s.getUserTOTP(r.Context(), user.ID)
 	if err != nil {
@@ -592,7 +596,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		setChallengeCookie(w, token)
-		http.Redirect(w, r, "/login/2fa", http.StatusSeeOther)
+		loginRedirect(w, r, "/login/2fa")
 		return
 	}
 
@@ -625,6 +629,14 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, userID int6
 			// steered into enrollment until a confirmed authenticator exists.
 			target = "/account/2fa"
 		}
+	}
+	loginRedirect(w, r, target)
+}
+
+func loginRedirect(w http.ResponseWriter, r *http.Request, target string) {
+	if r.URL.Path == "/login/passkey/finish" {
+		writeSPAJSON(w, http.StatusOK, map[string]string{"redirect": target})
+		return
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
@@ -782,6 +794,7 @@ func (s *Server) requireRecentAuth(w http.ResponseWriter, r *http.Request) (auth
 
 func (s *Server) renderTwoFactorPage(w http.ResponseWriter, r *http.Request, user auth.SessionUser, tf web.TwoFactorView) {
 	w.Header().Set("Cache-Control", "private, no-store")
+	s.loadAccountSecurity(r, user, &tf)
 	_, keepShell := workspaceFragmentTarget(r)
 	data := dashboard.Data{}
 	if s.dashboard != nil && !keepShell {
@@ -796,7 +809,7 @@ func (s *Server) renderTwoFactorPage(w http.ResponseWriter, r *http.Request, use
 		CSRFToken: tf.CSRFToken,
 		TwoFactor: &tf,
 	}
-	s.renderRoutedPage(w, r, "Two-factor authentication", user, data, s.dashboardActions(user), view)
+	s.renderRoutedPage(w, r, "Account security", user, data, s.dashboardActions(user), view)
 }
 
 func (s *Server) handleTwoFactorPage(w http.ResponseWriter, r *http.Request) {

@@ -98,6 +98,7 @@ templ RoutedDashboardPage(title string, user auth.SessionUser, data dashboard.Da
 			<script defer src="/assets/domains.js"></script>
 			<script defer src="/assets/service-controls.js"></script>
 			<script defer src="/assets/app.js"></script>
+			<script defer src="/assets/passkeys.js"></script>
 			<script defer src="/assets/git.js"></script>
 			<script defer src="/assets/site-removal.js"></script>
 			<script defer src="/assets/backups.js"></script>
@@ -276,7 +277,7 @@ templ routedSidebar(user auth.SessionUser, data dashboard.Data, view WorkspaceVi
 				<small>{ accountRoleLabel(user, view) }</small>
 			</span>
 			if view.SupportCustomerID == 0 {
-				<a href="/account/2fa" class={ "np-side-signout np-side-security " + routeActive(view.Route, "account-2fa") } aria-label="Two-factor authentication" aria-current={ ariaCurrent(routeActive(view.Route, "account-2fa")) } data-np-tooltip="Two-factor authentication">@icon("lock")</a>
+				<a href="/account/2fa" class={ "np-side-signout np-side-security " + routeActive(view.Route, "account-2fa") } aria-label="Account security" aria-current={ ariaCurrent(routeActive(view.Route, "account-2fa")) } data-np-tooltip="Account security">@icon("lock")</a>
 			}
 			<form method="post" action="/logout">
 				@csrfInput(view)
@@ -476,7 +477,7 @@ templ routedToolsUtilities(data dashboard.Data) {
 			<section class="np-settings-category">
 				<header><span class="np-settings-category-icon">@icon("shield")</span><div><h2>Security</h2><p>Account protection and authenticator settings.</p></div></header>
 				<div class="np-settings-tool-list">
-					<a class="np-settings-tool is-actionable" href="/account/2fa"><span class="np-settings-tool-icon">@icon("lock")</span><span class="np-settings-tool-copy"><strong>Two-factor authentication</strong><span>Manage authenticator enrollment and recovery codes.</span></span><span class="np-settings-tool-meta">@icon("chevron-right")</span></a>
+					<a class="np-settings-tool is-actionable" href="/account/2fa"><span class="np-settings-tool-icon">@icon("lock")</span><span class="np-settings-tool-copy"><strong>Account security</strong><span>Manage passkeys, two-factor authentication and active sessions.</span></span><span class="np-settings-tool-meta">@icon("chevron-right")</span></a>
 				</div>
 			</section>
 		</div>
@@ -4457,16 +4458,20 @@ templ emptyState(iconName string, title string, detail string) {
 
 templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
 	<section class="np-section" aria-labelledby="twofactor-title">
-		<div class="np-routed-page-head"><div><span class="np-kicker">Account security</span><h1 id="twofactor-title">Two-factor authentication</h1><p>Protect your account with a time-based one-time password (TOTP) authenticator.</p></div></div>
-		<section class="np-panel">
+		<div class="np-routed-page-head"><div><span class="np-kicker">My account</span><h1 id="twofactor-title">Account security</h1><p>Manage how you sign in and review your devices.</p></div></div>
+		<section class="np-panel"><div class="np-card-body">
 			if view.TwoFactor != nil {
 				{{ tf := *view.TwoFactor }}
 				<p class="np-muted">Signed in as <strong>{ user.Email }</strong>.</p>
 				if tf.Error != "" {
 					<p class="np-notice" role="alert">{ tf.Error }</p>
 				}
-				if !tf.RecentAuth {
-					<p class="np-notice">Changing two-factor settings requires recent authentication. Confirm your account password below before changing two-factor settings.</p>
+				if !tf.PasswordConfirmed {
+					if !tf.RecentAuth {
+						<p class="np-notice">Confirm your account password to change your security settings.</p>
+					} else {
+					<p class="np-notice">Confirm your password to manage passkeys and sign out other devices. Authorization lasts 10 minutes.</p>
+					}
 					<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
 						@csrfInput(view)
 						<label><span>Account password</span><input type="password" name="password" autocomplete="current-password" required/></label>
@@ -4474,6 +4479,13 @@ templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
 						<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
 					</form>
 				}
+			}
+		</div></section>
+		<section class="np-panel">
+			<div class="np-panel-title"><h2>Two-factor authentication</h2></div>
+			<div class="np-card-body">
+			if view.TwoFactor != nil {
+				{{ tf := *view.TwoFactor }}
 				if len(tf.RecoveryCodes) > 0 {
 					<h2>Recovery codes</h2>
 					<p><strong>Store these now.</strong> Each code works once; they are shown only this time.</p>
@@ -4518,6 +4530,10 @@ templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
 					</form>
 				}
 			}
-		</section>
+		</div></section>
+		if view.TwoFactor != nil {
+			@accountPasskeys(view, *view.TwoFactor)
+			@accountSessions(view, *view.TwoFactor)
+		}
 	</section>
 }

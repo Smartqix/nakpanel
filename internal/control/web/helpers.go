@@ -548,18 +548,31 @@ func phpRetentionValue(value int) string {
 	return strconv.Itoa(value)
 }
 
-// TwoFactorView drives the account 2FA enrollment/status page.
+type AccountPasskey struct {
+	ID                       int64
+	Label, Created, LastUsed string
+}
+type AccountSession struct {
+	ID                            int64
+	IP, Browser, Started, Expires string
+	Current                       bool
+}
+
+// TwoFactorView drives the account security page.
 type TwoFactorView struct {
-	CSRFToken      string
-	Enrolled       bool
-	Pending        bool
-	Secret         string
-	OTPAuthURI     string
-	QRDataURI      string
-	RecoveryCodes  []string
-	RecoveryUnused int
-	RecentAuth     bool
-	Error          string
+	PasswordConfirmed, PasskeysAvailable, PasskeysLoaded, SessionsLoaded bool
+	Passkeys                                                             []AccountPasskey
+	Sessions                                                             []AccountSession
+	CSRFToken                                                            string
+	Enrolled                                                             bool
+	Pending                                                              bool
+	Secret                                                               string
+	OTPAuthURI                                                           string
+	QRDataURI                                                            string
+	RecoveryCodes                                                        []string
+	RecoveryUnused                                                       int
+	RecentAuth                                                           bool
+	Error                                                                string
 }
 
 type FileManagerView struct {
@@ -1010,7 +1023,7 @@ func routeTitle(route string) string {
 	case "my-resources":
 		return "My Resources"
 	case "account-2fa":
-		return "Two-factor authentication"
+		return "Account security"
 	case "site-setup":
 		return "Website setup"
 	default:

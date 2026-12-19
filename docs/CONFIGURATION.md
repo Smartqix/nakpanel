@@ -15,7 +15,7 @@ Important environment variables:
 | `NAKPANEL_FTPS_PUBLIC_ADDRESS` | Public address advertised for FTPS passive data connections. |
 | `NAKPANEL_FTPS_TLS_CERT` | Certificate path for the Nakpanel-managed TLS-only ProFTPD service. |
 | `NAKPANEL_FTPS_TLS_KEY` | Private-key path for the Nakpanel-managed TLS-only ProFTPD service. |
-| `NAKPANEL_PUBLIC_URL` | Canonical HTTPS panel origin used for five-minute customer SSO links. |
+| `NAKPANEL_PUBLIC_URL` | Canonical HTTPS panel origin used for five-minute customer SSO links. A DNS hostname enables opt-in [passkeys](PHASE_8_5_ACCOUNT_SECURITY.md) at this exact origin. |
 | `NAKPANEL_BILLING_WEBHOOK_URL` | Optional external billing webhook endpoint; HTTPS is required except for loopback tests. |
 | `NAKPANEL_BILLING_WEBHOOK_SECRET` | HMAC-SHA256 webhook secret. Configure it only with the webhook URL. |
 | `NAKPANEL_MULTIPASS_VM` | Multipass VM name for deployment verification. Defaults to `nakpanel-lab`. |

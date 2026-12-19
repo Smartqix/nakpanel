@@ -273,7 +273,8 @@ type ServerOptions struct {
 	// SecurityDB backs the durable login throttle, TOTP state, login
 	// challenges, and auth audit/alerting. Optional; without it the login
 	// flow degrades to password-only with no throttle (tests).
-	SecurityDB *sql.DB
+	SecurityDB    *sql.DB
+	PasskeyOrigin string
 	// SecurityKeyring seals TOTP secrets at rest.
 	SecurityKeyring *serveradmin.Keyring
 }
@@ -308,6 +309,7 @@ type Server struct {
 	webStatistics      *webstatistics.Service
 	smtpConfigured     bool
 	securityDB         *sql.DB
+	passkeys           *passkeyService
 	securityKeyring    *serveradmin.Keyring
 	reauthLimiter      *reauthLimiter
 }
@@ -345,6 +347,7 @@ func NewServer(users UserStore, sessions *auth.SessionManager, options ...Server
 		webStatistics:      opts.WebStatistics,
 		smtpConfigured:     opts.SMTPConfigured,
 		securityDB:         opts.SecurityDB,
+		passkeys:           newPasskeyService(opts.PasskeyOrigin, opts.SecurityDB),
 		securityKeyring:    opts.SecurityKeyring,
 		reauthLimiter:      newReauthLimiter(),
 	}
@@ -353,6 +356,7 @@ func NewServer(users UserStore, sessions *auth.SessionManager, options ...Server
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerMailImportRoutes(mux)
+	s.registerAccountSecurityRoutes(mux)
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", web.StaticHandler()))
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.HandleFunc("GET /login", s.handleLoginForm)
@@ -577,7 +581,8 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLoginForm(w http.ResponseWriter, r *http.Request) {
-	renderPage(w, r, web.LoginPage())
+	w.Header().Set("Cache-Control", "private, no-store")
+	renderPage(w, r, web.LoginPage(s.loginPasskeyToken(w, r)))
 }
 
 // handleLogin lives in login_security.go together with the throttle, TOTP
@@ -3664,6 +3669,15 @@ func csrfGuard(next http.Handler) http.Handler {
 			return
 		}
 		if r.Method != http.MethodPost || r.URL.Path == "/login" || isGitWebhookRequest(r) || strings.HasPrefix(r.URL.Path, "/database-manager/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == "/login/passkey/begin" || r.URL.Path == "/login/passkey/finish" {
+			cookie, err := r.Cookie(passkeyBrowserCookie)
+			if err != nil || cookie.Value == "" || subtle.ConstantTimeCompare([]byte(passkeyToken(cookie.Value)), []byte(r.Header.Get("X-Nakpanel-CSRF"))) != 1 {
+				http.Error(w, "Forbidden", http.StatusForbidden)
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}

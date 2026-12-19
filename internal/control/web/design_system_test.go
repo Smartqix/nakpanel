@@ -143,7 +143,7 @@ func TestShellPagesShareColorSchemeAndEarlyInit(t *testing.T) {
 			name: "LoginPage",
 			component: func() string {
 				var buf bytes.Buffer
-				if err := LoginPage().Render(context.Background(), &buf); err != nil {
+				if err := LoginPage("").Render(context.Background(), &buf); err != nil {
 					t.Fatal(err)
 				}
 				return buf.String()
@@ -340,6 +340,7 @@ func TestTwoFactorControlsRequireRecentAuthentication(t *testing.T) {
 		for _, recent := range []bool{false, true} {
 			tf := state.view
 			tf.RecentAuth = recent
+			tf.PasswordConfirmed = recent
 			var buf bytes.Buffer
 			if err := twoFactorSection(auth.SessionUser{}, WorkspaceView{TwoFactor: &tf}).Render(context.Background(), &buf); err != nil {
 				t.Fatal(err)
