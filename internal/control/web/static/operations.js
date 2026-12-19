@@ -311,6 +311,9 @@
     deployment: ['The deployment needs review', 'Check the selected commit, Composer requirements, environment and health path. Verify the active release before retrying or rolling back.'],
     task: ['A background process needs review', 'Check the command, working directory, runtime and dependencies. Confirm whether it already changed data before running it again.'],
     hosting: ['Check the hosting configuration', 'Review website status, PHP runtime and web server logs. Verify which changes took effect before retrying.'],
+    native: ['The application runtime needs review', 'Check the Node.js or Python entry point, runtime version and health response. Confirm which release is serving traffic before switching versions.'],
+    updates: ['The package transaction needs review', 'Refresh the update inventory. Compare the selected versions and check whether additional packages are required before retrying.'],
+    webhook: ['The webhook could not be delivered', 'Check the delivery status and receiver availability in API & webhooks. Verify the last receipt before resending an event.'],
     unknown: ['No specific cause identified', 'Compare the time of the event with recent changes and the affected service logs. Check current state before repeating the action.'],
   };
   const diagnosticTopics = new Set(Object.values(diagnostics).map(([title]) => title));
@@ -325,6 +328,9 @@
       return diagnostics.memory;
     if (/upstream timed out|gateway timeout|upstream prematurely|bad gateway/.test(sample))
       return diagnostics.upstream;
+    if (kind === 'native_app' || /modulenotfounderror|cannot find module|traceback \(most recent call last\)|syntaxerror:/.test(sample)) return diagnostics.native;
+    if (['system_apply_updates','preview_updates','install_updates'].includes(kind)) return diagnostics.updates;
+    if (kind === 'notify_site_status') return diagnostics.webhook;
     if (/uncaught|fatal error|parse error/.test(sample))
       return diagnostics.php;
     if (/certificate|acme|nxdomain/.test(sample) || ['tls','dns','issue_certificate','renew_certificate','apply_dns_zone'].includes(kind))
@@ -348,7 +354,7 @@
     const entries = lines.slice(0, 250);
     const matches = new Map();
     entries.forEach((line, index) => {
-      if (!/error|failed|denied|fatal|timed out|no space left|quota exceeded|bad gateway|nxdomain/i.test(String(line).slice(0,4096))) return;
+      if (!/error|failed|denied|fatal|timed out|no space left|quota exceeded|bad gateway|nxdomain|cannot find module|traceback \(most recent call last\)/i.test(String(line).slice(0,4096))) return;
       const [title, detail] = explainFailure(source, line);
       if (!matches.has(title)) matches.set(title, {title, detail, lines:[]});
       matches.get(title).lines.push(index + 1);
@@ -379,6 +385,9 @@
       const answer = await session.prompt(prompt, {signal});
       signal.throwIfAborted();
       if (typeof answer !== 'string' || !answer.trim()) return {state:'failed'};
+      // Suggestions are plain text, never action targets. Reject obvious links,
+      // shell snippets and credential requests even when a model ignores its prompt.
+      if (/https?:|www\.|\]\(|[\u0060\u202A-\u202E\u2066-\u2069]|\b(sudo|curl|wget|chmod|chown|systemctl|ssh|rm -|apt-get|password|passphrase|private key|access token|api key)\b/i.test(answer)) return {state:'failed'};
       return {state:'ready', text:answer.trim().slice(0, 900)};
     } catch (_) {
       return {state:signal.aborted ? 'cancelled' : 'failed'};
@@ -397,7 +406,8 @@
     consent.type = 'checkbox';
     consent.autocomplete = 'off';
     choice.append(consent, node('span', 'Allow on-device AI for this explanation'));
-    box.append(choice, node('small', 'Only the problem category goes to the browser model. Logs and account details stay private. No changes are made.'));
+    box.append(choice, node('small', 'Uses a model already on this device. Only the problem category is shared with it. No logs, account details or commands are sent.'));
+    if (allowed.length === 1) box.append(node('small', 'Selected problem · ' + allowed[0]));
     const picker = node('select');
     if (allowed.length > 1) {
       const label = node('label', 'Problem category');
@@ -464,7 +474,12 @@
         if (active === controller) stop('The local model took too long. Use the standard checks or try again.');
       }, 20000);
       const topic = allowed.length === 1 ? allowed[0] : allowed[picker.selectedIndex];
-      const result = await localExplanation(window.LanguageModel, topic, controller.signal);
+      let result;
+      try {
+        result = await localExplanation(window.LanguageModel, topic, controller.signal);
+      } catch (_) {
+        result = {state:'unsupported'};
+      }
       if (active !== controller || !root.isConnected || !details.open) return;
       if (result.state === 'ready') {
         stop('AI suggestion · Check this against the standard guidance. ' + result.text);

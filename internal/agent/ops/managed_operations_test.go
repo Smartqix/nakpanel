@@ -159,7 +159,7 @@ func TestParseAPTUpgradeSimulation(t *testing.T) {
 func TestApplyUpdatesRequiresCurrentInventorySelection(t *testing.T) {
 	const inventory = "Inst openssl [3.0.1] (3.0.2 Ubuntu:24.04/noble-security [arm64])\n"
 	runner := &managedOpsRunner{
-		output: map[string][]byte{"apt-get -s -o APT::Get::Show-Upgraded=true upgrade": []byte(inventory)},
+		output: map[string][]byte{"apt-get -s -o APT::Get::Show-Upgraded=true upgrade": []byte(inventory), "apt-get -s --no-remove install --only-upgrade openssl=3.0.2": []byte(inventory)},
 		err:    map[string]error{},
 	}
 	manager := NewManagedOperations(ManagedOperationsOptions{Runner: runner})
@@ -169,7 +169,7 @@ func TestApplyUpdatesRequiresCurrentInventorySelection(t *testing.T) {
 	}); err == nil || !strings.Contains(err.Error(), "current managed update inventory") {
 		t.Fatalf("unavailable package error = %v", err)
 	}
-	if len(runner.calls) != 1 {
+	if len(runner.calls) != 2 {
 		t.Fatalf("unavailable package invoked update: %#v", runner.calls)
 	}
 
@@ -182,9 +182,9 @@ func TestApplyUpdatesRequiresCurrentInventorySelection(t *testing.T) {
 	if !result.LastInstallAt.IsZero() {
 		t.Fatalf("dry-run reported a real installation timestamp: %v", result.LastInstallAt)
 	}
-	if len(runner.calls) != 3 ||
-		strings.Join(append([]string{runner.calls[2].name}, runner.calls[2].args...), " ") !=
-			"apt-get -s --no-remove install --only-upgrade openssl" {
+	if len(runner.calls) != 5 ||
+		strings.Join(append([]string{runner.calls[4].name}, runner.calls[4].args...), " ") !=
+			"apt-get -s --no-remove install --only-upgrade openssl=3.0.2" {
 		t.Fatalf("managed update calls = %#v", runner.calls)
 	}
 }
@@ -206,7 +206,7 @@ func TestApplyUpdatesRejectsCandidateChangedAfterConfirmation(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "candidate changed") {
 		t.Fatalf("candidate drift error = %v", err)
 	}
-	if len(runner.calls) != 1 {
+	if len(runner.calls) != 2 {
 		t.Fatalf("candidate drift invoked install: %#v", runner.calls)
 	}
 }

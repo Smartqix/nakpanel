@@ -8504,3 +8504,43 @@ dialog.np-dialog.np-drawer.np-editor-drawer .np-drawer-body.np-editor-drawer-bod
     .np-security-row > :is(label, form, button) { width: 100%; }
   }
 }
+
+@layer features {
+  .np-account-security { max-width: 940px; }
+  .np-account-security > section { scroll-margin-block-start: 96px; }
+  .np-account-security > section:target { border-color: var(--np-primary-ink); }
+  .np-account-security .np-card-body { display: grid; gap: 14px; overflow-wrap: anywhere; }
+  .np-account-security .np-card-body > * { min-width: 0; margin-block: 0; }
+  .np-account-security .np-settings-reauth,
+  .np-security-identity, .np-security-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+  }
+  .np-security-identity { justify-content: space-between; }
+  .np-security-links { border-bottom: 1px solid var(--np-border-soft); }
+  .np-security-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    font-weight: 600;
+    color: var(--np-primary-ink);
+    font-size: var(--np-text-secondary);
+  }
+  .np-account-security .np-settings-reauth { align-items: end; }
+  .np-account-security .np-settings-reauth label,
+  .np-security-row[data-np-passkey] label { display: grid; gap: 6px; min-width: 0; }
+  .np-account-security .np-security-row:first-child { border: 0; padding-top: 0; }
+  .np-account-security .np-security-row:last-child { padding-bottom: 0; }
+  .np-account-security pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .np-account-security img { max-width: 100%; height: auto; }
+  .np-account-security .np-panel-title, .np-security-row > .np-button-row { flex-wrap: wrap; }
+  @media (max-width: 760px) {
+    .np-account-security .np-card-body { padding: 14px; }
+    .np-account-security .np-settings-reauth > :is(label,button) { width: 100%; }
+    .np-security-links { gap: 0 12px; }
+    .np-security-links a, .np-account-security button { min-height: 44px; }
+    .np-account-security .np-panel-title { gap: 6px; }
+  }
+}

@@ -229,12 +229,13 @@ type ReadJournalResult struct {
 type InspectUpdatesReq struct{}
 
 type UpdatePackage struct {
-	Name      string `json:"name"`
-	Current   string `json:"current"`
-	Candidate string `json:"candidate"`
-	Origin    string `json:"origin,omitempty"`
-	Security  bool   `json:"security"`
-	Held      bool   `json:"held"`
+	Name        string `json:"name"`
+	Current     string `json:"current"`
+	Candidate   string `json:"candidate"`
+	Origin      string `json:"origin,omitempty"`
+	Security    bool   `json:"security"`
+	Held        bool   `json:"held"`
+	Maintenance string `json:"maintenance,omitempty"`
 }
 
 type UpdateState struct {

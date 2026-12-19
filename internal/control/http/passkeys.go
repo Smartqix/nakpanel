@@ -79,9 +79,18 @@ func (s *Server) loginPasskeyToken(w http.ResponseWriter, r *http.Request) strin
 	if !s.passkeyOrigin(r) {
 		return ""
 	}
-	var raw [32]byte
-	rand.Read(raw[:])
-	token := base64.RawURLEncoding.EncodeToString(raw[:])
+	// Opening a second login tab must not invalidate the first tab's CSRF token.
+	var token string
+	if c, err := r.Cookie(passkeyBrowserCookie); err == nil {
+		if decoded, err := base64.RawURLEncoding.Strict().DecodeString(c.Value); err == nil && len(decoded) == 32 {
+			token = c.Value
+		}
+	}
+	if token == "" {
+		var raw [32]byte
+		rand.Read(raw[:])
+		token = base64.RawURLEncoding.EncodeToString(raw[:])
+	}
 	http.SetCookie(w, &http.Cookie{Name: passkeyBrowserCookie, Value: token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 900})
 	return passkeyToken(token)
 }
@@ -177,6 +186,10 @@ func (s *Server) takeCeremony(r *http.Request, userID int64) (data webauthn.Sess
 	return
 }
 
+func validPasskeyLabel(label string) bool {
+	return label != "" && len([]rune(label)) <= 64 && strings.IndexFunc(label, unicode.IsControl) < 0
+}
+
 func (s *Server) handlePasskeyEnrollment(w http.ResponseWriter, r *http.Request) {
 	if !s.passkeyOrigin(r) {
 		writeSPAError(w, 403, "Use the configured HTTPS panel address.")
@@ -198,7 +211,7 @@ func (s *Server) handlePasskeyEnrollment(w http.ResponseWriter, r *http.Request)
 	}
 	if begin {
 		label := strings.TrimSpace(r.PostFormValue("label"))
-		if label == "" || len([]rune(label)) > 64 || strings.IndexFunc(label, unicode.IsControl) >= 0 {
+		if !validPasskeyLabel(label) {
 			writeSPAError(w, 400, "Enter a passkey name of up to 64 characters.")
 			return
 		}

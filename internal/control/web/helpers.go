@@ -554,14 +554,15 @@ type AccountPasskey struct {
 	Label, Created, LastUsed string
 }
 type AccountSession struct {
-	ID                            int64
-	IP, Browser, Started, Expires string
-	Current                       bool
+	ID                                        int64
+	IP, Browser, Started, LastActive, Expires string
+	Current                                   bool
 }
 
 // TwoFactorView drives the account security page.
 type TwoFactorView struct {
 	PasswordConfirmed, PasskeysAvailable, PasskeysLoaded, SessionsLoaded bool
+	PasskeyLimit                                                         int
 	Passkeys                                                             []AccountPasskey
 	Sessions                                                             []AccountSession
 	CSRFToken                                                            string

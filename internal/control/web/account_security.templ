@@ -4,7 +4,10 @@ import "strconv"
 
 templ accountPasskeys(view WorkspaceView, tf TwoFactorView) {
 	<section class="np-panel" id="passkeys" aria-labelledby="passkeys-title">
-		<div class="np-panel-title"><h2 id="passkeys-title">Passkeys</h2></div>
+		<div class="np-panel-title"><h2 id="passkeys-title">Passkeys</h2>
+			if tf.PasskeysLoaded && tf.PasskeyLimit > 0 {
+				<span class="np-muted">{ strconv.Itoa(len(tf.Passkeys)) } of { strconv.Itoa(tf.PasskeyLimit) } registered</span>
+			}</div>
 		<div class="np-card-body">
 			<p>Sign in with your device PIN, biometrics or security key. Your password still works. If two-factor authentication is on, you’ll still need a code.</p>
 			if !tf.PasskeysLoaded {
@@ -13,14 +16,28 @@ templ accountPasskeys(view WorkspaceView, tf TwoFactorView) {
 				for _, key := range tf.Passkeys {
 					<div class="np-security-row">
 						<div><strong>{ key.Label }</strong><p class="np-muted">Added { key.Created } · { key.LastUsed }</p></div>
+						<div class="np-button-row">
+						<button type="button" class="np-secondary-button" disabled?={ !tf.PasswordConfirmed } data-np-dialog-open={ "rename-key-"+formatJobID(key.ID) } aria-label={ "Rename "+key.Label }>Rename</button>
+						<dialog class="np-dialog" data-np-dialog id={ "rename-key-"+formatJobID(key.ID) } aria-labelledby={ "rename-key-title-"+formatJobID(key.ID) }>
+							<div class="np-dialog-head"><h2 id={ "rename-key-title-"+formatJobID(key.ID) }>Rename passkey</h2><p>This name helps you identify the device in Nakpanel.</p></div>
+							<form method="post" action="/account/passkeys/rename" class="np-dialog-form" data-np-full-nav>
+								@csrfInput(view)
+								<input type="hidden" name="id" value={ formatJobID(key.ID) }/>
+								<label>New passkey name<input type="text" name="label" maxlength="64" value={ key.Label } pattern=".*\S.*" required autofocus autocomplete="off"/></label>
+								<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit" class="np-btn np-btn-primary">Save name</button></div>
+							</form>
+						</dialog>
 						<form method="post" action="/account/passkeys/remove" data-np-full-nav>
 							@csrfInput(view)
 							<input type="hidden" name="id" value={ strconv.FormatInt(key.ID, 10) }/>
 							<button class="np-danger-button" type="submit" disabled?={ !tf.PasswordConfirmed } aria-label={ "Remove " + key.Label } data-np-confirm="Remove this passkey and sign out all other sessions? You can still sign in with your password.">Remove</button>
 						</form>
+						</div>
 					</div>
 				}
-				if !tf.PasskeysAvailable {
+				if tf.PasskeyLimit > 0 && len(tf.Passkeys) >= tf.PasskeyLimit {
+					<p class="np-muted">Remove a passkey before adding another.</p>
+				} else if !tf.PasskeysAvailable {
 					<p class="np-muted">To add a passkey, open the configured HTTPS panel address. Ask your administrator if this option is unavailable.</p>
 				} else if tf.PasswordConfirmed {
 					<div class="np-security-row" data-np-passkey>
@@ -29,7 +46,7 @@ templ accountPasskeys(view WorkspaceView, tf TwoFactorView) {
 						<p role="status" class="np-notice" hidden></p>
 					</div>
 				} else {
-					<p class="np-muted">Confirm your password above to manage passkeys.</p>
+					<p class="np-muted"><a href="#security-access">Confirm your password</a> to manage passkeys.</p>
 				}
 			}
 		</div>
@@ -38,16 +55,22 @@ templ accountPasskeys(view WorkspaceView, tf TwoFactorView) {
 
 templ accountSessions(view WorkspaceView, tf TwoFactorView) {
 	<section class="np-panel" id="sessions" aria-labelledby="sessions-title">
-		<div class="np-panel-title"><h2 id="sessions-title">Active sessions</h2></div>
+		<div class="np-panel-title"><h2 id="sessions-title">Active sessions</h2>
+			if tf.SessionsLoaded {
+				<span class="np-muted">{ strconv.Itoa(len(tf.Sessions)) } signed in</span>
+			}</div>
 		<div class="np-card-body">
 			if !tf.SessionsLoaded {
 				<p class="np-notice" role="alert">Could not load sessions. Refresh this page to try again.</p>
 			} else {
+				if !tf.PasswordConfirmed && len(tf.Sessions)>1 {
+					<p class="np-muted"><a href="#security-access">Confirm your password</a> to end other sessions.</p>
+				}
 				for _, item := range tf.Sessions {
 					<div class="np-security-row">
 						<div>
 							<strong>{ item.Browser } · { item.IP }</strong>
-							<p class="np-muted">Signed in { item.Started } · Expires { item.Expires }</p>
+							<p>Last active { item.LastActive }</p><p class="np-muted">Signed in { item.Started } · Expires { item.Expires }</p>
 						</div>
 						if item.Current {
 							<span class="np-pill np-pill-ok">This session</span>

@@ -15,7 +15,7 @@ As administrator, open **Tools & Settings → Server Components → Check for up
 
 The summary shows available security and standard updates, reported holds, the latest signed repository metadata file timestamp and whether a restart is required. A missing, future or stale timestamp warrants review. These timestamps do not prove every repository is current. Verify the host clock and signed sources and refresh repository lists using the established host maintenance procedure. Recheck before proceeding.
 
-Review backups, then open **System Updates** to inspect candidate versions, simulate the changes and use the existing authenticated installation queue. Choosing all security updates disables individual selection and submits the full server-approved set. The agent rechecks package versions and origins before applying it. Schedule any restart separately and verify services afterwards.
+Review backups, then open **System Updates** to inspect candidate versions, simulate the changes and use the existing authenticated installation queue. Choosing all security updates selects the eligible set. Editing the selection switches to manual review. The agent rechecks package versions and origins before applying it. Schedule any restart separately and verify services afterwards.
 
 This inventory covers APT candidates. Keep panel releases, separately managed tools and hosting PHP on their verified maintenance paths. Follow [PHP security maintenance](PHP_SECURITY_MAINTENANCE.md) for runtime updates. This change adds no package sources and does not change any installation allowlist.
 
@@ -24,3 +24,14 @@ This inventory covers APT candidates. Keep panel releases, separately managed to
 Run `make generate`, the Go tests and the Node UI tests. Start the loopback fixture with `NAKPANEL_DOMAIN_UI_PREVIEW=1 go test -count=1 -v -run '^TestDomainWorkspaceBrowserPreview$' ./internal/control/web`. Pass its printed URL as `NP_DOMAIN_PREVIEW_URL` to `node internal/control/web/certificate_maintenance_browser_acceptance.cjs` with Playwright available. The browser check uses simulated update inventory, cancels certificate issuance and verifies no POST requests occur. Stop the fixture by posting to its local `/__stop` route.
 
 Live ACME, scheduled renewals, package installation and reboot require separate host qualification.
+
+### Update approval
+
+The update screen shows package origins and separates PHP maintenance from
+operating system changes. PHP packages and packages listed by APT as held
+cannot be selected, even by the security shortcut. Opening another page or
+refreshing the inventory clears the typed confirmation. A change to the
+reviewed inventory requires a fresh review. The agent binds the selected
+versions and repeats the simulation for that exact selection. An unexpected
+dependency or a changed candidate stops the install. Review the new inventory
+and required dependencies before submitting again.

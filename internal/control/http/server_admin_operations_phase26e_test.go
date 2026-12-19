@@ -121,6 +121,18 @@ func TestPhase26EUpdateInstallRequiresReauthenticationAndTypedConfirmation(t *te
 	}
 
 	form.Set("confirmation", "INSTALL UPDATES")
+	for _, previous := range []string{"", updateInventoryID([]types.UpdatePackage{{Name: "nginx", Candidate: "1.21.0"}})} {
+		form.Set("inventory_id", previous)
+		req = httptest.NewRequest(http.MethodPost, "https://panel.test/tools-settings/operations/updates", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		addAuthenticatedCookie(req, cookie)
+		rec = httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusConflict || admin.updateCalls != 0 {
+			t.Fatalf("unreviewed inventory = %d, calls=%d", rec.Code, admin.updateCalls)
+		}
+	}
+	form.Set("inventory_id", updateInventoryID(admin.updates.Packages))
 	req = httptest.NewRequest(http.MethodPost, "https://panel.test/tools-settings/operations/updates", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	addAuthenticatedCookie(req, cookie)

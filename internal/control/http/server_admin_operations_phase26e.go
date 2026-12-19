@@ -2,11 +2,14 @@ package panelhttp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,7 +23,18 @@ type phase26Operations interface {
 	ControlHostPower(context.Context, types.HostPowerReq) error
 }
 
+// Bind the confirmation to the inventory actually shown in this browser.
+// Timestamps change on every inspection and are deliberately not included.
+func updateInventoryID(items []types.UpdatePackage) string {
+	ordered := append([]types.UpdatePackage(nil), items...)
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Name < ordered[j].Name })
+	data, _ := json.Marshal(ordered)
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
 type phase26UpdateInput struct {
+	InventoryID  string   `json:"inventory_id"`
 	PackageNames []string `json:"package_names"`
 	SecurityOnly bool     `json:"security_only"`
 	DryRun       bool     `json:"dry_run"`
@@ -56,7 +70,7 @@ func (s *Server) handlePhase26UpdateInventory(w http.ResponseWriter, r *http.Req
 		writeSPAError(w, http.StatusBadGateway, "Update inventory could not be collected")
 		return
 	}
-	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "updates": state})
+	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "updates": state, "inventory_id": updateInventoryID(state.Packages)})
 }
 
 func (s *Server) handlePhase26ApplyUpdates(w http.ResponseWriter, r *http.Request) {
@@ -86,6 +100,10 @@ func (s *Server) handlePhase26ApplyUpdates(w http.ResponseWriter, r *http.Reques
 	updateInventory, err := operations.InspectUpdates(r.Context())
 	if err != nil {
 		writeSPAError(w, http.StatusBadGateway, "Current update inventory could not be verified")
+		return
+	}
+	if !input.DryRun && input.InventoryID != updateInventoryID(updateInventory.Packages) {
+		writeSPAError(w, http.StatusConflict, "The available updates have changed. Refresh the list and confirm the versions again.")
 		return
 	}
 	selected, err := bindSelectedUpdatePackages(updateInventory.Packages, input.PackageNames, input.SecurityOnly)
@@ -247,7 +265,7 @@ func (s *Server) phase26Operations(w http.ResponseWriter) (phase26Operations, bo
 func decodePhase26UpdateInput(r *http.Request) (phase26UpdateInput, error) {
 	var input phase26UpdateInput
 	if err := decodePhase26OperationInput(r, &input, map[string]bool{
-		"package_names": true, "security_only": true, "dry_run": true,
+		"inventory_id": true, "package_names": true, "security_only": true, "dry_run": true,
 		"confirmation": true, "csrf_token": true,
 	}); err != nil {
 		return input, err
@@ -294,6 +312,7 @@ func decodePhase26OperationInput(r *http.Request, output any, allowedFormFields 
 	}
 	switch typed := output.(type) {
 	case *phase26UpdateInput:
+		typed.InventoryID = r.Form.Get("inventory_id")
 		typed.PackageNames = append([]string(nil), r.Form["package_names"]...)
 		typed.SecurityOnly = r.Form.Get("security_only") == "true"
 		typed.DryRun = r.Form.Get("dry_run") == "true"

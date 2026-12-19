@@ -44,9 +44,9 @@ assert.equal(base.hostname, '127.0.0.1');
    await summary.getByText(/2 security/).waitFor();
    await summary.getByText('Restart options').waitFor();
    await fits();
-   await page.route('**/tools-settings/updates/inventory',route=>route.fulfill({json:{ok:true,updates:{
+   await page.route('**/tools-settings/updates/inventory',route=>route.fulfill({json:{ok:true,inventory_id:"reviewed",updates:{
      last_refresh_at:new Date().toISOString(),security_count:2,normal_count:1,
-     packages:[{name:'curl',security:true},{name:'nginx'},{name:'openssl',security:true},{name:'held',held:true}]
+     packages:[{name:'curl',security:true},{name:'nginx'},{name:'openssl',security:true},{name:'held',held:true},{name:'php8.5-fpm',held:true,maintenance:'PHP runtime'}]
    }}}));
    await summary.getByText('System Updates').press('Enter');
    const names=page.locator('input[name="package_names"]');
@@ -61,6 +61,11 @@ assert.equal(base.hostname, '127.0.0.1');
    await security.uncheck();
    assert.ok(await names.nth(1).isEnabled());
    assert.ok(await names.nth(3).isDisabled());
+   assert.ok(await names.nth(4).isDisabled());
+   assert.equal(await page.locator('[name="inventory_id"]').inputValue(),'reviewed');
+   await page.locator('[data-np-update-php] a').waitFor();
+   await page.locator('[data-np-update-filter]').selectOption('runtime');
+   assert.equal(await page.locator('[data-update-name]:visible').count(),1);
    await fits();
    assert.deepEqual(errors,[]);
    assert.deepEqual(posts,[]);

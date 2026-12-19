@@ -138,6 +138,7 @@ templ serverUpdates() {
 					<option value="security">Security</option>
 					<option value="standard">Standard</option>
 					<option value="held">Held</option>
+					<option value="runtime">PHP maintenance</option>
 				</select>
 			</label>
 			<label class="np-check np-update-select-visible"><input type="checkbox" data-np-update-select-all/> Select shown</label>
@@ -158,6 +159,8 @@ templ serverUpdates() {
 		</h2>
 		@serverAuthorization("Protected update controls", "Authorize installation")
 		<form id="np-update-install-form" class="np-host-install" method="post" action="/tools-settings/operations/updates" data-np-update-install-form data-np-full-nav>
+			<input type="hidden" name="inventory_id" value=""/>
+			<p class="np-muted" data-np-update-php hidden>PHP updates require a separate runtime review. <a href="/tools-settings/php">Review PHP runtimes</a></p>
 			<label class="np-check"><input type="checkbox" name="security_only" value="true" disabled/> Select all eligible security updates only</label>
 			<strong data-np-update-selected-count aria-live="polite">0 packages selected</strong>
 			<p data-np-update-review>Select packages above to review them here.</p>

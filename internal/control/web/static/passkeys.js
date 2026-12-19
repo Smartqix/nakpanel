@@ -46,7 +46,8 @@
       const result = await post(base + "finish", csrf, JSON.stringify(credential.toJSON()));
       if (!container.isConnected) return;
       if (enroll && result.ok) {
-        window.location.replace("/account/2fa");
+        window.history.replaceState(window.history.state, "", "/account/2fa#passkeys");
+        window.location.reload();
       } else if (["/dashboard", "/account/2fa", "/login/2fa"].includes(result.redirect)) {
         window.location.assign(result.redirect);
       } else {

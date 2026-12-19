@@ -4414,12 +4414,22 @@ templ emptyState(iconName string, title string, detail string) {
 }
 
 templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
-	<section class="np-section" aria-labelledby="twofactor-title">
+	<section class="np-section np-account-security" aria-labelledby="twofactor-title">
 		<div class="np-routed-page-head"><div><span class="np-kicker">My account</span><h1 id="twofactor-title">Account security</h1><p>Manage how you sign in and review your devices.</p></div></div>
-		<section class="np-panel"><div class="np-card-body">
+		<section class="np-panel" id="security-access"><div class="np-card-body">
 			if view.TwoFactor != nil {
 				{{ tf := *view.TwoFactor }}
-				<p class="np-muted">Signed in as <strong>{ user.Email }</strong>.</p>
+				<div class="np-security-identity">
+					<span>Signed in as <strong>{ user.Email }</strong></span>
+					if tf.PasswordConfirmed {
+						@tonePill("Password confirmed", "ok")
+					}
+				</div>
+				<nav class="np-security-links" aria-label="Account security sections">
+					<a href="#authenticator">Authenticator</a>
+					<a href="#passkeys">Passkeys</a>
+					<a href="#sessions">Active sessions</a>
+				</nav>
 				if tf.Error != "" {
 					<p class="np-notice" role="alert">{ tf.Error }</p>
 				}
@@ -4438,14 +4448,14 @@ templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
 				}
 			}
 		</div></section>
-		<section class="np-panel">
-			<div class="np-panel-title"><h2>Two-factor authentication</h2></div>
+		<section class="np-panel" id="authenticator" aria-labelledby="authenticator-title">
+			<div class="np-panel-title"><h2 id="authenticator-title">Two-factor authentication</h2></div>
 			<div class="np-card-body">
 			if view.TwoFactor != nil {
 				{{ tf := *view.TwoFactor }}
 				if len(tf.RecoveryCodes) > 0 {
 					<h2>Recovery codes</h2>
-					<p><strong>Store these now.</strong> Each code works once; they are shown only this time.</p>
+					<p><strong>Store these now.</strong> Each code works once. You won’t see these codes again.</p>
 					<pre>
 						for _, code := range tf.RecoveryCodes {
 							{ code }
@@ -4458,7 +4468,7 @@ templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
 					if tf.QRDataURI != "" {
 						<img src={ tf.QRDataURI } alt="TOTP enrollment QR code" width="220" height="220"/>
 					}
-					<p>Or enter the secret manually:</p>
+					<p>You can also enter this secret manually.</p>
 					<pre>{ tf.Secret }</pre>
 					<form class="np-form np-login-form" method="post" action="/account/2fa/activate">
 						@csrfInput(view)

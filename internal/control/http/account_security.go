@@ -18,6 +18,7 @@ func (s *Server) registerAccountSecurityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /login/passkey/finish", s.handlePasskeyLogin)
 	mux.HandleFunc("POST /account/passkeys/begin", s.handlePasskeyEnrollment)
 	mux.HandleFunc("POST /account/passkeys/finish", s.handlePasskeyEnrollment)
+	mux.HandleFunc("POST /account/passkeys/rename", s.handleRenamePasskey)
 	mux.HandleFunc("POST /account/passkeys/remove", s.handleRemovePasskey)
 	mux.HandleFunc("POST /account/sessions/revoke", s.handleRevokeSessions)
 }
@@ -54,6 +55,7 @@ func (s *Server) confirmedSecurityUser(w http.ResponseWriter, r *http.Request) (
 }
 
 func (s *Server) loadAccountSecurity(r *http.Request, user auth.SessionUser, tf *web.TwoFactorView) {
+	tf.PasskeyLimit = maxAccountPasskeys
 	tf.PasskeysAvailable = s.passkeyOrigin(r)
 	tf.PasswordConfirmed = s.securityConfirmed(r, user)
 	if s.securityDB == nil {
@@ -88,7 +90,7 @@ func (s *Server) listPasskeys(ctx context.Context, userID int64) ([]web.AccountP
 }
 
 func (s *Server) listSessions(r *http.Request, userID int64) ([]web.AccountSession, bool) {
-	rows, err := s.securityDB.QueryContext(r.Context(), `SELECT id,ip_address,user_agent,created_at,expires_at,token_hash=$2 AS current_session
+	rows, err := s.securityDB.QueryContext(r.Context(), `SELECT id,ip_address,user_agent,created_at,last_seen_at,expires_at,token_hash=$2 AS current_session
  FROM sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at>now()
  ORDER BY current_session DESC,created_at DESC`, userID, sessionBinding(r))
 	if err != nil {
@@ -98,9 +100,9 @@ func (s *Server) listSessions(r *http.Request, userID int64) ([]web.AccountSessi
 	var sessions []web.AccountSession
 	for rows.Next() {
 		var item web.AccountSession
-		var created, expires time.Time
+		var created, lastActive, expires time.Time
 		var agent string
-		if err := rows.Scan(&item.ID, &item.IP, &agent, &created, &expires, &item.Current); err != nil {
+		if err := rows.Scan(&item.ID, &item.IP, &agent, &created, &lastActive, &expires, &item.Current); err != nil {
 			return nil, false
 		}
 		item.Browser = sessionBrowser(agent)
@@ -108,6 +110,7 @@ func (s *Server) listSessions(r *http.Request, userID int64) ([]web.AccountSessi
 			item.IP = "Address unavailable"
 		}
 		item.Started = created.UTC().Format("02 Jan 2006, 15:04 UTC")
+		item.LastActive = lastActive.UTC().Format("02 Jan 2006, 15:04 UTC")
 		item.Expires = expires.UTC().Format("02 Jan 2006, 15:04 UTC")
 		sessions = append(sessions, item)
 	}
@@ -122,6 +125,31 @@ func sessionBrowser(agent string) string {
 		}
 	}
 	return "Browser"
+}
+
+func (s *Server) handleRenamePasskey(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.confirmedSecurityUser(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+	label := strings.TrimSpace(r.PostFormValue("label"))
+	if err != nil || id < 1 || !validPasskeyLabel(label) {
+		http.Error(w, "Choose a passkey and enter a name of up to 64 characters.", http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	result, err := s.securityDB.ExecContext(ctx, `UPDATE passkeys SET label=$3 WHERE id=$1 AND user_id=$2`, id, user.ID, label)
+	if err != nil {
+		http.Error(w, "Could not rename the passkey.", http.StatusServiceUnavailable)
+		return
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		http.NotFound(w, r)
+		return
+	}
+	s.auditAuth(ctx, "auth.passkey_renamed", user.ID, user.Email, map[string]any{"passkey_id": id})
+	http.Redirect(w, r, "/account/2fa#passkeys", http.StatusSeeOther)
 }
 
 func (s *Server) handleRemovePasskey(w http.ResponseWriter, r *http.Request) {

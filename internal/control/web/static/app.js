@@ -1821,12 +1821,18 @@
     return count ? count + (count === 1 ? " entry" : " entries") + (result.truncated ? " · Results truncated" : "") : "";
   }
 
-  function renderServerUpdates(state, dryRun) {
+  function renderServerUpdates(state, dryRun, inventoryID) {
     var target = document.querySelector("[data-np-update-packages]");
     if (!target) return;
     var badge = document.querySelector("[data-np-update-state]");
     var summary = document.querySelector("[data-np-update-summary]");
     var packages = state.packages || [];
+    var identity = document.querySelector('[data-np-update-install-form] input[name="inventory_id"]');
+    if (identity) identity.value = inventoryID || "";
+    var typedConfirmation = document.querySelector('[data-np-update-install-form] input[name="confirmation"]');
+    if (typedConfirmation) typedConfirmation.value = "";
+    var phpNotice = document.querySelector("[data-np-update-php]");
+    if (phpNotice) phpNotice.hidden = !packages.some(function (p) { return !!p.maintenance; });
     var lastRefresh = state.last_refresh_at ? new Date(state.last_refresh_at) : null;
     var indexAge = lastRefresh ? Date.now() - lastRefresh.getTime() : NaN;
     var repositoryFresh = !state.last_error && indexAge >= 0 && indexAge <= 24 * 60 * 60 * 1000;
@@ -1852,7 +1858,7 @@
     target.replaceChildren();
     packages.forEach(function (item) {
       var row = document.createElement("tr");
-      var updateClass = item.held ? "held" : (item.security ? "security" : "standard");
+      var updateClass = item.maintenance ? "runtime" : item.held ? "held" : (item.security ? "security" : "standard");
       row.dataset.updateName = (item.name || "").toLowerCase();
       row.dataset.updateClass = updateClass;
       var selectCell = document.createElement("td");
@@ -1871,6 +1877,12 @@
       var packageName = document.createElement("strong");
       packageName.textContent = item.name || "Unknown";
       packageCell.appendChild(packageName);
+      if (item.origin) {
+        var origin = document.createElement("small");
+        origin.textContent = item.origin;
+        packageCell.appendChild(document.createElement("br"));
+        packageCell.appendChild(origin);
+      }
       row.appendChild(packageCell);
       [item.current || "Not reported", item.candidate || "Not reported"].forEach(function (value, index) {
         var cell = document.createElement("td");
@@ -1884,7 +1896,7 @@
       classCell.dataset.label = "Class";
       var classPill = document.createElement("span");
       classPill.className = "np-update-class is-" + updateClass;
-      classPill.textContent = item.held ? "Held" : (item.security ? "Security" : "Standard");
+      classPill.textContent = item.maintenance ? item.maintenance : item.held ? "Held" : (item.security ? "Security" : "Standard");
       classCell.appendChild(classPill);
       row.appendChild(classCell);
       target.appendChild(row);
@@ -1998,12 +2010,19 @@
           pollServerOperation(payload.operation_id, operation, function () { loadServerUpdates(false); });
           return true;
         }
-        renderServerUpdates(payload.updates, dryRun);
+        renderServerUpdates(payload.updates, dryRun, payload.inventory_id);
         return true;
       })
       .catch(function (error) {
         if (pageSignal.aborted) return;
         if (operation) { operation.hidden = false; operation.textContent = error.message; }
+        if (!dryRun) {
+          target.dataset.eligible = "0";
+          target.replaceChildren();
+          var security = document.querySelector('[data-np-update-install-form] input[name="security_only"]');
+          if (security) security.disabled = true;
+          updateInstallSelection();
+        }
         var badge = document.querySelector("[data-np-update-state]");
         if (badge) { badge.textContent = "unavailable"; badge.className = "np-pill np-pill-fail"; }
         return false;

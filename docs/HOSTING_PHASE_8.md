@@ -64,3 +64,9 @@ NAKPANEL_OPERATIONS_UI_PREVIEW=1 NAKPANEL_OPERATIONS_UI_NAVIGATION=1 go test -ru
 node internal/control/web/assistant_browser_acceptance.cjs
 node --test internal/control/web/static/diagnostics.test.cjs
 ```
+
+The local diagnostics catalog includes native applications, package changes
+and webhook delivery. The assistant discards empty answers and common links,
+command examples and credential requests. These checks cannot guarantee a
+correct or safe answer. No generated text is used to construct control-panel
+actions.

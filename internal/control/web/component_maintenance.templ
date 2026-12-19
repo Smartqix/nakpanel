@@ -20,7 +20,7 @@ templ componentMaintenance(m *ComponentMaintenance) {
 		</div>
 		if m!=nil && m.Tone!="fail" {
 			<dl class="np-settings-facts">
-				<div><dt>Package updates</dt><dd>{ strconv.Itoa(m.Security) } security · { strconv.Itoa(m.Standard) } standard · { strconv.Itoa(m.Held) } held</dd></div>
+				<div><dt>Package updates</dt><dd>{ strconv.Itoa(m.Security) } security · { strconv.Itoa(m.Standard) } standard · { strconv.Itoa(m.Held) } held · { strconv.Itoa(m.PHP) } PHP</dd></div>
 				<div><dt>Package index (UTC)</dt><dd>{ m.LastRefresh }</dd></div>
 				<div><dt>Restart required</dt><dd>{ yesNo(m.Reboot) }</dd></div>
 			</dl>

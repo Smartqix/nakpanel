@@ -58,3 +58,12 @@ authorization and account boundaries, registration, TOTP after passkey sign-in,
 session revocation, passkey removal, rejected replay and operator recovery.
 They do not qualify physical security keys, browser synchronization between
 devices, hosted installations or live accounts.
+
+### Device review
+
+The account overview links directly to authentication, passkeys and sessions.
+With a confirmed password, use **Rename** to change a device label. Renaming
+does not replace the device credential or revoke sessions. The registration
+limit is ten passkeys per account. Session timestamps, including the last
+recorded activity, use UTC. The browser and IP are hints for recognizing a
+session. End any sessions you no longer use.

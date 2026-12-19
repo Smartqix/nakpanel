@@ -8,7 +8,7 @@ import (
 
 type ComponentMaintenance struct {
 	State, Tone, Guidance, LastRefresh string
-	Security, Standard, Held           int
+	Security, Standard, Held, PHP      int
 	Reboot                             bool
 }
 
@@ -21,7 +21,9 @@ func NewComponentMaintenance(state types.UpdateState, now time.Time, err error) 
 		LastRefresh: displayFallback(formatTime(state.LastRefreshAt), "Unknown"),
 	}
 	for _, pkg := range state.Packages {
-		if pkg.Held {
+		if pkg.Maintenance != "" {
+			m.PHP++
+		} else if pkg.Held {
 			m.Held++
 		}
 	}
@@ -36,6 +38,9 @@ func NewComponentMaintenance(state types.UpdateState, now time.Time, err error) 
 	case m.Standard > 0 || m.Held > 0:
 		m.State, m.Tone = "Review updates", "pend"
 		m.Guidance = "Review candidate versions and simulate the changes before installation. Keep held packages on hold."
+	case m.PHP > 0:
+		m.State, m.Tone = "PHP review", "pend"
+		m.Guidance = "Hosting PHP packages require a separate runtime review. Existing sites keep their current version."
 	case m.Reboot:
 		m.State, m.Tone = "Restart required", "pend"
 		m.Guidance = "Schedule a maintenance window and confirm recovery access before restarting."

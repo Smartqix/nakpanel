@@ -72,7 +72,7 @@ func (s *Server) handleServerUpdateInventory(w http.ResponseWriter, r *http.Requ
 		writeSPAError(w, http.StatusBadGateway, "Server updates could not be inspected")
 		return
 	}
-	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "updates": state})
+	writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "updates": state, "inventory_id": updateInventoryID(state.Packages)})
 }
 
 func (s *Server) handleServerUpdateDryRun(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +104,7 @@ func (s *Server) handleServerUpdateDryRun(w http.ResponseWriter, r *http.Request
 		packages = append(packages, item)
 	}
 	if len(names) == 0 {
-		writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "updates": state, "dry_run": true})
+		writeSPAJSON(w, http.StatusOK, map[string]any{"ok": true, "updates": state, "inventory_id": updateInventoryID(state.Packages), "dry_run": true})
 		return
 	}
 	operationID, err := newServerAdminOperationID()

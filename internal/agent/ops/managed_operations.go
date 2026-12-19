@@ -302,11 +302,40 @@ func (m *ManagedOperations) InspectUpdates(ctx context.Context) (types.UpdateSta
 		return state, fmt.Errorf("inspect package updates: %w: %s", err, redactJournalMessage(boundedText(output, 4096)))
 	}
 	state.Packages = parseAPTUpgradeSimulation(output)
-	for _, item := range state.Packages {
+	holdCtx, stop := context.WithTimeout(ctx, 15*time.Second)
+	defer stop()
+	holds, err := m.runner.Run(holdCtx, "apt-mark", "showhold")
+	if err != nil || len(holds) > maxUpdateOutput {
+		return types.UpdateState{}, errors.New("cannot verify package holds")
+	}
+	held := make(map[string]bool)
+	for _, name := range strings.Fields(string(holds)) {
+		if !packageNameRE.MatchString(name) {
+			return types.UpdateState{}, errors.New("invalid package hold inventory")
+		}
+		held[name] = true
+	}
+	for i := range state.Packages {
+		item := &state.Packages[i]
+		base, _, _ := strings.Cut(item.Name, ":")
+		if held[item.Name] || held[base] {
+			item.Held = true
+			delete(held, item.Name)
+			delete(held, base)
+		}
+		if item.Held {
+			continue
+		}
 		if item.Security {
 			state.SecurityCount++
 		} else {
 			state.NormalCount++
+		}
+	}
+	for _, name := range strings.Fields(string(holds)) {
+		if held[name] {
+			state.Packages = append(state.Packages, types.UpdatePackage{Name: name, Held: true})
+			delete(held, name)
 		}
 	}
 	if _, err := os.Stat("/var/run/reboot-required"); err == nil {
@@ -325,7 +354,9 @@ func (m *ManagedOperations) ApplyUpdates(ctx context.Context, req types.ApplyUpd
 	}
 	allowed := make(map[string]types.UpdatePackage, len(available.Packages))
 	for _, item := range available.Packages {
-		allowed[item.Name] = item
+		if !item.Held {
+			allowed[item.Name] = item
+		}
 	}
 	names := append([]string(nil), req.PackageNames...)
 	expected := make(map[string]types.UpdatePackage, len(req.Packages))
@@ -338,7 +369,7 @@ func (m *ManagedOperations) ApplyUpdates(ctx context.Context, req types.ApplyUpd
 	}
 	if len(names) == 0 && req.SecurityOnly {
 		for _, item := range available.Packages {
-			if item.Security {
+			if item.Security && !item.Held {
 				names = append(names, item.Name)
 			}
 		}
@@ -371,26 +402,51 @@ func (m *ManagedOperations) ApplyUpdates(ctx context.Context, req types.ApplyUpd
 	}
 	sort.Strings(normalized)
 	args := []string{"--no-remove", "install", "--only-upgrade"}
-	if req.DryRun {
-		args = append([]string{"-s"}, args...)
-	} else {
-		args = append([]string{"--assume-yes"}, args...)
+	for _, name := range normalized {
+		candidate := allowed[name]
+		if candidate.Candidate == "" || candidate.Origin == "" || candidate.Current == "" {
+			return available, fmt.Errorf("package %q lacks a verified upgrade candidate", name)
+		}
+		if _, ok := expected[name]; !req.DryRun && !ok {
+			return available, fmt.Errorf("package %q requires confirmation of its version and source", name)
+		}
+		args = append(args, name+"="+candidate.Candidate)
 	}
-	args = append(args, normalized...)
-	applyCtx, cancel := context.WithTimeout(ctx, 20*time.Minute)
-	output, err := m.runner.Run(applyCtx, "apt-get", args...)
-	cancel()
-	if len(output) > maxUpdateOutput {
-		return types.UpdateState{}, errors.New("update output exceeded the configured limit")
+	// A partial selection can pull in additional dependencies. Simulate that
+	// exact transaction before any install, even after an earlier full dry run.
+	run := func(mode string) ([]byte, error) {
+		applyCtx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+		defer cancel()
+		output, err := m.runner.Run(applyCtx, "apt-get", append([]string{mode}, args...)...)
+		if len(output) > maxUpdateOutput {
+			return nil, errors.New("update output exceeded the configured limit")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("apply package updates: %w: %s", err, redactJournalMessage(boundedText(output, 4096)))
+		}
+		return output, nil
 	}
+	simulated, err := run("-s")
 	if err != nil {
-		return types.UpdateState{}, fmt.Errorf("apply package updates: %w: %s", err, redactJournalMessage(boundedText(output, 4096)))
+		return available, err
+	}
+	plan := parseAPTUpgradeSimulation(simulated)
+	if len(plan) != len(normalized) {
+		return available, errors.New("package simulation differs from the approved selection. Refresh and review dependencies")
+	}
+	for _, item := range plan {
+		candidate, ok := allowed[item.Name]
+		_, approved := seen[item.Name]
+		if !ok || !approved || item.Held || item.Candidate != candidate.Candidate || item.Origin != candidate.Origin || item.Current != candidate.Current {
+			return available, errors.New("package simulation differs from the approved selection. Refresh and review dependencies")
+		}
+		delete(seen, item.Name)
 	}
 	if req.DryRun {
-		// APT simulation validates the selected, version-bound transaction but
-		// does not mutate the host. Preserve the preflight inventory and its
-		// real last-install timestamp.
 		return available, nil
+	}
+	if _, err := run("--assume-yes"); err != nil {
+		return available, err
 	}
 	verified, verifyErr := m.InspectUpdates(ctx)
 	if verifyErr != nil {
@@ -423,6 +479,11 @@ func parseAPTUpgradeSimulation(output []byte) []types.UpdatePackage {
 			continue
 		}
 		item := types.UpdatePackage{Name: fields[1]}
+		base, _, _ := strings.Cut(item.Name, ":")
+		if strings.HasPrefix(base, "php") || strings.HasPrefix(base, "libapache2-mod-php") || strings.HasPrefix(base, "libphp") {
+			item.Held = true
+			item.Maintenance = "PHP runtime"
+		}
 		if open := strings.Index(line, "["); open >= 0 {
 			if close := strings.Index(line[open:], "]"); close > 0 {
 				item.Current = line[open+1 : open+close]

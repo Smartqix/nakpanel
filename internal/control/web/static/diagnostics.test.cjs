@@ -79,3 +79,19 @@ test('local model cancellation discards late output and frees sessions',async()=
     assert.equal(prompted,stage==='prompt'||stage==='failure');
   }
 });
+
+test('new workflows provide specific help without copying customer output', () => {
+  for (const [kind, hint] of [['native_app', /health/i], ['notify_site_status', /delivery/i], ['preview_updates', /packages/i], ['install_updates', /packages/i]]) {
+    assert.match(explainFailure(kind)[1],hint);
+  }
+  const rows = explainLog(['ModuleNotFoundError: No module named private_app', 'Error: Cannot find module client-secret','Traceback (most recent call last):','SyntaxError: bad file'], 'app');
+  assert.ok(rows.some(row => /application runtime/.test(row.title)));
+  assert.doesNotMatch(JSON.stringify(rows), /private_app|client-secret/);
+});
+
+test('assistant rejects unsafe instructions and remote links in generated answers', async () => {
+  for (const answer of ['Go to https://example.test', 'Run sudo apt upgrade', 'Paste your password here', 'Use \`rm file\`', 'curl -s example.test','Click [here](example.test)']) {
+    const model = {availability:async()=> 'available',create:async()=>({prompt:async()=>answer,destroy(){}})};
+    assert.deepEqual(await localExplanation(model,topic,new AbortController().signal),{state:'failed'});
+  }
+});

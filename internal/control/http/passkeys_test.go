@@ -139,6 +139,7 @@ func TestPasskeyAccountIsolationPostgres(t *testing.T) {
 	post("/account/passkeys/begin", "label=demo", 428)
 	post("/account/sessions/revoke", "id=others", 428)
 	post("/account/passkeys/remove", "id=1", 428)
+	post("/account/passkeys/rename", "id=1&label=Phone", 428)
 	post("/tools-settings/reauthenticate", "password=demo-passkey-test", 200)
 	post("/account/passkeys/begin", "label=demo", 200)
 	post("/account/passkeys/finish", "invalid", 400)
@@ -157,6 +158,15 @@ func TestPasskeyAccountIsolationPostgres(t *testing.T) {
  INSERT INTO user_totp(user_id,secret_envelope,confirmed_at) VALUES(41,'{}',now());`)
 	if err != nil {
 		t.Fatal(err)
+	}
+	post("/account/passkeys/rename", "id=1&label=Phone", 404)
+	post("/account/passkeys/rename", "id=2&label=%20", 400)
+	post("/account/passkeys/rename", "id=2&label=laptop%0Adevice", 400)
+	post("/account/passkeys/rename", "id=2&label="+strings.Repeat("a", 65), 400)
+	post("/account/passkeys/rename", "id=2&label=Work+phone", 303)
+	var renamed string
+	if err := db.QueryRow("SELECT label FROM passkeys WHERE id=2 AND user_id=41").Scan(&renamed); err != nil || renamed != "Work phone" {
+		t.Fatalf("renamed label %q, err %v", renamed, err)
 	}
 	post("/account/passkeys/remove", "id=1", 404)
 	post("/account/sessions/revoke", "id=others", 303)
@@ -264,10 +274,24 @@ func runPasskeyBrowser(t *testing.T, withTOTP bool) {
 	} else {
 		t.Log(string(out))
 	}
-	for _, action := range []string{"auth.passkey_added", "auth.passkey_verified", "auth.login_succeeded", "auth.passkey_removed", "auth.other_sessions_revoked", "auth.login_failed"} {
+	for _, action := range []string{"auth.passkey_added", "auth.passkey_renamed", "auth.passkey_verified", "auth.login_succeeded", "auth.passkey_removed", "auth.other_sessions_revoked", "auth.login_failed"} {
 		var ok bool
 		if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM audit_events WHERE action=$1)", action).Scan(&ok); err != nil || !ok {
 			t.Errorf("missing audit event %s: %v", action, err)
 		}
+	}
+}
+
+func TestPasskeyLoginTabsKeepBrowserToken(t *testing.T) {
+	s := NewServer(nil, nil, ServerOptions{SecurityDB: loginSecurityDB(t, loginSecurityConnector{}), PasskeyOrigin: "https://panel.test"})
+	r := httptest.NewRequest("GET", "https://panel.test/login", nil)
+	w := httptest.NewRecorder()
+	first := s.loginPasskeyToken(w, r)
+	if first == "" {
+		t.Fatal("missing first token")
+	}
+	r.AddCookie(w.Result().Cookies()[0])
+	if second := s.loginPasskeyToken(httptest.NewRecorder(), r); second != first {
+		t.Fatal("new tab rotated login token")
 	}
 }
