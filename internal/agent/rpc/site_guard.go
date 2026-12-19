@@ -417,11 +417,14 @@ func (d *Dispatcher) dispatch(ctx context.Context, req types.Request) types.Resp
 	switch req.Op {
 	case types.OpListFiles, types.OpSearchFiles, types.OpReadFile, types.OpWriteFile, types.OpCreateFileEntry,
 		types.OpCopyFiles, types.OpMoveFiles, types.OpDeleteFiles, types.OpArchiveFiles, types.OpExtractArchive,
-		types.OpSetFileMode, types.OpImportFileTransfer, types.OpExportFileTransfer, types.OpDeployPHPRelease:
+		types.OpSetFileMode, types.OpImportFileTransfer, types.OpExportFileTransfer, types.OpDeployPHPRelease, types.OpScanSiteMalware:
 		if len(prepared.identities) != 1 || prepared.create {
 			return validationResponse(req.ID, "one existing website is required")
 		}
-		err = d.siteGuard.WithSiteOperation(ctx, prepared.identities[0], req.Op != types.OpDeployPHPRelease, work)
+		// Background operations wait for their site without blocking file
+		// access to sibling sites. Interactive file requests keep a short wait.
+		interactive := req.Op != types.OpDeployPHPRelease && req.Op != types.OpScanSiteMalware
+		err = d.siteGuard.WithSiteOperation(ctx, prepared.identities[0], interactive, work)
 		if errors.Is(err, types.ErrSiteFilesBusy) {
 			return types.Response{ID: req.ID, ErrorCode: types.ErrorSiteFilesBusy, Error: err.Error()}
 		}

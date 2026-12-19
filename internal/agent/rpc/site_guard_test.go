@@ -116,7 +116,28 @@ func (p *heldDeployment) DeployPHPRelease(ctx context.Context, req types.DeployP
 	return p.fakePHPApplicationProvisioner.DeployPHPRelease(ctx, req)
 }
 
+type heldMalwareScan struct {
+	fakeSiteProvisioner
+	started chan struct{}
+	release chan struct{}
+}
+
+func (p *heldMalwareScan) ScanSiteMalware(context.Context, types.SiteIdentity) (types.SiteMalwareResult, error) {
+	close(p.started)
+	<-p.release
+	return types.SiteMalwareResult{Files: 1}, nil
+}
+
 func TestFileOperationsDuringDeployment(t *testing.T) {
+	checkSiteOperationIsolation(t, types.OpDeployPHPRelease)
+}
+
+func TestFileOperationsDuringMalwareScan(t *testing.T) {
+	checkSiteOperationIsolation(t, types.OpScanSiteMalware)
+}
+
+func checkSiteOperationIsolation(t *testing.T, op string) {
+	t.Helper()
 	root := t.TempDir()
 	if err := os.Chmod(root, 0700); err != nil {
 		t.Fatal(err)
@@ -128,27 +149,40 @@ func TestFileOperationsDuringDeployment(t *testing.T) {
 	if err := registry.WithCreation(t.Context(), []types.SiteIdentity{a, b}, noop); err != nil {
 		t.Fatal(err)
 	}
-	p := &heldDeployment{started: make(chan struct{}), release: make(chan struct{})}
-	d := NewDispatcher(nil, Options{SiteGuard: registry, PHPApplications: p, FileManager: &fakeRPCFileManager{}})
-	payload, err := json.Marshal(types.DeployPHPReleaseReq{Application: types.PHPApplicationSpec{ApplicationID: 1, SiteID: a.SiteID, SubscriptionID: a.SubscriptionID, Domain: a.Domain, Username: a.Username}, Deployment: types.PHPDeployment{ID: 1}})
+	started, release := make(chan struct{}), make(chan struct{})
+	opts := Options{SiteGuard: registry, FileManager: &fakeRPCFileManager{}}
+	var data any
+	switch op {
+	case types.OpDeployPHPRelease:
+		opts.PHPApplications = &heldDeployment{started: started, release: release}
+		data = types.DeployPHPReleaseReq{Application: types.PHPApplicationSpec{ApplicationID: 1, SiteID: a.SiteID, SubscriptionID: a.SubscriptionID, Domain: a.Domain, Username: a.Username}, Deployment: types.PHPDeployment{ID: 1}}
+	case types.OpScanSiteMalware:
+		opts.SiteProvisioner = &heldMalwareScan{started: started, release: release}
+		data = a
+	default:
+		t.Fatalf("unexpected operation %s", op)
+	}
+	d := NewDispatcher(nil, opts)
+	payload, err := json.Marshal(data)
 	if err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan types.Response, 1)
 	go func() {
-		done <- d.Dispatch(t.Context(), types.Request{Op: types.OpDeployPHPRelease, ID: "deploy", Data: payload})
+		done <- d.Dispatch(t.Context(), types.Request{Op: op, ID: "operation", Data: payload})
 	}()
 	select {
-	case <-p.started:
+	case <-started:
 	case resp := <-done:
-		t.Fatalf("deployment rejected: %v", resp.Error)
+		t.Fatalf("%s rejected: %v", op, resp.Error)
 	case <-time.After(3 * time.Second):
-		t.Fatal("deployment never started")
+		close(release)
+		t.Fatalf("%s never started", op)
 	}
 	defer func() {
-		close(p.release)
+		close(release)
 		if resp := <-done; !resp.OK {
-			t.Errorf("deployment failed: %v", resp.Error)
+			t.Errorf("%s failed: %v", op, resp.Error)
 		}
 	}()
 	create := func(id types.SiteIdentity, request string) types.Response {
