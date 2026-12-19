@@ -11,6 +11,13 @@ import (
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
+// TenantSystemIDMin and TenantSystemIDMax reserve a separate range for
+// newly allocated subscription UIDs and GIDs.
+const (
+	TenantSystemIDMin = 10000
+	TenantSystemIDMax = 59999
+)
+
 var (
 	usernameRE = regexp.MustCompile(`^[a-z][a-z0-9]{2,31}$`)
 	labelRE    = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
