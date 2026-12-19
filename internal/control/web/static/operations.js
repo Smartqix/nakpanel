@@ -1300,7 +1300,9 @@
   doc.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('dialog[open]')) return; closeQuick(true); } });
   doc.addEventListener('cancel', e => { if (e.target === modal()) { e.preventDefault(); closeDetail(); } }, true);
   doc.addEventListener('close', e => {
-    if (e.target === modal()) {
+    // A queued close from the previous view can arrive after the same
+    // dialog has reopened. Its controller now belongs to the new request.
+    if (e.target === modal() && !e.target.open) {
       detailVersion++;
       detailController?.abort();
       selectedDetail = null;
@@ -1361,7 +1363,10 @@
     taskDock?.destroy();
     taskDock = null;
   });
-  window.addEventListener('pageshow', () => { current = ''; mount(); });
+  window.addEventListener('pageshow', event => {
+    // Initial mount already opened any requested task or issue.
+    if (event.persisted) { current = ''; mount(); }
+  });
 
   if (ui.lifecycle) {
     ui.lifecycle.onMount(mount);
