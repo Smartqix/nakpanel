@@ -7,11 +7,15 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+
+	"github.com/nakroteck/nakpanel/internal/nativeapp"
 )
 
 // ArchiveCoverage verifies promised data during existing readback and restore
 // passes. This is an inventory check, not a database restore rehearsal.
 type ArchiveCoverage struct {
+	native                    map[string]int
+	nativeStates              []nativeapp.State
 	mailCurrent, mailManifest bool
 	databases                 map[string]bool
 }
@@ -41,7 +45,7 @@ func (c ArchiveCoverage) Validate(m Manifest) error {
 			return fmt.Errorf("backup: missing tenant database dump for %s", db)
 		}
 	}
-	return nil
+	return c.validateNative(m)
 }
 
 func CheckMailStore(root string) error {

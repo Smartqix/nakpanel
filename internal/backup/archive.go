@@ -339,6 +339,9 @@ func CheckArchiveIntegrity(src io.Reader, key []byte) error {
 			return fmt.Errorf("archive integrity: %w", err)
 		}
 		coverage.Observe(header)
+		if err := coverage.ObserveNative(header, reader); err != nil {
+			return err
+		}
 		if manifest.RoundcubeMySQL != nil {
 			canonical := strings.TrimPrefix(filepath.Clean("/"+header.Name), "/")
 			protected := map[string]bool{TreePrefix + "etc/roundcube/debian-db.php": true, TreePrefix + "etc/roundcube/debian-db-roundcube.php": true, TreePrefix + "etc/roundcube/config.inc.php": true, TreePrefix + strings.TrimPrefix(RoundcubePackageConfigPath, "/"): true, RoundcubeMySQLDumpName: true}

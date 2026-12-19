@@ -135,3 +135,28 @@ func TestServerBackupKeepsDatabaseManagerLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestServerBackupArchivesNativeSocketActivation(t *testing.T) {
+	if !slices.Contains(serverBackupTrees, nativeRoot) || !slices.Contains(serverBackupExcluded, nativeFlag) {
+		t.Fatal("native data and target-local opt-in inventory incorrect")
+	}
+	root := t.TempDir()
+	socket := filepath.Join(root, "nakpanel-native-11-22-4.socket")
+	service := filepath.Join(root, "nakpanel-native-11-22-4.service")
+	link := filepath.Join(root, "sockets.target.wants", filepath.Base(socket))
+	for _, file := range []string{socket, service} {
+		if err := os.WriteFile(file, []byte("[Unit]"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Dir(link), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(socket, link); err != nil {
+		t.Fatal(err)
+	}
+	units, err := collectNakpanelUnits(root)
+	if err != nil || !slices.Equal(units, []string{socket, service, link}) {
+		t.Fatalf("collected units %v, %v", units, err)
+	}
+}

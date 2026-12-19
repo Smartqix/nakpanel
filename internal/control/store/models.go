@@ -751,7 +751,8 @@ type PhpApplication struct {
 	LastReconciledAt     sql.NullTime
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
-	NativeReserved       bool
+	NativeRevision       int64
+	NativeReserved       sql.NullBool
 }
 
 type PhpDeployment struct {

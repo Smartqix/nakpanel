@@ -75,6 +75,7 @@ func NewServerBackupProvisioner(opts ServerBackupProvisionerOptions) *ServerBack
 // same inventory serves installs without optional components.
 var serverBackupTrees = []string{
 	"/var/lib/nakpanel-agent",
+	nativeRoot,
 	"/etc/nakpanel",
 	"/etc/stalwart",
 	"/etc/letsencrypt",
@@ -98,6 +99,7 @@ var serverBackupTrees = []string{
 
 // serverBackupExcluded documents what is deliberately absent.
 var serverBackupExcluded = append([]string{
+	nativeFlag,
 	"/var/lib/nakpanel/backups",
 	"/var/lib/nakpanel/server-backups",
 	"/var/lib/nakpanel/staging",
@@ -220,6 +222,15 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 		}
 	}
 
+	_, nativeErr := os.Lstat(nativeRoot)
+	nativeInventory := nativeErr == nil
+	if nativeInventory {
+		if err := nativeDirs(nativeRoot, false); err != nil {
+			return result, err
+		}
+	} else if !errors.Is(nativeErr, os.ErrNotExist) {
+		return result, nativeErr
+	}
 	units, err := collectNakpanelUnits("/etc/systemd/system")
 	if err != nil {
 		return result, err
@@ -295,7 +306,7 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 			}
 		}
 		for _, tree := range manifest.Trees {
-			if err := writer.AddTreeMapped(tree, tree, backup.IsDatabaseManagerLocalPath); err != nil {
+			if err := writer.AddTreeMapped(tree, tree, func(path string) bool { return path == nativeFlag || backup.IsDatabaseManagerLocalPath(path) }); err != nil {
 				return fmt.Errorf("archive %s: %w", tree, err)
 			}
 		}
@@ -323,7 +334,7 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 		return result, err
 	}
 
-	if roundcube.MySQL != nil {
+	if roundcube.MySQL != nil || nativeInventory {
 		check, err := os.Open(spoolPath)
 		if err != nil {
 			return result, err
@@ -472,6 +483,9 @@ func collectNakpanelUnits(systemdDir string) ([]string, error) {
 
 func nakpanelUnitPatterns() []string {
 	return []string{
+		"/etc/systemd/system/nakpanel-native-*.socket",
+		"/etc/systemd/system/nakpanel-native-*.service",
+		"/etc/systemd/system/sockets.target.wants/nakpanel-native-*.socket",
 		"/etc/systemd/system/nakpanel-php-fpm@*.service",
 		"/etc/systemd/system/nakpanel-php-worker@*.service",
 		"/etc/systemd/system/nakpanel-php-app-*.slice",
@@ -637,6 +651,9 @@ func (p *ServerBackupProvisioner) VerifyServerBackup(ctx context.Context, req ty
 		}
 		entries++
 		coverage.Observe(header)
+		if err := coverage.ObserveNative(header, reader); err != nil {
+			return result, err
+		}
 		switch header.Name {
 		case backup.ManifestName:
 			if sawManifest {

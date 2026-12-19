@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -375,7 +376,7 @@ func runRestoreServer(ctx context.Context, actor string, args []string, stdin io
 	}
 
 	if !*skipConverge {
-		if err := runRestorePostCommand(ctx, actor, manifest.Hostname, summary.ExtractedEntries, false, stderr); err != nil {
+		if err := runRestorePostCommand(ctx, actor, manifest.Hostname, summary.ExtractedEntries, summary.NativePending, false, stderr); err != nil {
 			return err
 		}
 	}
@@ -402,6 +403,7 @@ func runRestoreServer(ctx context.Context, actor string, args []string, stdin io
 func runRestoreServerPost(ctx context.Context, service *operator.Service, args []string, stdout, stderr io.Writer) error {
 	set := flag.NewFlagSet("restore-server-post", flag.ContinueOnError)
 	set.SetOutput(stderr)
+	resumeNative := set.Bool("resume-native", false, "read native recovery selections from standard input")
 	strict := set.Bool("strict", false, "require completed regeneration and healthy resources")
 	archiveHost := set.String("archive-host", "", "archive source hostname (audit metadata)")
 	entries := set.Int("entries", 0, "extracted entry count (audit metadata)")
@@ -429,6 +431,17 @@ func runRestoreServerPost(ctx context.Context, service *operator.Service, args [
 		return fmt.Errorf("agent ping failed: %w", err)
 	}
 
+	if *resumeNative {
+		var pending map[int64]int64
+		if err := json.NewDecoder(io.LimitReader(os.Stdin, 4<<20)).Decode(&pending); err != nil {
+			return fmt.Errorf("native selections: %w", err)
+		}
+		for siteID, revision := range pending {
+			if err := service.ResumeNativeApplication(ctx, siteID, revision); err != nil {
+				warnings = append(warnings, fmt.Sprintf("native site %d could not resume, review Applications before starting: %v", siteID, err))
+			}
+		}
+	}
 	fmt.Fprintln(stderr, "step: queue system reconciliation")
 	if runID, err := service.ReconcileSystem(ctx); err != nil {
 		return fmt.Errorf("queue reconcile: %w", err)
@@ -494,7 +507,7 @@ func validateRestoreMode(mode backup.RestoreMode) error {
 	return nil
 }
 
-func runRestorePostCommand(ctx context.Context, actor, host string, entries int, strict bool, stderr io.Writer) error {
+func runRestorePostCommand(ctx context.Context, actor, host string, entries int, pending map[int64]int64, strict bool, stderr io.Writer) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
@@ -515,7 +528,15 @@ func runRestorePostCommand(ctx context.Context, actor, host string, entries int,
 	if strict {
 		args = append(args, "--strict")
 	}
+	var stdin bytes.Buffer
+	if len(pending) > 0 {
+		args = append(args, "--resume-native")
+		if err := json.NewEncoder(&stdin).Encode(pending); err != nil {
+			return err
+		}
+	}
 	cmd := exec.CommandContext(ctx, "runuser", args...)
+	cmd.Stdin = &stdin
 	cmd.Stdout = stderr
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
