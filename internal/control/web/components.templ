@@ -1,0 +1,32 @@
+package web
+
+import "github.com/nakroteck/nakpanel/internal/control/dashboard"
+
+templ serverComponents(data dashboard.Data, view WorkspaceView) {
+	<div class="np-settings-focus-head">
+		<div>
+			<h1 id="settings-focus-title">Server components</h1>
+			if view.ComponentsChecked.IsZero() {
+				<p>Last check unavailable</p>
+			} else {
+				<p>Checked { formatTime(view.ComponentsChecked) } UTC · Items needing attention appear first.</p>
+			}
+		</div>
+		<a class="np-back-link" href="/tools-settings/components" data-np-full-nav>@icon("refresh-cw") Check again</a>
+	</div>
+	if !view.ServerPulseFresh {
+		<p class="np-notice" role="status">Live service status is unavailable. <a href="/tools-settings/services">Check managed services</a></p>
+	}
+	<section class="np-component-list" data-np-components aria-label="Component checks">
+		for _, row := range componentChecks(data,view) {
+			<div class="np-component-row" id={ row.ID }>
+				<div><strong>{ row.Name }</strong> { row.Version }<p>{ row.Dependency }</p></div>
+				@statusPill(row.State)
+				<a href={ templ.SafeURL(row.URL) }>{ row.Action } @icon("chevron-right")</a>
+				if row.Guidance != "" {
+					<details><summary>How to resolve<span class="np-sr-only"> { row.Name }</span></summary><p>{ row.Guidance }</p></details>
+				}
+			</div>
+		}
+	</section>
+}

@@ -77,6 +77,10 @@ func TestFeatureCSSIsolatedInFeaturesLayer(t *testing.T) {
 		"static/git.css",
 		"static/backups.css",
 		"static/operations.css",
+		"static/settings.css",
+		"static/settings-data.css",
+		"static/settings-server.css",
+		"static/settings-web.css",
 	} {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -253,17 +257,17 @@ func TestDialogCloseAndLayoutRegressionsFixed(t *testing.T) {
 		t.Errorf("confirmationDialog header close button must use data-np-dialog-close:\n%s", confirmHTML)
 	}
 
-	toolsTempl, err := os.ReadFile("tools_settings.templ")
+	toolsTempl, err := os.ReadFile("settings_server.templ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	powerIdx := strings.Index(string(toolsTempl), `id="host-power-dialog"`)
 	if powerIdx < 0 {
-		t.Fatal("tools_settings.templ missing host-power-dialog")
+		t.Fatal("settings_server.templ missing host-power-dialog")
 	}
 	powerEnd := strings.Index(string(toolsTempl)[powerIdx:], "</dialog>")
 	if powerEnd < 0 {
-		t.Fatal("tools_settings.templ missing closing </dialog> for host-power-dialog")
+		t.Fatal("settings_server.templ missing closing </dialog> for host-power-dialog")
 	}
 	powerSnippet := string(toolsTempl)[powerIdx : powerIdx+powerEnd]
 	headIdx := strings.Index(powerSnippet, `class="np-dialog-head"`)
@@ -433,7 +437,7 @@ func TestSidebarRedesignStructureAndRailSafety(t *testing.T) {
 
 func TestAllTemplateNPClassesHaveCSSDefinitions(t *testing.T) {
 	cssSources := []string{"assets/input.css"}
-	for _, feature := range []string{"static/domains.css", "static/mail.css", "static/git.css", "static/backups.css", "static/operations.css"} {
+	for _, feature := range []string{"static/domains.css", "static/mail.css", "static/git.css", "static/backups.css", "static/operations.css", "static/settings.css", "static/settings-data.css", "static/settings-server.css", "static/settings-web.css"} {
 		cssSources = append(cssSources, feature)
 	}
 	var cssCombined strings.Builder

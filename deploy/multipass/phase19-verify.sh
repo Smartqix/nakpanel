@@ -115,7 +115,8 @@ curl -sk --fail -o /dev/null -b "${tmpdir}/admin.cookies" -H "X-Nakpanel-CSRF: $
   -d "smarthost_username=${relay_user}" -d 'smarthost_password=' -d "outbound_rate_limit=${rate_limit}" \
   -d "queue_alert_threshold=${threshold}" "https://${VM_IP}:7443/settings/mail"
 [[ "$(db_value "SELECT COUNT(*) FROM service_secrets WHERE scope='mail' AND name='smarthost'")" == '1' ]] || fail "blank relay password did not preserve the encrypted credential"
-curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/tools-settings" -o "${tmpdir}/settings.html"
+curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/tools-settings/mail-server" -o "${tmpdir}/settings.html"
+grep -Fq 'name="smarthost_password"' "${tmpdir}/settings.html" || fail "missing mail relay form"
 if grep -Fq 'phase19-preserve-secret' "${tmpdir}/settings.html"; then
   fail "relay password rendered in Tools & Settings"
 fi

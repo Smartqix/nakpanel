@@ -150,7 +150,7 @@ func (s *Server) handleUpdateMailSettings(w http.ResponseWriter, r *http.Request
 	s.recordAudit(r.Context(), user, 0, 0, "mail_settings.updated", "mail_settings", 1, map[string]any{
 		"hostname": view.MailHostname, "smarthost": view.SmarthostHost, "rate_limit": view.OutboundRateLimit, "alert_threshold": view.QueueAlertThreshold,
 	})
-	http.Redirect(w, r, "/tools-settings?notice=mail-settings-saved", http.StatusSeeOther)
+	http.Redirect(w, r, "/tools-settings/mail-server?notice=mail-settings-saved", http.StatusSeeOther)
 }
 
 func (s *Server) handleReconfigureMail(w http.ResponseWriter, r *http.Request) {
@@ -171,7 +171,7 @@ func (s *Server) handleReconfigureMail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, 0, "mail.reconfigure_queued", "mail_server", 1, nil)
-	http.Redirect(w, r, "/tools-settings?notice=mail-reconfigure-queued", http.StatusSeeOther)
+	http.Redirect(w, r, "/tools-settings/mail-server?notice=mail-reconfigure-queued", http.StatusSeeOther)
 }
 
 func (s *Server) handleRestartMail(w http.ResponseWriter, r *http.Request) {
@@ -203,5 +203,5 @@ func (s *Server) handleRestartMail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, 0, "mail.restart_queued", "mail_server", 1, map[string]any{"operation_id": operationID})
-	http.Redirect(w, r, "/tools-settings?notice=mail-reconfigure-queued", http.StatusSeeOther)
+	http.Redirect(w, r, "/tools-settings/mail-server?notice=mail-restart-queued", http.StatusSeeOther)
 }

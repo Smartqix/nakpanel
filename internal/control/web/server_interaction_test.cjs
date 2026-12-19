@@ -139,3 +139,114 @@ test('an inventory row replacement on the same page retains an accepted task ide
  await new Promise(r=>setImmediate(r));
  assert.equal(rendered.get('web')?.operation_id,'op_accepted');assert.equal(rendered.get('web')?.task_id,41);
 });
+
+test('typed host operation posts encoded fields to the form URL and leaves rejected requests visible inside the dialog', async () => {
+  const start = source.indexOf('  function submitPhase26Form(');
+  const end = source.indexOf('\n  function ', start + 5);
+  const message = {hidden: true};
+  const dialog = {open: true, closest: () => null, querySelector: () => message};
+  const form = {
+    action: {name: 'action', value: 'reboot'},
+    getAttribute: key => key === 'action' ? '/tools-settings/operations/power' : null,
+    closest: () => dialog,
+    matches: selector => selector === '[data-np-power-form]',
+  };
+  const status = {setAttribute() {}};
+  class Fields extends Map {
+    constructor() {super([['action', 'reboot'], ['confirmation', 'invalid']]);}
+  }
+  let request;
+  const context = vm.createContext({
+    form, FormData: Fields, URLSearchParams, csrfToken: () => 'token',
+    setFormBusy() {}, clearSensitiveInputs() {}, updateInstallSelection() {},
+    document: {querySelector: () => status},
+    fetch: async (url, options) => {
+      request = {url, body: options.body};
+      throw Object.assign(new Error('Typed confirmation does not match'), {status: 400});
+    },
+  });
+  installLifecycle(context);
+  vm.runInContext(source.slice(start, end), context);
+  context.submitPhase26Form(form, '[data-np-power-operation]');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(request.url, '/tools-settings/operations/power');
+  assert.ok(request.body instanceof URLSearchParams);
+  assert.equal(request.body.toString(), 'action=reboot&confirmation=invalid');
+  assert.equal(message.hidden, false);
+  assert.match(message.textContent, /Typed confirmation/);
+  assert.equal(dialog.open, true);
+});
+
+test('Fail2ban defaults await explicit confirmation once and never offer firewall confirmation', async () => {
+  const start = source.indexOf('  async function securityAction(');
+  const end = source.indexOf('  function remoteBackupPayload(', start);
+  let listener, requests = 0, approved = false, tracked;
+  const button = {addEventListener: (_, fn) => {listener = fn;}};
+  const root = {querySelector: selector => selector === '[data-np-security-fail2ban-defaults]' ? button : null};
+  const notice = {setAttribute() {}};
+  const context = vm.createContext({
+    document: {activeElement: button, querySelector: selector => selector === '#main-content' ? root : notice},
+    askConfirmation: async () => approved, csrfToken: () => 'token',
+    pollServerOperation: id => {tracked = id;}, loadServerSecurity() {},
+    fetch: async () => {
+      requests++;
+      return {ok: true, json: async () => ({ok: true, operation_id: 'ban-queue'})};
+    },
+  });
+  installLifecycle(context);
+  vm.runInContext(source.slice(start, end), context);
+  context.bindSecurityControls(root);
+  listener();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests, 0);
+  approved = true;
+  listener();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests, 1);
+  assert.equal(tracked, 'ban-queue');
+});
+
+test('update review lists every checked eligible package including filtered rows', () => {
+  const start = source.indexOf('  function updateInstallSelection(');
+  const end = source.indexOf('\n  function ', start + 5);
+  const button = {setAttribute() {}}, review = {}, count = {};
+  const form = {getAttribute: () => null, querySelector: selector => ({
+    '[data-np-update-install]': button, '[data-np-update-review]': review, '[data-np-update-selected-count]': count,
+  })[selector]};
+  const selected = [{value: 'security-lib'}, {value: 'standard-lib', hidden: true}];
+  const context = vm.createContext({
+    document: {querySelector: () => form, querySelectorAll: selector => {
+      assert.match(selector, /:checked:not\(:disabled\)/);
+      return selected;
+    }},
+    updateUpdateSelectAll() {},
+  });
+  vm.runInContext(source.slice(start, end), context);
+  context.updateInstallSelection();
+  assert.equal(count.textContent, '2 packages selected');
+  assert.equal(review.textContent, 'security-lib, standard-lib');
+  assert.equal(button.disabled, false);
+  selected.length = 0;
+  context.updateInstallSelection();
+  assert.equal(button.disabled, true);
+  assert.doesNotMatch(review.textContent, /security-lib/);
+});
+
+test('security section links load the policy and move focus after navigation', () => {
+  const start = source.indexOf('    mountEach("[data-np-security-state]"');
+  const end = source.indexOf('    bindSecurityControls(root);', start);
+  for (const hash of ['', '#firewall', '#ssh']) {
+    const calls = [];
+    const target = {
+      isConnected:true, focus:()=>calls.push('focus'), scrollIntoView:()=>calls.push('scroll')
+    };
+    const state = {closest:()=>({querySelector:selector=>selector===hash ? target : null})};
+    const context = vm.createContext({
+      root:{}, mountEach:(_,root,init)=>init(state),
+      loadServerSecurity:()=>calls.push('load'),
+      window:{location:{hash}, requestAnimationFrame:cb=>cb()}
+    });
+    vm.runInContext(source.slice(start,end),context);
+    assert.deepEqual(calls,hash ? ['load','focus','scroll'] : ['load']);
+  }
+});

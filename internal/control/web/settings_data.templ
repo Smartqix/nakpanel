@@ -1,0 +1,337 @@
+package web
+
+templ serverRecovery(view WorkspaceView) {
+	<div class="np-settings-focus-head">
+		<div><h1 id="settings-focus-title">Server Backups &amp; Disaster Recovery</h1><p>Back up websites, databases, mail, DNS and certificates. A verified archive still needs a restore test.</p></div>
+		<button type="button" class="np-secondary-button" data-np-backup-refresh>@icon("refresh-cw") Refresh status</button>
+	</div>
+	<div class="np-recovery-summary">
+		<div class="np-recovery-state" role="status" aria-atomic="true"><span class="np-pill np-pill-susp" data-np-backup-state>Checking</span><span data-np-recovery-guidance>Checking the latest remote copy…</span></div>
+		<dl class="np-settings-facts">
+			<div><dt>Archive key</dt><dd data-np-backup-key>Checking…</dd></div>
+			<div><dt>Destinations</dt><dd data-np-backup-destination-count>Checking…</dd></div>
+			<div><dt>Latest backup</dt><dd data-np-backup-latest>Checking…</dd></div>
+		</dl>
+	</div>
+	<p class="np-notice" data-np-backup-smtp-warning hidden>Backup alerts appear only in the panel until an operator configures notification email.</p>
+	<div class="np-recovery-controls">
+		<button type="button" data-np-backup-key-init hidden disabled>Generate archive key</button>
+		<details class="np-backup-auth" data-np-backup-auth>
+			<summary>Confirm administrator password</summary>
+			<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
+				@csrfInput(view)
+				<label><span>Administrator password</span><input type="password" name="password" autocomplete="current-password" required/></label>
+				<button type="submit" class="np-secondary-button">Authorize for 10 minutes</button>
+				<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
+			</form>
+		</details>
+	</div>
+	<section class="np-recovery-key" data-np-key-reveal hidden aria-label="One-time recovery key">
+		<strong>Save your archive key offline now</strong>
+		<p>You need this key to restore the server. You cannot view it again after leaving this page.</p>
+		<pre data-np-backup-key-output tabindex="0" hidden></pre>
+		<button class="np-secondary-button" type="button" data-np-key-hide>I saved the key. Hide it</button>
+	</section>
+	<p class="np-notice" data-np-backup-error role="status" hidden></p>
+	<section class="np-recovery-section np-data-panel">
+		<h2>Destinations</h2>
+		@remoteDestinationForm(view)
+		<div class="np-table-wrap">
+			<table class="np-table" aria-label="Backup destinations">
+				<thead><tr><th scope="col">Name</th><th scope="col">Storage</th><th scope="col">Schedule</th><th scope="col">Retention</th><th scope="col">Last verification (UTC)</th><th scope="col">Actions</th></tr></thead>
+				<tbody data-np-backup-destinations><tr><td colspan="6">Loading destinations…</td></tr></tbody>
+			</table>
+		</div>
+	</section>
+	<section class="np-recovery-section np-data-panel">
+		<h2>Recent archives</h2>
+		<div class="np-table-wrap">
+			<table class="np-table" aria-label="Recent archives">
+				<thead><tr><th scope="col">ID</th><th scope="col">Destination</th><th scope="col">Status</th><th scope="col">Archive</th><th scope="col">Size</th><th scope="col">Verification (UTC)</th></tr></thead>
+				<tbody data-np-backup-rows><tr><td colspan="6">Loading server backups…</td></tr></tbody>
+			</table>
+		</div>
+	</section>
+}
+
+templ remoteDestinationForm(view WorkspaceView) {
+	<details class="np-storage-setup">
+		<summary>@icon("plus") Add remote storage</summary>
+		<p class="np-muted">Use a unique name for each destination. Credentials are encrypted. Use panelctl for local storage or SSH private keys.</p>
+		<form class="np-storage-fields" method="post" action="/tools-settings/backups/destinations" data-np-remote-storage autocomplete="off">
+			@csrfInput(view)
+			<label>Destination name<input title="Start with a lowercase letter. Use lowercase letters, digits and hyphens only." name="name" pattern="[a-z][a-z0-9\-]{0,63}" placeholder="nightly-backup" required/></label>
+			<label>Storage type<select name="kind"><option value="s3">S3 compatible</option><option value="sftp">SFTP</option></select></label>
+			<fieldset data-storage="s3">
+				<legend>S3 connection</legend>
+				<label>HTTPS endpoint<input name="endpoint" type="url" pattern="https://.+" placeholder="https://storage.example.com" required/></label>
+				<label>Bucket<input name="bucket" required/></label>
+				<label>Region<input name="region" value="us-east-1" required/></label>
+				<label>Folder prefix<input name="prefix" placeholder="server-1"/></label>
+				<label>Access key<input name="access_key" required/></label>
+				<label>Secret key<input type="password" autocomplete="new-password" name="secret_key" required/></label>
+			</fieldset>
+			<fieldset data-storage="sftp" hidden disabled>
+				<legend>SFTP connection</legend>
+				<label>Server hostname<input name="host" required/></label>
+				<label>Port<input name="port" type="number" min="1" max="65535" value="22" required/></label>
+				<label>Absolute directory<input name="path" pattern="/.*" placeholder="/backups" required/></label>
+				<label>Username<input name="username" required/></label>
+				<label>SSH host fingerprint<input name="host_key" pattern="SHA256:[A-Za-z0-9+\/]{43}" title="Use the full SHA256 fingerprint supplied by your storage provider" placeholder="SHA256:…" required/></label>
+				<p class="np-muted">Confirm the fingerprint with the storage provider before adding credentials.</p>
+				<label>Password<input type="password" name="password" autocomplete="new-password" required/></label>
+			</fieldset>
+			<fieldset data-storage-policy>
+				<legend>Schedule and retention</legend>
+				<label>
+					Frequency (server time)
+					<select name="frequency">
+						<option value="0 2 * * *">Daily at 02:00</option>
+						<option value="0 */6 * * *">Every 6 hours</option>
+						<option value="0 2 * * 0">Sundays at 02:00</option>
+						<option value="custom">Custom cron expression</option>
+					</select>
+				</label>
+				<label data-custom-cron hidden>Custom cron expression<input name="schedule_cron" value="0 2 * * *" required disabled/></label>
+				<label>Maximum archives<input name="retention_count" type="number" min="1" value="7" required/></label>
+				<label>Maximum age in days (0 disables age expiry)<input name="retention_days" type="number" min="0" value="30" required/></label>
+			</fieldset>
+			<label class="np-check"><input type="checkbox" name="include_mail_data" checked/>Include mail data. Mail pauses briefly during the local copy.</label>
+			<button type="submit">Save schedule</button>
+			<p class="np-muted" role="status" data-storage-status></p>
+		</form>
+	</details>
+}
+
+templ serverLogViewer() {
+	<div class="np-settings-focus-head">
+		<div><h1 id="settings-focus-title">Server logs</h1><p>Review recent system and service messages.</p></div>
+		<a class="np-secondary-link" href="/activity">@icon("activity") Tasks and audit history</a>
+	</div>
+	<section class="np-data-panel" aria-label="Server journal">
+		<form class="np-settings-log-toolbar" data-np-journal-filter>
+			<label>
+				Source
+				<select name="source">
+					<option value="panel">Panel</option>
+					<option value="agent">Agent</option>
+					<option value="web">Web and PHP</option>
+					<option value="dns">DNS</option>
+					<option value="mail">Mail</option>
+					<option value="database">Databases</option>
+					<option value="system">System services</option>
+				</select>
+			</label>
+			<label>Window<select name="hours"><option value="1">Last hour</option><option value="6">Last 6 hours</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option></select></label>
+			<label>Entries<select name="limit"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select></label>
+			<button type="submit" class="np-secondary-button">Refresh</button>
+		</form>
+		<p class="np-data-info" data-np-journal-state role="status"></p>
+		<div class="np-table-wrap np-settings-log-table">
+			<table class="np-table" aria-label="Server log entries">
+				<thead><tr><th scope="col">Time</th><th scope="col">Source</th><th scope="col">Priority</th><th scope="col">Message</th></tr></thead>
+				<tbody data-np-journal-entries><tr><td colspan="4">Loading entries…</td></tr></tbody>
+			</table>
+		</div>
+	</section>
+}
+
+templ mailQueueAndLogs() {
+	<div class="np-settings-focus-head">
+		<div><h1 id="settings-focus-title">Mail Queue &amp; Logs</h1><p>Inspect delivery metadata without opening message bodies.</p></div>
+		<a class="np-secondary-link" href="/tools-settings/mail-server">@icon("settings") Mail server settings</a>
+	</div>
+	<nav class="np-data-nav" aria-label="Mail delivery" data-np-delivery-nav>
+		<a href="#queue" aria-current="page">Queue</a>
+		<a href="#delivery-logs">Delivery logs</a>
+	</nav>
+	<section id="queue" class="np-data-panel" aria-label="Queue">
+		<form class="np-settings-log-toolbar" data-np-mail-queue-filter>
+			<label>State<select name="state"><option value="">All</option><option value="queued">Queued</option><option value="deferred">Deferred</option></select></label>
+			<label>Older than<select name="older_than_minutes"><option value="">Any age</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="1440">1 day</option></select></label>
+			<label>Limit<select name="limit"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option><option value="200">200</option></select></label>
+			<button type="submit" class="np-secondary-button">Refresh queue</button>
+		</form>
+		<p class="np-data-info" data-np-mail-queue-state role="status"></p>
+		<div class="np-table-wrap">
+			<table class="np-table" aria-label="Mail queue">
+				<thead><tr><th scope="col">ID</th><th scope="col">Sender</th><th scope="col">State</th><th scope="col">Recipients</th><th scope="col">Created</th><th scope="col">Size</th></tr></thead>
+				<tbody data-np-mail-queue-rows><tr><td colspan="6">Loading queue metadata...</td></tr></tbody>
+			</table>
+		</div>
+	</section>
+	<section id="delivery-logs" hidden class="np-data-panel" aria-label="Delivery logs">
+		<form class="np-settings-log-toolbar" data-np-mail-log-filter>
+			<label>Window<select name="since_minutes"><option value="60">Last hour</option><option value="360">Last 6 hours</option><option value="1440">Last day</option><option value="10080">Last 7 days</option></select></label>
+			<label>Entries<select name="limit"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select></label>
+			<button type="submit" class="np-secondary-button">Refresh logs</button>
+		</form>
+		<p class="np-data-info" data-np-mail-log-state role="status"></p>
+		<div class="np-table-wrap">
+			<table class="np-table" aria-label="Mail delivery logs">
+				<thead><tr><th scope="col">Time</th><th scope="col">Priority</th><th scope="col">Message</th></tr></thead>
+				<tbody data-np-mail-log-rows><tr><td colspan="3">Loading delivery logs…</td></tr></tbody>
+			</table>
+		</div>
+	</section>
+}
+
+templ settingsAuthorization(view WorkspaceView) {
+	<details class="np-data-auth">
+		<summary>@icon("lock") <span>Authorize changes</span>@icon("chevron-down")</summary>
+		<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
+			@csrfInput(view)
+			<label><span>Administrator password</span><input type="password" name="password" autocomplete="current-password" required/></label>
+			<button type="submit" class="np-secondary-button">Authorize for 10 minutes</button>
+			<p class="np-notice" data-np-reauth-status role="status" hidden></p>
+		</form>
+	</details>
+}
+
+templ mailServerSettings(view WorkspaceView) {
+	<div class="np-settings-focus-head">
+		<div><h1 id="settings-focus-title">Mail server settings</h1><p>Configure outbound delivery and queue alerts for this server.</p></div>
+		<a class="np-secondary-link" href="/tools-settings/mail">@icon("mail") Queue and delivery logs</a>
+	</div>
+	if view.MailSettingsError != "" {
+		<p role="alert" class="np-notice">{ view.MailSettingsError }</p>
+	} else {
+		<div class="np-mail-config">
+			<form class="np-data-panel" method="post" action="/settings/mail" data-np-dirty-guard>
+				@csrfInput(view)
+				<fieldset>
+					<legend>Server identity</legend>
+					<label>Mail hostname<input name="mail_hostname" value={ view.MailSettings.MailHostname } placeholder="mail.example.com" required/></label>
+				</fieldset>
+				<fieldset>
+					<legend>Outbound relay</legend>
+					<p>Use a smarthost to relay outgoing mail. Authorize relay changes in Service controls.</p>
+					<div class="np-data-fields">
+						<label>Smarthost<input name="smarthost_host" value={ view.MailSettings.SmarthostHost } placeholder="smtp.example.com"/></label>
+						<label>
+							Port
+							<input
+								type="number" min="1" max="65535" name="smarthost_port" placeholder="587"
+								if view.MailSettings.SmarthostPort > 0 {
+									value={ formatPlanLimit(view.MailSettings.SmarthostPort) }
+								}
+							/>
+						</label>
+						<label>Username<input name="smarthost_username" autocomplete="off" value={ view.MailSettings.SmarthostUsername }/></label>
+						<label>Relay password<input type="password" name="smarthost_password" autocomplete="new-password" placeholder="Leave blank to keep current"/></label>
+					</div>
+				</fieldset>
+				<fieldset>
+					<legend>Delivery limits</legend>
+					<div class="np-data-fields">
+						<label>Outbound rate limit<input name="outbound_rate_limit" value={ view.MailSettings.OutboundRateLimit } placeholder="100/1h" required/></label>
+						<label>Queue alert threshold<input type="number" min="0" name="queue_alert_threshold" value={ formatPlanLimit(view.MailSettings.QueueAlertThreshold) } required/></label>
+					</div>
+				</fieldset>
+				<div class="np-data-actions"><button type="reset" class="np-secondary-button" data-np-dirty-reset>Discard changes</button><button type="submit" class="np-btn np-btn-primary" data-np-dirty-submit>@icon("save") Save mail settings</button></div>
+			</form>
+			<aside aria-label="Mail service">
+				<section class="np-data-panel" data-np-mail-status>
+					<header><h2>Stalwart Mail</h2><span class="np-pill np-pill-susp" data-np-mail-state>Checking</span></header>
+					<dl>
+						<div><dt>Version</dt><dd data-np-mail-version>—</dd></div>
+						<div><dt>Listeners</dt><dd data-np-mail-listeners>—</dd></div>
+						<div><dt>Queued</dt><dd data-np-mail-queue>—</dd></div>
+						<div><dt>Relay</dt><dd>{ mailRelayStatus(view.MailSettings) }</dd></div>
+					</dl>
+					<p class="np-inline-error" role="alert" data-np-mail-status-error hidden></p>
+				</section>
+				<section class="np-data-panel">
+					<h2>Service controls</h2>
+					<p>Confirm your identity before changing the relay or running service actions.</p>
+					@settingsAuthorization(view)
+					<div class="np-data-actions">
+						<form method="post" action="/settings/mail/reconfigure">
+							@csrfInput(view)
+							<button type="submit" class="np-secondary-button">Reconfigure Stalwart</button>
+						</form>
+						if view.MailSettings.SmarthostHost != "" {
+							<form method="post" action="/settings/mail">
+								@csrfInput(view)
+								<input type="hidden" name="mail_hostname" value={ view.MailSettings.MailHostname }/>
+								<input type="hidden" name="outbound_rate_limit" value={ view.MailSettings.OutboundRateLimit }/>
+								<input type="hidden" name="queue_alert_threshold" value={ formatPlanLimit(view.MailSettings.QueueAlertThreshold) }/>
+								<input type="hidden" name="clear_smarthost" value="true"/>
+								<button type="submit" class="np-danger-button" data-np-confirm="Clear the outbound relay and its stored credential?">Clear relay</button>
+							</form>
+						}
+						<form method="post" action="/settings/mail/restart">
+							@csrfInput(view)
+							<button type="submit" class="np-danger-button" data-np-confirm="Restart Stalwart Mail now? Active connections may be interrupted.">Restart mail service</button>
+						</form>
+					</div>
+				</section>
+			</aside>
+		</div>
+	}
+}
+
+templ databaseAdministration(view WorkspaceView) {
+	<div class="np-settings-focus-head">
+		<div><h1 id="settings-focus-title">MariaDB Administration</h1><p data-np-database-summary>Checking server health…</p></div>
+		<span class="np-pill np-pill-susp" data-np-database-state>Checking</span>
+	</div>
+	<p class="np-notice" data-np-database-operation role="status" hidden></p>
+	<section class="np-data-panel" aria-label="Tracked databases">
+		<div class="np-table-wrap">
+			<table class="np-table" aria-label="MariaDB databases">
+				<thead><tr><th scope="col">Database</th><th scope="col">Principal</th><th scope="col">Tracked state</th><th scope="col">Live state</th><th scope="col">Actions</th></tr></thead>
+				<tbody data-np-database-rows><tr><td colspan="5">Loading tracked databases…</td></tr></tbody>
+			</table>
+		</div>
+	</section>
+	<template id="database-actions">
+		<div class="np-db-actions">
+			<form method="post" data-np-database-form data-np-full-nav>
+				@csrfInput(view)
+				<button class="np-secondary-button" type="submit">Check</button>
+			</form>
+			<button type="button" class="np-secondary-button" data-np-db-trigger><span>Actions</span>@icon("chevron-down")</button>
+			<div popover="auto" class="np-db-popover">
+				<button type="button" data-np-db-edit="role">@icon("users") Change role</button>
+				<button type="button" data-np-db-edit="password">@icon("lock") Rotate password</button>
+			</div>
+		</div>
+	</template>
+	@databaseEditDialog(view, "role", "Change role")
+	@databaseEditDialog(view, "password", "Rotate password")
+}
+
+templ databaseEditDialog(view WorkspaceView, action, title string) {
+	<dialog class="np-dialog np-db-edit" id={ "db-edit-" + action } data-np-dialog aria-labelledby={ "db-title-" + action } aria-describedby={ "db-target-" + action }>
+		<div class="np-dialog-head">
+			<h2 id={ "db-title-" + action }>{ title }</h2>
+			<p id={ "db-target-" + action } data-np-db-target></p>
+			<button type="button" class="np-secondary-button" aria-label="Close dialog" data-np-dialog-close>@icon("x") </button>
+		</div>
+		@settingsAuthorization(view)
+		<form class="np-dialog-form" method="post" data-np-database-form data-np-full-nav>
+			@csrfInput(view)
+			if action == "role" {
+				<label>
+					New database role
+					<select name="role" required>
+						<option value="" selected disabled>Choose a role</option>
+						<option value="read-only">Read only</option>
+						<option value="read-write">Read/write</option>
+						<option value="schema-manager">Schema manager</option>
+					</select>
+				</label>
+				<p>The current role is unavailable. This change replaces existing database permissions.</p>
+			} else {
+				<label>New database password<input type="password" name="password" autocomplete="new-password" required/></label>
+				<p>Applications using the previous password will need the new one.</p>
+			}
+			<p class="np-notice" role="alert" data-np-operation-error hidden></p>
+			<div class="np-dialog-actions">
+				<button type="button" class="np-secondary-button" data-np-dialog-close autofocus>Cancel</button>
+				<button type="submit">{ title }</button>
+			</div>
+		</form>
+	</dialog>
+}

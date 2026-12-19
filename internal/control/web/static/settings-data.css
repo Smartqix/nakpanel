@@ -1,0 +1,140 @@
+@layer features {
+  .np-data-panel, .np-settings-focus .np-recovery-summary {
+    min-width: 0;
+    background: var(--np-surface);
+    border: 1px solid var(--np-border);
+    border-radius: var(--np-radius-md);
+    overflow-wrap: anywhere;
+  }
+  .np-data-panel[hidden], .np-data-panel [hidden], .np-db-edit [hidden] { display: none; }
+  .np-data-panel > .np-table-wrap { margin: 0; border-radius: inherit; }
+  .np-data-panel .np-table td { vertical-align: middle; overflow-wrap: anywhere; white-space: normal; }
+  .np-data-panel td[data-label="Message"] { white-space: pre-wrap; }
+  .np-data-panel .np-table td[colspan] { padding: 28px 16px; color: var(--np-muted); text-align: center; }
+  .np-data-panel .np-table td[colspan]::before { display: none; }
+  .np-data-panel .np-table tr:last-child td { border-bottom: 0; }
+  .np-data-panel > .np-settings-log-toolbar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+    align-items: end;
+    margin: 0;
+    padding: 16px;
+    border-radius: var(--np-radius-md) var(--np-radius-md) 0 0;
+    border-bottom: 1px solid var(--np-border);
+  }
+  .np-data-panel .np-settings-log-toolbar :is(label, select, button) { width: 100%; min-width: 0; }
+  .np-data-panel .np-settings-log-toolbar :is(select, button) { min-height: 36px; }
+  .np-data-info { color: var(--np-muted); font-size: var(--np-text-secondary); padding: 12px 16px; }
+  .np-data-info:empty { display: none; }
+  .np-data-nav { display: flex; gap: 20px; border-bottom: 1px solid var(--np-border); margin-bottom: 18px; }
+  .np-data-nav a {
+    padding: 10px 4px;
+    min-height: 44px;
+    font-weight: 600;
+    color: var(--np-muted);
+    border-bottom: 3px solid transparent;
+  }
+  .np-data-nav a[aria-current], .np-data-nav a:hover { color: var(--np-primary-ink); border-color: var(--np-primary); }
+
+  .np-mail-config {
+    display: grid;
+    gap: 20px;
+    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+    align-items: start;
+  }
+  .np-mail-config aside { display: grid; gap: 16px; min-width: 0; }
+  .np-mail-config .np-data-panel { padding: 20px; }
+  .np-mail-config h2, .np-mail-config legend { color: var(--np-ink); font-size: var(--np-text-section); font-weight: 600; }
+  .np-mail-config legend { margin-bottom: 10px; }
+  .np-mail-config fieldset { min-width: 0; border-bottom: 1px solid var(--np-border-soft); margin-bottom: 18px; padding: 0 0 18px; }
+  .np-mail-config p:not(.np-notice) { margin: 6px 0 14px; color: var(--np-muted); font-size: var(--np-text-secondary); }
+  .np-mail-config p.np-inline-error { color: var(--np-fail-ink); }
+  .np-mail-config header, .np-mail-config dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .np-mail-config dl > div { border-top: 1px solid var(--np-border-soft); padding-top: 10px; margin-top: 10px; font-size: var(--np-text-secondary); }
+  .np-mail-config dt { color: var(--np-muted); }
+  .np-mail-config dd { text-align: right; font-weight: 500; }
+  .np-data-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .np-mail-config aside .np-data-actions { display: grid; grid-template-columns: minmax(0,1fr); margin-top: 16px; }
+  .np-mail-config aside button { width: 100%; }
+  .np-data-fields, .np-storage-fields, .np-storage-fields fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    align-items: end;
+    gap: 14px;
+  }
+  .np-data-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .np-mail-config .np-data-actions button, .np-db-actions [data-np-db-trigger] { display: inline-flex; align-items: center; gap: 8px; justify-content: center; }
+  .np-mail-config fieldset label, .np-storage-fields label:not(.np-check) {
+    display: grid;
+    gap: 6px;
+    font-size: var(--np-text-secondary);
+    font-weight: 500;
+    color: var(--np-ink-soft);
+  }
+  .np-data-panel :is(label, fieldset), .np-data-auth label { min-width: 0; }
+  .np-data-panel :is(input:not([type="checkbox"]), select), .np-data-auth input { min-width: 0; width: 100%; }
+  .np-data-auth summary { display: flex; align-items: center; gap: 8px; color: var(--np-primary-ink); font-weight: 600; min-height: 36px; cursor: pointer; }
+  .np-data-auth summary svg:last-child { margin-left: auto; }
+  .np-data-auth[open] summary svg:last-child { transform: rotate(180deg); }
+  .np-data-auth .np-settings-reauth { grid-template-columns: minmax(0,1fr); border-radius: var(--np-radius-md); margin-top: 4px; }
+  .np-db-edit .np-data-auth { padding: 10px 20px 0; }
+  .np-db-edit .np-dialog-head p { overflow-wrap: anywhere; }
+  .np-db-edit .np-dialog-form { grid-template-columns: minmax(0, 1fr); }
+  .np-db-edit .np-dialog-form :is(select,input) { display: block; width: 100%; min-width: 0; margin-top: 6px; }
+  .np-db-edit .np-dialog-form p:not(.np-notice) { color: var(--np-muted); font-size: var(--np-text-secondary); }
+  .np-db-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .np-db-popover:popover-open {
+    position: fixed;
+    inset: auto 12px 12px auto;
+    margin: 0;
+    border: 1px solid var(--np-border);
+    border-radius: var(--np-radius-md);
+    padding: 6px;
+    background: var(--np-surface-elevated);
+    box-shadow: var(--np-shadow-md);
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+  }
+  @supports (top: anchor(bottom)) and (position-try-fallbacks: flip-block) {
+    .np-db-popover:popover-open {
+      position-anchor: auto;
+      inset: calc(anchor(bottom) + 6px) anchor(right) auto auto;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+  .np-db-popover button { width: 100%; display: flex; gap: 8px; justify-content: flex-start; color: var(--np-ink-soft); background: transparent; border: 0; }
+  .np-db-popover button:hover { background: var(--np-hover); color: var(--np-primary-ink); }
+  .np-data-panel.np-recovery-section { gap: 0; grid-template-columns: minmax(0, 1fr) auto; }
+  .np-data-panel.np-recovery-section h2 { padding: 16px; }
+  .np-data-panel .np-storage-setup { margin: 0 16px; }
+  .np-data-panel .np-storage-setup[open] { margin-bottom: 16px; background: var(--np-surface-2); }
+  .np-storage-fields { margin-top: 16px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .np-storage-fields > :is(fieldset,p,.np-check) { grid-column: 1/-1; }
+  .np-storage-fields legend { margin-bottom: 8px; }
+  .np-storage-fields button { justify-self: start; }
+  .np-data-panel .np-storage-fields [hidden] { display: none; }
+  .np-data-panel.np-recovery-section td[data-label="Actions"] { min-width: 0; }
+  .np-destination-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .np-data-panel.np-recovery-section .np-destination-actions button { margin: 0; width: auto; }
+  .np-data-panel .np-backup-run { color: var(--np-primary-ink); border-color: var(--np-primary); }
+  @media (max-width: 1120px) {
+    .np-mail-config { grid-template-columns: minmax(0,1fr); }
+  }
+  @media (max-width: 760px) {
+    .np-mail-config .np-data-panel, .np-data-panel .np-settings-log-toolbar { padding: 14px; }
+    .np-data-panel .np-settings-log-toolbar { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .np-data-panel .np-settings-log-toolbar :is(select,button), .np-data-auth summary { min-height: 44px; }
+    .np-data-panel .np-settings-log-toolbar button:last-child:nth-child(odd) { grid-column: 1/-1; }
+    .np-data-fields, .np-data-panel.np-recovery-section, .np-storage-fields { grid-template-columns: minmax(0,1fr); }
+    .np-data-panel .np-storage-setup { margin: 0 10px 10px; padding: 0 6px; }
+    .np-data-panel .np-storage-setup[open] { padding: 10px; }
+    .np-data-panel .np-destination-actions button { flex: 1 0 auto; }
+    .np-db-popover:popover-open { inset: auto 12px 12px; width: auto; }
+    .np-db-actions :is(form,button), .np-mail-config .np-data-actions button { width: 100%; }
+    .np-db-actions { flex-direction: column; align-items: stretch; }
+    .np-data-panel .np-table td[colspan] { display: block; }
+  }
+  @media (max-width: 365px) {
+    .np-data-panel .np-settings-log-toolbar { grid-template-columns: minmax(0,1fr); }
+  }
+}

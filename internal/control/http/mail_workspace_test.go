@@ -278,14 +278,14 @@ func TestAdminMailSettingsStatusAndSecretHandling(t *testing.T) {
 		status:   types.MailServerStatus{State: "active", Version: "Stalwart Mail 0.12", Listeners: []int{25, 587, 993}, TotalQueued: 3, CheckedAt: time.Now()},
 	}
 	workspace := &fakeWorkspaceService{}
-	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: &fakeDashboardReader{data: dashboard.Data{}}, MailManager: mail, Workspace: workspace})
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: &fakeDashboardReader{data: dashboard.Data{}}, MailManager: mail, Workspace: workspace, ServerAdmin: &phase26ServerAdminFake{}})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	req := httptest.NewRequest(http.MethodGet, "https://panel.test/tools-settings", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://panel.test/tools-settings/mail-server", nil)
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Mail Server") || !strings.Contains(rec.Body.String(), "smtp.relay.test") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Mail server settings") || !strings.Contains(rec.Body.String(), "smtp.relay.test") {
 		t.Fatalf("mail settings page status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	if strings.Contains(rec.Body.String(), "relay-secret") || strings.Contains(rec.Body.String(), `name="smarthost_password" value=`) {
@@ -309,7 +309,7 @@ func TestAdminMailSettingsStatusAndSecretHandling(t *testing.T) {
 	addAuthenticatedCookie(req, cookie)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusSeeOther || mail.update.SmarthostPassword != "relay-secret" {
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/tools-settings/mail-server?notice=mail-settings-saved" || mail.update.SmarthostPassword != "relay-secret" {
 		t.Fatalf("mail settings update status=%d update=%+v", rec.Code, mail.update)
 	}
 	if strings.Contains(rec.Body.String(), "relay-secret") {
@@ -318,6 +318,16 @@ func TestAdminMailSettingsStatusAndSecretHandling(t *testing.T) {
 	for _, event := range workspace.audits {
 		if strings.Contains(string(event.Metadata), "relay-secret") {
 			t.Fatal("mail settings audit exposed relay password")
+		}
+	}
+	for _, action := range []string{"restart", "reconfigure"} {
+		req = httptest.NewRequest(http.MethodPost, "https://panel.test/settings/mail/"+action, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec = httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		want := "/tools-settings/mail-server?notice=mail-" + action + "-queued"
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
+			t.Errorf("mail %s status=%d location=%q, want %q", action, rec.Code, rec.Header().Get("Location"), want)
 		}
 	}
 }

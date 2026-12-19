@@ -357,15 +357,12 @@ assert_contains "${tmpdir}/tools-settings.html" 'data-np-settings-empty'
 assert_contains "${tmpdir}/tools-settings.html" 'data-np-settings-health'
 
 for category in \
-  'General Settings' \
-  'Web &amp; PHP' \
+  'Server' \
+  'Web &amp; DNS' \
   'Security' \
-  'Tools &amp; Resources' \
-  'Server Management' \
-  'Mail' \
-  'Applications &amp; Databases' \
-  'Monitoring &amp; Logs' \
-  'Panel Administration'; do
+  'Mail &amp; databases' \
+  'Recovery &amp; activity' \
+  'Provider settings'; do
   assert_contains "${tmpdir}/tools-settings.html" "${category}"
 done
 
@@ -422,8 +419,8 @@ reauth_audits="$(multipass exec "${VM_NAME}" -- sudo -u postgres psql -Atqd nakp
 curl -sk --fail -b "${tmpdir}/admin.cookies" \
   "${BASE_URL}/assets/app.css" -o "${tmpdir}/app.css"
 for css_marker in \
-  '.np-settings-health' \
-  '.np-settings-tool' \
+  '.np-tool-health' \
+  '.np-tool-group' \
   '@media (max-width:'; do
   assert_contains "${tmpdir}/app.css" "${css_marker}"
 done

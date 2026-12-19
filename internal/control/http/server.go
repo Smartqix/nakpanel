@@ -538,6 +538,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /tools-settings", s.handleWorkspace("tools-settings"))
 	mux.HandleFunc("GET /tools-settings/dns", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/server", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/capacity", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/components", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/mail-server", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/php", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/security", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/backups", s.handleServerAdminWorkspace)
@@ -664,10 +667,26 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		if route == "subscription-new" {
 			view.DetailID = parseQueryInt64(r, "customer_id")
 		}
-		if route == "tools-settings" && user.Role == auth.RoleAdmin && s.mail != nil {
-			view.MailSettings, err = s.mail.MailSettings(r.Context(), user)
-			if err != nil {
-				view.MailSettingsError = "Mail settings could not be loaded."
+		if route == "tools-settings" && view.SettingsFocus == "components" && user.Role == auth.RoleAdmin {
+			p := s.databaseManager
+			view.ManagerReady = p != nil && p.service != nil && len(p.key) >= 32 && p.ready(r.Context())
+			if s.serverAdmin != nil {
+				inventory, inspectErr := s.serverAdmin.InspectServer(r.Context())
+				if inspectErr == nil || errors.Is(inspectErr, serveradmin.ErrInventoryCacheFallback) {
+					view.ServerPulse = &inventory
+					view.ServerPulseFresh = inspectErr == nil
+				}
+			}
+			view.ComponentsChecked = time.Now().UTC()
+		}
+		if route == "tools-settings" && view.SettingsFocus == "mail-server" && user.Role == auth.RoleAdmin {
+			if s.mail == nil {
+				view.MailSettingsError = "Mail management is not configured."
+			} else {
+				view.MailSettings, err = s.mail.MailSettings(r.Context(), user)
+				if err != nil {
+					view.MailSettingsError = "Mail settings could not be loaded."
+				}
 			}
 		}
 		if route == "tools-settings" && view.SettingsFocus == "dns" && user.Role == auth.RoleAdmin && s.dnsTemplates != nil {
@@ -1236,6 +1255,16 @@ func (s *Server) loadDashboardSections(ctx context.Context, user auth.SessionUse
 
 func workspaceSections(r *http.Request, route, tab string, supportID int64, includeShell bool) dashboard.LoadSection {
 	sections := sectionsForRoute(route, tab, supportID, includeShell)
+	if route == "tools-settings" {
+		switch r.URL.Path {
+		case "/tools-settings":
+			sections |= dashboard.LoadPlansAndSettings
+		case "/tools-settings/capacity":
+			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadQuotas
+		case "/tools-settings/components":
+			sections |= dashboard.LoadCapabilities
+		}
+	}
 	if route == "site-detail" && tab == "dns" && r.URL.Query().Get("verify") == "public" && !isPrefetchRequest(r) {
 		sections |= dashboard.LoadServices
 	}
@@ -1277,7 +1306,7 @@ func sectionsForRoute(route, tab string, supportID int64, includeShell bool) das
 		}
 	case "site-files", "site-file-edit":
 		sections = dashboard.LoadSites
-	case "activity", "account-2fa":
+	case "activity", "account-2fa", "tools-settings":
 		sections = 0
 	case "subscriptions":
 		sections = dashboard.LoadSubscriptions | dashboard.LoadPlansAndSettings | dashboard.LoadCustomers | dashboard.LoadCapabilities
@@ -1308,7 +1337,7 @@ func sectionsForRoute(route, tab string, supportID int64, includeShell bool) das
 	case "service-plans", "plan-detail":
 		sections = dashboard.LoadPlansAndSettings | dashboard.LoadAddonPlans | dashboard.LoadResellerPlans |
 			dashboard.LoadResellers | dashboard.LoadSubscriptions | dashboard.LoadCapabilities | dashboard.LoadPlanRevisions
-	case "tools-settings", "tools-utilities", "reseller-plans", "reseller-plan-detail", "reseller-plan-new", "plan-new", "addon-detail", "addon-new", "my-resources":
+	case "tools-utilities", "reseller-plans", "reseller-plan-detail", "reseller-plan-new", "plan-new", "addon-detail", "addon-new", "my-resources":
 		sections = dashboard.LoadAll
 	case "mail":
 		sections = dashboard.LoadSubscriptions | dashboard.LoadSites | dashboard.LoadUsage |
@@ -3109,7 +3138,7 @@ func (s *Server) handleUpdateOversellSettings(w http.ResponseWriter, r *http.Req
 		"capacity_mb":        settings.ServerDiskCapacityMB,
 		"valkey_capacity_mb": settings.ValkeyCapacityMB,
 	})
-	redirectAfterPost(w, r, "/tools-settings?notice=settings-saved")
+	redirectAfterPost(w, r, "/tools-settings/capacity?notice=settings-saved")
 }
 
 func (s *Server) handleCreateReseller(w http.ResponseWriter, r *http.Request) {
@@ -3882,7 +3911,8 @@ var noticeCatalogue = map[string]noticeEntry{
 	"task-queued":              {"Scheduled task queued. Follow its result in Tasks.", dashboard.NoticeSuccess},
 
 	// Mail
-	"mail-settings-saved":     {"Mail server settings saved and convergence queued.", dashboard.NoticeSuccess},
+	"mail-settings-saved":     {"Mail settings saved. Changes are queued.", dashboard.NoticeSuccess},
+	"mail-restart-queued":     {"Mail service restart queued.", dashboard.NoticeSuccess},
 	"mail-reconfigure-queued": {"Mail server reconfiguration queued.", dashboard.NoticeSuccess},
 	"mail-restarted":          {"Stalwart mail service restarted.", dashboard.NoticeSuccess},
 
@@ -3909,7 +3939,7 @@ var noticeCatalogue = map[string]noticeEntry{
 	"customer-saved":                {"Customer saved.", dashboard.NoticeSuccess},
 	"customer-login-saved":          {"Customer login saved.", dashboard.NoticeSuccess},
 	"customer-status-saved":         {"Customer status updated.", dashboard.NoticeSuccess},
-	"settings-saved":                {"Oversell settings saved.", dashboard.NoticeSuccess},
+	"settings-saved":                {"Capacity policy saved.", dashboard.NoticeSuccess},
 	"site-settings-saved":           {"Domain settings queued for application.", dashboard.NoticeSuccess},
 
 	// DNS template surface — every one of these was silent before.

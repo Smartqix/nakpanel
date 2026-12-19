@@ -553,7 +553,7 @@ func TestEmbeddedStylesheetIsServedByPanel(t *testing.T) {
 	if body := rec.Body.String(); !strings.Contains(body, ".np-routed-layout") || !strings.Contains(body, ".np-mobile-scrim") || !strings.Contains(body, ".np-object-list") {
 		t.Fatalf("embedded stylesheet missing routed responsive workspace rules:\n%s", body)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, ".np-capacity-card") || !strings.Contains(body, ".np-subscription-table") || !strings.Contains(body, ".np-global-search") {
+	if body := rec.Body.String(); !strings.Contains(body, ".np-capacity-layout") || !strings.Contains(body, ".np-subscription-table") || !strings.Contains(body, ".np-global-search") {
 		t.Fatalf("embedded stylesheet missing reference subscription shell rules:\n%s", body)
 	}
 	if body := rec.Body.String(); !strings.Contains(body, "overflow-y:auto") || !strings.Contains(body, "overscroll-behavior:contain") {
@@ -1155,9 +1155,9 @@ func TestAdminDashboardRendersQuotaManagement(t *testing.T) {
 			},
 		},
 		{
-			path: "/tools-settings",
+			path: "/tools-settings/capacity",
 			want: []string{
-				"Capacity &amp; Overselling",
+				"Capacity &amp; overselling",
 				"Starter",
 				`action="/plans/status"`,
 				`action="/settings/oversell"`,
@@ -1285,11 +1285,11 @@ func TestAdminDashboardRendersPrototypeShellAndCreateGateData(t *testing.T) {
 			},
 		},
 		{
-			path: "/tools-settings",
+			path: "/tools-settings/capacity",
 			want: []string{
-				`Server capacity`,
-				`Committed to plans (at max)`,
-				`settings.oversell_policy`,
+				`Disk allocation`,
+				`Committed to plans`,
+				`Save capacity policy`,
 				`name="oversell_policy" value="warn"`,
 			},
 		},
@@ -1310,7 +1310,7 @@ func TestAdminDashboardRendersPrototypeShellAndCreateGateData(t *testing.T) {
 	}
 }
 
-func TestAdminDashboardRendersPleskStyleSettingsHub(t *testing.T) {
+func TestAdminDashboardRendersSettingsDirectory(t *testing.T) {
 	reader := &fakeDashboardReader{
 		data: dashboard.Data{
 			Plans: []controlquota.Plan{{
@@ -1354,30 +1354,19 @@ func TestAdminDashboardRendersPleskStyleSettingsHub(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		"Tools &amp; Settings",
-		"General Server",
-		"PHP Runtime Inventory",
-		"PHP applications",
-		"Valkey cache",
-		`href="/sites" data-np-settings-tool`,
-		`href="/subscriptions" data-np-settings-tool`,
-		"Database Server",
-		"Backup Settings",
-		"Firewall",
-		"SSH Access Policy",
-		"Date &amp; Time",
-		"MariaDB",
-		`href="/tools-settings/databases"`,
-		`action="/settings/oversell"`,
-		"Business",
-		"8.3,8.2",
-		"14 days",
-		"Browser shell is unavailable",
+		"Server overview", "PHP runtimes", "Website applications", "Valkey cache",
+		`href="/sites" data-np-settings-tool`, `href="/subscriptions" data-np-settings-tool`,
+		"Website backups &amp; restore", "Server backups &amp; recovery",
+		"Firewall", "SSH access", "MariaDB", "Scheduled tasks",
+		`href="/tools-settings/databases"`, `href="/tools-settings/components"`,
+		`href="/tools-settings/capacity"`, `href="/tools-settings/mail-server"`,
+		`href="/activity?tab=history"`, `href="/activity?tab=tasks"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("settings hub missing %q:\n%s", want, body)
 		}
 	}
-	for _, forbidden := range []string{"Privileged agent op pending", "nftables preview", "Root terminal disabled"} {
+	for _, forbidden := range []string{`action="/settings/oversell"`, `action="/settings/mail"`, "Privileged agent op pending", "nftables preview", "Root terminal disabled"} {
 		if strings.Contains(body, forbidden) {
 			t.Fatalf("settings hub still renders placeholder %q", forbidden)
 		}
@@ -1410,12 +1399,39 @@ func TestClientDashboardDoesNotRenderSettingsHub(t *testing.T) {
 		}
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "https://panel.test/tools-settings", nil)
-	addAuthenticatedCookie(req, cookie)
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("GET /tools-settings for client status = %d, want 403", rec.Code)
+}
+
+func TestSettingsPagesAreAdminOnly(t *testing.T) {
+	for _, role := range []auth.Role{auth.RoleClient, auth.RoleReseller} {
+		handler, _ := newTestHandlerWithOptions(t, role, ServerOptions{DashboardReader: &fakeDashboardReader{}, QuotaManager: &fakeQuotaManager{}})
+		password := "NakpanelClient!2026"
+		if role == auth.RoleReseller {
+			password = "NakpanelReseller!2026"
+		}
+		cookie := login(t, handler, string(role)+"@nakpanel.test", password)
+		for _, path := range []string{"/tools-settings", "/tools-settings/capacity", "/tools-settings/mail-server", "/tools-settings/components"} {
+			req := httptest.NewRequest(http.MethodGet, "https://panel.test"+path, nil)
+			addAuthenticatedCookie(req, cookie)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("GET %s for %s status = %d, want 403", path, role, rec.Code)
+			}
+		}
+	}
+}
+
+func TestSettingsFragmentLoadsOnlyRequiredData(t *testing.T) {
+	for path, want := range map[string]dashboard.LoadSection{
+		"/tools-settings":            dashboard.LoadPlansAndSettings,
+		"/tools-settings/capacity":   dashboard.LoadPlansAndSettings | dashboard.LoadQuotas,
+		"/tools-settings/components": dashboard.LoadCapabilities,
+		"/tools-settings/services":   0, "/tools-settings/mail-server": 0, "/tools-settings/web-statistics": 0,
+	} {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		if got := workspaceSections(r, "tools-settings", "", 0, false); got != want {
+			t.Errorf("fragment %s loads %v, want %v", path, got, want)
+		}
 	}
 }
 
@@ -2526,7 +2542,7 @@ func TestRoutedAdminWorkspacePagesAndDetailNavigation(t *testing.T) {
 	})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 	cases := map[string]string{
-		"/dashboard": "Recent websites", "/sites": "Websites &amp; Domains", "/sites/7": "Files &amp; access", "/sites/7?tab=hosting": "Hosting settings", "/sites/7?tab=databases": "Database allocation summary", "/databases": "owned_db", "/backups": "Create backup", "/dns": "Configure DNS", "/certificates": "Issue certificate", "/activity": "data-np-operations", "/customers": "Add customer", "/customers/88": "Open support view", "/subscriptions": "Add subscription", "/subscriptions/20": "Subscription settings", "/subscriptions/new": "First website", "/service-plans": "Create plan", "/service-plans/new": "Create Plan", "/service-plans/10": "Save and synchronize", "/service-plans/addons/new": "Create Add-on", "/service-plans/resellers/new": "Create Plan", "/service-plans/resellers/92": "Update Plan", "/tools-settings": "Tools &amp; Settings", "/resellers": "Add reseller", "/resellers/91": "Provider account", "/reseller-plans": "Add Reseller Plan",
+		"/dashboard": "Recent websites", "/sites": "Websites &amp; Domains", "/sites/7": "Files &amp; access", "/sites/7?tab=hosting": "Hosting settings", "/sites/7?tab=databases": "Database allocation summary", "/databases": "owned_db", "/backups": "Create backup", "/dns": "Configure DNS", "/certificates": "Issue certificate", "/activity": "data-np-operations", "/customers": "Add customer", "/customers/88": "Open support view", "/subscriptions": "Add subscription", "/subscriptions/20": "Subscription settings", "/subscriptions/new": "First website", "/service-plans": "Create plan", "/service-plans/new": "Create Plan", "/service-plans/10": "Save and synchronize", "/service-plans/addons/new": "Create Add-on", "/service-plans/resellers/new": "Create Plan", "/service-plans/resellers/92": "Update Plan", "/tools-settings": "Tools &amp; Settings", "/tools-settings/capacity": "Save capacity policy", "/resellers": "Add reseller", "/resellers/91": "Provider account", "/reseller-plans": "Add Reseller Plan",
 	}
 	for path, marker := range cases {
 		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+path, nil)
@@ -2607,11 +2623,11 @@ func TestRoutedAdminWorkspacePagesAndDetailNavigation(t *testing.T) {
 			}
 		}
 		postActions := map[string]string{
-			"/databases":         "/databases",
-			"/backups":           "/backups",
-			"/dns":               "/dns",
-			"/service-plans/new": "/plans",
-			"/tools-settings":    "/settings/oversell",
+			"/databases":               "/databases",
+			"/backups":                 "/backups",
+			"/dns":                     "/dns",
+			"/service-plans/new":       "/plans",
+			"/tools-settings/capacity": "/settings/oversell",
 		}
 		if action, ok := postActions[path]; ok && !renderedFormContainsCSRF(rec.Body.String(), action) {
 			t.Fatalf("GET %s form action %s missing server-rendered CSRF token", path, action)

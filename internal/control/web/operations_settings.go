@@ -87,7 +87,7 @@ func DescribeOperationIssue(actor auth.SessionUser, issue operations.Issue) Oper
 			tool := ""
 			switch issue.Kind {
 			case "mail":
-				tool = "/mail"
+				tool = "/mail-server"
 			case "dns":
 				tool = "/dns"
 			case "backup":
@@ -99,7 +99,7 @@ func DescribeOperationIssue(actor auth.SessionUser, issue operations.Issue) Oper
 			case "system_control_service":
 				tool = "/services"
 			case "system_apply_updates":
-				tool = "/server"
+				tool = "/updates"
 			}
 			d.SettingsURL = "/tools-settings" + tool
 			d.SettingsLabel = "Open server settings"

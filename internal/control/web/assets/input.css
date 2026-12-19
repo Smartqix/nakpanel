@@ -9,6 +9,10 @@
 @layer theme, base, components, features, utilities;
 
 @import "tailwindcss";
+@import "../static/settings.css";
+@import "../static/settings-server.css";
+@import "../static/settings-data.css";
+@import "../static/settings-web.css";
 @source "../";
 @source "../../http/error_ui.go";
 
@@ -972,9 +976,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     line-height: 1.45;
   }
 
-  .np-routed .np-service-overview span,
-  .np-routed .np-service-overview small,
-  .np-routed .np-service-authorization-copy p,
   .np-routed .np-settings-service-group header p,
   .np-routed .np-service-group-count,
   .np-routed .np-service-identity small,
@@ -986,10 +987,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-routed .np-update-select-visible,
   .np-routed .np-update-visible-count,
   .np-routed .np-settings-update-table code,
-  .np-routed .np-update-class,
-  .np-routed .np-update-install-copy p,
-  .np-routed .np-update-security-only,
-  .np-routed .np-update-confirmation {
+  .np-routed .np-update-class {
     color: var(--np-muted);
     font-size: 13px;
     line-height: 1.45;
@@ -1143,7 +1141,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-mail-domain-card header,
   .np-mail-resource-title,
   .np-mail-card-actions,
-  .np-mail-server-actions,
   .np-password-field {
     display: flex;
     align-items: center;
@@ -1216,9 +1213,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-password-field { gap: 6px; }
   .np-password-field input { min-width: 0; flex: 1 1 auto; }
   .np-password-field .np-icon-button { flex: 0 0 40px; }
-  .np-mail-server-actions { justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 24px 24px; }
-  .np-mail-server-actions form { margin: 0; }
-  .np-mail-settings-dialog { max-width: 720px; }
   .np-danger-check { color: var(--np-danger); }
 
   @media (max-width: 900px) {
@@ -1238,9 +1232,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-webmail-action button { width: 100%; }
     .np-mail-table { min-width: 0; }
     .np-password-field .np-icon-button { width: 44px; }
-    .np-mail-server-actions { align-items: stretch; flex-direction: column; }
-    .np-mail-server-actions form,
-    .np-mail-server-actions button { width: 100%; }
   }
 }
 
@@ -3328,13 +3319,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-confirmation-actions { --np-control-h:44px; }
   }
   .np-confirmation-actions { padding: 16px 20px 20px; }
-  .np-settings-focus { margin-bottom: 16px; padding: 0; }
-  .np-settings-page.is-focused > .np-settings-health,
-  .np-settings-page.is-focused > .np-settings-toolbar,
-  .np-settings-page.is-focused > .np-settings-categories,
-  .np-settings-page.is-focused > .np-settings-empty,
-  .np-settings-page.is-focused > .np-mail-settings-dialog,
-  .np-settings-page.is-focused > .np-section { display: none; }
+  .np-settings-focus { container: settings / inline-size; margin-bottom: 16px; padding: 0; }
   .np-settings-focus-head { align-items: flex-start; display: flex; gap: 16px; justify-content: space-between; margin: 0 0 16px; }
   .np-settings-focus-head h1 { color: var(--np-ink); font-size: var(--np-text-page, 22px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; margin: 4px 0 6px; }
   .np-settings-focus-head h3 { font-size: 16px; font-weight: 600; margin: 2px 0 4px; }
@@ -3343,42 +3328,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-settings-facts div { background: var(--np-surface-2); min-width: 0; padding: 10px 14px; }
   .np-settings-facts dt { color: var(--np-muted); font-size: 12px; font-weight: 500; }
   .np-settings-facts dd { font-weight: 500; margin: 4px 0 0; overflow-wrap: anywhere; }
-  .np-settings-runtime-list { border-top: 1px solid var(--np-border); margin-top: 16px; }
-  .np-settings-runtime { align-items: center; border-bottom: 1px solid var(--np-border-soft); display: grid; gap: 16px; grid-template-columns: minmax(170px, 1fr) minmax(120px, .6fr) auto; min-height: 62px; padding: 10px 2px; }
-  .np-settings-runtime strong { display: block; }
-  .np-settings-runtime small { color: var(--np-muted); display: block; margin-top: 4px; }
   .np-service-head-actions { align-items: center; display: flex; flex: 0 0 auto; gap: 8px; }
   .np-service-refresh { align-items: center; display: inline-flex; gap: 8px; min-height: 32px; width: auto; }
-  .np-service-overview {
-    background: var(--np-surface-2);
-    border: 1px solid var(--np-border);
-    border-radius: var(--np-radius);
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    margin-top: 16px;
-    overflow: hidden;
-  }
-  .np-service-overview > div { border-right: 1px solid var(--np-border); display: grid; gap: 2px; min-width: 0; padding: 16px 16px; }
-  .np-service-overview > div:last-child { border-right: 0; }
-  .np-service-overview span { color: var(--np-muted); font-size: 11px; font-weight: 500; text-transform: uppercase; }
-  .np-service-overview strong { color: var(--np-ink); font-size: 24px; line-height: 1.15; }
-  .np-service-overview strong.np-service-checked { font-size: 16px; margin: 4px 0 4px; }
-  .np-service-overview small { color: var(--np-faint); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
-  .np-service-authorization {
-    align-items: center;
-    background: var(--np-surface-2);
-    border: 1px solid var(--np-border);
-    border-radius: var(--np-radius);
-    display: flex;
-    gap: 16px;
-    justify-content: space-between;
-    margin-top: 14px;
-    padding: 12px 14px;
-  }
-  .np-service-authorization-copy { align-items: center; display: flex; gap: 12px; min-width: 0; }
-  .np-service-authorization-copy > div { min-width: 0; }
-  .np-service-authorization-copy strong { color: var(--np-ink-soft); display: block; font-size: 13px; }
-  .np-service-authorization-copy p { color: var(--np-muted); font-size: 12px; margin: 4px 0 0; }
   .np-service-auth-details { flex: 0 0 auto; position: relative; }
   .np-service-auth-details > summary,
   .np-settings-service-menu > summary {
@@ -3496,8 +3447,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-settings-service-actions button.np-service-action-danger { color: var(--np-danger); }
   .np-settings-service-actions button.np-service-action-danger:hover { background: var(--np-fail-bg); }
   .np-service-readonly { color: var(--np-faint); font-size: 12px; justify-self: end; white-space: nowrap; }
-  .np-settings-guardrail { border-left: 3px solid var(--np-ok); margin-top: 16px; padding: 8px 14px; }
-  .np-settings-guardrail p { color: var(--np-muted); margin: 4px 0 0; }
   .np-settings-reauth { align-items: end; background: var(--np-surface-2); display: grid; gap: 10px; grid-template-columns: minmax(220px, 420px) auto; margin-top: 16px; padding: 12px 14px; }
   .np-settings-reauth label span { color: var(--np-muted); display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px; }
   .np-settings-reauth button { min-height: 32px; width: auto; }
@@ -3551,45 +3500,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-update-class.is-standard { background: var(--np-run-bg); border-color: var(--np-run-border); color: var(--np-run-ink); }
   .np-update-class.is-held { background: var(--np-hover); color: var(--np-muted); }
   .np-update-empty { border-top: 1px solid var(--np-border-soft); color: var(--np-muted); font-size: 13px; margin: 0; padding: 20px 16px; text-align: center; }
-  .np-update-install-panel {
-    align-items: end;
-    background: var(--np-surface);
-    border: 1px solid var(--np-border);
-    border-radius: var(--np-radius);
-    display: grid;
-    gap: 14px;
-    grid-template-columns: minmax(260px, 1fr) auto minmax(190px, 260px) auto;
-    margin-top: 14px;
-    padding: 14px 16px;
-  }
-  .np-update-install-copy { align-items: center; display: flex; gap: 12px; min-width: 0; }
-  .np-update-install-copy > div { min-width: 0; }
-  .np-update-install-copy strong { color: var(--np-ink-soft); display: block; font-size: 13px; }
-  .np-update-install-copy p { color: var(--np-muted); font-size: 12px; margin: 4px 0 0; }
-  .np-update-security-only { color: var(--np-muted); font-size: 12px; min-height: 32px; white-space: nowrap; }
-  .np-update-confirmation { color: var(--np-muted); display: grid; font-size: 11px; font-weight: 500; gap: 4px; text-transform: uppercase; }
-  .np-update-confirmation input { min-height: 32px; width: 100%; }
-  .np-update-install-panel > button { min-height: 32px; white-space: nowrap; width: auto; }
   .np-settings-subhead { border-top: 1px solid var(--np-border); margin-top: 24px; padding-top: 16px; }
   .np-settings-subhead h3 { font-size: 14px; }
-  .np-settings-operation-form {
-    align-items: end;
-    background: var(--np-surface-2);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 14px;
-    padding: 12px 14px;
-  }
-  .np-settings-operation-form > label:not(.np-check) { min-width: 220px; }
-  .np-settings-operation-form button { min-height: 32px; width: auto; }
-  .np-settings-operation-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-  .np-settings-operation-actions button { min-height: 32px; width: auto; }
-  .np-settings-db-actions { display: grid; gap: 8px; min-width: 220px; }
-  .np-settings-db-actions form { display: flex; gap: 6px; }
-  .np-settings-db-actions input,
-  .np-settings-db-actions select { min-height: 36px; min-width: 0; width: 130px; }
-  .np-settings-db-actions button { min-height: 36px; white-space: nowrap; width: auto; }
   .np-modal-open { overflow: hidden; }
 
   .np-manage-button { align-items: center; display: inline-flex; justify-content: center; }
@@ -3712,20 +3624,15 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-panel-actions,
     .np-panel-actions form { align-items: stretch; display: grid; width: 100%; }
     .np-panel-actions button { width: 100%; }
+  }
+
+  /* The sidebar can leave less room on tablets than on a wide phone. */
+  @container settings (max-width: 740px) {
     .np-settings-focus-head { align-items: stretch; flex-direction: column; }
     .np-settings-focus-head > .np-pill { align-self: flex-start; }
     .np-settings-facts { grid-template-columns: 1fr; }
-    .np-settings-runtime { align-items: start; grid-template-columns: minmax(0, 1fr) auto; }
-    .np-settings-runtime > :nth-child(2) { grid-column: 1 / -1; }
     .np-service-head-actions { align-items: stretch; justify-content: space-between; width: 100%; }
     .np-service-refresh { min-height: 32px; }
-    .np-service-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .np-service-overview > div { border-bottom: 1px solid var(--np-border); padding: 12px 14px; }
-    .np-service-overview > div:nth-child(2) { border-right: 0; }
-    .np-service-overview > div:nth-child(n+3) { border-bottom: 0; }
-    .np-service-overview strong { font-size: 21px; }
-    .np-service-authorization { align-items: stretch; flex-direction: column; }
-    .np-service-authorization-copy { align-items: flex-start; }
     .np-service-auth-details { width: 100%; }
     .np-service-auth-details > summary { min-height: 32px; width: 100%; }
     .np-service-auth-details .np-settings-reauth { grid-template-columns: 1fr; position: static; width: 100%; }
@@ -3779,20 +3686,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     .np-settings-update-table .np-update-table td:nth-child(4) { align-items: baseline; display: grid; gap: 8px; grid-template-columns: 62px minmax(0, 1fr); }
     .np-settings-update-table .np-update-table td::before { font-size: var(--np-text-label, 12px); text-transform: uppercase; }
     .np-settings-update-table code { overflow-wrap: anywhere; white-space: normal; }
-    .np-update-install-panel { align-items: stretch; grid-template-columns: 1fr; }
-    .np-update-security-only { min-height: 32px; white-space: normal; }
-    .np-update-confirmation input,
-    .np-update-install-panel > button { min-height: 32px; width: 100%; }
-    .np-settings-operation-form,
-    .np-settings-operation-actions { align-items: stretch; flex-direction: column; }
-    .np-settings-operation-form > label,
-    .np-settings-operation-form button,
-    .np-settings-operation-actions button { width: 100%; }
-    .np-settings-db-actions { min-width: 0; width: 100%; }
-    .np-settings-db-actions form { align-items: stretch; flex-direction: column; }
-    .np-settings-db-actions input,
-    .np-settings-db-actions select,
-    .np-settings-db-actions button { width: 100%; }
   }
 }
 
@@ -3916,164 +3809,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 
   .np-card {
     padding: 16px;
-  }
-
-  .np-settings-page {
-    display: grid;
-    gap: 16px;
-  }
-
-  .np-settings-health {
-    overflow: hidden;
-    border: 1px solid var(--np-border);
-    border-radius: var(--np-radius-md);
-    background: var(--np-surface);
-    box-shadow: var(--np-shadow-sm);
-  }
-
-  .np-settings-health-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--np-border-soft);
-  }
-
-  .np-settings-health-head h3 {
-    margin: 0;
-    font-size: 16px;
-  }
-
-  .np-settings-source {
-    color: var(--np-muted);
-    font-size: 12px;
-    font-weight: 500;
-  }
-
-  .np-settings-health-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .np-settings-health-grid > div {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 4px 10px;
-    align-items: center;
-    min-width: 0;
-    padding: 14px 16px;
-    border-right: 1px solid var(--np-border-soft);
-  }
-
-  .np-settings-health-grid > div:last-child {
-    border-right: 0;
-  }
-
-  .np-settings-health-grid p {
-    min-width: 0;
-    margin: 0;
-  }
-
-  .np-settings-health-grid strong,
-  .np-settings-health-grid p > span {
-    display: block;
-  }
-
-  .np-settings-health-grid strong {
-    font-size: 13px;
-  }
-
-  .np-settings-health-grid p > span {
-    margin-top: 2px;
-    color: var(--np-muted);
-    font-size: 11px;
-    overflow-wrap: anywhere;
-  }
-
-  .np-settings-health-grid .np-pill {
-    grid-column: 2;
-    justify-self: start;
-    min-height: 20px;
-    padding: 2px 8px;
-    font-size: var(--np-text-label, 12px);
-  }
-
-  .np-health-indicator {
-    grid-row: 1 / span 2;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--np-susp);
-    box-shadow: 0 0 0 4px var(--np-susp-bg);
-  }
-
-  .np-health-indicator.is-live {
-    background: var(--np-ok);
-    box-shadow: 0 0 0 4px var(--np-ok-bg);
-  }
-
-  .np-health-indicator.is-checking {
-    background: var(--np-pend);
-    box-shadow: 0 0 0 4px var(--np-pend-bg);
-  }
-
-  .np-health-indicator.is-failed {
-    background: var(--np-fail);
-    box-shadow: 0 0 0 4px var(--np-fail-bg);
-  }
-
-  .np-settings-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 12px 12px;
-    border: 1px solid var(--np-border);
-    border-radius: var(--np-radius);
-    background: var(--np-surface);
-  }
-
-  .np-settings-search {
-    position: relative;
-    display: flex;
-    align-items: center;
-    width: min(440px, 100%);
-  }
-
-  .np-settings-search .np-icon {
-    position: absolute;
-    left: 11px;
-    width: 16px;
-    height: 16px;
-    color: var(--np-muted);
-    pointer-events: none;
-  }
-
-  .np-settings-search input {
-    width: 100%;
-    min-height: 38px;
-    border: 1px solid var(--np-border-control);
-    border-radius: var(--np-radius);
-    background: var(--np-surface-2);
-    padding: 8px 12px 8px 35px;
-    color: var(--np-ink);
-    font: inherit;
-    font-size: 13px;
-  }
-
-  .np-settings-search input:focus-visible {
-    outline: 2px solid var(--np-primary-ink);
-    outline-offset: 2px;
-    border-color: var(--np-primary-ink);
-    box-shadow: var(--np-focus);
-  }
-
-  .np-settings-result-count {
-    color: var(--np-muted);
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
   }
 
   .np-settings-categories {
@@ -4235,11 +3970,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     color: var(--np-run);
   }
 
-  .np-mail-settings-tool .np-link-button {
-    min-height: 32px;
-    padding: 6px 10px;
-  }
-
   .np-settings-empty {
     border: 1px dashed var(--np-border);
     border-radius: var(--np-radius);
@@ -4249,17 +3979,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     padding: 28px 16px;
     text-align: center;
     font-size: 13px;
-  }
-
-  .np-settings-control-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
-    gap: 14px;
-    padding: 16px 16px;
-  }
-
-  .np-settings-control-row .np-capacity-card {
-    margin: 0;
   }
 
   .np-settings-form {
@@ -4895,7 +4614,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     background: var(--np-primary-dark);
   }
 
-  .np-capacity-card,
   .np-subscription-table-wrap,
   .np-card-empty {
     border: 1px solid var(--np-border);
@@ -4904,151 +4622,10 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
     box-shadow: var(--np-shadow-sm);
   }
 
-  .np-capacity-card {
-    padding: 24px 24px 16px;
-  }
-
-  .np-capacity-copy {
-    display: grid;
-    gap: 8px;
-    margin-bottom: 16px;
-  }
-
-  .np-capacity-copy strong,
-  .np-oversell-head strong {
-    color: var(--np-ink);
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  .np-capacity-copy span,
-  .np-capacity-copy code,
-  .np-oversell-head code {
-    color: var(--np-muted);
-    font-family: "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
-    font-size: 14px;
-    font-weight: 500;
-  }
-
-  .np-capacity-row,
-  .np-capacity-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-  }
-
-  .np-capacity-row {
-    margin-bottom: 12px;
-    color: var(--np-ink-soft);
-    font-size: 13px;
-    font-weight: 500;
-  }
-
-  .np-capacity-row strong {
-    font-family: "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  .np-capacity-meter,
   .np-row-meter {
     overflow: hidden;
     border-radius: 999px;
     background: var(--np-border-soft);
-  }
-
-  .np-capacity-meter {
-    position: relative;
-    height: 9px;
-  }
-
-  .np-capacity-meter::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    width: 2px;
-    background: var(--np-fail);
-  }
-
-  .np-capacity-meter span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--np-primary-soft);
-  }
-
-  .np-capacity-foot {
-    margin: 8px 0 12px;
-    color: var(--np-faint);
-    font-size: 14px;
-    font-weight: 500;
-  }
-
-  .np-capacity-foot i {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    margin-right: 8px;
-    border-radius: var(--np-radius);
-    background: var(--np-primary);
-    vertical-align: -1px;
-  }
-
-  .np-oversell-head {
-    display: grid;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-
-  .np-oversell-form {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0;
-    margin: 0 0 14px;
-    padding: 4px;
-    border: 1px solid var(--np-border);
-    border-radius: var(--np-radius);
-    background: var(--np-surface-2);
-  }
-
-  .np-segment {
-    height: 36px;
-    display: inline-grid;
-    place-items: center;
-    border: 0;
-    border-radius: var(--np-radius);
-    background: transparent;
-    color: var(--np-muted);
-    font-size: 13px;
-    font-weight: 500;
-  }
-
-  button.np-segment:hover {
-    background: var(--np-hover);
-    color: var(--np-ink);
-  }
-
-  .np-segment.is-active {
-    background: var(--np-primary);
-    color: var(--np-on-primary);
-  }
-
-  .np-oversell-note {
-    margin: 0;
-    color: var(--np-muted);
-    font-size: 13px;
-    line-height: 1.45;
-  }
-
-  .np-oversell-note strong {
-    color: var(--np-ink);
-  }
-
-  .np-oversell-note span {
-    color: var(--np-pend-ink);
   }
 
   .np-subscription-toolbar {
@@ -5627,6 +5204,19 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-settings-tabs a:hover { border-bottom-color: var(--np-primary); color: var(--np-primary-ink); }
   .np-settings-tabs a.is-active,
   .np-settings-tabs a[aria-selected="true"] { border-bottom-color: var(--np-primary); color: var(--np-primary-ink); }
+  /* Extend the mobile table pattern when the settings column is narrow
+     but the shared shell is still in desktop mode. */
+  @media (width > 760px) {
+    @container settings (max-width: 740px) {
+      .np-table, .np-table tbody, .np-table tr { display: block; min-width: 0; width: 100%; }
+      .np-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .np-table tr { padding: 10px 16px; border-bottom: 1px solid var(--np-border-soft); }
+      .np-table td { display: grid; grid-template-columns: 30% minmax(0,1fr); gap: 10px; padding: 8px 0; border-bottom: 0; }
+      .np-table td[data-label]::before { content: attr(data-label); color: var(--np-muted); font-size: var(--np-text-label); font-weight: 500; }
+      .np-table td[colspan] { display: block; width: 100%; }
+    }
+  }
+
   .np-dns-settings-workspace { min-width: 0; }
   .np-dns-template-section { border-bottom: 1px solid var(--np-border); padding: 20px 0; }
   .np-dns-template-section:last-of-type { border-bottom: 0; padding-bottom: 0; }
@@ -5681,7 +5271,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-dns-preview-table th:nth-child(3) { width: 48%; }
   .np-dns-preview-table code { overflow-wrap: anywhere; white-space: normal; }
   [data-np-dns-domain-preview-result][aria-busy="true"]::before { color: var(--np-muted); content: "Loading domain records..."; display: block; padding: 20px 0; }
-  @media (max-width: 700px) {
+  @container settings (max-width: 740px) {
     .np-dns-commandbar { flex-wrap: wrap; }
     .np-dns-commandbar .np-dns-command-search { flex-basis: 100%; margin-left: 0; order: 3; }
     .np-dns-template-table .np-dns-group-heading { background: var(--np-surface-2); display: block; }
@@ -6028,20 +5618,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
       grid-template-columns: 1fr;
     }
 
-    .np-settings-health-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .np-settings-health-grid > div:nth-child(2) {
-      border-right: 0;
-    }
-
-    .np-settings-health-grid > div:nth-child(-n + 2) {
-      border-bottom: 1px solid var(--np-border-soft);
-    }
-
-    .np-settings-categories,
-    .np-settings-control-row {
+    .np-settings-categories {
       grid-template-columns: 1fr;
     }
 
@@ -6065,34 +5642,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
       width: 100%;
     }
 
-    .np-settings-health-head,
-    .np-settings-toolbar {
-      align-items: stretch;
-      flex-direction: column;
-    }
-
-    .np-settings-health-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .np-settings-health-grid > div,
-    .np-settings-health-grid > div:nth-child(2) {
-      border-right: 0;
-      border-bottom: 1px solid var(--np-border-soft);
-    }
-
-    .np-settings-health-grid > div:last-child {
-      border-bottom: 0;
-    }
-
-    .np-settings-search {
-      width: 100%;
-    }
-
-    .np-settings-result-count {
-      padding: 0 2px;
-    }
-
     .np-settings-categories {
       row-gap: 20px;
     }
@@ -6111,14 +5660,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 
     .np-settings-tool-meta small {
       max-width: none;
-    }
-
-    .np-capacity-card {
-      padding: 16px;
-    }
-
-    .np-oversell-form {
-      grid-template-columns: 1fr;
     }
 
     .np-stat-grid,
@@ -8589,14 +8130,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   }
 
   .np-dns-settings-tabs {
-    margin-bottom: var(--np-space-4, 16px);
-  }
-
-  .np-update-overview {
-    margin-bottom: var(--np-space-4, 16px);
-  }
-
-  .np-update-authorization {
     margin-bottom: var(--np-space-4, 16px);
   }
 

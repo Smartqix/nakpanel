@@ -134,6 +134,8 @@ type WorkspaceView struct {
 	DNSDomainPreviewError string
 	KeepShell             bool
 	Target                string
+	ManagerReady          bool
+	ComponentsChecked     time.Time
 	ServerPulse           *types.ServerInventory
 	ServerPulseFresh      bool
 }
@@ -438,25 +440,6 @@ func settingsHeadingID(view WorkspaceView) string {
 		return "settings-focus-title"
 	}
 	return "settings-title"
-}
-
-func settingsFocusTrail(focus string) string {
-	switch focus {
-	case "php", "dns", "web-statistics":
-		return "Web & PHP"
-	case "server", "services", "updates", "operations":
-		return "Server Management"
-	case "security", "backups":
-		return "Security"
-	case "logs":
-		return "Monitoring & Logs"
-	case "mail":
-		return "Mail"
-	case "databases":
-		return "Applications & Databases"
-	default:
-		return "Tools & Settings"
-	}
 }
 
 func phpMissingExtensionList(items []string) string {
@@ -2606,27 +2589,10 @@ func formatCapacityCommitment(committedMB int, capacityMB int) string {
 		return "unlimited"
 	}
 	if capacityMB <= 0 {
-		return fmt.Sprintf("%s / 0 GB", formatGBFromMB(committedMB))
+		return formatGBFromMB(committedMB) + " · no limit set"
 	}
 	percent := int(math.Round((float64(committedMB) / float64(capacityMB)) * 100))
 	return fmt.Sprintf("%s / %s (%d%%)", formatGBFromMB(committedMB), formatGBFromMB(capacityMB), percent)
-}
-
-func capacityMeterWidth(committedMB int, capacityMB int) string {
-	if committedMB <= 0 {
-		return "0"
-	}
-	if capacityMB <= 0 {
-		return "100"
-	}
-	percent := int(math.Round((float64(committedMB) / float64(capacityMB)) * 100))
-	if percent < 1 {
-		percent = 1
-	}
-	if percent > 100 {
-		percent = 100
-	}
-	return strconv.Itoa(percent)
 }
 
 func formatUsedDiskGB(quotas []controlquota.Summary) string {
@@ -2635,20 +2601,6 @@ func formatUsedDiskGB(quotas []controlquota.Summary) string {
 		usedBytes += quota.Usage.BackupStorageBytes
 	}
 	return formatGBFromMB(bytesToRoundedMB(usedBytes))
-}
-
-func oversellActiveClass(current string, candidate string) string {
-	if strings.EqualFold(current, candidate) {
-		return "is-active"
-	}
-	return ""
-}
-
-func oversellPolicyCopy(policy string) string {
-	if policy == controlquota.OversellPolicyCap {
-		return "assignment is blocked when committed finite disk exceeds capacity."
-	}
-	return "assignment allowed past capacity; a warning string is returned. Most customers never fill quota."
 }
 
 func committedExceedsCapacity(committedMB int, capacityMB int) bool {
@@ -2822,74 +2774,6 @@ func formatPlanPHP(plan controlquota.Plan) string {
 		return "agent defaults"
 	}
 	return fmt.Sprintf("%s / %s", children, memory)
-}
-
-func settingsPrimaryPlan(plans []controlquota.Plan) (controlquota.Plan, bool) {
-	for _, plan := range plans {
-		if plan.IsActive {
-			return plan, true
-		}
-	}
-	if len(plans) > 0 {
-		return plans[0], true
-	}
-	return controlquota.Plan{}, false
-}
-
-func settingsDefaultPHPVersion(plans []controlquota.Plan) string {
-	allowlist := settingsPHPAllowlist(plans)
-	for _, candidate := range strings.Split(allowlist, ",") {
-		candidate = strings.TrimSpace(candidate)
-		if candidate != "" {
-			return candidate
-		}
-	}
-	return "agent default"
-}
-
-func settingsPHPAllowlist(plans []controlquota.Plan) string {
-	if plan, ok := settingsPrimaryPlan(plans); ok && strings.TrimSpace(plan.PHPAllowlist) != "" {
-		return strings.TrimSpace(plan.PHPAllowlist)
-	}
-	return "8.3,8.2"
-}
-
-func settingsPHPFPM(plans []controlquota.Plan) string {
-	if plan, ok := settingsPrimaryPlan(plans); ok {
-		return formatPlanPHP(plan)
-	}
-	return "agent defaults"
-}
-
-func settingsBackupRetention(plans []controlquota.Plan) string {
-	if plan, ok := settingsPrimaryPlan(plans); ok {
-		if plan.BackupRetentionDays < 0 {
-			return "unlimited"
-		}
-		return fmt.Sprintf("%d days", plan.BackupRetentionDays)
-	}
-	return "30 days"
-}
-
-func settingsBackupLimits(plans []controlquota.Plan) string {
-	if plan, ok := settingsPrimaryPlan(plans); ok {
-		return fmt.Sprintf("%s backups / %s", formatPlanLimit(plan.MaxBackups), formatPlanLimitMB(plan.BackupStorageMB))
-	}
-	return "plan defaults"
-}
-
-func settingsSSHAccess(plans []controlquota.Plan) string {
-	if plan, ok := settingsPrimaryPlan(plans); ok && plan.AllowSSH {
-		return "allowed by active plan"
-	}
-	return "disabled by default"
-}
-
-func settingsCapacitySummary(value int) string {
-	if value <= 0 {
-		return "Not configured"
-	}
-	return formatCapacityGB(value) + " configured"
 }
 
 func formatSettingsCapacity(value int) string {

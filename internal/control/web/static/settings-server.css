@@ -1,0 +1,113 @@
+@layer features {
+  .np-host-section, .np-host-strip {
+    border: 1px solid var(--np-border);
+    border-radius: var(--np-radius-md);
+    background: var(--np-surface);
+    margin-block: 16px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .np-settings-focus :is(.np-service-head-actions, .np-update-head-actions) { align-items: center; flex-wrap: wrap; }
+  .np-host-section, .np-settings-service { scroll-margin-top: 128px; }
+  .np-host-section { padding: 18px 20px; }
+  .np-host-section:target, .np-settings-service:target { box-shadow: var(--np-focus); }
+  .np-host-section h2, .np-update-inventory-head h2, .np-settings-service-group h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--np-ink);
+    font-size: var(--np-text-section, 16px);
+    font-weight: 600;
+    margin: 0;
+  }
+  .np-host-section h2 svg { color: var(--np-primary-ink); }
+  .np-host-facts, .np-host-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .np-host-facts { gap: 16px; margin: 16px 0 0; }
+  .np-host-facts:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .np-host-facts dt, .np-host-strip span { font-size: var(--np-text-label, 12px); color: var(--np-muted); }
+  .np-host-facts dd, .np-host-strip strong { color: var(--np-ink); font-weight: 600; margin: 4px 0 0; }
+  .np-host-section p, .np-host-note { color: var(--np-muted); font-size: var(--np-text-secondary, 13px); margin: 10px 0 0; }
+  .np-host-strip { margin-bottom: 10px; }
+  .np-host-strip > div { display: grid; padding: 12px 16px; }
+  .np-host-strip > div + div { border-inline-start: 1px solid var(--np-border-soft); }
+  .np-host-strip strong { font-size: var(--np-text-section, 16px); font-variant-numeric: tabular-nums; }
+  .np-host-strip [data-np-service-failed].has-failures { color: var(--np-fail-ink); }
+  .np-host-section .np-table-wrap { margin-top: 14px; }
+  .np-host-security-controls, .np-host-install-controls, .np-host-power {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .np-host-security-controls { margin-top: 16px; }
+  .np-host-security-controls[hidden], .np-settings-focus [data-np-security-op-form][hidden],
+  .np-settings-focus [data-np-power-oob][hidden], .np-settings-focus .np-update-table tr[hidden] { display: none; }
+  .np-host-section .np-host-install { display: grid; gap: 8px; margin-top: 16px; }
+  .np-host-install p { margin: 0; }
+  .np-host-install [data-np-update-review] { font-size: 13px; max-height: 10rem; overflow: auto; }
+  .np-host-install-controls { align-items: end; justify-content: start; margin-top: 8px; }
+  .np-host-install-controls label { font-size: var(--np-text-secondary, 13px); }
+  .np-host-install-controls input { display: block; width: 100%; }
+  .np-host-power > div { flex: 1 1 280px; }
+  .np-host-power p { max-width: 68ch; margin-top: 6px; }
+  .np-host-shutdown { border-inline-start: 4px solid var(--np-danger); }
+  .np-host-shutdown h2 svg { color: var(--np-danger); }
+  .np-settings-focus .np-service-auth-details { margin: 10px 0 0; }
+  .np-settings-focus .np-service-auth-details > summary { font-size: 13px; min-height: 36px; }
+  .np-settings-focus .np-service-auth-details .np-settings-reauth, #host-power-dialog .np-settings-reauth {
+    position: static;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 340px) auto;
+    justify-content: start;
+    box-shadow: none;
+    background: var(--np-surface-2);
+  }
+  .np-host-security-controls .np-service-auth-details { margin: 0; }
+  .np-host-security-controls .np-service-auth-details[open] { flex-basis: 100%; }
+  #host-power-dialog .np-settings-reauth { padding: 16px 20px; margin: 0; }
+  #host-power-dialog .np-settings-reauth p { grid-column: 1 / -1; margin: 0; }
+  .np-settings-focus .np-service-identity small, .np-settings-focus .np-service-state small, .np-settings-focus .np-update-class,
+  .np-settings-focus .np-update-filter-label, .np-settings-focus .np-service-metadata dt { font-size: 12px; }
+  .np-settings-focus .np-service-action-danger { border-top: 1px solid var(--np-border); }
+  .np-settings-focus .np-settings-service-actions button { min-height: 36px; }
+  .np-settings-focus .np-settings-service-group h2 { font-size: var(--np-text-card, 14px); }
+  .np-settings-focus .np-update-inventory { margin-top: 12px; }
+  .np-settings-focus .np-update-toolbar { grid-template-columns: minmax(0, 1fr) minmax(120px, 175px) auto auto; }
+  .np-settings-focus .np-update-inventory-head { flex-wrap: wrap; }
+  .np-settings-focus .np-update-inventory-head > div { flex: 1 1 300px; }
+  .np-settings-focus .np-update-table td[colspan] { grid-column: 1 / -1; }
+  @media (max-width: 1040px) {
+    .np-host-facts, .np-host-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .np-host-strip > div:nth-child(odd) { border-inline-start: none; }
+    .np-host-strip > div:nth-child(n + 3) { border-top: 1px solid var(--np-border-soft); }
+    .np-settings-focus .np-update-toolbar { grid-template-columns: minmax(0, 1fr) minmax(120px, 38%); }
+    .np-settings-focus .np-update-visible-count { align-self: center; padding: 0; white-space: normal; }
+    .np-settings-focus .np-update-inventory-head > div { flex: auto; }
+  }
+  @container settings (max-width: 740px) {
+    .np-host-section { padding: 14px; }
+    .np-host-strip > div { padding: 8px 12px; }
+    .np-host-strip strong { margin-top: 0; font-size: 14px; }
+    .np-host-power > button, .np-host-install-controls > *, .np-host-security-controls > *, .np-host-install-controls input { width: 100%; }
+    .np-settings-focus .np-service-auth-details .np-settings-reauth, #host-power-dialog .np-settings-reauth { grid-template-columns: minmax(0, 1fr); }
+    .np-settings-focus .np-service-auth-details > summary, .np-settings-focus .np-settings-service-actions button,
+    .np-settings-focus .np-host-install .np-check, .np-settings-focus .np-update-select-visible { min-height: 44px; }
+    .np-settings-focus .np-settings-service-group > header { grid-template-columns: 28px minmax(0, 1fr) auto; padding: 10px; }
+    .np-settings-focus .np-service-group-count { grid-column: 3; }
+    .np-settings-focus .np-settings-service-group > header p { display: none; }
+    .np-settings-focus .np-service-state { grid-row: 1; }
+    .np-settings-focus .np-service-metadata { grid-row: 2; }
+    .np-settings-focus .np-settings-service-menu, .np-settings-focus .np-service-readonly { grid-row: 3; }
+    .np-settings-focus .np-update-table td:is(:nth-child(3), :nth-child(4)) { grid-template-columns: 86px minmax(0, 1fr); }
+    .np-settings-focus .np-update-table td[colspan] { width: 100%; }
+    .np-settings-focus .np-update-search { grid-column: 1 / -1; }
+    .np-settings-focus .np-update-select-visible { white-space: normal; }
+    .np-settings-focus .np-update-visible-count { grid-column: 1 / -1; }
+    .np-settings-focus .np-update-filter-label select { min-width: 0; }
+  }
+  @media (max-width: 520px) {
+    .np-host-facts:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}

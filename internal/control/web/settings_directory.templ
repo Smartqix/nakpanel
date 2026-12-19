@@ -1,0 +1,91 @@
+package web
+
+import "github.com/nakroteck/nakpanel/internal/control/dashboard"
+
+templ settingsDirectory(data dashboard.Data, actions DashboardActions) {
+	<div class="np-routed-page-head np-tool-heading">
+		<div>
+			<span class="np-kicker">Server management</span>
+			<h1 id="settings-title">Tools &amp; Settings</h1>
+		</div>
+		<div class="np-tool-health" data-np-settings-health data-np-settings-inventory>
+			<a href="/tools-settings/server">Host <span class="np-pill np-pill-susp" data-np-server-inventory-state>Checking</span><span class="np-sr-only" data-np-server-inventory-copy></span></a>
+			<a href="/tools-settings/mail-server" data-np-mail-status>Mail <span class="np-pill np-pill-susp" data-np-mail-state>Checking</span><span class="np-sr-only" data-np-mail-health-copy></span></a>
+		</div>
+	</div>
+	<div class="np-tool-filter">
+		<label>
+			@icon("search")
+			<span class="np-sr-only">Search tools and settings</span>
+			<input type="search" placeholder="Find a tool or setting" autocomplete="off" data-np-settings-search/>
+		</label>
+		<span data-np-settings-result-count aria-live="polite"></span>
+	</div>
+	<div class="np-tool-directory">
+		for _, group := range settingsGroups(actions) {
+			<section class="np-tool-group" data-np-settings-category>
+				<header><span>@icon(group.Icon)</span><h2>{ group.Name }</h2></header>
+				for _, tool := range group.Tools {
+					<a href={ templ.SafeURL(tool.URL) } data-np-settings-tool data-np-settings-keywords={ group.Name + " " + tool.Keywords }>
+						<span><strong>{ tool.Name }</strong><small>{ tool.Description }</small></span>
+						if tool.URL == "/tools-settings/capacity" && (data.PlanLoadError != "" || committedExceedsCapacity(data.CommittedDiskMB, data.Settings.ServerDiskCapacityMB)) {
+							<span class="np-pill np-pill-pend">Review</span>
+						}
+						@icon("chevron-right")
+					</a>
+				}
+			</section>
+		}
+	</div>
+	<div class="np-settings-empty" data-np-settings-empty hidden>
+		<p>No matching tools. Try a service name or a shorter search.</p>
+		<button type="button" class="np-secondary-button" data-np-settings-clear>Show all tools</button>
+	</div>
+}
+
+templ settingsCapacity(data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	<div class="np-settings-focus-head">
+		<div><h1 id="settings-focus-title">Capacity &amp; overselling</h1><p>Control how much disk space and cache memory subscriptions can reserve.</p></div>
+		<a class="np-back-link" href="/service-plans">Service plans
+			@icon("chevron-right")</a>
+	</div>
+	if !actions.CanManageQuotas || data.PlanLoadError != "" {
+		<p class="np-notice" role="alert">Capacity settings are unavailable. Check the service plans and try again.</p>
+	} else {
+		<div class="np-capacity-layout">
+			<section class="np-capacity-summary">
+				<h2>Disk allocation</h2>
+				<p>Committed to plans</p>
+				<strong>{ formatCapacityCommitment(data.CommittedDiskMB, data.Settings.ServerDiskCapacityMB) }</strong>
+				if data.Settings.ServerDiskCapacityMB > 0 && data.CommittedDiskMB >= 0 {
+					<meter min="0" max={ formatSettingsCapacity(data.Settings.ServerDiskCapacityMB) } value={ formatSettingsCapacity(min(data.CommittedDiskMB,data.Settings.ServerDiskCapacityMB)) } aria-label="Committed disk allocation"></meter>
+				}
+				if committedExceedsCapacity(data.CommittedDiskMB, data.Settings.ServerDiskCapacityMB) {
+					<p class="np-pill np-pill-pend">Over capacity</p>
+				}
+				if data.QuotaLoadError == "" {
+					<p>Used by backups</p><strong>{ formatUsedDiskGB(data.Quotas) }</strong>
+				}
+			</section>
+			<form class="np-capacity-form" method="post" action="/settings/oversell" data-np-dirty-guard>
+				@csrfTokenInput(view.CSRFToken)
+				<h2>Allocation limits</h2>
+				<div>
+					<label>Disk capacity (MB)<input type="number" min="0" name="server_disk_capacity_mb" value={ formatSettingsCapacity(data.Settings.ServerDiskCapacityMB) } required/></label>
+					<label>Valkey memory (MB)<input type="number" min="0" name="valkey_capacity_mb" value={ formatSettingsCapacity(data.Settings.ValkeyCapacityMB) } required/></label>
+				</div>
+				<p>Enter 0 to leave a capacity limit unset.</p>
+				<fieldset>
+					<legend>When disk allocations exceed capacity</legend>
+					<label><input type="radio" name="oversell_policy" value="warn" checked?={ data.Settings.OversellPolicy != "cap" }/> Warn and allow the allocation</label>
+					<label><input type="radio" name="oversell_policy" value="cap" checked?={ data.Settings.OversellPolicy == "cap" }/> Block new allocations over capacity</label>
+				</fieldset>
+				<footer><button type="submit" class="np-btn np-btn-primary">@icon("save") Save capacity policy</button></footer>
+			</form>
+		</div>
+		<details class="np-capacity-plans">
+			<summary>Plan defaults ({ formatPlanLimit(len(data.Plans)) })</summary>
+			@plansTable(data.Plans,view)
+		</details>
+	}
+}

@@ -2,6 +2,7 @@ package web
 
 import "github.com/nakroteck/nakpanel/internal/control/webstatistics"
 import "strconv"
+import "fmt"
 
 templ domainGoAccess(siteID int64, stats webstatistics.Workspace, view WorkspaceView) {
 	<section class="np-statistics-workspace">
@@ -47,28 +48,63 @@ templ domainGoAccess(siteID int64, stats webstatistics.Workspace, view Workspace
 	</section>
 }
 
-templ statisticsSettings(settings webstatistics.Settings,view WorkspaceView) {
-	<section class="np-statistics-workspace">
-	<div class="np-settings-focus-head"><div><span class="np-kicker">Web &amp; PHP</span><h1 id="settings-focus-title">Web Statistics</h1><p>Server-wide GoAccess traffic analytics availability and retention defaults.</p></div></div>
-	<dl class="np-detail-list"><dt>Engine</dt><dd>GoAccess</dd><dt>Status</dt><dd>
+templ statisticsSettings(settings webstatistics.Settings, view WorkspaceView) {
+	<div class="np-settings-focus-head">
+		<div><h1 id="settings-focus-title">Web Statistics</h1><p>Manage traffic reports for websites that use GoAccess.</p></div>
 		if settings.Engine.Available {
-			{ settings.Engine.Version }
+			<span class="np-pill np-pill-ok">GoAccess available</span>
 		} else {
-			Unavailable
+			<span class="np-pill np-pill-fail">GoAccess unavailable</span>
 		}
-	</dd></dl>
-	<form class="np-statistics-settings" method="post" action="/tools-settings/web-statistics">@csrfInput(view)
-		<fieldset><legend>Generation &amp; schedule</legend>
-		<label class="np-check"><input type="checkbox" name="enabled" value="true" checked?={ settings.Enabled }/>Enable web statistics generation</label>
-		<div class="np-statistics-fields">
-		<label>Report window (days)<input type="number" name="retention_days" min="1" max="90" value={ strconv.Itoa(settings.RetentionDays) } required/></label>
-		<label>Daily generation hour (UTC)<input type="number" name="schedule_hour" min="0" max="23" value={ strconv.Itoa(settings.ScheduleHour) } required/></label>
-		</div></fieldset>
-		<fieldset><legend>Visitor privacy</legend>
-		<label class="np-check"><input type="checkbox" name="anonymize_ip" value="true" checked?={ settings.AnonymizeIP }/>Anonymize visitor IP addresses</label>
-		<p class="np-muted">Query strings and URL credentials are excluded. Reports include available retained access logs within the selected window.</p>
-		</fieldset>
-		<button type="submit">@icon("save") Save settings</button>
-	</form>
-	</section>
+	</div>
+	<div class="np-report-policy">
+		<form class="np-statistics-settings" method="post" action="/tools-settings/web-statistics" data-np-dirty-guard>
+			@csrfInput(view)
+			<fieldset>
+				<legend>Generation &amp; schedule</legend>
+				<label class="np-check"><input type="checkbox" name="enabled" value="true" checked?={ settings.Enabled }/>Enable web statistics generation</label>
+				<div class="np-statistics-fields">
+					<label>Daily start time (UTC)
+						<select name="schedule_hour">
+							for hour := range 24 {
+								<option value={ strconv.Itoa(hour) } selected?={ hour == settings.ScheduleHour }>{ fmt.Sprintf("%02d:00", hour) }</option>
+							}
+						</select>
+					</label>
+					<label>Report window (days)<input type="number" name="retention_days" min="1" max="90" value={ strconv.Itoa(settings.RetentionDays) } required/></label>
+				</div>
+				<p>Reports use available access logs from the last 1 to 90 days.</p>
+			</fieldset>
+			<fieldset>
+				<legend>Visitor privacy</legend>
+				<label class="np-check"><input type="checkbox" name="anonymize_ip" value="true" checked?={ settings.AnonymizeIP }/>Anonymize visitor IP addresses</label>
+				<p>Reports always exclude query strings and URL credentials.</p>
+			</fieldset>
+			<button type="submit">@icon("save") Save settings</button>
+		</form>
+		<section aria-labelledby="statistics-current">
+			<h2 id="statistics-current">Saved settings</h2>
+			<dl>
+				<div><dt>GoAccess version</dt><dd>{ displayFallback(settings.Engine.Version, "Unknown") }</dd></div>
+				<div><dt>Generation</dt>
+					if settings.Enabled {
+						<dd>Daily at { fmt.Sprintf("%02d:00 UTC", settings.ScheduleHour) }</dd>
+					} else {
+						<dd>Disabled</dd>
+					}
+				</div>
+				<div><dt>Report window</dt><dd>
+					if settings.RetentionDays == 1 {
+						1 day
+					} else {
+						{ strconv.Itoa(settings.RetentionDays) } days
+					}
+				</dd></div>
+				<div><dt>IP anonymization</dt><dd>{ yesNo(settings.AnonymizeIP) }</dd></div>
+			</dl>
+			if !settings.Engine.Available {
+				<p class="np-gate is-blocked">Report generation requires GoAccess on this server.</p>
+			}
+		</section>
+	</div>
 }

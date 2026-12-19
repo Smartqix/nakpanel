@@ -156,7 +156,8 @@ func (s *Server) handleStatisticsSettings(w http.ResponseWriter, r *http.Request
 		s.statisticsError(w, r, err)
 		return
 	}
-	data, err := s.loadDashboard(r.Context(), actor)
+	_, keepShell := workspaceFragmentTarget(r)
+	data, err := s.loadDashboardSections(r.Context(), actor, workspaceSections(r, "tools-settings", "", 0, !keepShell))
 	if err != nil {
 		http.Error(w, "Could not load settings", 500)
 		return

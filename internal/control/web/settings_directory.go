@@ -1,0 +1,74 @@
+package web
+
+import "strings"
+
+type settingsTool struct {
+	Name, Description, URL, Keywords string
+}
+type settingsGroup struct {
+	Name, Icon string
+	Tools      []settingsTool
+}
+
+// Keep labels, destinations and search aliases together. A directory entry
+// always has a destination, including tasks managed under a subscription.
+func settingsGroups(actions DashboardActions) []settingsGroup {
+	server := settingsGroup{"Server", "server", []settingsTool{
+		{"Server overview", "Host identity, date and time, CPU and memory", "/tools-settings/server", "hostname ntp timezone clock resource monitoring disk load"},
+		{"Managed services", "Check, restart or stop a service", "/tools-settings/services", "systemd reload start service management fpm"},
+		{"Server components", "Check dependencies and resolve missing tools", "/tools-settings/components", "health repair phpmyadmin composer wp-cli goaccess"},
+		{"System updates", "Review packages and simulate updates", "/tools-settings/updates", "apt patch install security"},
+		{"Server logs", "Inspect recent system and service events", "/tools-settings/logs", "diagnostics journal"},
+		{"Host operations", "Reboot or shut down this server", "/tools-settings/operations", "power restart shutdown"},
+	}}
+	web := settingsGroup{"Web & DNS", "globe", []settingsTool{
+		{"DNS settings", "Record templates, nameservers and zone changes", "/tools-settings/dns", "bind soa axfr sync transfer"},
+		{"PHP runtimes", "Compare PHP versions and extensions", "/tools-settings/php", "inventory fpm cli opcache"},
+		{"Web server", "Inspect nginx in Managed services", "/tools-settings/services#service-web", "http hosting"},
+		{"Web statistics", "Report schedule, retention and visitor privacy", "/tools-settings/web-statistics", "analytics goaccess"},
+		{"Website applications", "Choose a website to manage its apps", "/sites", "php laravel wordpress git deployments workers"},
+		{"Scheduled tasks", "Choose a subscription to manage its tasks", "/subscriptions", "cron timers jobs"},
+	}}
+	security := settingsGroup{"Security", "shield", []settingsTool{
+		{"Firewall & bans", "Review firewall rules and blocked addresses", "/tools-settings/security#firewall", "nftables fail2ban unban access"},
+		{"SSH access", "Inspect the SSH port and login policy", "/tools-settings/security#ssh", "terminal shell sftp root"},
+		{"SSL/TLS certificates", "Review certificates and renewals", "/certificates", "ssl tls acme https"},
+		{"Two-factor authentication", "Protect your administrator account", "/account/2fa", "2fa totp authenticator recovery codes"},
+	}}
+	mail := settingsGroup{"Mail & databases", "mail", []settingsTool{
+		{"Mail server settings", "Delivery, SMTP relay and queue alerts", "/tools-settings/mail-server", "stalwart smarthost limits"},
+		{"Mail queue & logs", "Inspect queued mail and delivery events", "/tools-settings/mail", "messages deferred retry journal"},
+		{"Domain mail", "Manage mailboxes, aliases and forwarding", "/mail", "tenant autoresponders webmail"},
+	}}
+	if actions.CanUsePhase6 {
+		mail.Tools = append(mail.Tools, settingsTool{"MariaDB administration", "Check databases and manage user access", "/tools-settings/databases", "mysql passwords roles database server"})
+	}
+	recovery := settingsGroup{"Recovery & activity", "archive", []settingsTool{
+		{"Server backups & recovery", "Schedule encrypted copies of the whole server", "/tools-settings/backups", "disaster recovery restore sftp s3 archive storage"},
+		{"Website backups & restore", "Download or restore a website recovery point", "/backups", "archives retention files"},
+		{"Background tasks", "Track queued and running work", "/activity?tab=tasks", "jobs reconciliation repair drift"},
+		{"Audit history", "Review completed tasks and account events", "/activity?tab=history", "audit log security activity"},
+	}}
+	provider := settingsGroup{"Provider settings", "layers", nil}
+	if actions.CanManageQuotas {
+		provider.Tools = append(provider.Tools, settingsTool{"Capacity & overselling", "Set disk and Valkey limits for subscriptions", "/tools-settings/capacity", "resources allocation quotas policy warn cap"})
+	}
+	provider.Tools = append(provider.Tools,
+		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions"},
+		settingsTool{"Resellers", "Review delegated access and allocations", "/resellers", "providers"},
+		settingsTool{"Valkey cache", "Choose a subscription to manage its cache", "/subscriptions", "redis memory"},
+	)
+	return []settingsGroup{server, web, security, mail, recovery, provider}
+}
+
+func settingsFocusTrail(focus string) string {
+	for _, group := range settingsGroups(DashboardActions{CanManageQuotas: true, CanUsePhase6: true}) {
+		for _, tool := range group.Tools {
+			path, _, _ := strings.Cut(tool.URL, "#")
+			if path == "/tools-settings/"+focus {
+				return group.Name
+			}
+		}
+	}
+	return "Tools & Settings"
+}

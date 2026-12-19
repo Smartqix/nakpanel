@@ -4,7 +4,7 @@ module.exports = function checkFormLayout() {
   const problems = [];
   let fields = 0;
   let rows = 0;
-  const grids = [...document.querySelectorAll('.np-plan-general-grid, .np-plan-field-grid, .np-settings-fields')]
+  const grids = [...document.querySelectorAll('.np-plan-general-grid, .np-plan-field-grid, .np-settings-fields, .np-mail-config .np-data-fields, .np-capacity-form > div, .np-dns-settings-fields')]
     .filter(grid => grid.getClientRects().length);
   for (const grid of grids) {
     const groups = [];

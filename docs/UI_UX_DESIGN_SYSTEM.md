@@ -145,6 +145,14 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
 
 ---
 
+### 4.1 Tools & Settings
+
+The administrator directory at `/tools-settings` groups destinations by task. Keep the label, description, search terms and destination together in `settings_directory.go`. Gate entries with the same capabilities as their pages. The `#find=` fragment restores the filter when navigating back. Subscription and website tools link to the appropriate chooser.
+
+Each inner route renders only its own panel inside the shared subpage bar. Use `/tools-settings/components` for dependency checks, `/tools-settings/capacity` for the single allocation policy form and plan defaults, and `/tools-settings/mail-server` for delivery configuration. The queue and delivery logs stay under `/tools-settings/mail`. Keep protected actions scoped to a named target and preserve authorization, confirmation and error feedback.
+
+The named `settings` container stacks service rows and tables when the sidebar leaves 740px or less for content. Check keyboard focus, dismissals and touch controls in both themes, including the tablet width immediately above the mobile shell breakpoint.
+
 ## 5. Theme Persistence & FOUC Contract
 
 - Every HTML document includes `<meta name="color-scheme" content="light dark">` followed immediately by `<script src="/assets/shell-init.js"></script>`.

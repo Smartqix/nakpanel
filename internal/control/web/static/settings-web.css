@@ -1,0 +1,167 @@
+@layer features {
+  .np-report-policy > *,
+  .np-dns-policy-block,
+  .np-dns-settings-workspace :is(.np-dns-sync-toolbar, .np-dns-preview, .np-table-wrap, .np-dns-commandbar) {
+    background: var(--np-surface);
+    border: 1px solid var(--np-border);
+    border-radius: var(--np-radius-md);
+    min-width: 0;
+  }
+
+  .np-php-runtime-workspace h2, .np-dns-settings-workspace h2, .np-report-policy h2 {
+    color: var(--np-ink);
+    font-size: var(--np-text-section);
+    font-weight: 600;
+    margin: 0 0 8px;
+  }
+
+  /* Keep every version and its health visible while the checks are folded. */
+  .np-php-runtime-list { gap: 8px; }
+  .np-php-runtime > summary {
+    align-items: center;
+    color: var(--np-muted);
+    cursor: pointer;
+    display: grid;
+    font-size: var(--np-text-secondary);
+    gap: 8px 16px;
+    grid-template-columns: 1.1fr 1fr 1fr auto 18px;
+    list-style: none;
+    padding: 16px;
+  }
+  .np-php-runtime > summary::-webkit-details-marker { display: none; }
+  .np-php-runtime > summary:hover, .np-php-runtime[open] > summary { background: var(--np-surface-2); }
+  .np-php-runtime-list .np-php-runtime > summary:focus-visible { outline: 2px solid var(--np-primary-ink); outline-offset: -3px; }
+  .np-php-runtime > summary > svg { color: var(--np-primary-ink); }
+  .np-php-runtime[open] > summary > svg { transform: rotate(180deg); }
+  .np-php-runtime-title strong { color: var(--np-ink); font-size: var(--np-text-body); }
+  .np-runtime-support, .np-runtime-purpose { color: var(--np-muted); }
+  .np-php-runtime .np-runtime-purpose { margin: 14px 16px 0; }
+  .np-php-runtime-workspace .np-php-tool-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .np-php-runtime .np-php-extension-missing, .np-php-runtime .np-php-extension-baseline {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .np-php-runtime .np-php-extension-missing .np-pill,
+  .np-php-runtime .np-tag,
+  .np-php-runtime-workspace .np-php-tool-summary dd { white-space: normal; overflow-wrap: anywhere; }
+
+  .np-report-policy {
+    align-items: start;
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  }
+  .np-report-policy > *, .np-dns-policy-block { padding: 20px; }
+  .np-report-policy .np-statistics-settings { gap: 16px; max-width: none; }
+  .np-report-policy .np-statistics-settings fieldset { border: 0; gap: 8px; padding: 4px 0 0; }
+  .np-report-policy .np-statistics-fields { gap: 12px; }
+  .np-report-policy p { color: var(--np-muted); margin: 0; }
+  .np-report-policy section dl { margin: 0; }
+  .np-report-policy section dl > div {
+    border-top: 1px solid var(--np-border-soft);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    justify-content: space-between;
+    padding: 12px 0;
+  }
+  .np-report-policy section dt { color: var(--np-muted); }
+  .np-report-policy section dd { font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+  .np-report-policy button, .np-dns-apply-copy button {
+    align-items: center;
+    display: inline-flex;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .np-dns-settings-tabs {
+    display: flex;
+    margin: 0;
+    overflow-x: auto;
+    padding: 0;
+    scrollbar-width: thin;
+  }
+  .np-dns-settings-tabs a { border-bottom-width: 3px; min-height: 44px; white-space: nowrap; }
+  .np-dns-settings-workspace .np-dns-settings-tabs a:focus-visible { outline-offset: -3px; }
+  .np-dns-settings-workspace .np-dns-template-section { border: 0; padding: 16px 0 0; }
+  .np-dns-settings-workspace .np-dns-template-head { align-items: center; flex-flow: row wrap; gap: 8px; }
+  .np-dns-settings-workspace .np-dns-template-head > div { flex: 1 1 220px; }
+  .np-dns-settings-workspace .np-dns-template-head h2 { margin: 0; }
+  .np-dns-settings-workspace .np-dns-commandbar { padding: 10px; }
+  .np-dns-settings-workspace .np-dns-command-search { border-color: var(--np-border-control); margin: 0; }
+  .np-dns-settings-workspace .np-dns-command-search input {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+  .np-dns-command-search:focus-within { box-shadow: var(--np-focus); border-color: var(--np-primary); }
+  .np-dns-settings-workspace .np-dns-preview .np-table-wrap { border: 0; }
+  .np-dns-policy-block + .np-dns-policy-block { margin-top: 16px; }
+  .np-dns-policy-block .np-dns-settings-form { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .np-dns-policy-block .np-dns-settings-form > .np-dns-settings-fields { padding: 0; }
+  .np-dns-policy-block .np-dns-settings-fields > label { align-content: end; }
+  .np-dns-policy-block .np-dns-advanced-group { margin: 0; }
+  .np-dns-policy-block .np-dns-policy-actions > span,
+  .np-dns-policy-block .np-dns-advanced-group small { font-size: var(--np-text-secondary); }
+  .np-dns-policy-block .np-dns-policy-actions { flex-wrap: wrap; }
+  .np-dns-settings-workspace .np-dns-sync-toolbar { gap: 8px 16px; }
+  .np-dns-settings-workspace .np-dns-preview { padding: 16px; }
+  .np-dns-settings-workspace .np-dns-apply-panel {
+    align-items: end;
+    background: var(--np-surface);
+    flex-wrap: wrap;
+    gap: 14px;
+    position: static;
+  }
+  .np-dns-apply-panel .np-dns-apply-copy button { justify-self: start; margin-top: 6px; }
+  .np-dns-settings-workspace .np-dns-apply-panel > [role="alert"] { flex-basis: 100%; }
+  .np-dns-settings-workspace :is(.np-dns-impact-summary, .np-dns-policy-summary) > div { min-width: 0; overflow-wrap: anywhere; }
+  .np-dns-settings-workspace .np-dns-impact-summary > div { background: var(--np-surface-2); padding: 10px; }
+  .np-dns-settings-workspace .np-dns-impact-summary dt { text-transform: none; }
+  .np-dns-settings-workspace :is(input:not([type=checkbox]), select, textarea),
+  .np-report-policy :is(input:not([type=checkbox]), select) { width: 100%; min-width: 0; }
+  .np-dns-settings-workspace .np-dns-commandbar > select { width: auto; }
+
+  @media (max-width: 1040px) {
+    .np-report-policy { grid-template-columns: minmax(0, 1fr); }
+    .np-dns-settings-workspace .np-dns-impact-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .np-php-runtime > summary { grid-template-columns: minmax(0, 1fr) auto 18px; gap: 6px 10px; }
+    .np-php-runtime > summary > .np-status-pill { grid-area: 1 / 2; justify-self: end; }
+    .np-php-runtime > summary > svg { grid-area: 1 / 3; }
+    .np-php-runtime > summary > span:nth-child(3) { grid-area: 2 / 2 / 3 / -1; justify-self: end; }
+  }
+  @media (max-width: 760px) {
+    .np-php-runtime > summary { padding: 12px; }
+    .np-php-runtime .np-php-extension-summary { padding: 12px; }
+    .np-php-runtime .np-tag-disclosure-trigger { min-height: 44px; }
+    .np-php-runtime-workspace .np-php-tool-summary > div { padding: 12px; }
+    .np-php-runtime-workspace .np-php-tool-summary > div + div { border-top: 0; border-left: 1px solid var(--np-border-soft); }
+    .np-report-policy > *, .np-dns-policy-block, .np-dns-settings-workspace .np-dns-preview { padding: 14px; }
+    .np-report-policy .np-statistics-settings > button { width: 100%; }
+    .np-dns-settings-tabs a { padding: 10px 8px; }
+    .np-dns-settings-tabs a > svg { display: none; }
+    .np-dns-settings-workspace .np-dns-commandbar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto 44px;
+      padding: 8px;
+    }
+    .np-dns-settings-workspace .np-dns-commandbar > a { grid-area: 1 / 2; }
+    .np-dns-settings-workspace .np-dns-commandbar > .np-dns-action-menu { grid-area: 1 / 3; }
+    .np-dns-settings-workspace .np-dns-commandbar > .np-dns-command-search { grid-area: 2 / 1; min-width: 0; }
+    .np-dns-settings-workspace .np-dns-commandbar > select { grid-area: 2 / 2 / 3 / -1; width: 100%; }
+    .np-dns-settings-workspace .np-dns-commandbar > :is(a,button) { padding-inline: 8px; white-space: normal; }
+    .np-dns-settings-workspace .np-dns-commandbar > :is(a,button) > svg { display: none; }
+    .np-dns-settings-workspace .np-dns-template-head > button { width: auto; }
+    .np-dns-settings-workspace .np-dns-impact-summary > div { padding: 8px; }
+    .np-dns-settings-workspace .np-dns-apply-panel { align-items: stretch; }
+    .np-dns-settings-workspace .np-dns-apply-copy button { width: 100%; }
+    .np-dns-settings-workspace .np-dns-apply-panel label code { white-space: normal; }
+    .np-dns-settings-workspace .np-dns-action-menu a { min-height: 44px; }
+  }
+  @media (max-width: 370px) {
+    .np-dns-settings-workspace .np-dns-impact-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .np-php-runtime > summary > span:nth-child(3) { grid-area: 3 / 1 / 4 / -1; justify-self: start; }
+    .np-php-runtime > summary > .np-runtime-support { grid-area: 2 / 1 / 3 / -1; }
+  }
+}
