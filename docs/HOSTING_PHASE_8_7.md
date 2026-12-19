@@ -193,9 +193,27 @@ Supply `NAKPANEL_REMOVAL_TEST_DSN` for a disposable local PostgreSQL database us
 go test -count=1 -run '^(TestSiteAPI|TestSiteStatus|TestSiteWebhook)' ./internal/control/http ./internal/control/workspace ./internal/control/sitehook
 ```
 
-
-For an authorized disposable Ubuntu 26.04 qualification guest after the phase30 and phase34 fixtures, run the following as root inside the guest. Provide an existing private administrator curl cookie jar. The verifier restarts the panel twice using a temporary systemd drop-in and a reserved `.invalid` receiver. It checks rejection, retry and pause behavior. Successful signed delivery is tested in memory above.
+The receiver test exercises real HTTPS on loopback with an ephemeral CA. It checks invalid signatures, stale timestamps, wrong sites, excess data, deliberate failure and successful retry.
 
 ```sh
-python3 deploy/multipass/site-api-guest-verify.py --disposable-guest < /path/to/private-admin.cookies
+python3 -B deploy/multipass/site_api_guest_verify_test.py
 ```
+
+## Disposable Ubuntu guest check
+
+Run only on an authorized, idle Ubuntu 26.04 qualification guest after phase30 and phase34. The verifier restarts the panel twice. **The panel is reachable only inside its private network namespace for about two to four minutes.** Keep the guest agent and PostgreSQL on their normal Unix sockets. Use the default bootstrap certificate at `/var/lib/nakpanel/tls/panel.crt` and port 7443. An installed site webhook configuration blocks the check.
+
+From the host in GNU Bash 5+, point the two variables at the qualification run’s private environment file and an existing private admin curl cookie jar. The command uses the local verifier source. The cookie travels only over stdin.
+
+```bash
+set -euo pipefail
+source "$RUN_ENV"
+source deploy/multipass/common.sh
+assert_current_vm_identity </dev/null
+multipass exec "$NAKPANEL_MULTIPASS_VM" -- sudo -n timeout 420s python3 -I -c \
+  "$(cat deploy/multipass/site-api-guest-verify.py)" --disposable-guest < "$ADMIN_COOKIES"
+```
+
+The verifier uses the phase30 classic site for read and backup rejection checks and the latest phase34 client site for delivery. A temporary systemd drop-in isolates the panel, mounts a service-only hosts file and sets a temporary CA. The receiver address is assigned only to loopback after the verifier confirms namespace isolation. No public receiver, DNS setup, guest-wide CA installation or production exceptions are needed. The receiver verifies the original bytes, timestamp, delivery ID, site and allowed fields. It responds 503 once and 204 on the retry. The verifier checks both receipts, pauses the binding, verifies new audit rows and restores the service.
+
+If the verifier is forcibly killed during isolation, inspect the owned guest and remove only its temporary `/run/systemd/system/nakpanel.service.d/90-site-api-guest.conf` drop-in. Run `systemctl daemon-reload` and `systemctl restart nakpanel.service`, then verify panel health. Restrict any cleanup of private fixture files under `/run/site-api-*` to this run.
