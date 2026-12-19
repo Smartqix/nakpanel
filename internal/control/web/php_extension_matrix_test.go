@@ -35,3 +35,17 @@ func TestExtensionComparisonAndRepairScope(t *testing.T) {
 		t.Fatal("unqualified candidate was recommended")
 	}
 }
+
+func TestFPMOnlyFailureIsVisibleInSharedExtensionSummary(t *testing.T) {
+	rt := types.PHPRuntimeCapability{Version: "8.6", CLIAvailable: true, Extensions: types.HostingPHPExtensions(), FPMAvailable: true, FPMExtensions: []string{"curl"}, MissingFPMExtensions: []string{"intl"}}
+	var body bytes.Buffer
+	if err := phpExtensionSummary(rt).Render(t.Context(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body.String(), "FPM missing intl") || strings.Contains(body.String(), "0 missing required") || apcuAction(rt) != "" {
+		t.Fatal(body.String())
+	}
+	if !slices.Equal(phpExtensionRepairPackages(rt), []string{"php8.6-intl"}) {
+		t.Fatal("missing FPM package guidance")
+	}
+}

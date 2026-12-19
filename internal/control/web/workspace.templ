@@ -1468,14 +1468,14 @@ templ phpDeploymentDetail(deployment types.PHPDeployment, workspace controlphpap
 templ phpExtensionSummary(runtime types.PHPRuntimeCapability) {
 	<div class="np-php-extension-summary">
 		<div class="np-php-extension-baseline">
-			<strong>Loaded extension baseline</strong>
+			<strong>Loaded CLI extensions</strong>
 			@tagDisclosure(phpExtensionCountLabel(runtime.Extensions), runtime.Extensions)
 		</div>
 		<div class="np-php-extension-missing">
-			if len(runtime.MissingExtensions) == 0 {
+			if runtime.Ready && len(runtime.MissingExtensions)+len(runtime.MissingFPMExtensions)==0 {
 				<span class="np-pill np-pill-ok">@icon("shield-check")<span>0 missing required extensions</span></span>
 			} else {
-				<span class="np-pill np-pill-fail">@icon("triangle-alert")<span>Missing required: { phpMissingExtensionList(runtime.MissingExtensions) }</span></span>
+				<span class="np-pill np-pill-fail">@icon("triangle-alert")<span>{ phpExtensionIssue(runtime) }</span></span>
 			}
 		</div>
 	</div>

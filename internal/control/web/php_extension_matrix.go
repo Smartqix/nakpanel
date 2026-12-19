@@ -112,3 +112,17 @@ func apcuButton(action, version string) string {
 	}
 	return "Disable APCu for PHP " + version
 }
+
+func phpExtensionIssue(runtime types.PHPRuntimeCapability) string {
+	var issues []string
+	if runtime.CLIAvailable && len(runtime.Extensions) > 0 && len(runtime.MissingExtensions) > 0 {
+		issues = append(issues, "CLI missing "+phpMissingExtensionList(runtime.MissingExtensions))
+	}
+	if len(runtime.MissingFPMExtensions) > 0 {
+		issues = append(issues, "FPM missing "+phpMissingExtensionList(runtime.MissingFPMExtensions))
+	}
+	if len(issues) == 0 {
+		return "Review runtime checks"
+	}
+	return strings.Join(issues, " · ")
+}
