@@ -47,7 +47,9 @@ func TestNativeBootstrapRequiresBoundedSamePeerAgentReadiness(t *testing.T) {
 set -eu
 [[ "$1" == -u && "$2" == nakpanel ]] || { echo wrong-peer >> "$STATE/trace"; exit 91; }
 if [[ " $* " == *' agent ping '* ]]; then
-  n=$(<"$STATE/pings"); n=$((n+1)); echo "$n" > "$STATE/pings"
+  n=$(<"$STATE/pings"); n=$((n+1))
+  echo "$n" > "$STATE/pings.next"
+  mv "$STATE/pings.next" "$STATE/pings"
   echo ping >> "$STATE/trace"
   case "$MODE" in
     ready) ;;
@@ -80,6 +82,9 @@ set -eu
 [[ "$1" == --kill-after=1s && "$2" == 5s ]] || { echo invalid-timeout >> "$STATE/trace"; exit 94; }
 shift 2
 echo bounded-call >> "$STATE/trace"
+# Only the hung fixture needs a simulated deadline. A 50 ms timer can
+# otherwise kill the stub during startup on a busy CI runner.
+if [[ "$MODE" != hung ]]; then exec "$@"; fi
 exec "$PYTHON" - "$@" <<'PY'
 import os,signal,subprocess,sys
 p=subprocess.Popen(sys.argv[1:],start_new_session=True)
@@ -112,7 +117,7 @@ ensure_admin(){ echo secured > "$STATE/admin"; echo admin-secured >> "$STATE/tra
 nakpanel_write_platform_state(){ echo "$1" > "$STATE/pending"; echo marker-cleared >> "$STATE/trace"; }
 clear_native_admin_intent(){ rm "$STATE/intent"; }
 ` + extract("wait_for_agent_ready") + "\n" + extract("bootstrap_native_plans") + "\nbootstrap_native_plans\n"
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			command := exec.CommandContext(ctx, "bash", "-c", program)
 			command.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "STATE="+dir, "MODE="+mode, "PYTHON="+python)
@@ -143,7 +148,7 @@ clear_native_admin_intent(){ rm "$STATE/intent"; }
 				t.Fatalf("unready agent changed pending/admin/bootstrap state: %v %s %s", runErr, trace, output)
 			}
 			pings, err := strconv.Atoi(strings.TrimSpace(read("pings")))
-			if err != nil || pings > 30 || (mode == "failed-unit" && pings != 0) || (mode != "failed-unit" && pings == 0) || (strings.HasPrefix(mode, "delayed-") && pings < 3) {
+			if err != nil || pings > 15 || strings.Count(trace, "bounded-call\n") > 15 || (mode == "failed-unit" && pings != 0) || (mode != "failed-unit" && pings == 0) || (strings.HasPrefix(mode, "delayed-") && pings < 3) {
 				t.Fatalf("readiness skipped authentication or did not bound retries: mode=%s pings=%d %s", mode, pings, trace)
 			}
 		})
