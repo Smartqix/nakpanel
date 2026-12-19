@@ -17,21 +17,12 @@ import (
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
-const nativeRoot = "/var/lib/nakpanel-native"
-const nativeFlag = "/etc/nakpanel/native-apps.enabled"
+const nativeRoot = nativeapp.Root
+const nativeFlag = nativeapp.EnableMarker
 const nativeUnits = "/etc/systemd/system"
 
-type nativeRelease struct {
-	ID      int64
-	Runtime nativeapp.Runtime
-}
-type nativeState struct {
-	SiteID, Revision  int64
-	Domain            string
-	Owner             nativeapp.Identity
-	Current, Previous nativeRelease
-	Running           bool
-}
+type nativeRelease = nativeapp.Release
+type nativeState nativeapp.State
 
 func nativeStatePath(id int64) string { return fmt.Sprintf("%s/site-%d.json", nativeRoot, id) }
 func (s nativeState) base() string {
@@ -272,7 +263,8 @@ func disableNative(ctx context.Context, runner CommandRunner, id, subscriptionID
 		if err = os.Remove(state.base()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-	} else if state.Running {
+	} else if state.Running || state.RecoveryPending {
+		keep.RecoveryPending = false
 		keep.Revision = time.Now().UnixMicro()
 		return keep.save()
 	}

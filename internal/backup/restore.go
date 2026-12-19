@@ -49,6 +49,7 @@ type RestoreOptions struct {
 }
 
 type RestoreSummary struct {
+	NativePending    map[int64]int64 `json:"-"`
 	Manifest         Manifest        `json:"manifest"`
 	ExtractedEntries int             `json:"extracted_entries"`
 	MariaDBRestored  []string        `json:"mariadb_restored,omitempty"`
@@ -192,6 +193,8 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 		return summary, err
 	}
 
+	runtimeReady := nativePreflight(manifest)
+
 	// --- Stop the world (except the database engines) --------------------
 	if roundcubeFPMWasActive {
 		if err := runQuiet(ctx, "systemctl", "stop", "php"+target.InternalPHPVersion+"-fpm.service"); err != nil {
@@ -203,7 +206,16 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 		_ = runQuiet(ctx, "systemctl", "stop", unit)
 	}
 	for _, unit := range enumerateInstanceUnits() {
+		if strings.HasPrefix(unit, "nakpanel-native-") {
+			if err := stopTargetNative(ctx, unit); err != nil {
+				return summary, err
+			}
+			continue
+		}
 		_ = runQuiet(ctx, "systemctl", "stop", unit)
+	}
+	if err := quarantineNativeTarget(opts); err != nil {
+		return summary, err
 	}
 
 	workDir, err := os.MkdirTemp("/var/lib/nakpanel", ".restore-")
@@ -309,6 +321,18 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 				copyHeader.Size = int64(len(nativeEnv))
 				header = &copyHeader
 				content = bytes.NewReader(nativeEnv)
+			}
+			content, selection, err := prepareNativeEntry(header, content, runtimeReady)
+			if err != nil {
+				return summary, err
+			}
+			if selection != nil && selection.RecoveryPending {
+				if summary.NativePending == nil {
+					summary.NativePending = make(map[int64]int64)
+				}
+				summary.NativePending[selection.SiteID] = selection.Revision
+			} else if selection != nil {
+				opts.log("native site %d remains stopped. Verify host opt-in and runtime before starting", selection.SiteID)
 			}
 			if err := extractTreeEntry(header, content); err != nil {
 				return summary, err
@@ -884,6 +908,8 @@ func enumerateInstanceUnits() []string {
 
 func instanceUnitPatterns() []string {
 	return []string{
+		nativeUnitDir + "nakpanel-native-*.socket",
+		nativeUnitDir + "nakpanel-native-*.service",
 		"/etc/systemd/system/nakpanel-php-fpm@*.service",
 		"/etc/systemd/system/nakpanel-php-worker@*.service",
 		"/etc/systemd/system/nakpanel-php-app-*.slice",
@@ -893,6 +919,9 @@ func instanceUnitPatterns() []string {
 }
 
 func shouldStartRestoredInstanceUnit(unit string) bool {
+	if strings.HasPrefix(unit, "nakpanel-native-") {
+		return false
+	}
 	if strings.HasPrefix(unit, "nakpanel-php-fpm@") || strings.HasPrefix(unit, "nakpanel-php-worker@") || strings.HasPrefix(unit, "nakpanel-php-app-") {
 		// The application reconciliation sweep restores only desired-active PHP
 		// runtimes and workers after the control plane has recovered its intent.
@@ -926,7 +955,7 @@ func IsDatabaseManagerLocalPath(path string) bool {
 // The installer-owned platform identity is never restored, including legacy mode.
 func preserveTargetNativeEntry(name string, mode RestoreMode) bool {
 	path := filepath.Clean("/" + strings.TrimPrefix(name, TreePrefix))
-	if path == "/etc/nakpanel/platform.json" || IsDatabaseManagerLocalPath(path) {
+	if nativeTargetOnly(path) || path == "/etc/nakpanel/platform.json" || IsDatabaseManagerLocalPath(path) {
 		return true
 	}
 	if mode != RestoreForwardMigration {

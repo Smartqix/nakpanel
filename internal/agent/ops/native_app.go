@@ -21,6 +21,23 @@ func (s nativeState) status(enabled bool) types.NativeStatus {
 	return types.NativeStatus{Enabled: enabled, Revision: s.Revision, Running: s.Running, ReleaseID: s.Current.ID, PreviousID: s.Previous.ID, Runtime: string(s.Current.Runtime)}
 }
 
+// A different generation, disabled vhost or intervening reconciliation must
+// never cause an automatic publication. An administrator can start it later.
+func (s nativeState) heldRouteMatches(plan SitePlan) bool {
+	link, err := os.Readlink(plan.NginxEnabled)
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(link) {
+		link = filepath.Join(filepath.Dir(plan.NginxEnabled), link)
+	}
+	if filepath.Clean(link) != plan.NginxConfig {
+		return false
+	}
+	data, err := os.ReadFile(plan.NginxConfig)
+	return err == nil && strings.Contains(string(data), "        "+nativeapp.HeldRoute(s.unit(s.Current.ID))+"\n")
+}
+
 func (s nativeState) change(c types.NativeCommand, rev int64) (nativeState, error) {
 	if c.Revision != s.Revision {
 		return s, nativeapp.ErrStale
@@ -47,6 +64,7 @@ func (s nativeState) change(c types.NativeCommand, rev int64) (nativeState, erro
 	default:
 		return s, errors.New("invalid native change")
 	}
+	s.RecoveryPending = false
 	s.Running = c.Action != "stop"
 	s.Revision = rev
 	return s, nil
@@ -133,6 +151,9 @@ func (p *SiteProvisioner) NativeApp(ctx context.Context, r types.NativeRequest) 
 	if current.SiteID != 0 && current.Owner.SubscriptionID != a.SubscriptionID {
 		return out, nativeapp.ErrScope
 	}
+	if r.Recovery && (c.Action != "start" || !current.RecoveryPending || current.Running || current.Revision != c.Revision) {
+		return out, nativeapp.ErrStale
+	}
 	out = current.status(enabled)
 	if c.Action == "status" {
 		if current.Running && enabled {
@@ -176,6 +197,9 @@ func (p *SiteProvisioner) NativeApp(ctx context.Context, r types.NativeRequest) 
 	if err = nativeFile(sitePlan.NginxConfig, 1<<20, 0); err != nil {
 		return out, err
 	}
+	if r.Recovery && !current.heldRouteMatches(sitePlan) {
+		return out, nativeapp.ErrStale
+	}
 	installed, cert, key, redirect, suspended, err := existingCertificateRuntime(sitePlan)
 	if err != nil {
 		return out, err
@@ -213,6 +237,13 @@ func (p *SiteProvisioner) NativeApp(ctx context.Context, r types.NativeRequest) 
 		err = errors.Join(err, restoreSnapshots(snapshots), p.reloader.ReloadService(recovery, "nginx"), current.prune(recovery, p.runner, current))
 	}()
 	if next.Running {
+		if r.Recovery {
+			// Restore the shared subscription limits before the first recovered process.
+			accountProvisioner := NewSubscriptionAccountProvisioner(SubscriptionAccountProvisionerOptions{})
+			if err = accountProvisioner.renderUserSlice(owner.UID, a.Policy.Resources); err != nil {
+				return out, err
+			}
+		}
 		if err = p.startNative(ctx, next, candidate, c.Source); err != nil {
 			return out, err
 		}

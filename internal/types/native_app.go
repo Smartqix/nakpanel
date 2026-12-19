@@ -33,8 +33,9 @@ func (c NativeCommand) Validate() error {
 }
 
 type NativeRequest struct {
-	Command NativeCommand
-	Account EnsureSubscriptionAccountReq
+	Recovery bool
+	Command  NativeCommand
+	Account  EnsureSubscriptionAccountReq
 }
 
 type NativeStatus struct {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/nakroteck/nakpanel/internal/control/phpapp"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -182,4 +183,10 @@ func (s *Service) RestoreMariaDBCredentials(ctx context.Context) (restored []str
 // RecordRestoreAudit writes the disaster-recovery completion audit event.
 func (s *Service) RecordRestoreAudit(ctx context.Context, metadata map[string]any) error {
 	return s.audit(ctx, "server.restore_completed", "server", 0, metadata)
+}
+
+func (s *Service) ResumeNativeApplication(ctx context.Context, siteID, revision int64) error {
+	m := phpapp.NativeManager{Store: phpapp.NewSQLStore(s.db, s.river, s.secrets), Agent: s.agent}
+	_, err := m.ResumeRestored(ctx, siteID, revision)
+	return err
 }

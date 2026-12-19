@@ -87,6 +87,7 @@ templ nativeApplication(item dashboard.Site, view WorkspaceView, status types.Na
 				@nativeAction(item.ID, view, status, "remove", "Remove application", "Delete both native releases and restore the classic website?")
 			</div>
 			if status.ReleaseID>0 {
+				<p class="np-form-help">Website backups save the classic site tree only. Full server backups include the native releases and their settings.</p>
 				<p class="np-form-help">Server log · <code>{ "nakpanel-native-"+formatJobID(item.SubscriptionID)+"-"+formatJobID(item.ID)+"-"+formatJobID(status.ReleaseID)+".service" }</code></p>
 			}
 		}

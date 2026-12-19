@@ -90,3 +90,30 @@ func TestNativeCommandBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeResumeRequiresSameEnabledGeneration(t *testing.T) {
+	dir := t.TempDir()
+	plan := SitePlan{NginxConfig: filepath.Join(dir, "available"), NginxEnabled: filepath.Join(dir, "enabled")}
+	s := nativeState{SiteID: 22, Owner: nativeapp.Identity{SubscriptionID: 11}, Current: nativeRelease{ID: 4, Runtime: nativeapp.Node}, RecoveryPending: true, Revision: 5}
+	if err := os.Symlink(plan.NginxConfig, plan.NginxEnabled); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"return 503;", nativeapp.HeldRoute("nakpanel-native-11-22-40"), nativeapp.HeldRoute("nakpanel-native-11-22-4")} {
+		if err := os.WriteFile(plan.NginxConfig, []byte("        "+route+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if s.heldRouteMatches(plan) != (route == nativeapp.HeldRoute("nakpanel-native-11-22-4")) {
+			t.Fatal(route)
+		}
+	}
+	if err := os.Remove(plan.NginxEnabled); err != nil {
+		t.Fatal(err)
+	}
+	if s.heldRouteMatches(plan) {
+		t.Fatal("disabled vhost would resume")
+	}
+	next, err := s.change(types.NativeCommand{Action: "start", Revision: 5}, 6)
+	if err != nil || !next.Running || next.RecoveryPending {
+		t.Fatalf("selection %+v, %v", next, err)
+	}
+}

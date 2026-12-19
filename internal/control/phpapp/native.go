@@ -23,6 +23,16 @@ func (m NativeManager) Run(ctx context.Context, actor auth.SessionUser, siteID i
 	if actor.Role != auth.RoleAdmin || actor.ID <= 0 || siteID <= 0 {
 		return out, ErrNotFound
 	}
+	return m.change(ctx, siteID, c, false)
+}
+
+// ResumeRestored is called by the operator recovery process. The restored
+// reservation and the agent's one-time recovery marker must both match.
+func (m NativeManager) ResumeRestored(ctx context.Context, siteID, revision int64) (types.NativeStatus, error) {
+	return m.change(ctx, siteID, types.NativeCommand{Action: "start", Revision: revision}, true)
+}
+
+func (m NativeManager) change(ctx context.Context, siteID int64, c types.NativeCommand, recovery bool) (out types.NativeStatus, err error) {
 	if err = c.Validate(); err != nil {
 		return out, err
 	}
@@ -51,10 +61,13 @@ func (m NativeManager) Run(ctx context.Context, actor auth.SessionUser, siteID i
 	}
 	a := types.EnsureSubscriptionAccountReq{Username: spec.Username, SubscriptionID: spec.SubscriptionID}
 	d := types.SubscriptionDomain{Domain: spec.Domain, SiteID: siteID, Policy: spec.Policy, CurrentPHPVersion: spec.PHPVersion, HostingMode: spec.HostingMode, State: record.siteStatus}
-	var reserved bool
-	err = tx.QueryRowContext(ctx, `SELECT a.home_path,a.desired_state,s.document_root,p.native_reserved FROM sites s JOIN subscription_system_accounts a ON a.subscription_id=s.subscription_id JOIN php_applications p ON p.site_id=s.id WHERE s.id=$1 AND s.subscription_id=$2 AND s.removal_state='none'`, siteID, a.SubscriptionID).Scan(&a.HomePath, &a.State, &d.DocumentRoot, &reserved)
+	var nativeRevision int64
+	err = tx.QueryRowContext(ctx, `SELECT a.home_path,a.desired_state,s.document_root,p.native_revision FROM sites s JOIN subscription_system_accounts a ON a.subscription_id=s.subscription_id JOIN php_applications p ON p.site_id=s.id WHERE s.id=$1 AND s.subscription_id=$2 AND s.removal_state='none'`, siteID, a.SubscriptionID).Scan(&a.HomePath, &a.State, &d.DocumentRoot, &nativeRevision)
 	if err != nil {
 		return out, err
+	}
+	if recovery && (nativeRevision <= 0 || nativeRevision != c.Revision) {
+		return out, ErrRevisionConflict
 	}
 	if requireActive(record) != nil {
 		d.State = "suspended"
@@ -67,14 +80,14 @@ func (m NativeManager) Run(ctx context.Context, actor auth.SessionUser, siteID i
 		return out, err
 	}
 	a.Domains = []types.SubscriptionDomain{d}
-	out, err = m.Agent.NativeApp(ctx, types.NativeRequest{Command: c, Account: a})
+	out, err = m.Agent.NativeApp(ctx, types.NativeRequest{Command: c, Account: a, Recovery: recovery})
 	if err != nil {
 		return out, err
 	}
-	out.Reserved = reserved
+	out.Reserved = nativeRevision > 0
 	if c.Action != "status" {
 		out.Reserved = out.ReleaseID > 0
-		if _, err = tx.ExecContext(ctx, `UPDATE php_applications SET native_reserved=$1 WHERE id=$2`, out.Reserved, spec.ApplicationID); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE php_applications SET native_revision=$1 WHERE id=$2`, out.Revision, spec.ApplicationID); err != nil {
 			return out, err
 		}
 	}
