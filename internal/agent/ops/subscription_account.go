@@ -557,6 +557,9 @@ func (p *SubscriptionAccountProvisioner) EnsureSubscriptionAccount(ctx context.C
 	if p.sites != nil {
 		var shutdownErr error
 		for _, domain := range req.Domains {
+			if err := p.checkNativePolicy(ctx, req, domain); err != nil {
+				shutdownErr = errors.Join(shutdownErr, fmt.Errorf("apply native hosting policy for %q: %w", domain.Domain, err))
+			}
 			if req.State != "suspended" && domain.State != "suspended" {
 				continue
 			}

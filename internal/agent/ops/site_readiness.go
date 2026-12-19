@@ -54,6 +54,13 @@ func (p *SiteProvisioner) InspectSiteReadiness(ctx context.Context, req types.In
 			ownName = ownName || name == req.Domain
 		}
 	}
+	if plan.native.SiteID != 0 {
+		add("managed_vhost", nginxOK && err == nil && filepath.Clean(link) == plan.NginxConfig && ownName && strings.Contains(nginx, "proxy_pass http://unix:"+plan.native.socket()+":;"))
+		add("isolated_runtime", plan.native.Running && nativeEnabled())
+		info, e := os.Lstat(plan.native.socket())
+		add("runtime_socket", e == nil && info.Mode()&os.ModeSocket != 0 && siteIdentityOwnedByAgent(info) && info.Mode().Perm() == 0660)
+		return result, nil
+	}
 	if req.Delivery.Mode != "" {
 		add("managed_vhost", nginxOK && err == nil && filepath.Clean(link) == plan.NginxConfig && ownName && strings.Contains(nginx, "# delivery "+req.Delivery.Mode+"\n") && !strings.Contains(nginx, "fastcgi_pass"))
 		add("no_php_runtime", noPHPRuntime(plan))

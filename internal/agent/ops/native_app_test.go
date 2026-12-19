@@ -1,0 +1,92 @@
+package ops
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/nakroteck/nakpanel/internal/nativeapp"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+func TestNativeSwitch(t *testing.T) {
+	s := nativeState{SiteID: 12, Domain: "app.example.test", Owner: nativeapp.Identity{SubscriptionID: 23}}
+	next := func(action, runtime string, rev int64) {
+		var err error
+		s, err = s.change(types.NativeCommand{Action: action, Runtime: runtime, Revision: s.Revision}, rev)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	next("deploy", "node", 1)
+	next("deploy", "python", 2)
+	if _, err := s.change(types.NativeCommand{Action: "rollback", Revision: 1}, 3); !errors.Is(err, nativeapp.ErrStale) {
+		t.Fatal(err)
+	}
+	next("rollback", "", 3)
+	if s.Current.ID != 1 || s.Previous.ID != 2 || !s.Running {
+		t.Fatal(s)
+	}
+	plan := SitePlan{native: s, Domain: s.Domain}
+	for _, conf := range []string{RenderNginxVHost(plan), RenderNginxRuntimeVHost(plan, "/cert", "/key", true), RenderNginxTLSVHost(plan, "/cert", "/key")} {
+		if strings.Contains(conf, "fastcgi_pass") || !strings.Contains(conf, "proxy_pass http://unix:/run/nakpanel-native/nakpanel-native-23-12-1.sock:;") || !strings.Contains(conf, "/.well-known/acme-challenge/") {
+			t.Error(conf)
+		}
+	}
+	next("stop", "", 4)
+	plan.native = s
+	if conf := RenderNginxVHost(plan); !strings.Contains(conf, "return 503;") || strings.Contains(conf, "proxy_pass") {
+		t.Error(conf)
+	}
+	next("start", "", 5)
+	next("remove", "", 6)
+	if s.SiteID != 0 {
+		t.Fatal(s)
+	}
+}
+
+func TestNativeRejectsLinksAndOversizedFiles(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "app.py")
+	link := filepath.Join(dir, "link")
+	if err := os.WriteFile(file, []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := nativeFile(file, 4, os.Getegid()); err != nil {
+		t.Fatal(err)
+	}
+	if err := nativeFile(file, 3, os.Getegid()); err == nil {
+		t.Fatal("oversized file accepted")
+	}
+	if err := os.Symlink(file, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := nativeFile(link, 4, os.Getegid()); err == nil {
+		t.Fatal("symlink accepted")
+	}
+	if err := os.Link(file, filepath.Join(dir, "second")); err != nil {
+		t.Fatal(err)
+	}
+	if err := nativeFile(file, 4, os.Getegid()); err == nil {
+		t.Fatal("hard link accepted")
+	}
+}
+
+func TestNativeCommandBoundaries(t *testing.T) {
+	for _, c := range []types.NativeCommand{
+		{Action: "deploy", Runtime: "php", Source: "a"},
+		{Action: "deploy", Runtime: "node", Source: "  "},
+		{Action: "deploy", Runtime: "python", Source: "abc\x00"},
+		{Action: "deploy", Runtime: "node", Source: strings.Repeat("a", types.MaxNativeSource+1)},
+		{Action: "rollback", Runtime: "node"},
+		{Action: "stop", Source: "oops"},
+		{Action: "start", Revision: -1},
+		{Action: "exec"},
+	} {
+		if err := c.Validate(); err == nil {
+			t.Fatalf("invalid %q accepted", c.Action)
+		}
+	}
+}

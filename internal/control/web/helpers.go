@@ -60,6 +60,8 @@ type WorkspaceView struct {
 	SiteAPI               map[string]bool
 	SiteWebhook           *sitehook.Settings
 	SiteWebhookError      bool
+	NativeApp             *types.NativeStatus
+	NativeUnavailable     bool
 	OneTimeSecret         templ.Component
 	DNSAnswers            []DNSAnswer
 	DNSReplication        string
@@ -897,7 +899,7 @@ func domainToolLabel(current string) string {
 	case "git":
 		return "Git"
 	case "applications":
-		return "PHP applications"
+		return "Applications"
 	case "wordpress":
 		return "WordPress"
 	case "staging":

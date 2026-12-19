@@ -840,7 +840,7 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 			} else if view.Tab == "git" {
 				@domainGit(item,subscription,data,view)
 			} else if view.Tab == "applications" {
-				@domainPHPApplication(item,subscription,data,view)
+				@domainApplications(item,subscription,data,view)
 			} else if view.Tab == "wordpress" {
 				if view.WordPress != nil {
 					@domainWordPress(item,subscription,*view.WordPress,view)
@@ -914,7 +914,7 @@ templ domainOverview(item dashboard.Site, subscription types.SubscriptionSummary
 		}
 		@domainToolGroup("Applications") {
 			@domainDeepTool(item.ID,"wordpress","package-open","WordPress Toolkit","Install, update and secure WordPress",view)
-			@domainDeepTool(item.ID,"applications","package-open","PHP applications","Classic PHP, managed releases and Laravel",view)
+			@domainDeepTool(item.ID,"applications","package-open","Applications","PHP, Laravel, Node.js and Python",view)
 			@domainDeepTool(item.ID,"staging","copy","Staging","Copy or promote with rollback",view)
 			@domainDeepTool(item.ID,"redis","database","Valkey cache","Disposable cache shared across this subscription",view)
 		}

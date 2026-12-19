@@ -349,6 +349,9 @@ func validateACMEIssueResult(result ACMEIssueResult, certPath, keyPath string) e
 }
 
 func RenderNginxTLSVHost(plan SitePlan, certPath, keyPath string) string {
+	if plan.native.SiteID > 0 {
+		return renderNativeVHost(plan, certPath, keyPath, false)
+	}
 	return fmt.Sprintf(`server {
     listen 80;
     listen [::]:80;

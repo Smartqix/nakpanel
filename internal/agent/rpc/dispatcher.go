@@ -1095,6 +1095,22 @@ func (d *Dispatcher) dispatchUnchecked(ctx context.Context, req types.Request) t
 			return errorResponse(req.ID, err.Error())
 		}
 		return okResponse(req.ID, result)
+	case types.OpNativeApp:
+		var payload types.NativeRequest
+		if err := decodeStrict(req.Data, &payload); err != nil {
+			return validationResponse(req.ID, err.Error())
+		}
+		apps, ok := d.siteProvisioner.(interface {
+			NativeApp(context.Context, types.NativeRequest) (types.NativeStatus, error)
+		})
+		if !ok || d.siteGuard == nil {
+			return errorResponse(req.ID, "native application service unavailable")
+		}
+		result, err := apps.NativeApp(ctx, payload)
+		if err != nil {
+			return errorResponse(req.ID, err.Error())
+		}
+		return okResponse(req.ID, result)
 	case types.OpDeployPHPRelease:
 		var payload types.DeployPHPReleaseReq
 		if err := decodeStrict(req.Data, &payload); err != nil {
