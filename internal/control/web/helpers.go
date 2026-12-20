@@ -59,6 +59,7 @@ type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPo
 type ServedCertificate struct{ Name, Result string }
 
 type WorkspaceView struct {
+	ShowHostingControls   bool
 	UsageHistory          []UsagePoint
 	UsageHistoryError     bool
 	Migration             MigrationPreview

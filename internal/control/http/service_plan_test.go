@@ -200,3 +200,33 @@ func TestParsedCustomEntitlementsTranslatesLegacyPHPAllowlist(t *testing.T) {
 		t.Fatalf("explicit empty PHP default was silently replaced: %#v", got)
 	}
 }
+
+func TestValkeyLimitUsesEditorUnitsAndUnlimited(t *testing.T) {
+	for _, tc := range []struct {
+		value, unit string
+		unlimited   bool
+		want        int
+		invalid     bool
+	}{
+		{"2", "GB", false, 2048, false},
+		{"256", "MB", false, 256, false},
+		{"", "", true, -1, false},
+		{"bad", "MB", false, 0, true},
+		{"2", "PB", false, 0, true},
+	} {
+		values := url.Values{"name": {"Team"}, "allow_valkey": {"true"}, "valkey_memory_mb": {tc.value}, "valkey_memory_mb_unit": {tc.unit}}
+		if tc.unlimited {
+			values.Set("valkey_memory_mb_unlimited", "true")
+		}
+		req := httptest.NewRequest("POST", "/plans", nil)
+		req.Form = values
+		plan, err := parsePlan(req)
+		if (err != nil) != tc.invalid {
+			t.Errorf("limit %+v, error %v", tc, err)
+			continue
+		}
+		if !tc.invalid && (plan.HostingPolicy.Valkey.MemoryMB != tc.want || plan.HostingPolicy.Resources.ValkeyMemoryMB != tc.want) {
+			t.Errorf("limit %+v, got service %d and resources %d", tc, plan.HostingPolicy.Valkey.MemoryMB, plan.HostingPolicy.Resources.ValkeyMemoryMB)
+		}
+	}
+}

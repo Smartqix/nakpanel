@@ -60,8 +60,8 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 	provider.Tools = append(provider.Tools,
 		settingsTool{"Website migration", "Review Plesk and cPanel inventory and stage website files", "/tools-settings/migration", "import migration compatibility transfer"},
 		settingsTool{"Extensions & API", "Review release channels, extensions and the provisioning API", "/tools-settings/extensions", "marketplace plugins whmcs billing monitor openapi rest channel update rollout publisher"},
-		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "postgresql node.js python wordpress multisite auto updates backups dnssec filtering WAF"},
-		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions"},
+		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "postgresql node.js python wordpress toolkit multisite auto updates backups dnssec ssl wildcard tls filtering WAF migrations staging mail valkey git managed php scheduled tasks"},
+		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions hosting plans add-on reseller"},
 		settingsTool{"Resellers", "Manage branding, delegated access and allocations", "/resellers", "providers sender address branding hostname accent reseller notification"},
 		settingsTool{"Valkey cache", "Choose a subscription to manage its cache", "/subscriptions", "redis memory"},
 	)
@@ -69,13 +69,17 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 }
 
 func settingsFocusTrail(focus string) string {
+	path := "/tools-settings/" + focus
+	trail := "Tools & Settings"
 	for _, group := range settingsGroups(DashboardActions{CanManageQuotas: true, CanUsePhase6: true}) {
 		for _, tool := range group.Tools {
-			path, _, _ := strings.Cut(tool.URL, "#")
-			if path == "/tools-settings/"+focus {
+			if tool.URL == path {
 				return group.Name
+			}
+			if trail == "Tools & Settings" && strings.HasPrefix(tool.URL, path+"#") {
+				trail = group.Name
 			}
 		}
 	}
-	return "Tools & Settings"
+	return trail
 }

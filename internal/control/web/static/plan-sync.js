@@ -4,6 +4,42 @@
     return value.lifecycle === "active" && value.enabled && !value.unlimited && Number(value.limit) === 0
       ? "WordPress Toolkit needs a positive installation limit or Unlimited." : "";
   }
+  // Advisory only. The server validates the submitted plan and the runtime.
+  function requirements(access, limits, filter) {
+    var messages = [];
+    if ((access.wordpress_auto_updates || access.wordpress_multisite) && (!access.wordpress_toolkit || !access.backups)) {
+      messages.push("Enable WordPress Toolkit and backups for automatic updates or network management.");
+    }
+    if (access.incremental_backups && !access.backups) messages.push("Enable backups for incremental recovery.");
+    if (access.postgresql && (!limits.max_databases || !limits.max_database_users)) {
+      messages.push("Set Databases and Database users above zero or Unlimited in Resources for PostgreSQL.");
+    }
+    if (access.nodejs || access.python) {
+      if (!access.hosting_enabled) messages.push("Enable web hosting for Node.js or Python.");
+      if (!limits.cpu_percent || (limits.memory_limit_mb !== -1 && !(limits.memory_limit_mb >= 64)) ||
+          (limits.max_tasks !== -1 && !(limits.max_tasks >= 8))) {
+        messages.push("In Resources, allow CPU, at least 64 MB of memory and 8 processes, or choose Unlimited.");
+      }
+    }
+    if (access.wildcard_tls && !access.tls) messages.push("Enable SSL/TLS certificates for wildcard certificates.");
+    if (access.dnssec && !access.dns) messages.push("Enable DNS zone management for DNSSEC signing.");
+    if (filter === "waf" && !access.waf) messages.push("Allow the ModSecurity firewall in Services or change the request filter in Advanced.");
+    return messages;
+  }
+  function readRequirements(form) {
+    var access = {}, limits = {};
+    form.querySelectorAll('input[type="checkbox"][name]').forEach(function (field) {
+      access[field.name.replace(/^allow_/, "")] = field.checked;
+    });
+    ["max_databases", "max_database_users", "cpu_percent", "memory_limit_mb", "max_tasks"].forEach(function (name) {
+      var field = form.elements.namedItem(name);
+      var unit = form.elements.namedItem(name + "_unit");
+      var scale = unit && {GB:1024, TB:1048576}[unit.value] || 1;
+      limits[name] = access[name + "_unlimited"] ? -1 : Number(field && field.value) * scale;
+    });
+    var filter = form.elements.namedItem("web_request_filter");
+    return requirements(access, limits, filter && filter.value);
+  }
   function summary(value) {
     var parts = [];
     [["synced", "updated"], ["pending", "applying"], ["failed", "failed"], ["excluded", "excluded"]].forEach(function (entry) {
@@ -17,12 +53,35 @@
   }
   function shouldPoll(value) { return value.state === "pending"; }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {wordPressError: wordPressError, summary: summary, stateLabel: stateLabel, shouldPoll: shouldPoll};
+    module.exports = {requirements: requirements, wordPressError: wordPressError, summary: summary, stateLabel: stateLabel, shouldPoll: shouldPoll};
   }
   if (typeof document === "undefined") return;
 
   var mounted = new WeakSet();
   function mount(scope) {
+    scope.querySelectorAll("[data-np-hosting-controls]").forEach(function (panel) {
+      if (mounted.has(panel)) return;
+      mounted.add(panel);
+      var label = panel.querySelector("[data-np-plan-search]");
+      var input = label.querySelector("input");
+      var rows = panel.querySelectorAll("[data-np-plan-name]");
+      var empty = panel.querySelector("[data-np-no-plans]");
+      function update() {
+        var query = input.value.trim().toLowerCase(), matches = 0;
+        rows.forEach(function (row) {
+          row.hidden = !row.dataset.npPlanName.toLowerCase().includes(query);
+          if (!row.hidden) matches++;
+        });
+        empty.hidden = matches > 0;
+      }
+      label.hidden = false;
+      input.addEventListener("input", update);
+      update();
+    });
+    scope.querySelectorAll(".np-plan-editor-tabs").forEach(function (tabs) {
+      var active = tabs.querySelector('[aria-current="page"]');
+      if (active) tabs.scrollLeft = active.offsetLeft - tabs.offsetLeft - 12;
+    });
     scope.querySelectorAll('[data-np-plan-editor][action="/plans"]').forEach(function (form) {
       if (mounted.has(form)) return; mounted.add(form);
       var field = form.querySelector('[name="max_wordpress_sites"]');
@@ -31,7 +90,30 @@
       var lifecycle = form.querySelector('[name="lifecycle_status"]');
       var hint = form.querySelector("[data-np-wordpress-plan-error]");
       if (!field || !permission || !unlimited || !lifecycle) return;
+      var guidance = form.querySelector("[data-np-plan-requirements]");
+      var previous = "";
       function validate() {
+        if (guidance) {
+          var messages = readRequirements(form);
+          var next = messages.join(" ");
+          if (next !== previous) {
+            previous = next;
+            guidance.hidden = !messages.length;
+            guidance.replaceChildren();
+            if (messages.length) {
+              var title = document.createElement("strong");
+              title.textContent = "Review service requirements";
+              guidance.appendChild(title);
+              var list = document.createElement("ul");
+              messages.forEach(function (message) {
+                var item = document.createElement("li");
+                item.textContent = message;
+                list.appendChild(item);
+              });
+              guidance.appendChild(list);
+            }
+          }
+        }
         var message = wordPressError({enabled: permission.checked, unlimited: unlimited.checked, limit: field.value, lifecycle: lifecycle.value});
         field.setCustomValidity(message);
         field.setAttribute("aria-invalid", message ? "true" : "false");

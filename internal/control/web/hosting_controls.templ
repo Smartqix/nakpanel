@@ -26,7 +26,7 @@ templ hostingAccess(enabled bool) {
 
 templ hostingControls(data dashboard.Data) {
  <div class="np-settings-focus-head">
- <div><h1 id="settings-focus-title">Hosting controls</h1><p>Review what each plan allows. Locked and custom subscriptions can differ from plan defaults.</p></div>
+ <div><h1 id="settings-focus-title">Hosting controls</h1><p>Compare plan permissions and open a group to edit its settings. Locked and custom subscriptions can differ.</p></div>
  <a class="np-primary-link" href="/service-plans/new">@icon("plus")<span>Create plan</span></a>
  </div>
  if data.PlanLoadError!="" {
@@ -34,30 +34,59 @@ templ hostingControls(data dashboard.Data) {
  } else if len(data.Plans)==0 {
  <p class="np-empty">Create a hosting plan to assign services.</p>
  } else {
- <section class="np-panel">
- <div class="np-table-wrap"><table class="np-table np-hosting-controls">
+ <section class="np-panel" data-np-hosting-controls>
+ <div class="np-hosting-toolbar">
+ <label hidden data-np-plan-search>Find a plan<input type="search" placeholder="Plan or provider" aria-controls="hosting-plan-list"/></label>
+ <nav class="np-row-actions" aria-label="Manage plans">
+ <a class="np-secondary-link" href="/service-plans">Service plans</a>
+ <a class="np-secondary-link" href="/service-plans?type=addon">Add-on plans</a>
+ <a class="np-secondary-link" href="/service-plans?type=reseller">Reseller plans</a>
+ </nav>
+ </div>
+ <div class="np-table-wrap"><table id="hosting-plan-list" class="np-table np-hosting-controls" aria-label="Hosting plan permissions">
  <thead><tr><th scope="col">Service plan</th><th scope="col">Applications</th><th scope="col">Data & recovery</th><th scope="col">Domain security</th><th scope="col">Request filter</th></tr></thead>
  <tbody>
  for _,plan:=range data.Plans {
  {{ policy := plan.HostingPolicy }}
- <tr>
- <td data-label="Service plan"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=services")}>{plan.Name}</a></td>
+ {{ access := policy.Permissions }}
+ {{ base := "/service-plans/"+formatPlanID(plan.ID) }}
+ <tr data-np-plan-name={plan.Name+" "+planProvider(plan,data.Resellers)}>
+ <td data-label="Service plan"><div class="np-hosting-identity">
+ <a href={templ.SafeURL(base+"?tab=services")}><strong>{plan.Name}</strong></a>
+ <span class="np-muted">{planProvider(plan,data.Resellers)}</span>
+ @statusPill(planLifecycleStatus(plan))
+ <a href={templ.SafeURL(base+"?tab=resources")}>Resources</a>
+ </div></td>
  <td data-label="Applications"><div class="np-hosting-grants">
- @planGrant("Node.js",policy.Permissions.NodeJS)
- @planGrant("Python",policy.Permissions.Python)
- @planGrant("WordPress updates",policy.Permissions.WordPressAutoUpdates)
- @planGrant("Multisite",policy.Permissions.WordPressMultisite)
+ @planGrant("Node.js",access.NodeJS)
+ @planGrant("Python",access.Python)
+ @planGrant("Managed PHP",access.ManagedPHPDeployments)
+ @planGrant("Git",access.Git)
+ @planGrant("WordPress Toolkit",access.WordPressToolkit)
+ @planGrant("WordPress updates",access.WordPressAutoUpdates)
+ @planGrant("Multisite",access.WordPressMultisite)
+ <a href={templ.SafeURL(base+"?tab=services#plan-applications")} aria-label={plan.Name+" application settings"}>Applications</a>
  </div></td>
  <td data-label="Data & recovery"><div class="np-hosting-grants">
- @planGrant("PostgreSQL",policy.Permissions.PostgreSQL)
- @planGrant("Incremental backups",policy.Permissions.IncrementalBackups)
+ @planGrant("PostgreSQL",access.PostgreSQL)
+ @planGrant("Valkey",access.Valkey)
+ @planGrant("Backups",access.Backups)
+ @planGrant("Incremental backups",access.IncrementalBackups)
+ @planGrant("Staging",access.Staging)
+ @planGrant("Mail",access.Mail)
+ @planGrant("Scheduled tasks",access.ScheduledTasks)
+ <a href={templ.SafeURL(base+"?tab=services#plan-recovery")} aria-label={plan.Name+" data and recovery settings"}>Data & recovery</a>
  </div></td>
  <td data-label="Domain security"><div class="np-hosting-grants">
- @planGrant("Wildcard TLS",policy.Permissions.WildcardTLS && policy.Permissions.TLS)
- <a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=defaults")}>@planGrant("DNSSEC",policy.DNS.DNSSEC && policy.DNS.Enabled && policy.Permissions.DNS)</a>
- @planGrant("Firewall",policy.Permissions.WAF)
+ @planGrant("DNS",access.DNS)
+ @planGrant("SSL/TLS",access.TLS)
+ @planGrant("Wildcard TLS",access.WildcardTLS && access.TLS)
+ @planGrant("DNSSEC",policy.DNS.DNSSEC && policy.DNS.Enabled && access.DNS)
+ @planGrant("Firewall",access.WAF)
+ <a href={templ.SafeURL(base+"?tab=services#plan-security")} aria-label={plan.Name+" domain security settings"}>Domain security</a>
+ <a href={templ.SafeURL(base+"?tab=defaults#plan-dnssec")} aria-label={plan.Name+" DNS defaults"}>DNS defaults</a>
  </div></td>
- <td data-label="Request filter"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=advanced")}>
+ <td data-label="Request filter"><a href={templ.SafeURL(base+"?tab=advanced#plan-filter")} aria-label={plan.Name+" request filter settings"}>
  switch policy.Web.RequestFilter {
  case "standard":
  Standard
@@ -71,6 +100,7 @@ templ hostingControls(data dashboard.Data) {
  </a></td></tr>
  }
  </tbody></table></div>
+ <p class="np-empty" hidden role="status" data-np-no-plans>No matching plans. Try a different name or provider.</p>
  </section>
  }
  <section class="np-panel" id="filter"><div class="np-card-body">
@@ -83,7 +113,7 @@ templ hostingControls(data dashboard.Data) {
  <h2>Service prerequisites</h2>
  <p>DNSSEC signing is enabled per primary zone in DNS settings. Wildcard certificates also require a site-specific DNS challenge key on the server. Review coverage in SSL/TLS before changing a plan.</p>
  <p>PostgreSQL needs a separate hosting cluster. Network management needs WordPress Toolkit and backups. Server operators enable native hosting before publishing apps. WordPress updates need a recovery point. Incremental backups require a separate provider repository.</p>
- <div class="np-row-actions"><a class="np-secondary-link" href="/tools-settings/components">Check components</a><a class="np-secondary-link" href="/tools-settings/backups">Manage backups</a><a class="np-secondary-link" href="/service-plans?type=reseller">Reseller plans</a></div>
+ <div class="np-row-actions"><a class="np-secondary-link" href="/tools-settings/components">Check components</a><a class="np-secondary-link" href="/tools-settings/backups">Manage backups</a><a class="np-secondary-link" href="/tools-settings/migration">Website migration</a></div>
  </div></section>
 }
 

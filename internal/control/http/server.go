@@ -1348,7 +1348,9 @@ func workspaceSections(r *http.Request, route, tab string, supportID int64, incl
 	sections := sectionsForRoute(route, tab, supportID, includeShell)
 	if route == "tools-settings" {
 		switch r.URL.Path {
-		case "/tools-settings", "/tools-settings/hosting-controls":
+		case "/tools-settings/hosting-controls":
+			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadResellers
+		case "/tools-settings":
 			sections |= dashboard.LoadPlansAndSettings
 		case "/tools-settings/capacity":
 			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadQuotas
@@ -4310,6 +4312,10 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 	case "secondary", "external":
 		dnsMode = "external"
 	}
+	valkeyMemory, err := parsePlanLimitDefault(r, "valkey_memory_mb", 0)
+	if err != nil {
+		return controlquota.Plan{}, err
+	}
 	plan.HostingPolicy = types.HostingPolicy{
 		SchemaVersion: 5,
 		Logs:          plan.Presets.Logs,
@@ -4318,7 +4324,7 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 			MaxDatabases: plan.MaxDatabases, MaxMailboxes: plan.MaxMailboxes,
 			MaxSFTPIdentities: plan.MaxFTPAccounts, MaxBackups: plan.MaxBackups,
 			BackupStorageMB: plan.BackupStorageMB, MaxFTPAccounts: plan.MaxFTPAccounts,
-			ValkeyMemoryMB: parseFormIntDefault(r, "valkey_memory_mb", 0),
+			ValkeyMemoryMB: valkeyMemory,
 		},
 		Permissions: types.HostingPermissionPolicy{
 			Hosting: plan.HostingEnabled, SSH: plan.AllowSSH, SFTP: parseFormBool(r, "allow_sftp"),
@@ -4375,7 +4381,7 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 		},
 		Backups: types.HostingBackupPolicy{Enabled: plan.AllowBackups, RetentionDays: plan.BackupRetentionDays, Schedule: strings.TrimSpace(r.Form.Get("backup_schedule"))},
 		Valkey: types.HostingValkeyPolicy{
-			Enabled: parseFormBool(r, "allow_valkey"), MemoryMB: parseFormIntDefault(r, "valkey_memory_mb", 0),
+			Enabled: parseFormBool(r, "allow_valkey"), MemoryMB: valkeyMemory,
 			MaxClients:         parseFormIntDefault(r, "valkey_max_clients", 64),
 			IdleTimeoutSeconds: parseFormIntDefault(r, "valkey_idle_timeout_seconds", 300),
 			EvictionPolicy:     formStringDefault(r, "valkey_eviction_policy", "allkeys-lru"), CPUPercent: parseFormIntDefault(r, "valkey_cpu_percent", 25),

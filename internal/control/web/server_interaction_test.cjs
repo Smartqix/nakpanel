@@ -232,21 +232,22 @@ test('update review lists every checked eligible package including filtered rows
   assert.doesNotMatch(review.textContent, /security-lib/);
 });
 
-test('security section links load the policy and move focus after navigation', () => {
+test('settings and plan section links focus the requested group after navigation', () => {
   const start = source.indexOf('    mountEach("[data-np-security-state]"');
   const end = source.indexOf('    bindSecurityControls(root);', start);
-  for (const hash of ['', '#firewall', '#ssh']) {
+  for (const hash of ['', '#firewall', '#ssh', '#malware', '#postgresql', '#incremental', '#filter', '#plan-security', '#plan-applications', '#plan-filter']) {
     const calls = [];
     const target = {
-      isConnected:true, focus:()=>calls.push('focus'), scrollIntoView:()=>calls.push('scroll')
+      isConnected:true, closest:()=>null, hasAttribute:()=>false, setAttribute:(k,v)=>calls.push([k,v]),
+      focus:()=>calls.push('focus'), scrollIntoView:()=>calls.push('scroll')
     };
-    const state = {closest:()=>({querySelector:selector=>selector===hash ? target : null})};
+    const state = {querySelector:selector=>selector===hash ? target : null};
     const context = vm.createContext({
       root:{}, mountEach:(_,root,init)=>init(state),
       loadServerSecurity:()=>calls.push('load'),
       window:{location:{hash}, requestAnimationFrame:cb=>cb()}
     });
     vm.runInContext(source.slice(start,end),context);
-    assert.deepEqual(calls,hash ? ['load','focus','scroll'] : ['load']);
+    assert.deepEqual(calls,hash ? ['load',['tabindex','-1'],'focus','scroll'] : ['load']);
   }
 });

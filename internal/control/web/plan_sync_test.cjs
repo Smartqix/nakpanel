@@ -32,3 +32,19 @@ test('sync row labels never claim a pending service is fully applied', () => {
   assert.equal(ui.stateLabel({state:'excluded',mode:'locked'}), 'Excluded (locked)');
   assert.equal(ui.stateLabel({state:'failed'}), 'Needs attention');
 });
+
+test('hosting requirements identify missing controls without changing the form', () => {
+  const a = {nodejs:true, postgresql:true, wordpress_multisite:true, incremental_backups:true, wildcard_tls:true,dnssec:true};
+  const limits = {cpu_percent:0, memory_limit_mb:63, max_tasks:7, max_database_users:0, max_databases:1};
+  const issues = ui.requirements(a,limits,'waf');
+  for (const text of ['Toolkit','incremental','PostgreSQL','CPU','hosting','SSL/TLS','DNSSEC','firewall']) {
+    assert.ok(issues.some(message => message.includes(text)), text);
+  }
+  assert.equal(limits.cpu_percent,0);
+  assert.equal(a.backups,undefined);
+  const ready = {...a,hosting_enabled:true,wordpress_toolkit:true,backups:true,tls:true,waf:true,dns:true};
+  for (const allowed of [1,-1]) {
+    assert.deepEqual(ui.requirements(ready,{...limits,cpu_percent:allowed,memory_limit_mb:allowed<0?-1:64,max_tasks:allowed<0?-1:8,max_database_users:allowed},'waf'),[]);
+  }
+  assert.deepEqual(ui.requirements({}, {}, 'strict'),[]);
+});

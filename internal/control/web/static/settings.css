@@ -1,4 +1,36 @@
 @layer features {
+  .np-hosting-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px;
+  }
+  .np-hosting-toolbar label { min-width: 0; width: min(100%, 320px); }
+  .np-hosting-controls [hidden], .np-hosting-toolbar [hidden], .np-plan-requirements[hidden] { display: none; }
+  .np-hosting-controls td { vertical-align: top; }
+  .np-hosting-identity { display: grid; justify-items: start; gap: 6px; overflow-wrap: anywhere; }
+  .np-hosting-controls td a { color: var(--np-primary-ink); font-weight: 600; }
+  .np-hosting-controls td a:hover { text-decoration: underline; }
+  .np-plan-editor [id^="plan-"] { scroll-margin-top: 84px; }
+  .np-plan-editor .np-field-group { min-width: 0; }
+  .np-plan-editor .np-field-group legend { color: var(--np-ink); font-weight: 600; font-size: var(--np-text-body); }
+  .np-plan-editor .np-field-group .np-form-help { margin: 10px 0 0; }
+  .np-plan-requirements {
+    margin: 0 0 16px;
+    padding: 12px 16px;
+    color: var(--np-pend-ink);
+    background: var(--np-pend-bg);
+    border: 1px solid var(--np-pend-border);
+    border-radius: var(--np-radius-md);
+  }
+  .np-plan-requirements ul { margin: 4px 0 0; padding-inline-start: 18px; list-style: disc; }
+  .np-plan-editor-tabs a { border-bottom-width: 3px; }
+  @media (max-width: 760px) {
+    .np-plan-editor [id^="plan-"] { scroll-margin-top: 132px; }
+    .np-plan-editor-tabs a, .np-plan-type-tabs a, .np-hosting-controls td a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  }
   .np-hosting-grants { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
   .np-hosting-grant {
     display: grid;

@@ -4592,7 +4592,7 @@
       }
     }
     var planTab = event.target.closest("[data-np-plan-tab]");
-    if (planTab) {
+    if (planTab && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       selectPlanTab(planTab.getAttribute("data-np-plan-tab"), true);
     }
@@ -5808,14 +5808,16 @@
     mountEach("[data-np-journal-entries]", root, function () { loadServerJournal(); });
     mountEach("[data-np-update-packages]", root, function () { loadServerUpdates(false); });
     mountEach("[data-np-mail-status]", root, function () { loadMailStatus(); });
-    mountEach("[data-np-security-state]", root, function (state) {
-      loadServerSecurity();
+    mountEach("[data-np-security-state]", root, function () { loadServerSecurity(); });
+    // Route mounts finish before the shell restores focus and scroll. Handle
+    // static targets here. Managed service rows arrive with their inventory.
+    mountEach(".np-settings-focus, .np-plan-editor", root, function (section) {
       var hash = window.location.hash;
-      if (hash !== "#firewall" && hash !== "#ssh") return;
-      var target = state.closest(".np-settings-focus").querySelector(hash);
-      // The router focuses the page heading and resets scroll after mounting.
+      if (!/^#(firewall|ssh|malware|filter|incremental|postgresql|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter))$/.test(hash)) return;
+      var target = section.querySelector(hash);
       if (target) window.requestAnimationFrame(function () {
-        if (target.isConnected && window.location.hash === hash) {
+        if (target.isConnected && window.location.hash === hash && !target.closest("[hidden]")) {
+          if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
           target.focus({preventScroll:true});
           target.scrollIntoView({block:"start"});
         }
