@@ -345,6 +345,9 @@ func runRestoreServer(ctx context.Context, actor string, args []string, stdin io
 	if err := backup.CheckRestoreCompatibility(manifest, target, mode); err != nil {
 		return err
 	}
+	if err := backup.CheckHostingPGTarget(ctx, manifest); err != nil {
+		return err
+	}
 	if err := backup.CheckRoundcubeRestoreTarget(manifest, target, mode); err != nil {
 		return err
 	}
@@ -365,7 +368,7 @@ func runRestoreServer(ctx context.Context, actor string, args []string, stdin io
 	}
 	fmt.Fprintf(stderr, "Archive: host %s, created %s, panel %s, schema %d, %d tenant databases, mail data: %t\n",
 		manifest.Hostname, manifest.CreatedAt.Format(time.RFC3339), manifest.PanelVersion,
-		manifest.GooseVersion, len(manifest.TenantDatabases), manifest.IncludeMailData)
+		manifest.GooseVersion, len(manifest.TenantDatabases)+len(manifest.HostingPG), manifest.IncludeMailData)
 	if !*assumeYes {
 		fmt.Fprint(stdout, "This DESTROYS the current panel database and state. Type 'restore' to continue: ")
 		var reply string

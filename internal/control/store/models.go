@@ -921,17 +921,19 @@ type ReconciliationRun struct {
 }
 
 type ResellerAccount struct {
-	ID          int64
-	LoginUserID int64
-	Email       string
-	DisplayName string
-	Company     string
-	Status      string
-	Notes       string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	PanelBrand  string
-	PanelTheme  string
+	ID               int64
+	LoginUserID      int64
+	Email            string
+	DisplayName      string
+	Company          string
+	Status           string
+	Notes            string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	PanelBrand       string
+	PanelTheme       string
+	NotificationHost string
+	NotificationFrom string
 }
 
 type ResellerPlan struct {

@@ -147,6 +147,11 @@ func TestMailQueueCanceledNavigationAndTimeout(t *testing.T) {
 	if rec.Body.Len() != 0 || rec.Header().Get("Content-Type") != "" || mail.searchCalls != 1 {
 		t.Fatalf("canceled request wrote a response: %d %s", rec.Code, rec.Body)
 	}
+	mail.onSearch = func() error { return types.ErrMailQueueOversize }
+	rec = read(context.Background())
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "inspection limit") {
+		t.Fatalf("oversize returned %d %s", rec.Code, rec.Body)
+	}
 	mail.onSearch = func() error { return context.DeadlineExceeded }
 	rec = read(context.Background())
 	if rec.Code != http.StatusGatewayTimeout || !strings.Contains(rec.Body.String(), "timed out") {

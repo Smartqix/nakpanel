@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
 	"github.com/nakroteck/nakpanel/internal/types"
@@ -14,16 +15,17 @@ import (
 )
 
 type CreateBackupArgs struct {
-	BackupID       int64    `json:"backup_id" river:"unique"`
-	SiteID         int64    `json:"site_id,omitempty"`
-	SubscriptionID int64    `json:"subscription_id,omitempty"`
-	CustomerID     int64    `json:"customer_id,omitempty"`
-	ActorUserID    int64    `json:"actor_user_id,omitempty"`
-	Automated      bool     `json:"automated,omitempty"`
-	Domain         string   `json:"domain"`
-	Username       string   `json:"username"`
-	Docroot        string   `json:"docroot"`
-	Databases      []string `json:"databases"`
+	HostingPG      []hostpg.Target `json:"hosting_postgresql,omitempty"`
+	BackupID       int64           `json:"backup_id" river:"unique"`
+	SiteID         int64           `json:"site_id,omitempty"`
+	SubscriptionID int64           `json:"subscription_id,omitempty"`
+	CustomerID     int64           `json:"customer_id,omitempty"`
+	ActorUserID    int64           `json:"actor_user_id,omitempty"`
+	Automated      bool            `json:"automated,omitempty"`
+	Domain         string          `json:"domain"`
+	Username       string          `json:"username"`
+	Docroot        string          `json:"docroot"`
+	Databases      []string        `json:"databases"`
 }
 
 func (CreateBackupArgs) Kind() string { return "create_backup" }
@@ -200,7 +202,7 @@ func (w *CreateBackupWorker) Work(ctx context.Context, job *river.Job[CreateBack
 		Domain:    args.Domain,
 		Username:  args.Username,
 		Docroot:   args.Docroot,
-		Databases: args.Databases,
+		Databases: args.Databases, HostingPG: args.HostingPG,
 	})
 	if err != nil {
 		return errors.Join(err, w.markBackupFailed(ctx, args.BackupID, err.Error()), w.reportBackup(ctx, args, err))

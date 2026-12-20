@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 	"time"
 
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
@@ -217,7 +218,24 @@ WHERE j.state IN ('available','pending','retryable','scheduled')
 		return err
 	}
 	siteRows.Close()
-	snapshot.DatabaseNames, err = stringColumn(ctx, w.db, `SELECT db_name FROM databases WHERE subscription_id=$1 ORDER BY id`, subscriptionID)
+	pgRows, err := w.db.QueryContext(ctx, `SELECT id,db_name,db_user FROM databases WHERE subscription_id=$1 AND engine='pgsql' ORDER BY id`, subscriptionID)
+	if err != nil {
+		return err
+	}
+	for pgRows.Next() {
+		var t hostpg.Target
+		if err := pgRows.Scan(&t.DatabaseID, &t.Name, &t.Principal); err != nil {
+			pgRows.Close()
+			return err
+		}
+		snapshot.HostingPG = append(snapshot.HostingPG, t)
+	}
+	if err := pgRows.Err(); err != nil {
+		pgRows.Close()
+		return err
+	}
+	pgRows.Close()
+	snapshot.DatabaseNames, err = stringColumn(ctx, w.db, `SELECT db_name FROM databases WHERE subscription_id=$1 AND engine IN ('mariadb','mysql') ORDER BY id`, subscriptionID)
 	if err != nil {
 		return err
 	}

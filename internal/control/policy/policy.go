@@ -56,6 +56,19 @@ func apply(base types.HostingPolicy, patch []byte, scope Scope) (types.HostingPo
 		return types.HostingPolicy{}, err
 	}
 	if scope == ScopeSite {
+		// A site override saved before a plan change must never bypass a higher
+		// minimum. Losing optional CRS access retains the built-in strict rules.
+		if web, ok := patchValue["web"].(map[string]any); ok {
+			if filter, ok := web["request_filter"].(string); ok && types.ValidRequestFilter(filter) {
+				if filter == "waf" && !base.Permissions.WAF {
+					filter = "strict"
+				}
+				if types.RequestFilterStrength(filter) < types.RequestFilterStrength(base.Web.RequestFilter) {
+					filter = base.Web.RequestFilter
+				}
+				web["request_filter"] = filter
+			}
+		}
 		if logs, ok := patchValue["logs"].(map[string]any); ok {
 			for field := range logs {
 				if field != "statistics_engine" && field != "statistics_enabled" {
@@ -120,6 +133,11 @@ func ValidateSitePatchPermissions(base types.HostingPolicy, patch []byte) error 
 	if err := decodeStrict(patch, &value); err != nil {
 		return err
 	}
+	if web, ok := value["web"].(map[string]any); ok {
+		if filter, ok := web["request_filter"].(string); ok && (filter == "waf" && !base.Permissions.WAF || types.RequestFilterStrength(filter) < types.RequestFilterStrength(base.Web.RequestFilter)) {
+			return errors.New("choose a permitted request filter at least as strong as the subscription minimum")
+		}
+	}
 	if logs, ok := value["logs"].(map[string]any); ok && !base.Permissions.WebStatistics {
 		for field, setting := range logs {
 			if (field == "statistics_engine" || field == "statistics_enabled") && setting != nil {
@@ -162,6 +180,9 @@ func decodeStrict(data []byte, target any) error {
 }
 
 func Validate(p types.HostingPolicy) error {
+	if p.Web.RequestFilter == "waf" && !p.Permissions.WAF {
+		return errors.New("enable the ModSecurity permission before requiring the web application firewall")
+	}
 	if !types.ValidRequestFilter(p.Web.RequestFilter) {
 		return errors.New("invalid website request filter")
 	}
@@ -416,7 +437,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		child.Permissions.Composer, child.Permissions.ComposerCodeExecution,
 		child.Permissions.ManagedPHPDeployments, child.Permissions.PHPWorkers,
 		child.Permissions.WordPressToolkit,
-		child.Permissions.WildcardTLS, child.Permissions.NodeJS, child.Permissions.Python, child.Permissions.WordPressAutoUpdates, child.Permissions.IncrementalBackups,
+		child.Permissions.WildcardTLS, child.Permissions.NodeJS, child.Permissions.Python, child.Permissions.WordPressAutoUpdates, child.Permissions.PostgreSQL, child.Permissions.WordPressMultisite, child.Permissions.WAF, child.Permissions.IncrementalBackups,
 		child.Permissions.WebStatistics,
 	}
 	ceilingPermissions := []bool{
@@ -429,7 +450,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		ceiling.Permissions.Composer, ceiling.Permissions.ComposerCodeExecution,
 		ceiling.Permissions.ManagedPHPDeployments, ceiling.Permissions.PHPWorkers,
 		ceiling.Permissions.WordPressToolkit,
-		ceiling.Permissions.WildcardTLS, ceiling.Permissions.NodeJS, ceiling.Permissions.Python, ceiling.Permissions.WordPressAutoUpdates, ceiling.Permissions.IncrementalBackups,
+		ceiling.Permissions.WildcardTLS, ceiling.Permissions.NodeJS, ceiling.Permissions.Python, ceiling.Permissions.WordPressAutoUpdates, ceiling.Permissions.PostgreSQL, ceiling.Permissions.WordPressMultisite, ceiling.Permissions.WAF, ceiling.Permissions.IncrementalBackups,
 		ceiling.Permissions.WebStatistics,
 	}
 	for i := range childPermissions {

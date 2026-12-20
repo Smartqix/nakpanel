@@ -14,6 +14,7 @@ import (
 // ArchiveCoverage verifies promised data during existing readback and restore
 // passes. This is an inventory check, not a database restore rehearsal.
 type ArchiveCoverage struct {
+	hostingPG                 pgExtract
 	native                    map[string]int
 	nativeStates              []nativeapp.State
 	nativePackages            map[string]*nativePackage
@@ -38,6 +39,9 @@ func (c *ArchiveCoverage) Observe(h *tar.Header) {
 	}
 }
 func (c ArchiveCoverage) Validate(m Manifest) error {
+	if err := c.hostingPG.complete(m.HostingPG); err != nil {
+		return err
+	}
 	if m.IncludeMailData && !(c.mailCurrent && c.mailManifest) {
 		return errors.New("backup: requested Stalwart RocksDB data is incomplete")
 	}

@@ -85,7 +85,7 @@ func databaseRowActions(database dashboard.Database, actions DashboardActions, v
 			return templ_7745c5c3_Err
 		}
 		if database.Status == "active" {
-			if actions.CanCreateDatabase && !view.ManagerReady {
+			if database.Engine != "pgsql" && actions.CanCreateDatabase && !view.ManagerReady {
 				if view.ManagerAdmin {
 					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<a href=\"/tools-settings/components#database-manager\" data-np-no-prefetch>Check phpMyAdmin</a>")
 					if templ_7745c5c3_Err != nil {
@@ -97,7 +97,7 @@ func databaseRowActions(database dashboard.Database, actions DashboardActions, v
 						return templ_7745c5c3_Err
 					}
 				}
-			} else if actions.CanCreateDatabase {
+			} else if database.Engine != "pgsql" && actions.CanCreateDatabase {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<form method=\"post\" action=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -149,7 +149,7 @@ func databaseRowActions(database dashboard.Database, actions DashboardActions, v
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if actions.CanCreateDatabase {
+			if actions.CanCreateDatabase && (database.Engine != "pgsql" || (view.PostgreSQLGranted && view.PostgreSQLReady)) {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<button type=\"button\" class=\"np-secondary-button\" data-np-dialog-open=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -244,7 +244,7 @@ func databaseRowActions(database dashboard.Database, actions DashboardActions, v
 					return templ_7745c5c3_Err
 				}
 			}
-		} else if database.Status == "failed" && actions.CanCreateDatabase {
+		} else if database.Status == "failed" && actions.CanCreateDatabase && (database.Engine != "pgsql" || (view.PostgreSQLGranted && view.PostgreSQLReady)) {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<form method=\"post\" action=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -346,9 +346,9 @@ func databasesSection(databases []dashboard.Database, quotas []controlquota.Summ
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var14 string
-				templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(database.Engine)
+				templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(databaseEngineLabel(database.Engine))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/database_workspace.templ`, Line: 62, Col: 78}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/database_workspace.templ`, Line: 62, Col: 99}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 				if templ_7745c5c3_Err != nil {

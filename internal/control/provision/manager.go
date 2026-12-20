@@ -617,6 +617,9 @@ func (m *Manager) CreateDatabaseFor(ctx context.Context, actor auth.SessionUser,
 	if err := dbvalidation.ValidateCreateDatabaseRequest(normalized); err != nil {
 		return 0, err
 	}
+	if normalized.Engine == types.EnginePgSQL {
+		return 0, ErrForbidden
+	}
 	if err := controlquota.CheckDatabase(ctx, m.quotaStore, resourceOwnerID); err != nil {
 		return 0, err
 	}
@@ -659,6 +662,11 @@ func (m *Manager) CreateDatabaseForSubscription(ctx context.Context, actor auth.
 	}
 	if err := dbvalidation.ValidateCreateDatabaseRequest(normalized); err != nil {
 		return 0, err
+	}
+	if normalized.Engine == types.EnginePgSQL {
+		if err := m.postgresAvailable(ctx, normalized); err != nil {
+			return 0, err
+		}
 	}
 	entitlement, err := controlquota.CheckDatabaseForSubscription(ctx, m.quotaStore, subscriptionID)
 	if err != nil {

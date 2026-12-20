@@ -159,6 +159,10 @@ func (h *Handler) handleAccount(w *apiRecorder, r *http.Request, suffix, request
 		writeAPIError(w, 404, "not_found", "account not found", requestID, nil)
 		return
 	}
+	if len(parts) == 2 && parts[1] == "usage" && r.Method == http.MethodGet {
+		h.handleUsage(w, r, ref, requestID)
+		return
+	}
 	svc := h.accountService()
 	if len(parts) == 1 && r.Method == http.MethodGet {
 		view, err := svc.Get(r.Context(), ref)

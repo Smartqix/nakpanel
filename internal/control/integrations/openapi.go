@@ -28,6 +28,7 @@ func OpenAPI() []byte {
 		"Providers":      schema(object{"providers": array(schema(object{"ref": str, "type": str, "name": str, "active": object{"type": "boolean"}}))}),
 		"Plans":          schema(object{"provider": str, "plans": array(schema(object{"id": integer, "slug": plan, "name": str, "active": object{"type": "boolean"}, "limits": object{"type": "object"}, "hosting_policy": object{"type": "object"}}))}),
 		"AccountSummary": summary,
+		"Usage":          object{"allOf": []object{ref("AccountSummary"), schema(object{"provider": str, "collected_at": object{"type": "string", "format": "date-time"}, "disk_bytes": integer, "bandwidth_bytes": integer, "disk_limit_mb": integer, "bandwidth_limit_mb": integer}, "provider", "collected_at", "disk_bytes", "bandwidth_bytes", "disk_limit_mb", "bandwidth_limit_mb")}},
 		"Inventory":      schema(object{"accounts": array(ref("AccountSummary")), "next_after": object{"type": []string{"integer", "null"}, "format": "int64"}}, "accounts", "next_after"),
 		"Account":        object{"allOf": []object{ref("AccountSummary"), schema(object{"provider": str, "lifecycle": str, "provisioning": str, "plan": object{"type": "object"}, "usage": object{"type": "object"}, "limits": object{"type": "object"}, "last_error": str, "created_at": str, "updated_at": str})}},
 		"Create":         schema(object{"external_ref": str, "provider": str, "plan": plan, "plan_id": integer, "email": object{"type": "string", "format": "email"}, "name": str, "company": str, "domain": str, "username": str}, "external_ref", "provider", "email", "domain"),
@@ -73,12 +74,13 @@ func OpenAPI() []byte {
 	add("get", "/accounts", "listAccounts", "List accounts created by this key", "", "Inventory", "200", param("after", "query", false, object{"type": "integer", "minimum": 0}), param("limit", "query", false, object{"type": "integer", "minimum": 1, "maximum": 100, "default": 25}))
 	add("post", "/accounts", "createAccount", "Provision an account", "Create", "Account", "202")
 	add("get", "/accounts/{ref}", "account", "Inspect usage and provisioning status", "", "Account", "200")
+	add("get", "/accounts/{ref}/usage", "accountUsage", "Read usage collected within 30 minutes for an account created by this key. Returns 409 when unavailable.", "", "Usage", "200")
 	add("delete", "/accounts/{ref}", "cancel", "Cancel and retain data unless purge is explicitly requested", "", "Account", "202", param("purge", "query", false, object{"type": "boolean", "default": false, "description": "Irreversible removal. Requires separate review."}))
 	add("post", "/accounts/{ref}/suspend", "suspend", "Suspend an account", "", "Account", "202")
 	add("post", "/accounts/{ref}/unsuspend", "unsuspend", "Reactivate an account", "", "Account", "202")
 	add("post", "/accounts/{ref}/change-plan", "changePlan", "Apply another plan", "PlanChange", "Account", "202")
 	add("post", "/accounts/{ref}/login-link", "loginLink", "Create a single-use customer link", "", "LoginLink", "200")
-	doc := object{"openapi": "3.1.0", "info": object{"title": "Nakpanel provisioning", "version": "1.0.0"}, "servers": []object{{"url": "/api/v1"}}, "paths": paths, "components": object{"schemas": schemas, "securitySchemes": object{"provisioning": object{"type": "http", "scheme": "bearer"}}}, "security": []object{{"provisioning": []string{}}}}
+	doc := object{"openapi": "3.1.0", "info": object{"title": "Nakpanel provisioning", "version": "1.1.0"}, "servers": []object{{"url": "/api/v1"}}, "paths": paths, "components": object{"schemas": schemas, "securitySchemes": object{"provisioning": object{"type": "http", "scheme": "bearer"}}}, "security": []object{{"provisioning": []string{}}}}
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		panic(err)

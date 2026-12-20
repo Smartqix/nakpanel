@@ -2,14 +2,17 @@ package web
 
 import "github.com/nakroteck/nakpanel/internal/control/dashboard"
 
-templ requestFilterField(name, selected string) {
+templ requestFilterField(name, selected string, permitted bool) {
  <label>Website request filter
  <select name={name}>
  <option value="off" selected?={selected=="" || selected=="off"}>Off</option>
  <option value="standard" selected?={selected=="standard"}>Standard · protect sensitive paths</option>
  <option value="strict" selected?={selected=="strict"}>Strict · restrict methods and XML-RPC</option>
+ if permitted || selected=="waf" {
+ <option value="waf" selected?={selected=="waf"}>Firewall · Strict plus OWASP CRS</option>
+ }
  </select>
- <span class="np-form-help">Strict allows GET, HEAD, POST and OPTIONS only. Check API clients before enabling.</span>
+ <span class="np-form-help">Strict allows GET, HEAD, POST and OPTIONS only. Check API clients before enabling. The firewall also inspects request bodies up to 12.5 MiB and rejects larger requests.</span>
  </label>
 }
 
@@ -33,22 +36,33 @@ templ hostingControls(data dashboard.Data) {
  } else {
  <section class="np-panel">
  <div class="np-table-wrap"><table class="np-table">
- <thead><tr><th scope="col">Service plan</th><th scope="col">Node.js</th><th scope="col">Python</th><th scope="col">WordPress updates</th><th scope="col">Incremental backups</th><th scope="col">Wildcard TLS</th><th scope="col">DNSSEC</th><th scope="col">Request filter</th></tr></thead>
+ <thead><tr><th scope="col">Service plan</th><th scope="col">Applications</th><th scope="col">Data & recovery</th><th scope="col">Domain security</th><th scope="col">Request filter</th></tr></thead>
  <tbody>
  for _,plan:=range data.Plans {
  {{ policy := plan.HostingPolicy }}
  <tr>
  <td data-label="Service plan"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=services")}>{plan.Name}</a></td>
- <td data-label="Node.js">@hostingAccess(policy.Permissions.NodeJS)</td>
- <td data-label="Python">@hostingAccess(policy.Permissions.Python)</td>
- <td data-label="WordPress updates">@hostingAccess(policy.Permissions.WordPressAutoUpdates)</td>
- <td data-label="Incremental backups">@hostingAccess(policy.Permissions.IncrementalBackups)</td>
- <td data-label="Wildcard TLS">@hostingAccess(policy.Permissions.WildcardTLS && policy.Permissions.TLS)</td>
- <td data-label="DNSSEC"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=defaults")}>@hostingAccess(policy.DNS.DNSSEC && policy.DNS.Enabled && policy.Permissions.DNS)</a></td>
+ <td data-label="Applications">
+ @planGrant("Node.js",policy.Permissions.NodeJS)
+ @planGrant("Python",policy.Permissions.Python)
+ @planGrant("WordPress updates",policy.Permissions.WordPressAutoUpdates)
+ @planGrant("Multisite",policy.Permissions.WordPressMultisite)
+ </td>
+ <td data-label="Data & recovery">
+ @planGrant("PostgreSQL",policy.Permissions.PostgreSQL)
+ @planGrant("Incremental backups",policy.Permissions.IncrementalBackups)
+ </td>
+ <td data-label="Domain security">
+ @planGrant("Wildcard TLS",policy.Permissions.WildcardTLS && policy.Permissions.TLS)
+ <a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=defaults")}>@planGrant("DNSSEC",policy.DNS.DNSSEC && policy.DNS.Enabled && policy.Permissions.DNS)</a>
+ @planGrant("Firewall",policy.Permissions.WAF)
+ </td>
  <td data-label="Request filter"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=advanced")}>
  switch policy.Web.RequestFilter {
  case "standard":
  Standard
+ case "waf":
+ Firewall
  case "strict":
  Strict
  default:
@@ -62,13 +76,17 @@ templ hostingControls(data dashboard.Data) {
  <section class="np-panel" id="filter"><div class="np-card-body">
  <h2>Website request filtering</h2>
  <p>Standard blocks sensitive configuration, database dumps, script requests in WordPress uploads and uncommon proxy methods. Strict also blocks XML-RPC, vendor paths and methods outside GET, HEAD, POST and OPTIONS.</p>
- <p>Set the minimum under Advanced in a service plan. A website can use a stronger filter in Web Server settings. These nginx rules inspect methods and paths only.</p>
+ <p>Set the minimum under Advanced in a service plan. A website can use a stronger filter in Web Server settings. For request inspection, install the nginx ModSecurity module and OWASP Core Rule Set. Grant the firewall in Services, then choose Firewall in Advanced to require it for every site.</p>
  <div class="np-row-actions"><a class="np-secondary-link" href="/sites">Choose website</a><a class="np-secondary-link" href="/tools-settings/security#malware">Scan website files</a></div>
  </div></section>
  <section class="np-panel"><div class="np-card-body">
  <h2>Service prerequisites</h2>
  <p>DNSSEC signing is enabled per primary zone in DNS settings. Wildcard certificates also require a site-specific DNS challenge key on the server. Review coverage in SSL/TLS before changing a plan.</p>
- <p>Server operators enable native hosting before publishing apps. WordPress updates need a recovery point. Incremental backups require a separate provider repository.</p>
+ <p>PostgreSQL needs a separate hosting cluster. Network management needs WordPress Toolkit and backups. Server operators enable native hosting before publishing apps. WordPress updates need a recovery point. Incremental backups require a separate provider repository.</p>
  <div class="np-row-actions"><a class="np-secondary-link" href="/tools-settings/components">Check components</a><a class="np-secondary-link" href="/tools-settings/backups">Manage backups</a><a class="np-secondary-link" href="/service-plans?type=reseller">Reseller plans</a></div>
  </div></section>
+}
+
+templ planGrant(label string, enabled bool) {
+ <div class="np-row-actions"><span>{label}</span>@hostingAccess(enabled)</div>
 }

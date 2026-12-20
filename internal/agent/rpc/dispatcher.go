@@ -1592,6 +1592,8 @@ func mailQueueError(id string, err error) types.Response {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		resp.ErrorCode = types.ErrorMailQueueTimeout
+	case errors.Is(err, types.ErrMailQueueOversize):
+		resp.ErrorCode = types.ErrorMailQueueOversize
 	case errors.Is(err, types.ErrMailQueueUnavailable):
 		resp.ErrorCode = types.ErrorMailQueueUnavailable
 	case errors.Is(err, types.ErrQueuedMailMissing):

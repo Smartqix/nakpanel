@@ -1,0 +1,34 @@
+[Unit]
+Description=Nakpanel hosted customer PostgreSQL databases
+After=local-fs.target network.target
+
+[Service]
+Type=notify
+User=nphostpg
+Group=nphostpg
+RuntimeDirectory=nakpanel-hostpg
+RuntimeDirectoryMode=0700
+ExecStart=/usr/lib/postgresql/18/bin/postgres -D /var/lib/nakpanel-hostpg/data -c config_file=/etc/nakpanel-hostpg/postgresql.conf
+KillSignal=SIGINT
+TimeoutStopSec=90
+Restart=on-failure
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/nakpanel-hostpg/data
+InaccessiblePaths=-/run/postgresql -/var/lib/postgresql -/etc/postgresql -/etc/nakpanel -/run/nakpanel
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+TasksMax=192
+MemoryMax=1G
+CPUQuota=150%
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

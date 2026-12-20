@@ -398,7 +398,7 @@ func TestFragmentKeepShellAndTargetSkipOperationsAndShellSections(t *testing.T) 
 	if rec.Code != http.StatusOK || ops.pageCalls != 0 {
 		t.Fatalf("target /sites/7 status=%d opsCalls=%d", rec.Code, ops.pageCalls)
 	}
-	wantSiteDB := dashboard.LoadSites | dashboard.LoadSubscriptions | dashboard.LoadCapabilities | dashboard.LoadPhase6 | dashboard.LoadDatabases
+	wantSiteDB := dashboard.LoadSites | dashboard.LoadSubscriptions | dashboard.LoadCapabilities | dashboard.LoadPhase6 | dashboard.LoadDatabases | dashboard.LoadServices
 	if len(reader.sections) != 1 || reader.sections[0] != wantSiteDB {
 		t.Fatalf("/sites/7?tab=databases sections = %v, want %v", reader.sections, wantSiteDB)
 	}

@@ -46,15 +46,16 @@ type SiteRemovalResource struct {
 }
 
 type SiteRemovalDatabase struct {
-	ID               int64  `json:"id"`
-	SiteID           int64  `json:"site_id"`
-	SubscriptionID   int64  `json:"subscription_id"`
-	Name             string `json:"name"`
-	Principal        string `json:"principal"`
-	Provenance       string `json:"provenance,omitempty"`
-	DeletionEligible bool   `json:"deletion_eligible"`
-	IneligibleReason string `json:"ineligible_reason,omitempty"`
-	RecoveryBackupID int64  `json:"recovery_backup_id,omitempty"`
+	Engine           DBEngine `json:"engine,omitempty"`
+	ID               int64    `json:"id"`
+	SiteID           int64    `json:"site_id"`
+	SubscriptionID   int64    `json:"subscription_id"`
+	Name             string   `json:"name"`
+	Principal        string   `json:"principal"`
+	Provenance       string   `json:"provenance,omitempty"`
+	DeletionEligible bool     `json:"deletion_eligible"`
+	IneligibleReason string   `json:"ineligible_reason,omitempty"`
+	RecoveryBackupID int64    `json:"recovery_backup_id,omitempty"`
 }
 
 type SiteRemovalSnapshot struct {

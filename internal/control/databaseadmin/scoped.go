@@ -14,11 +14,15 @@ func (m *Manager) RotatePasswordForSubscription(ctx context.Context, actorID, da
 	if subscriptionID <= 0 {
 		return types.ManageDatabaseAdminResult{}, errors.New("subscription is required")
 	}
-	target, err := m.loadTarget(ctx, databaseID)
+	target, err := m.loadEngineTarget(ctx, databaseID, true)
 	if err != nil {
 		return types.ManageDatabaseAdminResult{}, err
 	}
-	if err = dbvalidation.ValidateCreateDatabaseRequest(types.CreateDatabaseReq{Engine: types.EngineMariaDB, DBName: target.Name, DBUser: target.Principal, Password: password}); err != nil {
+	engine := target.Engine
+	if engine == "" {
+		engine = types.EngineMariaDB
+	}
+	if err = dbvalidation.ValidateCreateDatabaseRequest(types.CreateDatabaseReq{Engine: engine, DBName: target.Name, DBUser: target.Principal, Password: password}); err != nil {
 		return types.ManageDatabaseAdminResult{}, err
 	}
 	plaintext := []byte(password)
@@ -60,4 +64,30 @@ func (m *Manager) DatabaseCredentialState(ctx context.Context, databaseID, subsc
 	default:
 		return "failed", nil
 	}
+}
+
+var errHostedPermission = errors.New("hosted PostgreSQL permission is unavailable")
+
+func guardHostedPassword(ctx context.Context, tx *sql.Tx, r mutationRequest) error {
+	if r.SubscriptionID <= 0 || r.Action != types.DatabaseAdminRotatePassword {
+		return errHostedPermission
+	}
+	if err := guardScopedDatabaseMutation(ctx, tx, r.Target.DatabaseID, r.SubscriptionID); err != nil {
+		return err
+	}
+	var siteID int64
+	err := tx.QueryRowContext(ctx, `SELECT s.id FROM databases d JOIN sites s ON s.id=d.site_id AND s.subscription_id=d.subscription_id
+ WHERE d.id=$1 AND d.subscription_id=$2 AND d.db_name=$3 AND d.db_user=$4 AND d.engine='pgsql'
+ AND s.status='active' AND s.desired_status='active' AND s.removal_state='none'`, r.Target.DatabaseID, r.SubscriptionID, r.Target.Name, r.Target.Principal).Scan(&siteID)
+	if err != nil {
+		return err
+	}
+	policy, err := controlquota.EffectiveSitePolicyTx(ctx, tx, siteID)
+	if err != nil {
+		return err
+	}
+	if !policy.Permissions.Databases || !policy.Permissions.PostgreSQL {
+		return errHostedPermission
+	}
+	return nil
 }

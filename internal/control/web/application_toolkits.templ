@@ -19,7 +19,14 @@ templ laravelToolkit(item dashboard.Site, w controlphpapp.Workspace, gate phpMut
 			<div><dt>Health check</dt><dd><code>{ w.Application.HealthPath }</code></dd></div>
 			<div><dt>Application key</dt><dd>{ laravelEnvironmentState(w.Environment,"APP_KEY") }</dd></div>
 			<div><dt>Debug setting</dt><dd>{ laravelEnvironmentState(w.Environment,"APP_DEBUG") }</dd></div>
-			<div><dt>Queue worker</dt><dd>{ laravelWorkerState(w.Workers,"queue:work") }</dd></div>
+			<div><dt>Migration backup</dt><dd>
+    if w.MigrationBackupID>0 {
+     { "Backup #"+formatJobID(w.MigrationBackupID)+" · rechecked before migration" }
+    } else {
+     Check database settings and backup age
+    }
+   </dd></div>
+   <div><dt>Queue worker</dt><dd>{ laravelWorkerState(w.Workers,"queue:work") }</dd></div>
 			<div><dt>Scheduler</dt><dd>{ laravelWorkerState(w.Workers,"schedule:work") }</dd></div>
 		</dl>
 		<div class="np-button-row">

@@ -7,3 +7,5 @@
 5. Pilot with a test domain. Creation can be asynchronous. Check the panel task and retry the same service if the module reports an unconfirmed state. Never generate a second service for a retry.
 
 Suspension and reactivation set the subscription lifecycle. Plan changes keep existing limits checks. Termination requests cancellation and leaves the data retained. This module never requests purge. Domain changes, passwords and customer sign-in use Nakpanel directly.
+
+The WHMCS admin service tab shows the timestamp, disk and bandwidth for the exact service domain, provider and installation reference. Its read-only usage endpoint requires the original enrolling API key and a complete snapshot collected within 30 minutes. A replacement key will not inherit these readings. Missing measurements are displayed as unavailable. The module never changes invoices or estimates usage.

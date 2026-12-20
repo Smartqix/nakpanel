@@ -35,7 +35,7 @@ func init() {
 		"root", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail",
 		"news", "uucp", "proxy", "backup", "list", "irc", "gnats", "nobody",
 		"systemd", "messagebus", "syslog", "sshd", "ntp", "dnsmasq", "tss",
-		"postgres", "mysql", "mariadb", "redis", "memcache", "mongodb",
+		"postgres", "nphostpg", "mysql", "mariadb", "redis", "memcache", "mongodb",
 		"bind", "named", "nginx", "apache", "httpd", "www", "wwwdata",
 		"stalwart", "roundcube", "adminer", "nakpanel", "admin", "adm",
 		"operator", "ftp", "ubuntu", "sudo", "staff", "users", "shadow",

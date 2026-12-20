@@ -25,6 +25,8 @@ func componentChecks(data dashboard.Data, v WorkspaceView) []componentCheck {
 		rows = append(rows, componentCheck{id, name, ver, dep, state, action, url, hint})
 	}
 	add("database-manager", "phpMyAdmin", "", "PHP 8.5 · private database bridge", v.ManagerReady, "Databases", "/databases", "Check the bridge key and both database manager services. For a new installation, run deploy/install/database-manager-install.sh --yes from the verified release as root, configure the bridge and restart Nakpanel.")
+	add("waf", "ModSecurity + OWASP CRS", "", "Optional · nginx request inspection", c.WAFAvailable, "Hosting controls", "/tools-settings/hosting-controls#filter", "Install libnginx-mod-http-modsecurity and modsecurity-crs on Ubuntu 26.04, check nginx configuration and reload before granting access.")
+	add("postgresql", "Hosted PostgreSQL", "18", "Isolated local cluster · port 5447", c.PostgreSQLAvailable, "Service plans", "/service-plans", "Install the optional customer cluster with deploy/install/hosting-postgresql.sh --yes from the signed bundle. Verify nakpanel-hostpg.service before granting plan access.")
 	add("valkey", "Native Valkey", "", "Subscription service and socket", c.ValkeyAvailable, "Service plans", "/service-plans", "Verify the native Valkey installation and subscription service template before enabling cache access.")
 	add("composer", "Composer", c.ComposerVersion, "Managed PHP releases", c.ComposerAvailable, "PHP runtimes", "/tools-settings/php", "Check the trusted Composer installation and PHP CLI.")
 	add("wp-cli", "WP-CLI", c.WPCLIVersion, "WordPress management", c.WPCLIAvailable, "PHP runtimes", "/tools-settings/php", "Verify WP-CLI and the internal PHP runtime before installing WordPress.")

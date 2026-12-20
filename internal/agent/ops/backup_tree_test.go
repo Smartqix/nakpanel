@@ -39,7 +39,7 @@ func TestBackupTreeLinksAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst := t.TempDir()
-	if _, _, err = extractRestoreArchive(b.ArchivePath, dst, nil); err != nil {
+	if _, _, err = extractRestoreArchive(b.ArchivePath, dst, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.RemoveAll(root); err != nil {

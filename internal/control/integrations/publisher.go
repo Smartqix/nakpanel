@@ -31,6 +31,7 @@ type PublisherCatalog struct {
 	Expires     time.Time
 	Packages    []Package
 	Unavailable bool
+	Paused      bool
 }
 
 type catalogIndex struct {
@@ -55,6 +56,13 @@ var (
 // ExternalCatalog is optional. The installer never enrolls a key, and a
 // publisher cannot provide or replace the operator's out-of-band trust anchor.
 func ExternalCatalog() PublisherCatalog {
+	switch preference(integrationState, "publisher", "active") {
+	case "paused":
+		return PublisherCatalog{Paused: true}
+	case "active":
+	default:
+		return PublisherCatalog{Unavailable: true}
+	}
 	if _, err := os.Lstat(publisherKey); errors.Is(err, fs.ErrNotExist) {
 		return PublisherCatalog{}
 	}

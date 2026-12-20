@@ -156,6 +156,8 @@ type WorkspaceView struct {
 	KeepShell             bool
 	Target                string
 	ManagerReady          bool
+	PostgreSQLGranted     bool
+	PostgreSQLReady       bool
 	ManagerAdmin          bool
 	ComponentsChecked     time.Time
 	ComponentUpdates      *ComponentMaintenance
@@ -2659,6 +2661,8 @@ func databaseEngineLabel(engine string) string {
 	switch strings.ToLower(strings.TrimSpace(engine)) {
 	case "mariadb", "mysql":
 		return "MariaDB"
+	case "pgsql":
+		return "PostgreSQL"
 	case "":
 		return "Database"
 	default:

@@ -210,7 +210,15 @@ func (s *Server) handleQueuePHPDeployment(w http.ResponseWriter, r *http.Request
 		s.writePHPApplicationError(w, r, err, "Invalid deployment request")
 		return
 	}
-	deployment, err := s.phpApplications.QueueDeployment(r.Context(), actor, siteID, controlphpapp.DeploymentInput{CacheLaravelRoutes: r.PostForm.Get("cache_laravel_routes") == "confirmed", RequestedRevision: revision, RunMigrations: r.PostForm.Get("run_migrations") == "confirmed"})
+	var backupID int64
+	if r.PostForm.Has("run_migrations") {
+		backupID, err = strconv.ParseInt(r.PostForm.Get("migration_backup_id"), 10, 64)
+		if err != nil || backupID <= 0 || len(r.PostForm["migration_backup_id"]) != 1 || len(r.PostForm["run_migrations"]) != 1 || r.PostForm.Get("run_migrations") != "confirmed" || len(r.PostForm["revision"]) != 1 {
+			s.writePHPApplicationError(w, r, controlphpapp.ErrInvalidInput, "Confirm the Laravel migration and current recovery point")
+			return
+		}
+	}
+	deployment, err := s.phpApplications.QueueDeployment(r.Context(), actor, siteID, controlphpapp.DeploymentInput{MigrationBackupID: backupID, CacheLaravelRoutes: r.PostForm.Get("cache_laravel_routes") == "confirmed", RequestedRevision: revision, RunMigrations: r.PostForm.Get("run_migrations") == "confirmed"})
 	if err != nil {
 		s.writePHPApplicationError(w, r, err, "PHP deployment could not be queued")
 		return

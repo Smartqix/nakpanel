@@ -111,6 +111,8 @@ func (p *WordPressProvisioner) RunWordPress(ctx context.Context, req types.WordP
 		return p.InspectWordPress(ctx, req)
 	case types.WordPressActionUpdate:
 		result, err = p.UpdateWordPress(ctx, req)
+	case types.WordPressActionArchiveSubsite, types.WordPressActionUnarchiveSubsite:
+		result, err = p.changeWordPressSubsite(ctx, req)
 	case types.WordPressActionAddComponent, types.WordPressActionActivate, types.WordPressActionDeactivate, types.WordPressActionRepairCore:
 		result, err = p.changeWordPressComponent(ctx, req)
 	case types.WordPressActionVerify:
@@ -590,6 +592,14 @@ func (p *WordPressProvisioner) InspectWordPress(ctx context.Context, req types.W
 		PHPVersion: req.Site.PHPVersion, Plugins: plugins, Themes: themes,
 		UpdatesAvailable: updates, CollectedAt: time.Now().UTC(),
 	}
+	if networkConfig(root) {
+		inventory.Multisite = true
+		// A failed or out-of-scope list never grants a network action. Keep the
+		// primary site's normal inventory usable with a read-only network warning.
+		if req.Site.Policy.Permissions.WordPressMultisite {
+			inventory.Sites, _ = p.networkSites(ctx, req.Site)
+		}
+	}
 	return types.WordPressOperationResult{Action: req.Action, Inventory: inventory, Security: security}, nil
 }
 
@@ -690,8 +700,12 @@ func wordpressPermissionsSafe(root string) bool {
 }
 
 func (p *WordPressProvisioner) UpdateWordPress(ctx context.Context, req types.WordPressOperationReq) (types.WordPressOperationResult, error) {
-	if _, err := p.requireInstalled(req.Site); err != nil {
+	root, err := p.requireInstalled(req.Site)
+	if err != nil {
 		return types.WordPressOperationResult{}, err
+	}
+	if req.RequestedVersion != "" && networkConfig(root) {
+		return types.WordPressOperationResult{}, errors.New("automatic updates are unavailable on WordPress networks")
 	}
 	var args []string
 	if req.RequestedVersion != "" && req.TargetType != types.WordPressTargetPlugin && req.TargetType != types.WordPressTargetTheme {

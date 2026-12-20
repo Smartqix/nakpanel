@@ -27,9 +27,9 @@ templ settingsFocusPanel(data dashboard.Data, actions DashboardActions, view Wor
 			case "hosting-controls":
  @hostingControls(data)
  case "migration":
-				@migrationWizard(view)
+				@migrationWizard(data, view)
 			case "extensions":
-				@extensionMarket()
+				@extensionMarket(view)
 			case "components":
 				@serverComponents(data, view)
 			case "web-statistics":

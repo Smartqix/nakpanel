@@ -208,6 +208,11 @@ func (loaded loadedOperation) validate() error {
 			return errDependencyPending
 		}
 	}
+	if loaded.operation.Kind.SubsiteAction() {
+		if err := validateSubsiteOperation(loaded.policy, loaded.instance, loaded.operation.Kind, loaded.operation.TargetType, loaded.operation.TargetSlug); err != nil {
+			return err
+		}
+	}
 	if loaded.operation.Automatic() {
 		if err := automaticPreflight(loaded, time.Now()); err != nil {
 			return err
@@ -309,6 +314,9 @@ func operationRequest(loaded loadedOperation) types.WordPressOperationReq {
 			Username: loaded.identity.Username, Domain: loaded.identity.Domain, PHPVersion: loaded.identity.PHPVersion,
 			TLSActive:   loaded.identity.TLSActive,
 			HostingMode: loaded.identity.HostingMode, Policy: loaded.policy},
+	}
+	if loaded.operation.Kind.SubsiteAction() {
+		req.NetworkDatabase = loaded.databaseName
 	}
 	if loaded.operation.Kind == types.WordPressActionUninstall {
 		req.Removal = &types.WordPressRemovalSpec{

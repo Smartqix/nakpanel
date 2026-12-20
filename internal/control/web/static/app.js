@@ -5004,9 +5004,11 @@
     try {
       var info = await read('connection');
       if (signal.aborted) return;
+      var wordpress = format.querySelector && format.querySelector('option[value="wordpress"]');
+      if (wordpress) wordpress.disabled = wordpress.hidden = info.engine === 'pgsql';
       format.disabled = false;
       var examples = {
-        summary:'Database: ' + info.database + '\nUser: ' + info.username + '\nHost: ' + info.host + '\nSocket: ' + info.socket,
+        summary:'Database: ' + info.database + '\nUser: ' + info.username + '\nHost: ' + info.host + (info.port ? '\nPort: ' + info.port : '\nSocket: ' + info.socket),
         laravel:info.laravel, wordpress:info.wordpress, pdo:info.pdo
       };
       async function show() {
@@ -5025,7 +5027,7 @@
           var snapshot = await read('storage');
           if (signal.aborted || current !== version) return;
           output.textContent = info.database + '\n' + databaseStorageReport(snapshot.storage);
-          help.textContent = 'MariaDB estimates for base tables only. Export sizes can differ. Open phpMyAdmin to import or export data.';
+          help.textContent = info.engine === 'pgsql' ? 'PostgreSQL table and index sizes cover the public schema.' : 'MariaDB estimates for base tables only. Export sizes can differ. Open phpMyAdmin to import or export data.';
           copy.disabled = false;
         } catch (_) {
           if (signal.aborted || current !== version) return;

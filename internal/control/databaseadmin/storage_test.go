@@ -34,7 +34,7 @@ func TestDatabaseStorageScopedToActiveTenantAndAgentTarget(t *testing.T) {
 	m := NewManager(db, a, nil, nil)
 	for _, bad := range []bool{false, true} {
 		a.bad = bad
-		mock.ExpectQuery("SELECT d.id,d.db_name,d.db_user FROM databases d").WithArgs(9, 8, 7).WillReturnRows(sqlmock.NewRows([]string{"id", "name", "principal"}).AddRow(9, "np_app", "np_user"))
+		mock.ExpectQuery("SELECT d.id,d.db_name,d.db_user,d.engine FROM databases d").WithArgs(9, 8, 7).WillReturnRows(sqlmock.NewRows([]string{"id", "name", "principal", "engine"}).AddRow(9, "np_app", "np_user", "mariadb"))
 		out, err := m.StorageForSubscription(context.Background(), 9, 8, 7)
 		if bad != (err != nil) || (!bad && out.Tables != 6) {
 			t.Fatalf("got %#v %v", out, err)

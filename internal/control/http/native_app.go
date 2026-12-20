@@ -3,6 +3,7 @@ package panelhttp
 import (
 	"context"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
@@ -39,21 +40,25 @@ func (s *Server) handleNativeApp(w http.ResponseWriter, r *http.Request) {
 	rev, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
 	command := types.NativeCommand{Action: r.PostForm.Get("action"), Runtime: r.PostForm.Get("runtime"), Revision: rev, Source: r.PostForm.Get("source")}
 	if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
-		uploads := r.MultipartForm.File["archive"]
-		if len(r.MultipartForm.File) != 1 || len(uploads) != 1 || r.PostForm.Has("source") || uploads[0].Size <= 0 || uploads[0].Size > types.MaxNativeArchive || !strings.HasSuffix(strings.ToLower(uploads[0].Filename), ".zip") {
-			http.Error(w, "Upload one ZIP file of up to 512 KiB.", 400)
+		var valid bool
+		command.Archive, valid = readNativeZIP(r.MultipartForm.File["archive"])
+		extras, hasExtras := r.MultipartForm.File["dependencies"]
+		if !valid || r.PostForm.Has("source") || len(r.MultipartForm.File) > 2 || len(r.MultipartForm.File) == 2 && !hasExtras {
+			http.Error(w, "Choose one application ZIP and at most one dependency ZIP.", 400)
 			return
 		}
-		f, e := uploads[0].Open()
-		if e != nil {
-			http.Error(w, "Could not read the ZIP file.", 400)
-			return
-		}
-		command.Archive, e = io.ReadAll(io.LimitReader(f, types.MaxNativeArchive+1))
-		f.Close()
-		if e != nil || int64(len(command.Archive)) != uploads[0].Size {
-			http.Error(w, "Could not read the ZIP file.", 400)
-			return
+		if hasExtras {
+			deps, ok := readNativeZIP(extras)
+			if !ok {
+				http.Error(w, "Choose one dependency ZIP up to 512 KiB.", 400)
+				return
+			}
+			combined, mergeErr := nativeapp.PreparePackage(nativeapp.Runtime(command.Runtime), command.Archive, deps)
+			if mergeErr != nil {
+				http.Error(w, "Check the combined ZIP limits and use node_modules/ for Node.js or vendor/ for Python. Remove duplicate files and links.", 400)
+				return
+			}
+			command.Archive = combined
 		}
 		files, e := nativeapp.Unpack(nativeapp.Runtime(command.Runtime), command.Archive)
 		if e != nil {
@@ -77,4 +82,17 @@ func (s *Server) handleNativeApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writePHPApplicationSuccess(w, r, actor, id, http.StatusOK, "native-app-updated", map[string]any{"ok": true, "application": result})
+}
+
+func readNativeZIP(files []*multipart.FileHeader) ([]byte, bool) {
+	if len(files) != 1 || files[0].Size <= 0 || files[0].Size > types.MaxNativeArchive || !strings.HasSuffix(strings.ToLower(files[0].Filename), ".zip") {
+		return nil, false
+	}
+	f, err := files[0].Open()
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, types.MaxNativeArchive+1))
+	return data, err == nil && int64(len(data)) == files[0].Size
 }

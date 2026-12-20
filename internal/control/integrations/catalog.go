@@ -24,7 +24,7 @@ func (p Package) Archive() []byte { return bytes.Clone(p.archive) }
 func (p Package) Size() int       { return len(p.archive) }
 
 var catalog = []Package{
-	build(Package{ID: "whmcs", Name: "WHMCS provisioning", Version: "1.0.0", Description: "Create accounts, change plans, suspend, reactivate and cancel hosting. Cancellation retains data.", Requires: "WHMCS server with PHP cURL and a dedicated provisioning key."}, "nakpanel", "nakpanel.php"),
+	build(Package{ID: "whmcs", Name: "WHMCS provisioning", Version: "1.1.0", Description: "Review usage, create accounts, change plans, suspend, reactivate and cancel hosting. Cancellation retains data.", Requires: "WHMCS server with PHP cURL and a dedicated provisioning key."}, "nakpanel", "nakpanel.php"),
 	build(Package{ID: "monitor", Name: "External HTTPS monitor", Version: "1.1.0", Description: "Keep 1,440 response times and optionally send downtime and recovery alerts by HTTPS webhook.", Requires: "A separate host with Python 3.10 or newer. No API key needed."}, "nakpanel-monitor", "check.py"),
 }
 

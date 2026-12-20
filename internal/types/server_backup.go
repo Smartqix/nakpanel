@@ -1,6 +1,9 @@
 package types
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
+)
 
 // Server-level backup ops. Requests carry decrypted destination credentials
 // and the archive key: the agent never loads the panel keyring, and the
@@ -26,6 +29,7 @@ type CreateServerBackupReq struct {
 	ArchiveKey      []byte                `json:"archive_key"`
 	ArchiveName     string                `json:"archive_name"`
 	IncludeMailData bool                  `json:"include_mail_data"`
+	HostingPG       []hostpg.Target       `json:"hosting_postgresql,omitempty"`
 	TenantDatabases []string              `json:"tenant_databases,omitempty"`
 	SystemUsers     []string              `json:"system_users,omitempty"`
 	PanelVersion    string                `json:"panel_version,omitempty"`

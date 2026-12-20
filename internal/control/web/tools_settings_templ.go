@@ -145,12 +145,12 @@ func settingsFocusPanel(data dashboard.Data, actions DashboardActions, view Work
 				return templ_7745c5c3_Err
 			}
 		case "migration":
-			templ_7745c5c3_Err = migrationWizard(view).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = migrationWizard(data, view).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		case "extensions":
-			templ_7745c5c3_Err = extensionMarket().Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = extensionMarket(view).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

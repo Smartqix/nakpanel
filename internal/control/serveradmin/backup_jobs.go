@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/nakroteck/nakpanel/internal/control/operations"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 	"log"
 	"os"
 	"strings"
@@ -199,6 +200,23 @@ FROM server_backup_destinations WHERE id=$1`, destinationID.Int64)
 	if err != nil {
 		return w.fail(ctx, backupID, dest, err, finalAttempt)
 	}
+	rows, err := m.store.db.QueryContext(ctx, "SELECT id,db_name,db_user FROM databases WHERE engine='pgsql' AND status='active' ORDER BY db_name")
+	if err != nil {
+		return w.fail(ctx, backupID, dest, err, finalAttempt)
+	}
+	var hostingPG []hostpg.Target
+	for rows.Next() {
+		var t hostpg.Target
+		if err = rows.Scan(&t.DatabaseID, &t.Name, &t.Principal); err != nil {
+			rows.Close()
+			return w.fail(ctx, backupID, dest, err, finalAttempt)
+		}
+		hostingPG = append(hostingPG, t)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return w.fail(ctx, backupID, dest, err, finalAttempt)
+	}
 	systemUsers, err := listStrings(ctx, m.store.db,
 		`SELECT username FROM subscription_system_accounts ORDER BY username`)
 	if err != nil {
@@ -239,11 +257,11 @@ FROM server_backup_destinations WHERE id=$1`, destinationID.Int64)
 		ArchiveKey:      key,
 		ArchiveName:     archiveName,
 		IncludeMailData: dest.IncludeMailData,
-		TenantDatabases: tenantDBs,
-		SystemUsers:     systemUsers,
-		PanelVersion:    version.String(),
-		GooseVersion:    gooseVersion,
-		OperationID:     operationID,
+		TenantDatabases: tenantDBs, HostingPG: hostingPG,
+		SystemUsers:  systemUsers,
+		PanelVersion: version.String(),
+		GooseVersion: gooseVersion,
+		OperationID:  operationID,
 	})
 	if err != nil {
 		return w.fail(ctx, backupID, dest, fmt.Errorf("create archive: %w", err), finalAttempt)

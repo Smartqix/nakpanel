@@ -257,12 +257,20 @@ func (s *Server) handleDatabaseConnection(w http.ResponseWriter, r *http.Request
 		writeSPAError(w, 409, "Database is not active yet.")
 		return
 	}
-	if db.Engine != "mariadb" && db.Engine != "mysql" {
+	if db.Engine != "mariadb" && db.Engine != "mysql" && db.Engine != "pgsql" {
 		writeSPAError(w, 409, "Connection details are unavailable for this engine.")
 		return
 	}
-	if err := dbvalidation.ValidateCreateDatabaseRequest(types.CreateDatabaseReq{Engine: types.EngineMariaDB, DBName: db.Name, DBUser: db.User, Password: "YOUR_DATABASE_PASSWORD"}); err != nil {
+	if err := dbvalidation.ValidateCreateDatabaseRequest(types.CreateDatabaseReq{Engine: types.DBEngine(db.Engine), DBName: db.Name, DBUser: db.User, Password: "YOUR_DATABASE_PASSWORD"}); err != nil {
 		writeSPAError(w, 409, "Check the tracked database name and user.")
+		return
+	}
+	if db.Engine == "pgsql" {
+		writeSPAJSON(w, 200, map[string]any{
+			"database_id": db.ID, "database": db.Name, "username": db.User, "engine": db.Engine, "host": "127.0.0.1", "port": 5447,
+			"pdo":     fmt.Sprintf("$pdo = new PDO('pgsql:host=127.0.0.1;port=5447;dbname=%s', '%s', 'YOUR_DATABASE_PASSWORD');", db.Name, db.User),
+			"laravel": fmt.Sprintf("DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_PORT=5447\nDB_DATABASE=%s\nDB_USERNAME=%s\nDB_PASSWORD=YOUR_DATABASE_PASSWORD", db.Name, db.User),
+		})
 		return
 	}
 	// Provisioning creates a local socket account, matching WordPress.
@@ -287,8 +295,8 @@ func (s *Server) handleDatabaseStorage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if db.Status != "active" || db.SubscriptionID <= 0 || db.CustomerID <= 0 || (db.Engine != "mysql" && db.Engine != "mariadb") {
-		writeSPAError(w, 409, "Select an active MariaDB database.")
+	if db.Status != "active" || db.SubscriptionID <= 0 || db.CustomerID <= 0 || (db.Engine != "mysql" && db.Engine != "mariadb" && db.Engine != "pgsql") {
+		writeSPAError(w, 409, "Select an active database.")
 		return
 	}
 	service, ok := s.databaseAdmin.(scopedStorageReader)
@@ -300,7 +308,7 @@ func (s *Server) handleDatabaseStorage(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	storage, err := service.StorageForSubscription(ctx, db.ID, db.SubscriptionID, db.CustomerID)
 	if err != nil {
-		writeSPAError(w, 503, "Storage could not be verified. Ask your provider to check MariaDB and database ownership.")
+		writeSPAError(w, 503, "Storage could not be verified. Ask your provider to check the database service and ownership.")
 		return
 	}
 	writeSPAJSON(w, 200, map[string]any{"ok": true, "database_id": db.ID, "storage": storage})

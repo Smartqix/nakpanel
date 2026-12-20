@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 )
 
 // ManifestName is the first entry of every server backup archive so restore
@@ -44,6 +46,7 @@ type Manifest struct {
 	PanelVersion        string                  `json:"panel_version,omitempty"`
 	GooseVersion        int64                   `json:"goose_version,omitempty"`
 	KeyFingerprint      string                  `json:"key_fingerprint"`
+	HostingPG           []hostpg.Target         `json:"hosting_postgresql,omitempty"`
 	TenantDatabases     []string                `json:"tenant_databases,omitempty"`
 	Trees               []string                `json:"trees,omitempty"`
 	SystemdUnits        []string                `json:"systemd_units,omitempty"`
@@ -343,6 +346,12 @@ func checkArchiveIntegrity(src io.Reader, key []byte, dns *dnsRestore) error {
 		}
 		if err := dns.prepare(header); err != nil {
 			return err
+		}
+		if strings.HasPrefix(header.Name, HostingPGPrefix) {
+			if err := coverage.ObserveHostingPG(header, reader, manifest); err != nil {
+				return err
+			}
+			continue
 		}
 		coverage.Observe(header)
 		if err := coverage.ObserveNative(header, reader); err != nil {

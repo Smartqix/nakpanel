@@ -61,7 +61,7 @@ func testDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := isolatedDB(t)
 	_, err := db.Exec(`CREATE TABLE users(id bigint PRIMARY KEY,role text,email text);
- CREATE TABLE reseller_accounts(id bigint PRIMARY KEY,login_user_id bigint,status text DEFAULT 'active');
+ CREATE TABLE reseller_accounts(id bigint PRIMARY KEY,login_user_id bigint,status text DEFAULT 'active',notification_host text DEFAULT '',notification_from text DEFAULT ''); CREATE TABLE reseller_subscriptions(reseller_id bigint,status text);
  CREATE TABLE customers(id bigint PRIMARY KEY,login_user_id bigint,reseller_id bigint,status text DEFAULT 'active',display_name text DEFAULT 'Example customer');
  CREATE TABLE subscriptions(id bigint PRIMARY KEY,customer_id bigint,status text DEFAULT 'active',name text DEFAULT 'Example subscription');
  CREATE TABLE sites(id bigint PRIMARY KEY,subscription_id bigint,status text DEFAULT 'active',domain text DEFAULT 'example.test');

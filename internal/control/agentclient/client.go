@@ -613,6 +613,8 @@ func (c *Client) doResultWithID(ctx context.Context, op, requestID string, paylo
 		}
 		if op == types.OpQueryMailQueue || op == types.OpInspectQueuedMail {
 			switch response.ErrorCode {
+			case types.ErrorMailQueueOversize:
+				return types.ErrMailQueueOversize
 			case types.ErrorMailQueueUnavailable:
 				return types.ErrMailQueueUnavailable
 			case types.ErrorMailQueueTimeout:

@@ -843,6 +843,12 @@ func (m *FileManager) ImportTransfer(ctx context.Context, req types.FileTransfer
 		return types.FileMutationResult{}, err
 	}
 	defer input.Close()
+	if req.MigrationSHA256 != "" {
+		if req.SiteID <= 0 || req.Overwrite || req.BackupRecovery || req.Destination != "" {
+			return types.FileMutationResult{}, errFileForbidden
+		}
+		return stageMigrationArchive(ctx, id, input, req.MigrationSHA256)
+	}
 	restoreIdentity, err := assumeFileSystemIdentity(id)
 	if err != nil {
 		return types.FileMutationResult{}, err

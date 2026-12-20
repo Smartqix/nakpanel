@@ -190,6 +190,9 @@ func (m *Manager) Check(ctx context.Context, databaseID int64) (types.ManageData
 }
 
 func (m *Manager) loadTarget(ctx context.Context, databaseID int64) (types.DatabaseAdminTarget, error) {
+	return m.loadEngineTarget(ctx, databaseID, false)
+}
+func (m *Manager) loadEngineTarget(ctx context.Context, databaseID int64, includePG bool) (types.DatabaseAdminTarget, error) {
 	if m == nil || m.db == nil || m.agent == nil {
 		return types.DatabaseAdminTarget{}, errors.New("database administration is not configured")
 	}
@@ -204,6 +207,10 @@ FROM databases
 WHERE id=$1`, databaseID).Scan(&target.DatabaseID, &engine, &target.Name, &target.Principal)
 	if err != nil {
 		return types.DatabaseAdminTarget{}, fmt.Errorf("load tracked database: %w", err)
+	}
+	if includePG && engine == "pgsql" {
+		target.Engine = types.EnginePgSQL
+		return target, nil
 	}
 	if engine != "mariadb" && engine != "mysql" {
 		return types.DatabaseAdminTarget{}, fmt.Errorf("%w: %s", ErrUnsupportedEngine, engine)
@@ -232,7 +239,7 @@ func SafeError(err error) string {
 }
 
 type mutationRequest struct {
-	SubscriptionID  int64                     `json:"-"`
+	SubscriptionID  int64                     `json:"subscription_id,omitempty"`
 	Action          types.DatabaseAdminAction `json:"action"`
 	Target          types.DatabaseAdminTarget `json:"target"`
 	Role            types.DatabaseAdminRole   `json:"role,omitempty"`
@@ -259,7 +266,11 @@ func (m *Manager) queueMutation(ctx context.Context, actorUserID int64, request 
 
 	// Serialize creation per tracked target. River uniqueness is a second line of
 	// defense; the advisory lock prevents an orphaned pending operation record.
-	if request.SubscriptionID > 0 {
+	if request.Target.Engine == types.EnginePgSQL {
+		if err := guardHostedPassword(ctx, tx, request); err != nil {
+			return types.ManageDatabaseAdminResult{}, err
+		}
+	} else if request.SubscriptionID > 0 {
 		if err := guardScopedDatabaseMutation(ctx, tx, request.Target.DatabaseID, request.SubscriptionID); err != nil {
 			return types.ManageDatabaseAdminResult{}, err
 		}

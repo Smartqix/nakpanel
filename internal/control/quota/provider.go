@@ -476,6 +476,9 @@ func composeHostingPolicyAddon(base, addon types.HostingPolicy) (types.HostingPo
 	base.Permissions.NodeJS = base.Permissions.NodeJS || addon.Permissions.NodeJS
 	base.Permissions.Python = base.Permissions.Python || addon.Permissions.Python
 	base.Permissions.WordPressAutoUpdates = base.Permissions.WordPressAutoUpdates || addon.Permissions.WordPressAutoUpdates
+	base.Permissions.PostgreSQL = base.Permissions.PostgreSQL || addon.Permissions.PostgreSQL
+	base.Permissions.WordPressMultisite = base.Permissions.WordPressMultisite || addon.Permissions.WordPressMultisite
+	base.Permissions.WAF = base.Permissions.WAF || addon.Permissions.WAF
 	base.Permissions.IncrementalBackups = base.Permissions.IncrementalBackups || addon.Permissions.IncrementalBackups
 	if types.RequestFilterStrength(addon.Web.RequestFilter) > types.RequestFilterStrength(base.Web.RequestFilter) {
 		base.Web.RequestFilter = addon.Web.RequestFilter
@@ -831,7 +834,7 @@ func (s *SQLStore) ProviderScopeForUser(ctx context.Context, user auth.SessionUs
 }
 
 func (s *SQLStore) ListResellers(ctx context.Context) ([]types.Reseller, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT r.id,r.login_user_id,r.email,r.display_name,r.company,r.status,r.notes,r.panel_brand,r.panel_theme,
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id,r.login_user_id,r.email,r.display_name,r.company,r.status,r.notes,r.panel_brand,r.panel_theme,r.notification_host,r.notification_from,
 COALESCE(p.name,''),r.created_at,r.updated_at FROM reseller_accounts r
 LEFT JOIN reseller_subscriptions rs ON rs.reseller_id=r.id AND rs.status='active'
 LEFT JOIN reseller_plans p ON p.id=rs.reseller_plan_id ORDER BY r.id`)
@@ -842,7 +845,7 @@ LEFT JOIN reseller_plans p ON p.id=rs.reseller_plan_id ORDER BY r.id`)
 	var out []types.Reseller
 	for rows.Next() {
 		var item types.Reseller
-		if err := rows.Scan(&item.ID, &item.LoginUserID, &item.Email, &item.DisplayName, &item.Company, &item.Status, &item.Notes, &item.PanelBrand, &item.PanelTheme, &item.PlanName, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.LoginUserID, &item.Email, &item.DisplayName, &item.Company, &item.Status, &item.Notes, &item.PanelBrand, &item.PanelTheme, &item.NotificationHost, &item.NotificationFrom, &item.PlanName, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, item)

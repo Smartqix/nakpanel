@@ -72,6 +72,23 @@ func (w *MutationWorker) Work(ctx context.Context, job *river.Job[MutationArgs])
 		operation.TargetKey != strconv.FormatInt(job.Args.DatabaseID, 10) {
 		return errors.New("database administration operation target mismatch")
 	}
+	if request.Target.Engine == types.EnginePgSQL {
+		tx, err := w.manager.db.BeginTx(ctx, nil)
+		if err != nil {
+			return river.JobSnooze(time.Minute)
+		}
+		err = guardHostedPassword(ctx, tx, request)
+		_ = tx.Rollback()
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errHostedPermission) {
+				if err = w.finish(ctx, operation, request, types.ManageDatabaseAdminResult{DatabaseID: request.Target.DatabaseID, Action: request.Action, Status: "failed"}, nil, serveradmin.OperationFailed, "Website or hosted PostgreSQL permission is unavailable."); err != nil {
+					return river.JobSnooze(time.Minute)
+				}
+				return nil
+			}
+			return river.JobSnooze(time.Minute)
+		}
+	}
 	startedAt := w.now().UTC()
 	if _, err := w.manager.secrets.UpdateOperation(ctx, serveradmin.UpdateOperationParams{
 		OperationID: operation.OperationID, Status: serveradmin.OperationRunning,

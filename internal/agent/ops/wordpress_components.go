@@ -79,6 +79,10 @@ func (p *WordPressProvisioner) changeWordPressComponent(ctx context.Context, req
 }
 
 func componentChangeVerified(req types.WordPressOperationReq, result types.WordPressOperationResult) bool {
+	if req.Action.SubsiteAction() {
+		sub, ok := result.Inventory.Subsite(req.TargetSlug)
+		return ok && sub.Archived == (req.Action == types.WordPressActionArchiveSubsite)
+	}
 	if req.Action == types.WordPressActionRepairCore {
 		return result.Inventory.CoreVersion == req.RequestedVersion && result.Security.CoreChecksumsValid
 	}

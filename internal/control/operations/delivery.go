@@ -105,11 +105,19 @@ func (s *EmailService) deliverOne(ctx context.Context) (bool, error) {
 		messages = append(messages, fmt.Sprintf("%d additional updates are available in Activity.", total-len(messages)))
 	}
 	body := strings.Join(messages, "\n\n") + "\n\nOpen Activity in Nakpanel for current status. Reading an update does not resolve an issue."
+	host, from, err := notificationIdentity(ctx, tx, userID, role)
+	if err != nil {
+		return false, err
+	}
+	if from != "" {
+		body += "\n\nhttps://" + host + "/activity"
+		ctx = context.WithValue(ctx, notificationKey{}, from)
+	}
 	sendCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	sendErr := s.send(sendCtx, email, "Nakpanel updates", body)
 	store := NewStore(s.db)
-	fingerprint := sha256.Sum256([]byte(s.profile + "|" + policyAt.UTC().Format(time.RFC3339Nano) + "|" + fmt.Sprint(userID) + "|" + role + "|" + email + "|" + currentMode))
+	fingerprint := sha256.Sum256([]byte(s.profile + "|" + from + "|" + host + "|" + policyAt.UTC().Format(time.RFC3339Nano) + "|" + fmt.Sprint(userID) + "|" + role + "|" + email + "|" + currentMode))
 	hash := hex.EncodeToString(fingerprint[:])
 	revision := int64(binary.BigEndian.Uint64(fingerprint[:8]) & 0x7fffffffffffffff)
 	if sendErr != nil {

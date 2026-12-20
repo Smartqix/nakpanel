@@ -1,0 +1,84 @@
+package web
+
+import (
+ "github.com/nakroteck/nakpanel/internal/control/dashboard"
+ controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
+ "github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ wordpressNetwork(item dashboard.Site, instance controlwordpress.Instance, view WorkspaceView) {
+ if view.WordPress != nil && view.WordPress.Policy.Permissions.WordPressMultisite {
+  <section class="np-panel">
+   <div class="np-panel-title"><h2>WordPress Multisite</h2></div>
+   if !instance.Inventory.Multisite {
+    <p class="np-form-help">Refresh the inventory after configuring a WordPress network. Subsite controls require one network with subdirectories on this domain.</p>
+   } else if len(instance.Inventory.Sites)==0 {
+    <p class="np-gate">Network management is unavailable. Verify the main site, domain and subdirectory paths, then refresh. Nakpanel supports up to 100 sites on one network. Remove spam and deleted entries from the network list in WordPress before trying again.</p>
+   } else {
+    <p class="np-form-help">Archiving makes a subsite unavailable and keeps its content. Restoring makes it available again. Both actions back up the full installation and database first.</p>
+    {{ allowed:=instance.DatabaseManaged && instance.DatabaseID>0 && instance.ObservedState=="healthy" && instance.ConvergenceStatus=="in_sync" && instance.ChecksumStatus=="valid" && !instance.LastScannedAt.IsZero() && !instance.MaintenanceMode && view.WordPress.Policy.Permissions.Backups && view.WordPress.Policy.Backups.Enabled && view.WordPress.Policy.Resources.MaxBackups!=0 }}
+    if !allowed {
+     <p class="np-gate">Changes require a healthy Toolkit installation, valid checksums and a managed database with backup capacity. Finish maintenance and refresh the installation.</p>
+    }
+    <div class="np-table-wrap"><table class="np-table">
+     <thead><tr><th scope="col">Subsite</th><th scope="col">Access</th><th scope="col">Action</th></tr></thead>
+     <tbody>
+      for _, site:=range instance.Inventory.Sites {
+       <tr>
+        <td data-label="Subsite"><strong>{site.Path}</strong><small>{ "Site #"+formatJobID(site.ID) }</small></td>
+        <td data-label="Access">
+         if site.Archived {
+          @statusPill("archived")
+         } else {
+          @statusPill("active")
+         }
+        </td>
+        <td data-label="Action">
+         if site.ID==1 {
+          Main site
+         } else if allowed && site.Target()!="" {
+          {{ action,label:=types.WordPressActionArchiveSubsite,"Archive" }}
+          if site.Archived {
+           {{ action,label=types.WordPressActionUnarchiveSubsite,"Restore access to" }}
+          }
+          <form method="post" action={templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations")}>
+           @csrfInput(view)
+           <input type="hidden" name="action" value={string(action)}/>
+           <input type="hidden" name="confirm" value={string(action)}/>
+           <input type="hidden" name="target_type" value="subsite"/>
+           <input type="hidden" name="target_slug" value={site.Target()}/>
+           <button class="np-secondary-button" type="submit" data-np-confirm={label+" "+item.Domain+site.Path+" after a full site backup?"}>{label+" "+site.Path}</button>
+          </form>
+         } else {
+          Read only
+         }
+        </td>
+       </tr>
+      }
+     </tbody>
+    </table></div>
+   }
+  </section>
+ }
+}
+
+templ toolkitComparison() {
+ <details class="np-v2-create-advanced" data-np-compare>
+  <summary>Compare screenshots</summary>
+  <p class="np-form-help">Capture the same page at the same size before and after a change. Choose two PNG screenshots up to 8 MiB and 4 million pixels each. Comparison runs in this tab and keeps the images on your device.</p>
+  <div class="np-form-grid">
+   <label>Before<input type="file" accept="image/png" data-np-before/></label>
+   <label>After<input type="file" accept="image/png" data-np-after/></label>
+  </div>
+  <div class="np-button-row">
+   <button type="button" class="np-secondary-button" data-np-diff disabled>Compare images</button>
+   <button type="button" class="np-secondary-button" data-np-clear-diff>Clear images</button>
+  </div>
+  <p class="np-form-help" role="status" aria-live="polite" data-np-diff-report>Choose both screenshots to compare.</p>
+  <div class="np-comparison" data-np-diff-result hidden>
+   for _, label:=range []string{"Before","After","Changed pixels"} {
+    <figure><figcaption>{label}</figcaption><canvas width="1" height="1" aria-label={label}></canvas></figure>
+   }
+  </div>
+ </details>
+}

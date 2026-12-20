@@ -3,6 +3,7 @@ package types
 import (
 	"encoding/json"
 	"errors"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 	"time"
 )
 
@@ -84,6 +85,7 @@ const (
 )
 
 type TeardownSubscriptionReq struct {
+	HostingPG           []hostpg.Target         `json:"hosting_postgresql,omitempty"`
 	SubscriptionID      int64                   `json:"subscription_id"`
 	Username            string                  `json:"username"`
 	HomePath            string                  `json:"home_path"`
@@ -247,13 +249,14 @@ type FileModeReq struct {
 }
 
 type FileTransferImportReq struct {
-	BackupRecovery bool   `json:"backup_recovery,omitempty"`
-	SiteID         int64  `json:"site_id"`
-	Username       string `json:"username"`
-	Domain         string `json:"domain"`
-	TransferToken  string `json:"transfer_token"`
-	Destination    string `json:"destination"`
-	Overwrite      bool   `json:"overwrite"`
+	MigrationSHA256 string `json:"migration_sha256,omitempty"`
+	BackupRecovery  bool   `json:"backup_recovery,omitempty"`
+	SiteID          int64  `json:"site_id"`
+	Username        string `json:"username"`
+	Domain          string `json:"domain"`
+	TransferToken   string `json:"transfer_token"`
+	Destination     string `json:"destination"`
+	Overwrite       bool   `json:"overwrite"`
 }
 
 type FileTransferExportReq struct {
@@ -434,13 +437,14 @@ type InstallCustomCertResult struct {
 }
 
 type CreateBackupReq struct {
-	SiteID         int64    `json:"site_id,omitempty"`
-	SubscriptionID int64    `json:"subscription_id"`
-	Domain         string   `json:"domain"`
-	Username       string   `json:"username"`
-	Docroot        string   `json:"docroot"`
-	Databases      []string `json:"databases"`
-	OutputDir      string   `json:"output_dir"`
+	HostingPG      []hostpg.Target `json:"hosting_postgresql,omitempty"`
+	SiteID         int64           `json:"site_id,omitempty"`
+	SubscriptionID int64           `json:"subscription_id"`
+	Domain         string          `json:"domain"`
+	Username       string          `json:"username"`
+	Docroot        string          `json:"docroot"`
+	Databases      []string        `json:"databases"`
+	OutputDir      string          `json:"output_dir"`
 }
 
 type Customer struct {
@@ -485,18 +489,20 @@ type ProviderScope struct {
 }
 
 type Reseller struct {
-	PanelBrand  string    `json:"panel_brand,omitempty"`
-	PanelTheme  string    `json:"panel_theme,omitempty"`
-	ID          int64     `json:"id"`
-	LoginUserID int64     `json:"login_user_id"`
-	Email       string    `json:"email"`
-	DisplayName string    `json:"display_name"`
-	Company     string    `json:"company"`
-	Status      string    `json:"status"`
-	Notes       string    `json:"notes"`
-	PlanName    string    `json:"plan_name,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	NotificationHost string    `json:"notification_host,omitempty"`
+	NotificationFrom string    `json:"notification_from,omitempty"`
+	PanelBrand       string    `json:"panel_brand,omitempty"`
+	PanelTheme       string    `json:"panel_theme,omitempty"`
+	ID               int64     `json:"id"`
+	LoginUserID      int64     `json:"login_user_id"`
+	Email            string    `json:"email"`
+	DisplayName      string    `json:"display_name"`
+	Company          string    `json:"company"`
+	Status           string    `json:"status"`
+	Notes            string    `json:"notes"`
+	PlanName         string    `json:"plan_name,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 type ResellerPlan struct {
@@ -810,6 +816,7 @@ type SiteUsageInput struct {
 }
 
 type CollectUsageReq struct {
+	HostingPG        []hostpg.Target  `json:"hosting_postgresql,omitempty"`
 	SubscriptionID   int64            `json:"subscription_id,omitempty"`
 	Sites            []SiteUsageInput `json:"sites"`
 	AccountUsernames []string         `json:"account_usernames"`
@@ -833,17 +840,19 @@ type CollectUsageResult struct {
 }
 
 type RuntimeCapabilities struct {
-	ACMEAvailable     bool                   `json:"acme_available"`
-	GoAccessAvailable bool                   `json:"goaccess_available"`
-	GoAccessVersion   string                 `json:"goaccess_version,omitempty"`
-	PHPVersions       []string               `json:"php_versions"`
-	PHPRuntimes       []PHPRuntimeCapability `json:"php_runtimes,omitempty"`
-	ComposerAvailable bool                   `json:"composer_available"`
-	ComposerVersion   string                 `json:"composer_version,omitempty"`
-	WPCLIAvailable    bool                   `json:"wp_cli_available"`
-	WPCLIVersion      string                 `json:"wp_cli_version,omitempty"`
-	DiskQuota         bool                   `json:"disk_quota"`
-	ValkeyAvailable   bool                   `json:"valkey_available"`
+	ACMEAvailable       bool                   `json:"acme_available"`
+	GoAccessAvailable   bool                   `json:"goaccess_available"`
+	GoAccessVersion     string                 `json:"goaccess_version,omitempty"`
+	PHPVersions         []string               `json:"php_versions"`
+	PHPRuntimes         []PHPRuntimeCapability `json:"php_runtimes,omitempty"`
+	ComposerAvailable   bool                   `json:"composer_available"`
+	ComposerVersion     string                 `json:"composer_version,omitempty"`
+	WPCLIAvailable      bool                   `json:"wp_cli_available"`
+	WPCLIVersion        string                 `json:"wp_cli_version,omitempty"`
+	DiskQuota           bool                   `json:"disk_quota"`
+	WAFAvailable        bool                   `json:"waf_available"`
+	PostgreSQLAvailable bool                   `json:"postgresql_available"`
+	ValkeyAvailable     bool                   `json:"valkey_available"`
 }
 
 type AddonPlan struct {
@@ -1060,14 +1069,15 @@ type DeleteBackupResult struct {
 }
 
 type RestoreBackupReq struct {
-	SHA256         string   `json:"sha256,omitempty"`
-	SiteID         int64    `json:"site_id,omitempty"`
-	SubscriptionID int64    `json:"subscription_id,omitempty"`
-	Domain         string   `json:"domain"`
-	Username       string   `json:"username"`
-	Docroot        string   `json:"docroot"`
-	ArchivePath    string   `json:"archive_path"`
-	Databases      []string `json:"databases"`
+	HostingPG      []hostpg.Target `json:"hosting_postgresql,omitempty"`
+	SHA256         string          `json:"sha256,omitempty"`
+	SiteID         int64           `json:"site_id,omitempty"`
+	SubscriptionID int64           `json:"subscription_id,omitempty"`
+	Domain         string          `json:"domain"`
+	Username       string          `json:"username"`
+	Docroot        string          `json:"docroot"`
+	ArchivePath    string          `json:"archive_path"`
+	Databases      []string        `json:"databases"`
 }
 
 type RestoreBackupResult struct {
@@ -1145,10 +1155,12 @@ type ReconcileSiteReq struct {
 }
 
 type ReconcileDatabaseReq struct {
-	DatabaseID     int64  `json:"database_id"`
-	CustomerID     int64  `json:"customer_id,omitempty"`
-	SubscriptionID int64  `json:"subscription_id,omitempty"`
-	Name           string `json:"name"`
+	Engine         DBEngine `json:"engine,omitempty"`
+	Principal      string   `json:"principal,omitempty"`
+	DatabaseID     int64    `json:"database_id"`
+	CustomerID     int64    `json:"customer_id,omitempty"`
+	SubscriptionID int64    `json:"subscription_id,omitempty"`
+	Name           string   `json:"name"`
 }
 
 type ReconcileSystemReq struct {

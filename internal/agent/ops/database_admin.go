@@ -70,6 +70,12 @@ func (m *MariaDBAdministration) InspectDatabaseAdmin(ctx context.Context, req ty
 		return types.DatabaseAdminSnapshot{}, errors.New("database inspection target limit exceeded")
 	}
 	for _, target := range req.Targets {
+		if target.Engine == types.EnginePgSQL {
+			if len(req.Targets) != 1 {
+				return types.DatabaseAdminSnapshot{}, errors.New("inspect a single PostgreSQL target")
+			}
+			return inspectHostingPostgres(ctx, target, req.IncludeStorage)
+		}
 		if err := validateDatabaseAdminTarget(target); err != nil {
 			return types.DatabaseAdminSnapshot{}, err
 		}
@@ -178,6 +184,9 @@ func (m *MariaDBAdministration) ManageDatabaseAdmin(ctx context.Context, req typ
 		return types.ManageDatabaseAdminResult{}, errors.New("database administration action is not allowed")
 	}
 
+	if req.Target.Engine == types.EnginePgSQL {
+		return manageHostingPostgres(ctx, req)
+	}
 	db, closeDB, err := m.open(ctx)
 	if err != nil {
 		return types.ManageDatabaseAdminResult{}, err

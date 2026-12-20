@@ -21,13 +21,16 @@ var stableWordPressVersion = regexp.MustCompile(`^[0-9]{1,3}\.[0-9]{1,3}(\.[0-9]
 
 func (a WordPressAction) NeedsRecoveryPoint() bool {
 	switch a {
-	case WordPressActionUpdate, WordPressActionAddComponent, WordPressActionActivate, WordPressActionDeactivate, WordPressActionRepairCore:
+	case WordPressActionArchiveSubsite, WordPressActionUnarchiveSubsite, WordPressActionUpdate, WordPressActionAddComponent, WordPressActionActivate, WordPressActionDeactivate, WordPressActionRepairCore:
 		return true
 	}
 	return false
 }
 
 func (a WordPressAction) ValidComponentTarget(target WordPressTargetType, slug, version string) bool {
+	if a.SubsiteAction() {
+		return target == WordPressTargetSubsite && version == "" && ValidWordPressSubsiteTarget(slug)
+	}
 	if a == WordPressActionRepairCore {
 		return target == WordPressTargetCore && slug == "" && stableWordPressVersion.MatchString(version)
 	}

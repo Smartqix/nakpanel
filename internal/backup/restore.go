@@ -194,6 +194,9 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 		return summary, err
 	}
 
+	if err := CheckHostingPGTarget(ctx, manifest); err != nil {
+		return summary, err
+	}
 	runtimeReady := nativePreflight(manifest)
 
 	// --- Stop the world (except the database engines) --------------------
@@ -239,6 +242,7 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 	var identity SystemIdentity
 	var roundcubeSnapshot, roundcubeMySQLDump string
 	var pgDumpPath string
+	var pg pgExtract
 	var mariaDumps []string
 	identityApplied := false
 	for {
@@ -284,6 +288,10 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 		case header.Name == PostgresDumpName:
 			pgDumpPath = filepath.Join(workDir, "nakpanel.dump")
 			if err := writeFileFrom(reader, pgDumpPath, 0o600); err != nil {
+				return summary, err
+			}
+		case strings.HasPrefix(header.Name, HostingPGPrefix):
+			if err := pg.read(header, reader, manifest.HostingPG, workDir); err != nil {
 				return summary, err
 			}
 		case strings.HasPrefix(header.Name, MariaDBPrefix):
@@ -352,6 +360,9 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 	if err := reader.Finish(); err != nil {
 		return summary, err
 	}
+	if err := pg.complete(manifest.HostingPG); err != nil {
+		return summary, err
+	}
 	if pgDumpPath == "" {
 		return summary, errors.New("archive has no postgres dump")
 	}
@@ -385,6 +396,9 @@ func RunRestore(ctx context.Context, opts RestoreOptions) (RestoreSummary, error
 		opts.log("warning: %v", err)
 	}
 
+	if err := pg.restore(ctx, manifest.HostingPG); err != nil {
+		return summary, err
+	}
 	// --- MariaDB ----------------------------------------------------------
 	for _, dump := range mariaDumps {
 		base := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(dump), "mariadb-"), ".sql.gz")
@@ -711,6 +725,21 @@ func extractTreeEntry(header *tar.Header, r io.Reader) error {
 
 func applySystemIdentity(ctx context.Context, identity SystemIdentity, logf func(string, ...any)) ([]string, error) {
 	var created []string
+	for _, g := range identity.Groups {
+		if g.Name == "nphostpg" {
+			return nil, errors.New("hosting cluster group cannot be restored as a tenant")
+		}
+	}
+	for _, u := range identity.Users {
+		if u.Name == "nphostpg" {
+			return nil, errors.New("hosting cluster owner cannot be restored as a tenant")
+		}
+		for _, g := range u.Groups {
+			if g == "nphostpg" {
+				return nil, errors.New("hosting cluster group cannot be delegated")
+			}
+		}
+	}
 	if err := parkExistingIdentity(ctx, identity, logf); err != nil {
 		return created, err
 	}

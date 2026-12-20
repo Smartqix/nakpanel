@@ -46,3 +46,17 @@ func TestHostingRequestFilter(t *testing.T) {
 		}
 	}
 }
+
+func TestWAFIsFixedAndOptIn(t *testing.T) {
+	for _, v := range []string{"strict", "standard", "waf", "off"} {
+		s := renderNginxServerControls(SitePlan{Limits: types.SiteResourceLimits{RequestFilter: v}})
+		for _, rule := range []string{"modsecurity on;", "SecRuleEngine On", "SecRequestBodyAccess On", "SecAuditEngine Off", "/usr/share/modsecurity-crs/rules/*.conf"} {
+			if strings.Contains(s, rule) != (v == "waf") {
+				t.Fatal(v, rule)
+			}
+		}
+		if v == "waf" && (!strings.Contains(s, "xmlrpc") || !strings.Contains(s, "wp-config")) {
+			t.Fatal("weaker than strict")
+		}
+	}
+}

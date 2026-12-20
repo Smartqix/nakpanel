@@ -122,6 +122,15 @@ func (r *SQLDatabaseRepository) RetryDatabase(ctx context.Context, id, subscript
 	if err != nil {
 		return err
 	}
+	if engine == "pgsql" {
+		var site int64
+		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(site_id,0) FROM databases WHERE id=$1", id).Scan(&site); err != nil {
+			return err
+		}
+		if err := guardHostedPostgres(ctx, tx, subscriptionID, site, id); err != nil {
+			return err
+		}
+	}
 	if status != "failed" {
 		return errors.New("database is not failed")
 	}

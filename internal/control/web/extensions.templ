@@ -1,8 +1,11 @@
 package web
 
-import "github.com/nakroteck/nakpanel/internal/control/integrations"
+import (
+ "strconv"
+ "github.com/nakroteck/nakpanel/internal/control/integrations"
+)
 
-templ extensionMarket() {
+templ extensionMarket(view WorkspaceView) {
  <div class="np-settings-focus-head">
   <div>
     <h1 id="settings-focus-title">Extensions &amp; API</h1>
@@ -12,7 +15,8 @@ templ extensionMarket() {
  @extensionGrid("Nakpanel", integrations.Catalog())
  {{ feed := integrations.ExternalCatalog() }}
  <div class="np-extension-grid">
- @publisherExtensions(feed)
+ @publisherExtensions(feed,view)
+ @releaseChannel(integrations.ReviewRelease(),view)
  <section class="np-panel">
   <div class="np-card-body">
    <h2>Provisioning API</h2>
@@ -32,11 +36,13 @@ templ extensionMarket() {
  }
 }
 
-templ publisherExtensions(feed integrations.PublisherCatalog) {
+templ publisherExtensions(feed integrations.PublisherCatalog,view WorkspaceView) {
  <section class="np-panel">
   <div class="np-card-body">
    <h2>Third-party extensions</h2>
-   if feed.Unavailable {
+   if feed.Paused {
+    <p role="status">Third-party downloads are paused. Resuming will recheck the publisher’s signature and package checksums.</p>
+   } else if feed.Unavailable {
     <p role="alert">Downloads are paused. Verify the publisher key, expiry and ZIP checksums on the server.</p>
    } else if len(feed.Packages) == 0 {
     <p>No external publisher is configured. The server administrator can add a signed catalog after reviewing each package.</p>
@@ -48,6 +54,14 @@ templ publisherExtensions(feed integrations.PublisherCatalog) {
     <p>Obtain the publisher key independently. From a trusted Nakpanel checkout, check the signature and archives before placing them on the server.</p>
     <code>go run ./tools/catalog -dir ./feed -key ./publisher.pem</code>
    </details>
+   <form method="post" action="/tools-settings/extensions/preferences" data-np-full-nav>
+    @csrfInput(view)
+    if feed.Paused {
+     <button type="submit" name="preference" value="publisher-resume" class="np-btn np-btn-secondary">Resume verified downloads</button>
+    } else {
+     <button type="submit" name="preference" value="publisher-pause" class="np-btn np-btn-secondary">Pause third-party downloads</button>
+    }
+   </form>
   </div>
  </section>
 }
@@ -73,4 +87,48 @@ templ extensionGrid(publisher string, packages []integrations.Package) {
    </article>
   }
  </div>
+}
+
+
+templ releaseChannel(release integrations.ReleaseReview,view WorkspaceView) {
+ <section class="np-panel">
+  <div class="np-card-body">
+   <h2>Release channel</h2>
+   <p>Installed { release.Installed } · Linux { release.Architecture }. Review signed updates on this server. Installation stays manual.</p>
+   <form class="np-form" method="post" action="/tools-settings/extensions/preferences" data-np-full-nav>
+    @csrfInput(view)
+    <label>Channel to review
+     <select name="preference">
+      <option value="off" selected?={ release.Channel=="off" }>Off</option>
+      <option value="stable" selected?={ release.Channel=="stable" }>Stable</option>
+      <option value="candidate" selected?={ release.Channel=="candidate" }>Release candidate</option>
+     </select>
+    </label>
+    <button type="submit" class="np-btn np-btn-secondary">Save channel</button>
+   </form>
+   if release.State=="unavailable" {
+    <p role="alert">Release unavailable. Check the signed files, minimum sequence, expiry, architecture and installed version.</p>
+   } else if release.State!="off" {
+    if release.State=="eligible" {
+     <p role="status">Eligible for staging. Verify the bundle with the independent release key before installing.</p>
+    } else if release.State=="held" {
+     <p role="status">This server is outside the current rollout. Review again when the rollout increases.</p>
+    } else {
+     <p role="status">This server is on the advertised version.</p>
+    }
+    <p>{ release.Version } · Sequence { strconv.FormatInt(release.Sequence,10) } · { strconv.Itoa(release.Rollout) }% rollout</p>
+    <details>
+     <summary>Verified release details</summary>
+     <p>Expires { release.Expires.UTC().Format("2 Jan 2006 at 15:04 UTC") }</p>
+     <p>Commit <code>{ release.Commit }</code></p>
+     <p>Bundle SHA-256 <code>{ release.Digest }</code></p>
+    </details>
+   }
+   <details>
+    <summary>Configure signed releases</summary>
+    <p>Under <code>/etc/nakpanel/release-channels</code>, place the public key <code>channel.pem</code>, a stable local <code>host-id</code>, the signed index, signature and trusted sequence floor. For Stable use <code>stable.json</code>, <code>stable.json.sig</code> and <code>stable.minimum</code>.</p>
+    <p>Use the same host ID and minimum sequence with <code>tools/release/channel.py</code> to stage an eligible bundle.</p>
+   </details>
+  </div>
+ </section>
 }

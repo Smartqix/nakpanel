@@ -147,6 +147,20 @@ func ValidatePlanCapabilities(policy types.HostingPolicy, capabilities types.Run
 	if policy.Permissions.WordPressAutoUpdates && (!policy.Permissions.WordPressToolkit || !policy.Permissions.Backups) {
 		issues = append(issues, capabilityIssue("automatic_updates_require_backups", "permissions.wordpress_auto_updates", "Automatic WordPress updates require WordPress Toolkit and backups."))
 	}
+	if policy.Permissions.PostgreSQL {
+		if !capabilities.PostgreSQLAvailable {
+			issues = append(issues, capabilityIssue("hosting_postgresql_unavailable", "permissions.postgresql", "Set up the separate customer PostgreSQL cluster before granting access."))
+		}
+		if !policy.Permissions.Databases || policy.Resources.MaxDatabases == 0 || policy.Resources.MaxDatabaseUsers == 0 {
+			issues = append(issues, capabilityIssue("hosting_postgresql_capacity", "resources.max_databases", "PostgreSQL requires database access and capacity for databases and users."))
+		}
+	}
+	if (policy.Permissions.WAF || policy.Web.RequestFilter == "waf") && !capabilities.WAFAvailable {
+		issues = append(issues, capabilityIssue("waf_unavailable", "permissions.waf", "Install the nginx ModSecurity module and OWASP Core Rule Set before enabling the firewall."))
+	}
+	if policy.Permissions.WordPressMultisite && (!policy.Permissions.WordPressToolkit || !policy.Permissions.Backups) {
+		issues = append(issues, capabilityIssue("multisite_requires_backups", "permissions.wordpress_multisite", "WordPress network management requires WordPress Toolkit and backups."))
+	}
 	if policy.Permissions.IncrementalBackups && !policy.Permissions.Backups {
 		issues = append(issues, capabilityIssue("incremental_requires_backups", "permissions.incremental_backups", "Incremental recovery requires backups."))
 	}

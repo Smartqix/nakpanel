@@ -40,6 +40,7 @@ type LifecycleState struct {
 }
 
 type Workspace struct {
+	MigrationBackupID    int64
 	NativeReserved       bool
 	Application          types.PHPApplicationSpec
 	Deployments          []types.PHPDeployment
@@ -73,6 +74,7 @@ type ConfigureApplicationInput struct {
 }
 
 type DeploymentInput struct {
+	MigrationBackupID  int64
 	CacheLaravelRoutes bool
 	RunMigrations      bool
 	RequestedRevision  string

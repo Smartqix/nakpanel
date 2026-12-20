@@ -212,3 +212,44 @@ func TestEmailOwnershipCannotChangeDuringFinalAuthorizationAndSMTP(t *testing.T)
 		t.Fatal(err)
 	}
 }
+
+func TestApprovedNotificationIdentityScopedAtDelivery(t *testing.T) {
+	const address = "updates@studio.test"
+	t.Setenv("NAKPANEL_RESELLER_IDENTITIES", "7|panel.studio.test|"+address)
+	if operations.ApprovedNotificationIdentity(8, "panel.studio.test", address) || operations.ApprovedNotificationIdentity(7, "panel.studio.test", address+"\r\nBcc: invalid") {
+		t.Fatal("unapproved identity")
+	}
+	for _, active := range []bool{true, false} {
+		db := testDB(t)
+		s := operations.NewStore(db)
+		if _, err := db.Exec("INSERT INTO reseller_subscriptions VALUES(7,'active'); UPDATE reseller_accounts SET notification_host='panel.studio.test',notification_from='updates@studio.test' WHERE id=7"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SaveDeliveryPolicy(ctx, admin, operations.DeliveryPolicy{Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SavePreferences(ctx, client, operations.Preferences{EmailMode: "immediate"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ObserveIssue(ctx, observation("identity-test", 51)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Dispatch(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+		if !active {
+			t.Setenv("NAKPANEL_RESELLER_IDENTITIES", "")
+		}
+		calls := 0
+		sender := operations.NewEmailService(db, func(ctx context.Context, to, subject, body string) error {
+			calls++
+			if (operations.NotificationFrom(ctx) == address) != active || strings.Contains(body, "https://panel.studio.test/activity") != active {
+				t.Error("incorrect identity or link")
+			}
+			return nil
+		}, "identity")
+		if err := sender.Deliver(ctx); err != nil || calls != 1 {
+			t.Fatal(err, calls)
+		}
+	}
+}

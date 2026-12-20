@@ -134,6 +134,9 @@ func TestMailQueueRetryAndEnvelope(t *testing.T) {
 			})}
 			p := NewMailProvisioner(MailProvisionerOptions{AdminSecretPath: secret, HTTPClient: client})
 			q, err := p.QueryMailQueue(context.Background(), types.MailQueueQueryReq{Limit: 1, SenderDomain: "example.test"})
+			if tc.name == "oversized" && !errors.Is(err, types.ErrMailQueueOversize) {
+				t.Fatalf("missing queue limit signal: %v", err)
+			}
 			if calls != tc.attempts || (err == nil) != tc.success || (tc.success && q.Messages == nil) {
 				t.Fatalf("attempts=%d error=%v queue=%+v", calls, err, q)
 			}

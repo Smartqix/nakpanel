@@ -452,14 +452,14 @@ func TestLaravelMigrationApproval(t *testing.T) {
 	db := phpApplicationPostgres(t)
 	_, err := db.Exec(`
  CREATE TABLE backups(id bigint,site_id bigint,subscription_id bigint,status text,size_bytes bigint,archive_path text,checksum_sha256 text,completed_at timestamptz,database_names text[]);
- CREATE TABLE databases(subscription_id bigint,db_name text,status text);
+ CREATE TABLE databases(subscription_id bigint,db_name text,status text,site_id bigint,engine text);
  CREATE TABLE php_environment_bindings(application_id bigint,name text,plain_value text);
  CREATE TABLE php_applications(id bigint,desired_revision bigint);
  CREATE TABLE php_deployments(id bigint,application_id bigint,migration_backup_id bigint,status text,migration_claimed_at timestamptz);
  INSERT INTO php_applications VALUES (1,2);
  INSERT INTO php_deployments VALUES (3,1,4,'preparing',NULL);
- INSERT INTO databases VALUES (5,'example','active');
- INSERT INTO php_environment_bindings VALUES (1,'DB_DATABASE','example'),(1,'DB_HOST','localhost');
+ INSERT INTO databases VALUES (5,'example','active',6,'mariadb');
+ INSERT INTO php_environment_bindings VALUES (1,'DB_DATABASE','example'),(1,'DB_HOST','localhost'),(1,'DB_CONNECTION','mysql');
  INSERT INTO backups VALUES (4,6,5,'active',1024,'/backup',repeat('a',64),now(),ARRAY['example']);
  `)
 	if err != nil {
@@ -468,6 +468,37 @@ func TestLaravelMigrationApproval(t *testing.T) {
 	spec := types.PHPApplicationSpec{ApplicationID: 1, SiteID: 6, SubscriptionID: 5, FrameworkProfile: types.PHPFrameworkLaravel, PublicPath: "public", RepositoryRef: strings.Repeat("a", 40)}
 	if _, err = migrationBackup(context.Background(), db, spec, "main", 0); err == nil {
 		t.Fatal("branch accepted")
+	}
+	if id, e := candidateMigrationBackup(t.Context(), db, spec, 0); e != nil || id != 4 {
+		t.Fatalf("preview %d %v", id, e)
+	}
+	if _, e := migrationBackup(t.Context(), db, spec, spec.RepositoryRef, 99); e == nil {
+		t.Fatal("wrong recovery point was accepted")
+	}
+	for _, query := range []string{
+		"UPDATE databases SET site_id=7", "UPDATE databases SET engine='pgsql'",
+		"UPDATE php_environment_bindings SET plain_value='remote.test' WHERE name='DB_HOST'",
+		"UPDATE php_environment_bindings SET plain_value='sqlite' WHERE name='DB_CONNECTION'",
+		"INSERT INTO php_environment_bindings VALUES (1,'DB_PORT','6100')",
+		"INSERT INTO php_environment_bindings VALUES (1,'DB_PORT',NULL)",
+		"INSERT INTO php_environment_bindings VALUES (1,'DB_SOCKET','/var/run/mysql.sock')",
+		"INSERT INTO php_environment_bindings VALUES (1,'DATABASE_URL','dsn')",
+		"INSERT INTO php_environment_bindings VALUES (1,'APP_CONFIG_CACHE','custom')",
+	} {
+		tx, e := db.Begin()
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e := tx.Exec(query); e != nil {
+			t.Fatal(e)
+		}
+		if _, e := candidateMigrationBackup(t.Context(), tx, spec, 0); e == nil {
+			t.Fatal(query)
+		}
+		if _, e := migrationBackup(t.Context(), tx, spec, spec.RepositoryRef, 4); e == nil {
+			t.Fatal(query)
+		}
+		tx.Rollback()
 	}
 	for _, change := range []string{"site_id=9", "subscription_id=9", "status='pending'", "database_names=ARRAY['other']", "completed_at=now()-interval '2 hours'", "checksum_sha256=''"} {
 		tx, err := db.Begin()

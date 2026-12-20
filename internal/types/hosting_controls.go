@@ -20,6 +20,8 @@ func RequestFilterStrength(v string) int {
 		return 0
 	case "standard":
 		return 1
+	case "waf":
+		return 3
 	case "strict":
 		return 2
 	default:

@@ -254,7 +254,7 @@ func normalizeOperation(input OperationInput) (OperationInput, error) {
 		if input.TargetType != "" || input.TargetSlug != "" || input.RequestedVersion != "" || input.AdminPassword != "" {
 			return input, ErrInvalidInput
 		}
-	case types.WordPressActionAddComponent, types.WordPressActionActivate, types.WordPressActionDeactivate, types.WordPressActionRepairCore:
+	case types.WordPressActionArchiveSubsite, types.WordPressActionUnarchiveSubsite, types.WordPressActionAddComponent, types.WordPressActionActivate, types.WordPressActionDeactivate, types.WordPressActionRepairCore:
 		if !input.Action.ValidComponentTarget(input.TargetType, input.TargetSlug, input.RequestedVersion) || input.AdminPassword != "" || input.Maintenance {
 			return input, ErrInvalidInput
 		}

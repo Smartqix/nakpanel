@@ -608,14 +608,14 @@ WHERE site.status<>'failed' ORDER BY site.domain`)
 		sites[i].DNSZone = &request
 		sites[i].DNSRecords = request.Records
 	}
-	dbRows, err := tx.QueryContext(ctx, `SELECT d.id,d.customer_id,d.subscription_id,d.db_name FROM databases d JOIN subscriptions sub ON sub.id=d.subscription_id JOIN customers c ON c.id=d.customer_id WHERE d.status='active' AND sub.status='active' AND c.status='active' ORDER BY d.id`)
+	dbRows, err := tx.QueryContext(ctx, `SELECT d.id,d.customer_id,d.subscription_id,d.db_name,d.engine,d.db_user FROM databases d JOIN subscriptions sub ON sub.id=d.subscription_id JOIN customers c ON c.id=d.customer_id WHERE d.status='active' AND sub.status='active' AND c.status='active' ORDER BY d.id`)
 	if err != nil {
 		return err
 	}
 	var databases []types.ReconcileDatabaseReq
 	for dbRows.Next() {
 		var d types.ReconcileDatabaseReq
-		if err = dbRows.Scan(&d.DatabaseID, &d.CustomerID, &d.SubscriptionID, &d.Name); err != nil {
+		if err = dbRows.Scan(&d.DatabaseID, &d.CustomerID, &d.SubscriptionID, &d.Name, &d.Engine, &d.Principal); err != nil {
 			break
 		}
 		databases = append(databases, d)

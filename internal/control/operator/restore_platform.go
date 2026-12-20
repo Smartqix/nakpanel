@@ -63,18 +63,18 @@ FROM reconciliation_runs r WHERE r.id=$1`, runID).Scan(&status, &total, &ok, &la
 	}
 }
 
-// ValidateRestoredDatabases exercises the agent's actual MariaDB existence
+// ValidateRestoredDatabases exercises the agent's actual database engine and ownership
 // check. Its detection-only findings are fatal here even though ordinary
 // reconciliation allows them for operator follow-up.
 func (s *Service) ValidateRestoredDatabases(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,customer_id,subscription_id,db_name FROM databases WHERE status='active' ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,customer_id,subscription_id,db_name,engine,db_user FROM databases WHERE status='active' ORDER BY id`)
 	if err != nil {
 		return err
 	}
 	var req types.ReconcileSystemReq
 	for rows.Next() {
 		var db types.ReconcileDatabaseReq
-		if err := rows.Scan(&db.DatabaseID, &db.CustomerID, &db.SubscriptionID, &db.Name); err != nil {
+		if err := rows.Scan(&db.DatabaseID, &db.CustomerID, &db.SubscriptionID, &db.Name, &db.Engine, &db.Principal); err != nil {
 			rows.Close()
 			return err
 		}

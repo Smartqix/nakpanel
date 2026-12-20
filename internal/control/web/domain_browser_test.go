@@ -211,6 +211,13 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		if view.DeploymentGuide != "" || view.Tab == "logs" {
 			pageData.SubscriptionServices.SitePolicies = []dashboard.SitePolicy{{SiteID: view.DetailID, EffectivePolicy: types.HostingPolicy{Permissions: types.HostingPermissionPolicy{Git: true, ManagedPHPDeployments: true, Logs: true, Valkey: true}}}}
 		}
+		if view.Tab == "databases" && r.URL.Query().Get("pgsql") == "1" {
+			pageData.Subscriptions = append([]types.SubscriptionSummary(nil), data.Subscriptions...)
+			pageData.Subscriptions[0].MaxDatabases = 8
+			pageData.Capabilities.PostgreSQLAvailable = true
+			pageData.SubscriptionServices.SitePolicies = []dashboard.SitePolicy{{SiteID: view.DetailID, EffectivePolicy: types.HostingPolicy{Permissions: types.HostingPermissionPolicy{Databases: true, PostgreSQL: true}}}}
+			pageData.Databases = []dashboard.Database{{ID: 61, SiteID: view.DetailID, SubscriptionID: 20, Name: "sample_app", User: "sample_login", Engine: "pgsql", Status: "active"}}
+		}
 		if view.Tab == "mail" {
 			view.MailView = r.URL.Query().Get("mail_view")
 			pageData.Phase6.DNSZones = append([]dashboard.DNSZone(nil), data.Phase6.DNSZones...)

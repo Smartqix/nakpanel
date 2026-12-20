@@ -1140,7 +1140,7 @@ FROM dns_records WHERE zone_id=$1 ORDER BY id`, zoneID)
 }
 
 func selectReconcileDatabases(ctx context.Context, tx *sql.Tx) ([]types.ReconcileDatabaseReq, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,customer_id,subscription_id,db_name FROM databases WHERE status='active' ORDER BY id`)
+	rows, err := tx.QueryContext(ctx, `SELECT id,customer_id,subscription_id,db_name,engine,db_user FROM databases WHERE status='active' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -1148,7 +1148,7 @@ func selectReconcileDatabases(ctx context.Context, tx *sql.Tx) ([]types.Reconcil
 	var databases []types.ReconcileDatabaseReq
 	for rows.Next() {
 		var database types.ReconcileDatabaseReq
-		if err := rows.Scan(&database.DatabaseID, &database.CustomerID, &database.SubscriptionID, &database.Name); err != nil {
+		if err := rows.Scan(&database.DatabaseID, &database.CustomerID, &database.SubscriptionID, &database.Name, &database.Engine, &database.Principal); err != nil {
 			return nil, err
 		}
 		databases = append(databases, database)
@@ -1290,6 +1290,10 @@ func (s *SQLPhase6StatusStore) RefreshBackupIntent(ctx context.Context, args Cre
 		}
 	}
 	args.Databases, err = selectActiveSubscriptionDatabases(ctx, tx, subscriptionID)
+	if err != nil {
+		return CreateBackupArgs{}, err
+	}
+	args.HostingPG, err = hostedTargets(ctx, tx, subscriptionID, args.Databases)
 	if err != nil {
 		return CreateBackupArgs{}, err
 	}

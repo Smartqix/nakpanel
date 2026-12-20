@@ -31,3 +31,9 @@ func TestParseSubdomainLabelRejectsWrongParentAndNestedName(t *testing.T) {
 		}
 	}
 }
+
+func TestHostingClusterAccountReserved(t *testing.T) {
+	if ValidateUsername("nphostpg") == nil {
+		t.Fatal("cluster account accepted as tenant")
+	}
+}

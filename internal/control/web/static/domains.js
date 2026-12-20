@@ -1,5 +1,27 @@
 (function () {
   'use strict';
+  function screenshotSize(buffer) {
+    var data = new DataView(buffer);
+    if (buffer.byteLength < 24 || data.getUint32(0) !== 0x89504e47 || data.getUint32(4) !== 0x0d0a1a0a ||
+        data.getUint32(8) !== 13 || data.getUint32(12) !== 0x49484452) return null;
+    var width = data.getUint32(16), height = data.getUint32(20);
+    if (!width || !height || width > 4096 || height > 4096 || width * height > 4000000) return null;
+    return {width:width, height:height};
+  }
+
+  function changedPixels(before, after, diff) {
+    if (before.length !== after.length || before.length !== diff.length || before.length % 4) throw new Error('Image sizes differ');
+    var count = 0;
+    for (var i=0; i<before.length; i+=4) {
+      var changed = before[i] !== after[i] || before[i+1] !== after[i+1] || before[i+2] !== after[i+2] || before[i+3] !== after[i+3];
+      if (changed) count++;
+      // Opaque white marks a change, opaque black an unchanged pixel.
+      diff[i] = diff[i+1] = diff[i+2] = changed ? 255 : 0;
+      diff[i+3] = 255;
+    }
+    return count;
+  }
+
   function removalReady(form) {
     if (!form || form.getAttribute('aria-busy') === 'true' || form.dataset.npRemovalUncertain === 'true' || form.dataset.npRemovalStale === 'true') return false;
     var name = form.querySelector('[name="confirm_domain"]');
@@ -90,6 +112,7 @@
   }
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
+      screenshotSize: screenshotSize, changedPixels: changedPixels,
       removalReady: removalReady,
       normalizeSubdomainLabel: normalizeSubdomainLabel,
       menuLayout: menuLayout,
@@ -101,6 +124,76 @@
   }
   if (typeof window === 'undefined') return;
   var document = window.document;
+  var comparisons = new WeakMap();
+  function comparisonInputs(section) {
+    return [section.querySelector('[data-np-before]'), section.querySelector('[data-np-after]')];
+  }
+  function resetComparison(section, clear) {
+    comparisons.delete(section);
+    var inputs = comparisonInputs(section);
+    if (clear) inputs.forEach(function (field) {field.value = '';});
+    var ready = inputs.every(function (field) {return field.files.length === 1;});
+    section.querySelector('[data-np-diff]').disabled = !ready;
+    section.querySelector('[data-np-diff-report]').textContent = ready ? 'Ready to compare.' : 'Choose both screenshots to compare.';
+    section.querySelector('[data-np-diff-result]').hidden = true;
+    section.querySelectorAll('canvas').forEach(function (canvas) {canvas.width = canvas.height = 1;});
+  }
+  document.addEventListener('change', function (event) {
+    if (event.target.matches('[data-np-before], [data-np-after]')) resetComparison(event.target.closest('[data-np-compare]'), false);
+  });
+  document.addEventListener('click', async function (event) {
+    var trigger = event.target.closest('[data-np-diff], [data-np-clear-diff]');
+    if (!trigger) return;
+    var section = trigger.closest('[data-np-compare]');
+    if (trigger.hasAttribute('data-np-clear-diff')) {resetComparison(section, true); return;}
+    var files = comparisonInputs(section).map(function (field) {return field.files[0];});
+    var current = function () {return comparisons.get(section) === files && section.isConnected;};
+    var report = section.querySelector('[data-np-diff-report]');
+    var result = section.querySelector('[data-np-diff-result]');
+    var canvases = section.querySelectorAll('canvas');
+    comparisons.set(section, files);
+    trigger.disabled = true;
+    result.hidden = true;
+    report.textContent = 'Comparing screenshots…';
+    try {
+      var pixels = [], size;
+      for (var i=0; i<2; i++) {
+        var file = files[i];
+        if (!file || file.size > 8*1024*1024) throw new Error('size');
+        var info = screenshotSize(await file.slice(0,24).arrayBuffer());
+        if (!current()) return;
+        if (!info) throw new Error('format');
+        if (size && (size.width !== info.width || size.height !== info.height)) {
+          report.textContent = 'Use screenshots taken at the same width and height.';
+          return;
+        }
+        size = info;
+        var bitmap = await createImageBitmap(file);
+        try {
+          if (!current()) return;
+          if (bitmap.width !== size.width || bitmap.height !== size.height) throw new Error('dimensions');
+          var canvas = canvases[i];
+          canvas.width = size.width;
+          canvas.height = size.height;
+          var context = canvas.getContext('2d');
+          context.drawImage(bitmap,0,0);
+          pixels.push(context.getImageData(0,0,size.width,size.height).data);
+        } finally {bitmap.close();}
+      }
+      var diff = new ImageData(size.width,size.height);
+      var changed = changedPixels(pixels[0], pixels[1], diff.data);
+      canvases[2].width = size.width;
+      canvases[2].height = size.height;
+      canvases[2].getContext('2d').putImageData(diff,0,0);
+      result.hidden = false;
+      report.textContent = changed ? changed.toLocaleString() + (changed === 1 ? ' pixel changed (' : ' pixels changed (') + (100*changed/(size.width*size.height)).toFixed(2) + '%). White marks changes. Review dynamic content before deciding whether to publish.' : 'Both screenshots have identical pixels.';
+    } catch (_) {
+      if (current()) report.textContent = 'Use two valid PNG screenshots up to 8 MiB each, 4 million pixels and 4,096 pixels per side.';
+    } finally {
+      if (current()) trigger.disabled = false;
+    }
+  });
+
   function updateNativeEditor(form) {
     var source = form.elements.namedItem('source');
     var bytes = new TextEncoder().encode(source.value).byteLength;
@@ -133,7 +226,7 @@
       var result = response.ok ? await response.json() : null;
       if (nativeReviews.get(form) !== payload) return;
       status.textContent = result && typeof result.review === 'string' ? result.review :
-        response.status === 400 ? 'Check the entry point, runtime, ZIP contents and size limits.' :
+        response.status === 400 ? 'Check the entry point, runtime and combined ZIP limits. Dependencies belong in node_modules/ or vendor/ without duplicates.' :
         'Review unavailable. Reload the page and try again.';
     } catch (_) {
       if (nativeReviews.get(form) === payload) status.textContent = 'Review unavailable. Reload the page and try again.';
@@ -151,10 +244,12 @@
       packageForm.querySelector('[data-np-dependency-report]').textContent = 'Check this selection before deploying. No code runs during review.';
     }
     if (event.target.matches('.np-native-package input[type=file]')) {
-      var archive = event.target.files[0];
-      var issue = archive && (!/\.zip$/i.test(archive.name) || !archive.size || archive.size > 524288) ?
-        'Choose a nonempty ZIP file up to 512 KiB.' : '';
-      event.target.setCustomValidity(issue);
+      var fields = Array.from(event.target.form.querySelectorAll('input[type=file]'));
+      var uploads = fields.map(function (f) {return f.files[0];}).filter(Boolean);
+      var issue = uploads.some(function (f) {return !/\.zip$/i.test(f.name) || !f.size;}) ?
+        'Choose nonempty ZIP files.' : uploads.reduce(function (n, f) {return n + f.size;}, 0) > 524288 ?
+        'Keep both ZIP files together under 512 KiB.' : '';
+      fields.forEach(function (field) { field.setCustomValidity(issue); });
       event.target.form.querySelector('#native-zip-error').textContent = issue;
     }
   });

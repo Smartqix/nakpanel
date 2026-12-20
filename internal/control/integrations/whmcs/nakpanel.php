@@ -70,16 +70,8 @@ function nakpanel_checkIdentity($account, $ref, $domain, $provider) {
 
 function nakpanel_perform($params, $action, $send = 'nakpanel_request') {
     try {
-        $installation = trim($params['configoption3'] ?? '');
-        $service = (string) ($params['serviceid'] ?? '');
-        $provider = trim($params['configoption2'] ?? 'admin');
+        [$ref, $domain, $provider] = nakpanel_identity($params);
         $plan = trim($params['configoption1'] ?? '');
-        $domain = strtolower(trim($params['domain'] ?? ''));
-        if (!preg_match('/^[a-z0-9][a-z0-9-]{0,39}$/D', $installation)
-            || !preg_match('/^[1-9][0-9]*$/D', $service) || $domain === '') {
-            return 'Configure the permanent installation ID, service ID and domain.';
-        }
-        $ref = 'whmcs-' . $installation . '-' . $service;
         $path = 'accounts/' . $ref;
         $desired = ['create' => 'active', 'suspend' => 'suspended', 'unsuspend' => 'active',
                     'cancel' => 'cancelled', 'change-plan' => 'active'];
@@ -124,3 +116,44 @@ function nakpanel_SuspendAccount($p) { return nakpanel_perform($p, 'suspend'); }
 function nakpanel_UnsuspendAccount($p) { return nakpanel_perform($p, 'unsuspend'); }
 function nakpanel_ChangePackage($p) { return nakpanel_perform($p, 'change-plan'); }
 function nakpanel_TerminateAccount($p) { return nakpanel_perform($p, 'cancel'); }
+
+function nakpanel_identity($params) {
+    $installation = trim($params['configoption3'] ?? '');
+    $service = (string) ($params['serviceid'] ?? '');
+    $provider = trim($params['configoption2'] ?? 'admin');
+    $domain = strtolower(trim($params['domain'] ?? ''));
+    if (!preg_match('/^[a-z0-9][a-z0-9-]{0,39}$/D', $installation)
+        || !preg_match('/^[1-9][0-9]*$/D', $service) || $domain === '') {
+        throw new RuntimeException('Configure the permanent installation ID, service ID and domain.');
+    }
+    return ['whmcs-' . $installation . '-' . $service, $domain, $provider];
+}
+
+function nakpanel_usageFields($params, $send = 'nakpanel_request') {
+    try {
+        [$ref, $domain, $provider] = nakpanel_identity($params);
+        $usage = $send($params, 'GET', 'accounts/' . $ref . '/usage');
+        nakpanel_checkIdentity($usage, $ref, $domain, $provider);
+        $at = strtotime($usage['collected_at'] ?? '');
+        if ($at === false || $at > time() + 30 || $at < time() - 1800) {
+            throw new RuntimeException('Invalid sample time.');
+        }
+        $fields = ['Nakpanel usage' => gmdate('Y-m-d H:i', $at) . ' UTC'];
+        foreach (['disk' => 'Disk', 'bandwidth' => 'Bandwidth'] as $key => $label) {
+            $bytes = $usage[$key . '_bytes'] ?? null;
+            $limit = $usage[$key . '_limit_mb'] ?? null;
+            if (!is_int($bytes) || $bytes < 0 || !is_int($limit) || $limit < 0) {
+                throw new RuntimeException('Invalid usage data.');
+            }
+            $fields[$label] = number_format($bytes / 1048576, 2) . ' MiB / ' .
+                ($limit === 0 ? 'unlimited' : number_format($limit) . ' MiB');
+        }
+        return $fields;
+    } catch (Throwable $e) {
+        return ['Nakpanel usage' => 'Unavailable. Check the enrolling key, service identity and latest usage collection.'];
+    }
+}
+
+function nakpanel_AdminServicesTabFields($params) {
+    return nakpanel_usageFields($params);
+}

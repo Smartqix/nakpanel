@@ -669,6 +669,10 @@ func TestWordPressSecurityStateReportsEveryFailedControl(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(root, "wp-config.php"), []byte("<?php\ndefine('WP_DEBUG', true);\ndefine('DISALLOW_FILE_EDIT', false);\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Create the unsafe fixture even when the operator runs tests with umask 077.
+	if err = os.Chmod(filepath.Join(root, "wp-config.php"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	p.setTestWPOutput(runner, spec, []string{"core", "verify-checksums"}, []byte("Success\n"))
 
 	state := p.securityState(context.Background(), spec, root, "http://example.test")

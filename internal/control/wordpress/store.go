@@ -564,6 +564,11 @@ WHERE instance_id=$1 AND kind='install' AND requested_version<>'' ORDER BY id DE
 	} else if input.Action != types.WordPressActionDiscover && instance.InstalledVersion == "" {
 		return Instance{}, Operation{}, ErrNotFound
 	}
+	if input.Action.SubsiteAction() {
+		if err = validateSubsiteOperation(policy, instance, input.Action, input.TargetType, input.TargetSlug); err != nil {
+			return Instance{}, Operation{}, err
+		}
+	}
 	if input.scheduledRevision != 0 {
 		if err = reserveAutomaticTx(ctx, tx, instance, input, actorID, policy); err != nil {
 			return Instance{}, Operation{}, err

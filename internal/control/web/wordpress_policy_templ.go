@@ -33,7 +33,7 @@ func wordpressUpdatePolicy(siteID int64, instance controlwordpress.Instance, vie
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		if view.WordPress != nil && (controlwordpress.AllowsMaintenance(view.WordPress.Policy) || instance.UpdatePolicy == controlwordpress.PolicyMaintenance) {
+		if view.WordPress != nil && (controlwordpress.AllowsMaintenance(view.WordPress.Policy) && !instance.Inventory.Multisite || instance.UpdatePolicy == controlwordpress.PolicyMaintenance) {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section class=\"np-panel\"><div class=\"np-panel-title\"><div><h2>Automatic updates</h2><span class=\"np-muted\">WordPress Toolkit · Plugins and themes</span></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -43,7 +43,7 @@ func wordpressUpdatePolicy(siteID int64, instance controlwordpress.Instance, vie
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-			} else if !controlwordpress.AllowsMaintenance(view.WordPress.Policy) || !instance.DatabaseManaged || instance.MaintenanceMode || instance.ChecksumStatus != "valid" || instance.ObservedState != "healthy" {
+			} else if instance.Inventory.Multisite || !controlwordpress.AllowsMaintenance(view.WordPress.Policy) || !instance.DatabaseManaged || instance.MaintenanceMode || instance.ChecksumStatus != "valid" || instance.ObservedState != "healthy" {
 				templ_7745c5c3_Err = statusPill("paused").Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err

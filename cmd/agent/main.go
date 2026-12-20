@@ -106,6 +106,7 @@ func main() {
 			AllowedServices:  []string{"nginx", "php8.1-fpm", "php8.2-fpm", "php8.3-fpm", "php8.4-fpm", "php8.5-fpm", "php8.6-fpm", "bind9", "named.service", "stalwart-mail.service"},
 			SiteProvisioner:  siteProvisioner,
 			DatabaseProvisioner: ops.NewDatabaseProvisioner(map[types.DBEngine]ops.DatabaseEngine{
+				types.EnginePgSQL:   ops.HostingPostgreSQL{},
 				types.EngineMariaDB: ops.NewLazyMariaDBEngine(os.Getenv("NAKPANEL_MARIADB_DSN")),
 			}),
 			CertificateProvisioner: ops.NewCertificateProvisioner(ops.CertificateProvisionerOptions{

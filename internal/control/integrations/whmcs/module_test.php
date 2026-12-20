@@ -24,3 +24,21 @@ if (nakpanel_perform($p,'cancel',$send)==='success'|| count($paths)!==$count+1) 
 $p['domain']='shop.example';
 if (nakpanel_perform($p,'create',fn()=>array_merge($account,['status'=>'failed']))==='success') {throw new Exception('false success');}
 echo "WHMCS lifecycle and failure handling passed\n";
+$usage = $account + ['disk_bytes'=>3145728,'disk_limit_mb'=>512,'bandwidth_bytes'=>1048576,
+                     'bandwidth_limit_mb'=>0,'collected_at'=>gmdate('c')];
+$read = function ($params, $method, $path) use ($usage) {
+    if ($method !== 'GET' || $path !== 'accounts/whmcs-demo-42/usage') { throw new Exception('wrong usage request'); }
+    return $usage;
+};
+$fields = nakpanel_usageFields($p, $read);
+if (($fields['Disk'] ?? '') !== '3.00 MiB / 512 MiB' || $fields['Bandwidth'] !== '1.00 MiB / unlimited') {
+    throw new Exception('incorrect usage');
+}
+foreach ([['provider'=>'reseller:1'],['external_ref'=>'other'],['primary_domain'=>'wrong.test'],
+          ['disk_bytes'=>-1],['disk_bytes'=>'<script>'],['collected_at'=>gmdate('c',time()-1801)]] as $bad) {
+    $fields = nakpanel_usageFields($p,fn() => $bad + $usage);
+    if (isset($fields['Disk']) || !str_starts_with($fields['Nakpanel usage'], 'Unavailable')) {
+        throw new Exception('accepted bad usage');
+    }
+}
+echo "WHMCS read-only usage reporting passed\n";

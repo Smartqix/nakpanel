@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -175,6 +176,11 @@ func (p *SubscriptionTeardownProvisioner) validateAccountRemovalIntent(req types
 
 func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Context, req types.TeardownSubscriptionReq) (types.TeardownSubscriptionResult, error) {
 	var result types.TeardownSubscriptionResult
+	for _, t := range req.HostingPG {
+		if err := hostpg.ConfirmRemoval(ctx, t); err != nil {
+			return result, err
+		}
+	}
 	if req.SubscriptionID <= 0 || !accountUsernameRE.MatchString(req.Username) {
 		return result, errors.New("invalid subscription account identity")
 	}
@@ -447,6 +453,12 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 		if output, reloadErr := p.runner.Run(ctx, "systemctl", "daemon-reload"); reloadErr != nil {
 			return result, fmt.Errorf("reload systemd after site teardown: %w: %s", reloadErr, strings.TrimSpace(string(output)))
 		}
+	}
+	for _, t := range req.HostingPG {
+		if err := hostpg.Remove(ctx, t); err != nil {
+			return result, err
+		}
+		result.Removed = append(result.Removed, "database:"+t.Name)
 	}
 	for _, name := range req.DatabaseNames {
 		statement := "DROP DATABASE IF EXISTS `" + name + "`"

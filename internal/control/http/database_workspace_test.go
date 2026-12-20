@@ -216,3 +216,17 @@ func TestDatabaseStorageResolvesOnlyVisibleActiveDatabase(t *testing.T) {
 		t.Fatal("unexpected database access")
 	}
 }
+
+func TestDatabaseConnectionForHostedPostgres(t *testing.T) {
+	reader := &fakeDashboardReader{data: dashboard.Data{Databases: []dashboard.Database{{ID: 42, Name: "company", User: "company_app", Engine: "pgsql", Status: "active"}}}}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{DashboardReader: reader})
+	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
+	req := httptest.NewRequest("GET", "/databases/42/connection", nil)
+	addAuthenticatedCookie(req, cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, "DB_CONNECTION=pgsql") || !strings.Contains(body, "DB_PORT=5447") || !strings.Contains(body, "pgsql:host=127.0.0.1") || strings.Contains(body, "wordpress") || strings.Contains(body, "mysql") || strings.Contains(body, `"password":`) {
+		t.Fatal(rec.Code, body)
+	}
+}

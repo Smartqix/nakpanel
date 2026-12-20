@@ -46,7 +46,7 @@ func TestExtensionCatalogAccess(t *testing.T) {
 				}
 			case base + "/openapi.json":
 				var spec struct{ Paths map[string]any }
-				if json.Unmarshal(w.Body.Bytes(), &spec) != nil || len(spec.Paths) != 9 {
+				if json.Unmarshal(w.Body.Bytes(), &spec) != nil || len(spec.Paths) != 10 || spec.Paths["/accounts/{ref}/usage"] == nil {
 					t.Fatal("incomplete specification")
 				}
 			default:

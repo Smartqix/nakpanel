@@ -7,11 +7,13 @@ import (
 
 const (
 	ErrorMailQueueUnavailable = "mail_queue_unavailable"
+	ErrorMailQueueOversize    = "mail_queue_oversize"
 	ErrorMailQueueTimeout     = "mail_queue_timeout"
 	ErrorQueuedMailMissing    = "queued_mail_missing"
 )
 
 var (
+	ErrMailQueueOversize    = errors.New("mail queue metadata exceeds inspection limit")
 	ErrMailQueueUnavailable = errors.New("mail queue temporarily unavailable")
 	ErrQueuedMailMissing    = errors.New("queued message no longer available")
 )

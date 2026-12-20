@@ -91,5 +91,9 @@ func (s *SQLPhase6StatusStore) RestoreJobRequest(ctx context.Context, args Resto
 		}
 	}
 	req = types.RestoreBackupReq{SiteID: backup.siteID, SubscriptionID: backup.subscriptionID, Domain: backup.domain, Username: backup.username, Docroot: backup.documentRoot, ArchivePath: backup.archivePath, SHA256: backup.sha256, Databases: backup.databases}
+	req.HostingPG, err = hostedTargets(ctx, tx, backup.subscriptionID, backup.databases)
+	if err != nil {
+		return req, err
+	}
 	return req, tx.Commit()
 }

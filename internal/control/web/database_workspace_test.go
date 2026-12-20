@@ -22,3 +22,32 @@ func TestDomainDatabaseWorkspaceActions(t *testing.T) {
 		}
 	}
 }
+
+func TestDomainDatabaseHostedPostgres(t *testing.T) {
+	data := dashboard.Data{}
+	data.SubscriptionServices.SitePolicies = []dashboard.SitePolicy{{SiteID: 7, EffectivePolicy: types.HostingPolicy{Permissions: types.HostingPermissionPolicy{Databases: true, PostgreSQL: true}}}}
+	data.Capabilities.PostgreSQLAvailable = true
+	for _, tc := range []struct {
+		site           int64
+		ready, granted bool
+	}{{7, true, true}, {8, true, false}, {7, false, true}} {
+		data.Capabilities.PostgreSQLAvailable = tc.ready
+		view := databaseWorkspaceView(WorkspaceView{ManagerReady: true}, data, tc.site)
+		body := renderDataSettings(t, domainDatabases(dashboard.Site{ID: tc.site}, types.SubscriptionSummary{MaxDatabases: 5}, []dashboard.Database{{ID: 1, Name: "example_app", User: "example_role", Engine: "pgsql", Status: "active"}}, DashboardActions{CanCreateDatabase: true}, view))
+		if strings.Contains(body, "phpMyAdmin") || !strings.Contains(body, "Connection details") {
+			t.Fatal("wrong actions")
+		}
+		for _, want := range []string{`value="pgsql"`, "Reset password"} {
+			if strings.Contains(body, want) != (tc.granted && tc.ready) {
+				t.Errorf("incorrect visibility for %v, %s", tc, want)
+			}
+		}
+		if strings.Contains(body, "PostgreSQL is unavailable") != (tc.granted && !tc.ready) {
+			t.Fatal("availability notice")
+		}
+	}
+	body := renderDataSettings(t, settingsSection(data, DashboardActions{}, WorkspaceView{}))
+	if !strings.Contains(body, `/tools-settings/components#postgresql`) {
+		t.Error("missing PostgreSQL readiness shortcut")
+	}
+}

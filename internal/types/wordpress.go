@@ -50,6 +50,7 @@ type WordPressCredentials struct {
 }
 
 type WordPressOperationReq struct {
+	NetworkDatabase  string                `json:"network_database,omitempty"`
 	OperationID      int64                 `json:"operation_id"`
 	Action           WordPressAction       `json:"action"`
 	Site             WordPressSiteSpec     `json:"site"`
@@ -85,6 +86,8 @@ type WordPressComponent struct {
 }
 
 type WordPressInventory struct {
+	Multisite        bool                 `json:"multisite,omitempty"`
+	Sites            []WordPressSubsite   `json:"sites,omitempty"`
 	CoreVersion      string               `json:"core_version"`
 	CoreUpdate       string               `json:"core_update,omitempty"`
 	SiteTitle        string               `json:"site_title"`

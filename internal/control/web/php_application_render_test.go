@@ -416,7 +416,15 @@ func TestLaravelManagedActions(t *testing.T) {
 	if err := phpApplicationDialogs(data.Sites[0], data, w, gate, view).Render(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), `name="run_migrations" value="confirmed"`) {
+	if strings.Contains(buf.String(), `name="run_migrations"`) || !strings.Contains(buf.String(), "No eligible recovery point") {
+		t.Fatal("migration available before recovery point")
+	}
+	w.MigrationBackupID = 42
+	buf.Reset()
+	if err := phpApplicationDialogs(data.Sites[0], data, w, gate, view).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `name="migration_backup_id" value="42"`) || !strings.Contains(buf.String(), "backup #42") || !strings.Contains(buf.String(), `name="run_migrations" value="confirmed"`) {
 		t.Fatal("missing explicit migration consent")
 	}
 	buf.Reset()

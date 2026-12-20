@@ -562,8 +562,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /tools-settings/hosting-controls", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/migration", s.handleServerAdminWorkspace)
 	mux.HandleFunc("POST /tools-settings/migration", s.handleServerAdminWorkspace)
+	mux.HandleFunc("POST /tools-settings/migration/transfer", s.stageMigration)
 	mux.HandleFunc("GET /tools-settings/extensions", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/extensions/{filename}", s.downloadExtension)
+	mux.HandleFunc("POST /tools-settings/extensions/preferences", s.setIntegrationPreference)
 	mux.HandleFunc("GET /tools-settings/components", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/services", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/logs", s.handleServerAdminWorkspace)
@@ -1391,7 +1393,7 @@ func sectionsForRoute(route, tab string, supportID int64, includeShell bool) das
 		case "mail":
 			sections |= dashboard.LoadServices | dashboard.LoadUsage | dashboard.LoadCustomers | dashboard.LoadResellers
 		case "databases":
-			sections |= dashboard.LoadDatabases
+			sections |= dashboard.LoadDatabases | dashboard.LoadServices
 		case "dns", "ssl", "backups", "api":
 		default:
 			sections |= dashboard.LoadServices
@@ -3418,6 +3420,9 @@ func applyResellerPHPHostingFields(r *http.Request, policy *types.HostingPolicy)
 	policy.Permissions.NodeJS = parseFormBool(r, "allow_nodejs")
 	policy.Permissions.Python = parseFormBool(r, "allow_python")
 	policy.Permissions.WordPressAutoUpdates = parseFormBool(r, "allow_wordpress_auto_updates")
+	policy.Permissions.PostgreSQL = parseFormBool(r, "allow_postgresql")
+	policy.Permissions.WordPressMultisite = parseFormBool(r, "allow_wordpress_multisite")
+	policy.Permissions.WAF = parseFormBool(r, "allow_waf")
 	policy.Permissions.IncrementalBackups = parseFormBool(r, "allow_incremental_backups")
 
 	return nil
@@ -3704,6 +3709,9 @@ func limitPostBody(next http.Handler, files FileManagerService) http.Handler {
 			if migrationUpload(r) {
 				limit = migrationFormLimit
 			}
+			if migrationTransferUpload(r) {
+				limit = (32 << 20) + (128 << 10)
+			}
 			if isMailImportMultipartPreview(r) {
 				limit = (128 << 20) + (128 << 10)
 			}
@@ -3738,7 +3746,7 @@ func securityHeaders(next http.Handler) http.Handler {
 func csrfGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Multipart import forms validate CSRF after authenticating and before using the upload.
-		if isMailImportMultipartPreview(r) && r.Header.Get("X-Nakpanel-CSRF") == "" {
+		if (migrationTransferUpload(r) || isMailImportMultipartPreview(r)) && r.Header.Get("X-Nakpanel-CSRF") == "" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -4016,6 +4024,8 @@ type noticeEntry struct {
 }
 
 var noticeCatalogue = map[string]noticeEntry{
+	"integration-saved": {"Integration preference saved.", dashboard.NoticeSuccess},
+	"migration-staged":  {"Files verified and staged beside public_html. Review the migration directory before publishing.", dashboard.NoticeSuccess},
 	// Provisioning
 	"site-queued":              {"Website queued. Provisioning usually completes within a minute.", dashboard.NoticeSuccess},
 	"subdomain-queued":         {"Subdomain setup is underway. Open its setup page to check progress.", dashboard.NoticeInfo},
@@ -4325,6 +4335,9 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 			NodeJS:               parseFormBool(r, "allow_nodejs"),
 			Python:               parseFormBool(r, "allow_python"),
 			WordPressAutoUpdates: parseFormBool(r, "allow_wordpress_auto_updates"),
+			PostgreSQL:           parseFormBool(r, "allow_postgresql"),
+			WordPressMultisite:   parseFormBool(r, "allow_wordpress_multisite"),
+			WAF:                  parseFormBool(r, "allow_waf"),
 			IncrementalBackups:   parseFormBool(r, "allow_incremental_backups"),
 
 			WebStatistics: parseFormBool(r, "allow_web_statistics"),

@@ -328,6 +328,9 @@ func TestManagedPHPTaskCapacity(t *testing.T) {
 
 func TestHostingFeatureCeilings(t *testing.T) {
 	for _, enable := range []func(*types.HostingPolicy){
+		func(p *types.HostingPolicy) { p.Permissions.PostgreSQL = true },
+		func(p *types.HostingPolicy) { p.Permissions.WordPressMultisite = true },
+		func(p *types.HostingPolicy) { p.Permissions.WAF = true },
 		func(p *types.HostingPolicy) { p.Permissions.IncrementalBackups = true },
 		func(p *types.HostingPolicy) { p.Permissions.WordPressAutoUpdates = true },
 		func(p *types.HostingPolicy) { p.Permissions.WildcardTLS = true },
@@ -356,5 +359,31 @@ func TestHostingFeatureCeilings(t *testing.T) {
 	child.Web.RequestFilter = "strict"
 	if err := ValidateWithin(child, base); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestWebsiteFilterFollowsPlanChange(t *testing.T) {
+	p := Upgrade(testPolicy())
+	p.Permissions.WAF = true
+	p.Web.RequestFilter = "waf"
+	for _, v := range []string{"standard", "strict", "off", ""} {
+		patch := []byte(`{"web":{"request_filter":"` + v + `"}}`)
+		if ValidateSitePatchPermissions(p, patch) == nil {
+			t.Error("weak new override", v)
+		}
+		effective, err := Resolve(p, nil, patch)
+		if err != nil || effective.Web.RequestFilter != "waf" {
+			t.Fatal(v, err)
+		}
+	}
+	p.Permissions.WAF = false
+	p.Web.RequestFilter = "off"
+	patch := []byte(`{"web":{"request_filter":"waf"}}`)
+	if ValidateSitePatchPermissions(p, patch) == nil {
+		t.Error("new ungranted WAF override")
+	}
+	effective, err := Resolve(p, nil, patch)
+	if err != nil || effective.Web.RequestFilter != "strict" {
+		t.Fatal("revocation", err)
 	}
 }

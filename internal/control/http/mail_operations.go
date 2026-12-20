@@ -184,6 +184,8 @@ func mailQueueReadFailed(w http.ResponseWriter, ctx context.Context, err error) 
 		writeSPAError(w, http.StatusForbidden, "Forbidden")
 	case errors.Is(err, context.DeadlineExceeded):
 		writeSPAError(w, http.StatusGatewayTimeout, "Mail queue inspection timed out. Refresh the queue to try again.")
+	case errors.Is(err, types.ErrMailQueueOversize):
+		writeSPAError(w, http.StatusUnprocessableEntity, "Queued message details exceed the inspection limit. Narrow the search by sender or recipient domain, or review this message on the mail server.")
 	case errors.Is(err, types.ErrQueuedMailMissing):
 		writeSPAError(w, http.StatusNotFound, "This message is no longer queued.")
 	case errors.Is(err, types.ErrMailQueueUnavailable), errors.Is(err, context.Canceled):

@@ -247,6 +247,7 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 		GooseVersion:        req.GooseVersion,
 		KeyFingerprint:      backup.Fingerprint(req.ArchiveKey),
 		TenantDatabases:     dumpFiles,
+		HostingPG:           req.HostingPG,
 		Trees:               serverBackupTrees,
 		SystemdUnits:        units,
 		IncludeMailData:     stalwartCopy != "",
@@ -301,6 +302,9 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 				return err
 			}
 		}
+		if err := backup.WriteHostingPG(ctx, writer, workDir, req.HostingPG); err != nil {
+			return err
+		}
 		for _, database := range dumpFiles {
 			if err := writer.AddFileFrom(backup.MariaDBPrefix+database+".sql.gz", filepath.Join(workDir, "mariadb-"+database+".sql.gz")); err != nil {
 				return err
@@ -335,7 +339,7 @@ func (p *ServerBackupProvisioner) CreateServerBackup(ctx context.Context, req ty
 		return result, err
 	}
 
-	if roundcube.MySQL != nil || nativeInventory {
+	if roundcube.MySQL != nil || nativeInventory || len(req.HostingPG) > 0 {
 		check, err := os.Open(spoolPath)
 		if err != nil {
 			return result, err
@@ -510,7 +514,7 @@ func collectSystemIdentity(usernames []string) (backup.SystemIdentity, error) {
 		if username == "" {
 			continue
 		}
-		if !serverBackupUsernameRE.MatchString(username) {
+		if username == "nphostpg" || !serverBackupUsernameRE.MatchString(username) {
 			return identity, fmt.Errorf("invalid system username %q", username)
 		}
 		wanted[username] = true
@@ -652,6 +656,9 @@ func (p *ServerBackupProvisioner) VerifyServerBackup(ctx context.Context, req ty
 		}
 		entries++
 		coverage.Observe(header)
+		if err := coverage.ObserveHostingPG(header, reader, manifest); err != nil {
+			return result, err
+		}
 		if err := coverage.ObserveNative(header, reader); err != nil {
 			return result, err
 		}

@@ -5,13 +5,13 @@ import (
 )
 
 templ wordpressUpdatePolicy(siteID int64, instance controlwordpress.Instance, view WorkspaceView) {
-	if view.WordPress != nil && (controlwordpress.AllowsMaintenance(view.WordPress.Policy) || instance.UpdatePolicy == controlwordpress.PolicyMaintenance) {
+	if view.WordPress != nil && (controlwordpress.AllowsMaintenance(view.WordPress.Policy) && !instance.Inventory.Multisite || instance.UpdatePolicy == controlwordpress.PolicyMaintenance) {
 		<section class="np-panel">
 			<div class="np-panel-title">
 				<div><h2>Automatic updates</h2><span class="np-muted">WordPress Toolkit · Plugins and themes</span></div>
 				if instance.UpdatePolicy != controlwordpress.PolicyMaintenance {
 					@statusPill("manual")
-				} else if !controlwordpress.AllowsMaintenance(view.WordPress.Policy) || !instance.DatabaseManaged || instance.MaintenanceMode || instance.ChecksumStatus != "valid" || instance.ObservedState != "healthy" {
+				} else if instance.Inventory.Multisite || !controlwordpress.AllowsMaintenance(view.WordPress.Policy) || !instance.DatabaseManaged || instance.MaintenanceMode || instance.ChecksumStatus != "valid" || instance.ObservedState != "healthy" {
 					@statusPill("paused")
 				} else {
 					@statusPill("enabled")

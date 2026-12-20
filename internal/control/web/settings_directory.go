@@ -26,11 +26,11 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		{"PHP runtimes", "Compare extensions and manage APCu", "/tools-settings/php", "inventory fpm cli opcache apcu versions 8.3 8.4 8.5 8.6"},
 		{"Web server", "Inspect nginx in Managed services", "/tools-settings/services#service-web", "http hosting"},
 		{"Web statistics", "Report schedule, retention and visitor privacy", "/tools-settings/web-statistics", "analytics goaccess"},
-		{"Website applications", "Choose a website to manage its apps", "/sites", "php laravel wordpress git deployments workers node node.js python native"},
+		{"Website applications", "Choose a website for WordPress, Laravel, native apps or staging", "/sites", "php laravel wordpress multisite archive restore network staging screenshot visual comparison git deployments workers node node.js python native zip dependencies vendor"},
 		{"Scheduled tasks", "Choose a subscription to manage its tasks", "/subscriptions", "cron timers jobs"},
 	}}
 	security := settingsGroup{"Security", "shield", []settingsTool{
-		{"Website request filtering", "Review nginx filtering by plan and website", "/tools-settings/hosting-controls#filter", "WAF web application firewall methods protection WordPress"},
+		{"Website request filtering", "Manage nginx rules and ModSecurity by plan", "/tools-settings/hosting-controls#filter", "OWASP CRS WAF web application firewall methods protection WordPress"},
 		{"Website malware scans", "Scan website files and review recent alerts", "/tools-settings/security#malware", "ClamAV antivirus security threats"},
 		{"Firewall & bans", "Review firewall rules and blocked addresses", "/tools-settings/security#firewall", "nftables fail2ban unban access"},
 		{"SSH access", "Inspect the SSH port and login policy", "/tools-settings/security#ssh", "terminal shell sftp root"},
@@ -40,6 +40,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 	mail := settingsGroup{"Mail & databases", "mail", []settingsTool{
 		{"Mail server settings", "Delivery, SMTP relay and queue alerts", "/tools-settings/mail-server", "stalwart smarthost limits"},
 		{"Mail queue & logs", "Inspect queued mail and delivery events", "/tools-settings/mail", "messages deferred retry journal"},
+		{"Hosted PostgreSQL", "Check the customer database service and plan requirements", "/tools-settings/components#postgresql", "postgres postgres18 pgsql 5447 hosting database"},
 		{"Domain mail", "Manage mailboxes, aliases and forwarding", "/mail", "tenant autoresponders webmail"},
 	}}
 	if actions.CanUsePhase6 {
@@ -57,11 +58,11 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		provider.Tools = append(provider.Tools, settingsTool{"Capacity & overselling", "Set disk and Valkey limits for subscriptions", "/tools-settings/capacity", "resources allocation quotas policy warn cap"})
 	}
 	provider.Tools = append(provider.Tools,
-		settingsTool{"Website migration", "Check Plesk and cPanel inventories before moving websites", "/tools-settings/migration", "import migration compatibility transfer"},
-		settingsTool{"Extensions & API", "Download integrations and the provisioning API specification", "/tools-settings/extensions", "marketplace plugins whmcs billing monitor openapi rest"},
-		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "node.js python wordpress auto updates backups dnssec filtering"},
+		settingsTool{"Website migration", "Review Plesk and cPanel inventory and stage website files", "/tools-settings/migration", "import migration compatibility transfer"},
+		settingsTool{"Extensions & API", "Review release channels, extensions and the provisioning API", "/tools-settings/extensions", "marketplace plugins whmcs billing monitor openapi rest channel update rollout publisher"},
+		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "postgresql node.js python wordpress multisite auto updates backups dnssec filtering WAF"},
 		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions"},
-		settingsTool{"Resellers", "Review delegated access and allocations", "/resellers", "providers"},
+		settingsTool{"Resellers", "Manage branding, delegated access and allocations", "/resellers", "providers sender address branding hostname accent reseller notification"},
 		settingsTool{"Valkey cache", "Choose a subscription to manage its cache", "/subscriptions", "redis memory"},
 	)
 	return []settingsGroup{server, web, security, mail, recovery, provider}

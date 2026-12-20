@@ -37,7 +37,7 @@ func AllowsMaintenance(policy types.HostingPolicy) bool {
 }
 
 func maintenanceReady(i Instance) bool {
-	return i.DesiredState == "present" && i.ObservedState == "healthy" && i.ConvergenceStatus == "in_sync" && !i.MaintenanceMode &&
+	return !i.Inventory.Multisite && i.DesiredState == "present" && i.ObservedState == "healthy" && i.ConvergenceStatus == "in_sync" && !i.MaintenanceMode &&
 		i.DatabaseManaged && i.DatabaseID > 0 && i.ChecksumStatus == "valid" && i.InstalledVersion != "" && !i.LastScannedAt.IsZero()
 }
 
@@ -120,6 +120,9 @@ VALUES($1,$2,'refresh',$3) RETURNING id`, subscriptionID, id, revision).Scan(&op
 }
 
 func maintenanceCandidate(inv types.WordPressInventory, revision int64) (OperationInput, bool) {
+	if inv.Multisite {
+		return OperationInput{}, false
+	}
 	for _, group := range []struct {
 		kind  types.WordPressTargetType
 		items []types.WordPressComponent

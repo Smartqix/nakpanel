@@ -15,21 +15,21 @@ templ databasePasswordInput() {
 templ databaseRowActions(database dashboard.Database, actions DashboardActions, view WorkspaceView) {
  <div class="np-domain-db-actions">
   if database.Status == "active" {
-   if actions.CanCreateDatabase && !view.ManagerReady {
+   if database.Engine != "pgsql" && actions.CanCreateDatabase && !view.ManagerReady {
     if view.ManagerAdmin {
      <a href="/tools-settings/components#database-manager" data-np-no-prefetch>Check phpMyAdmin</a>
     } else {
      <span class="np-muted">phpMyAdmin unavailable · Contact your provider</span>
     }
-   } else if actions.CanCreateDatabase {
+   } else if database.Engine != "pgsql" && actions.CanCreateDatabase {
     <form method="post" action={templ.SafeURL("/databases/"+formatJobID(database.ID)+"/manager")} target="_blank" rel="noopener">@csrfInput(view)<button type="submit" class="np-secondary-button">@icon("external-link")<span>Open phpMyAdmin</span></button></form>
    }
    <button type="button" class="np-secondary-button" data-np-db-connection={formatJobID(database.ID)}>Connection details</button>
-   if actions.CanCreateDatabase {
+   if actions.CanCreateDatabase && (database.Engine != "pgsql" || (view.PostgreSQLGranted && view.PostgreSQLReady)) {
     <button type="button" class="np-secondary-button" data-np-dialog-open={"database-password-"+formatJobID(database.ID)}>Reset password</button>
     <dialog class="np-dialog" id={"database-password-"+formatJobID(database.ID)} data-np-dialog aria-labelledby={"database-password-title-"+formatJobID(database.ID)}><div class="np-dialog-head"><h2 id={"database-password-title-"+formatJobID(database.ID)}>Reset database password</h2><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={templ.SafeURL("/databases/"+formatJobID(database.ID)+"/password")} data-np-domain-db-form data-np-full-nav>@csrfInput(view)<p class="np-gate">Applications using this database will stop connecting until their configuration is updated with the new password.</p>@databasePasswordInput()<label class="np-check"><input type="checkbox" name="confirm" value="yes" required/>I will update the application password.</label><p class="np-error" data-np-db-form-error role="alert" hidden></p><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close autofocus>Cancel</button><button type="submit">Reset password</button></div></form></dialog>
    }
-  } else if database.Status == "failed" && actions.CanCreateDatabase {
+  } else if database.Status == "failed" && actions.CanCreateDatabase && (database.Engine != "pgsql" || (view.PostgreSQLGranted && view.PostgreSQLReady)) {
    <form method="post" action={templ.SafeURL("/databases/"+formatJobID(database.ID)+"/retry")} data-np-domain-db-form>@csrfInput(view)<p class="np-error" data-np-db-form-error role="alert" hidden></p><button type="submit" class="np-secondary-button">Retry</button></form>
   }
  </div>
@@ -59,7 +59,7 @@ templ databasesSection(databases []dashboard.Database, quotas []controlquota.Sum
 							<tr>
 								<td data-label="Name"><span class="np-table-value">{ database.Name }</span></td>
 								<td data-label="User"><span class="np-table-value">{ database.User }</span></td>
-								<td data-label="Engine"><span class="np-table-value">{ database.Engine }</span></td>
+								<td data-label="Engine"><span class="np-table-value">{ databaseEngineLabel(database.Engine) }</span></td>
 								<td data-label="Status">@statusPill(database.Status)</td>
 								<td data-label="Last error">
 									<span class="np-table-value">

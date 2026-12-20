@@ -270,7 +270,7 @@ func (s *SiteRemovalService) loadRemovalResources(ctx context.Context, q removal
 }
 
 func (s *SiteRemovalService) loadRemovalData(ctx context.Context, q removalQueryer, ids []int64, snapshot *types.SiteRemovalSnapshot) error {
-	rows, err := q.QueryContext(ctx, `SELECT db.id,db.site_id,db.subscription_id,db.db_name,db.db_user,
+	rows, err := q.QueryContext(ctx, `SELECT db.id,db.site_id,db.subscription_id,db.db_name,db.db_user,db.engine,
  EXISTS(SELECT 1 FROM databases other WHERE other.db_user=db.db_user AND other.id<>db.id),
  EXISTS(SELECT 1 FROM wordpress_instances wp WHERE wp.database_id=db.id AND NOT wp.database_managed),
  EXISTS(SELECT 1 FROM wordpress_instances wp WHERE wp.database_id=db.id AND wp.database_managed),
@@ -288,7 +288,7 @@ func (s *SiteRemovalService) loadRemovalData(ctx context.Context, q removalQuery
 	for rows.Next() {
 		var item types.SiteRemovalDatabase
 		var shared, external, managed, outsideApplication bool
-		if err = rows.Scan(&item.ID, &item.SiteID, &item.SubscriptionID, &item.Name, &item.Principal, &shared, &external, &managed, &outsideApplication, &item.RecoveryBackupID); err != nil {
+		if err = rows.Scan(&item.ID, &item.SiteID, &item.SubscriptionID, &item.Name, &item.Principal, &item.Engine, &shared, &external, &managed, &outsideApplication, &item.RecoveryBackupID); err != nil {
 			rows.Close()
 			return err
 		}
@@ -347,22 +347,28 @@ func (s *SiteRemovalService) verifyRemovalDatabases(ctx context.Context, snapsho
 	if s.options.DatabaseInspector == nil || len(snapshot.Databases) == 0 {
 		return
 	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	states := map[int64]types.TrackedDatabaseState{}
 	req := types.InspectDatabaseAdminReq{}
 	for _, item := range snapshot.Databases {
+		if item.DeletionEligible && item.Engine == types.EnginePgSQL {
+			proof, err := s.options.DatabaseInspector.InspectDatabaseAdmin(ctx, types.InspectDatabaseAdminReq{Targets: []types.DatabaseAdminTarget{{Engine: item.Engine, DatabaseID: item.ID, Name: item.Name, Principal: item.Principal}}})
+			if err == nil && len(proof.Databases) == 1 && proof.Databases[0].DatabaseID == item.ID {
+				states[item.ID] = proof.Databases[0]
+			}
+			continue
+		}
 		if item.DeletionEligible {
 			req.Targets = append(req.Targets, types.DatabaseAdminTarget{DatabaseID: item.ID, Name: item.Name, Principal: item.Principal})
 		}
 	}
-	if len(req.Targets) == 0 {
-		return
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	proof, err := s.options.DatabaseInspector.InspectDatabaseAdmin(ctx, req)
-	states := map[int64]types.TrackedDatabaseState{}
-	if err == nil {
-		for _, state := range proof.Databases {
-			states[state.DatabaseID] = state
+	if len(req.Targets) > 0 {
+		proof, err := s.options.DatabaseInspector.InspectDatabaseAdmin(ctx, req)
+		if err == nil {
+			for _, state := range proof.Databases {
+				states[state.DatabaseID] = state
+			}
 		}
 	}
 	for i := range snapshot.Databases {

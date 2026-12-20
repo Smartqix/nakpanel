@@ -343,7 +343,10 @@ func renderNginxServerControls(plan SitePlan) string {
 			`    if ($uri ~* "[.](?:sql|sqlite|sqlite3|bak|old|orig|swp)(?:[.](?:gz|xz|zip))?$") { return 403; }`,
 			`    if ($uri ~* "^/wp-content/uploads/.*[.](?:php[0-9]*|phtml|phar)(?:[./]|$)") { return 403; }`)
 	}
-	if plan.Limits.RequestFilter == "strict" {
+	if plan.Limits.RequestFilter == "waf" {
+		lines = append(lines, nginxWAF)
+	}
+	if types.RequestFilterStrength(plan.Limits.RequestFilter) >= types.RequestFilterStrength("strict") {
 		lines = append(lines,
 			`    if ($request_method !~ "^(GET|HEAD|POST|OPTIONS)$") { return 405; }`,
 			`    if ($uri ~* "^/(?:xmlrpc[.]php|vendor|storage/logs)(?:/|$)") { return 403; }`)

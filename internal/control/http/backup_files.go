@@ -133,7 +133,7 @@ func inspectWebsiteArchive(stream *backupStream, model *web.BackupFilesView, sel
 			manifest = true
 			continue
 		}
-		if strings.HasPrefix(name, "databases/") && hdr.Typeflag == tar.TypeReg && strings.HasSuffix(name, ".sql") && provision.BackupFilePathValid(name) {
+		if strings.HasPrefix(name, "databases/") && hdr.Typeflag == tar.TypeReg && (strings.HasSuffix(name, ".sql") || strings.HasSuffix(name, ".pgdump")) && provision.BackupFilePathValid(name) {
 			continue
 		}
 		rel, ok := strings.CutPrefix(name, "files/")

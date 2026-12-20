@@ -419,6 +419,11 @@ func (r *SQLDatabaseRepository) CreateDatabase(ctx context.Context, ownerID int6
 	if err := guardDatabaseIntentTx(ctx, tx, req.SubscriptionID, req.DBName); err != nil {
 		return 0, fmt.Errorf("guard database entitlement: %w", err)
 	}
+	if req.Engine == types.EnginePgSQL {
+		if err := guardHostedPostgres(ctx, tx, req.SubscriptionID, req.SiteID, 0); err != nil {
+			return 0, err
+		}
+	}
 	// An existing name is never a password-update operation. The subscription
 	// mutation lock serializes concurrent creates before this check.
 	var existingID int64

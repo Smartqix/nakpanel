@@ -54,6 +54,9 @@ type HostingPermissionPolicy struct {
 	NodeJS               bool `json:"nodejs"`
 	Python               bool `json:"python"`
 	WordPressAutoUpdates bool `json:"wordpress_auto_updates"`
+	PostgreSQL           bool `json:"postgresql"`
+	WordPressMultisite   bool `json:"wordpress_multisite"`
+	WAF                  bool `json:"waf"`
 	IncrementalBackups   bool `json:"incremental_backups"`
 
 	Hosting               bool `json:"hosting"`

@@ -8,9 +8,10 @@ const (
 )
 
 type DatabaseAdminTarget struct {
-	DatabaseID int64  `json:"database_id"`
-	Name       string `json:"name"`
-	Principal  string `json:"principal"`
+	Engine     DBEngine `json:"engine,omitempty"`
+	DatabaseID int64    `json:"database_id"`
+	Name       string   `json:"name"`
+	Principal  string   `json:"principal"`
 }
 
 type DatabaseTableStorage struct {

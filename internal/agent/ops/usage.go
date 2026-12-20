@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 	"io"
 	"io/fs"
 	"os"
@@ -124,6 +125,13 @@ func (c *UsageCollector) CollectUsage(ctx context.Context, req types.CollectUsag
 	if err != nil {
 		return types.CollectUsageResult{}, err
 	}
+	for _, target := range req.HostingPG {
+		storage, err := hostpg.Inspect(ctx, target)
+		if err != nil {
+			return types.CollectUsageResult{}, err
+		}
+		databaseBytes += int64(storage.Total)
+	}
 	result.DatabaseBytes = databaseBytes
 	return result, nil
 }
@@ -142,6 +150,8 @@ func (c *UsageCollector) RuntimeCapabilities(ctx context.Context) (types.Runtime
 	capabilities.ComposerAvailable, capabilities.ComposerVersion = probeToolVersion(ctx, probe, "composer", []string{"--no-plugins", "--no-scripts", "--version", "--no-ansi"}, composerVersionRE)
 	capabilities.WPCLIAvailable, capabilities.WPCLIVersion = probeToolVersion(ctx, probe, "wp", []string{"--version", "--allow-root"}, wpCLIVersionRE)
 	capabilities.GoAccessAvailable, capabilities.GoAccessVersion = probeToolVersion(ctx, probe, "goaccess", []string{"--version"}, goAccessVersionRE)
+	capabilities.WAFAvailable = wafInstalled(os.Stat)
+	capabilities.PostgreSQLAvailable = hostpg.Ready(ctx)
 	capabilities.ValkeyAvailable, _ = probeToolVersion(ctx, probe, "/usr/bin/valkey-server", []string{"--version"}, valkeyVersionRE)
 	return capabilities, nil
 }

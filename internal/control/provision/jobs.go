@@ -246,6 +246,25 @@ func (w *CreateDatabaseWorker) Work(ctx context.Context, job *river.Job[CreateDa
 		return errors.New("agent database client is not configured")
 	}
 
+	if job.Args.Engine == types.EnginePgSQL {
+		guard, ok := w.database.(interface {
+			ConfirmPostgresJob(context.Context, CreateDatabaseArgs) (bool, error)
+		})
+		if !ok {
+			return errors.New("hosted PostgreSQL approval is unavailable")
+		}
+		approved, err := guard.ConfirmPostgresJob(ctx, job.Args)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return river.JobCancel(err)
+			}
+			w.markFailed(ctx, job.Args.DatabaseID, "Check the website and PostgreSQL plan permissions.")
+			return err
+		}
+		if !approved {
+			return nil
+		}
+	}
 	password, err := w.databasePassword(ctx, job)
 	if err != nil {
 		w.markFailed(ctx, job.Args.DatabaseID, err.Error())

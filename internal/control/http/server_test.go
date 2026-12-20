@@ -751,7 +751,7 @@ func TestAdminDashboardRendersMobileTableLabels(t *testing.T) {
 		want []string
 	}{
 		{path: "/certificates", want: []string{`data-label="Domain"`, `example.test`, `data-label="Status"`}},
-		{path: "/databases", want: []string{`data-label="Name"><span class="np-table-value">np_demo`, `data-label="User"><span class="np-table-value">np_demo_user`, `data-label="Engine"><span class="np-table-value">mariadb`, `data-label="Status"`}},
+		{path: "/databases", want: []string{`data-label="Name"><span class="np-table-value">np_demo`, `data-label="User"><span class="np-table-value">np_demo_user`, `data-label="Engine"><span class="np-table-value">MariaDB`, `data-label="Status"`}},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
 		addAuthenticatedCookie(req, cookie)

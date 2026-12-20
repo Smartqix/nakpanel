@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/nativeapp"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -102,7 +103,7 @@ func TestNativeApplicationMultipart(t *testing.T) {
 		name string
 		want int
 	}{
-		{"valid", 303}, {"review", 200}, {"missing-token", 403}, {"duplicate", 400}, {"corrupt", 400}, {"oversized", 400}, {"mixed", 400}, {"wrong-runtime", 400}, {"support", 404}, {"client", 404},
+		{"valid", 303}, {"with-dependencies", 303}, {"invalid-dependencies", 400}, {"duplicate-dependencies", 400}, {"review", 200}, {"missing-token", 403}, {"duplicate", 400}, {"corrupt", 400}, {"oversized", 400}, {"mixed", 400}, {"wrong-runtime", 400}, {"support", 404}, {"client", 404},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service := &fakeNative{}
@@ -151,6 +152,37 @@ func TestNativeApplicationMultipart(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if strings.HasSuffix(tc.name, "-dependencies") {
+				var extra bytes.Buffer
+				d := zip.NewWriter(&extra)
+				name := "node_modules/lib/index.js"
+				if tc.name == "invalid-dependencies" {
+					name = "app.mjs"
+				}
+				file, e := d.Create(name)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if _, e = file.Write([]byte("sample-module")); e != nil {
+					t.Fatal(e)
+				}
+				if e = d.Close(); e != nil {
+					t.Fatal(e)
+				}
+				count := 1
+				if tc.name == "duplicate-dependencies" {
+					count++
+				}
+				for range count {
+					f, e := w.CreateFormFile("dependencies", "deps.zip")
+					if e != nil {
+						t.Fatal(e)
+					}
+					if _, e = f.Write(extra.Bytes()); e != nil {
+						t.Fatal(e)
+					}
+				}
+			}
 			if err := w.Close(); err != nil {
 				t.Fatal(err)
 			}
@@ -163,6 +195,13 @@ func TestNativeApplicationMultipart(t *testing.T) {
 			}
 			if tc.name == "review" && (service.calls != 0 || !strings.Contains(rec.Body.String(), "No package.json") || strings.Contains(rec.Body.String(), "sample-code") || rec.Header().Get("Cache-Control") != "private, no-store") {
 				t.Fatalf("review reached service or leaked source: calls=%d body=%s", service.calls, rec.Body.String())
+			}
+			if tc.name == "with-dependencies" {
+				files, e := nativeapp.Unpack(nativeapp.Node, service.command.Archive)
+				if e != nil || len(files) != 3 || string(files["node_modules/lib/index.js"]) != "sample-module" || string(files["app.mjs"]) != "sample-code" || service.command.Revision != 9 {
+					t.Fatal("merged command missing dependencies")
+				}
+				return
 			}
 			if tc.want == 303 && (service.command.Revision != 9 || !bytes.Equal(service.command.Archive, archive.Bytes())) {
 				t.Fatal("wrong command")

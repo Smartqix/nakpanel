@@ -202,6 +202,10 @@ func (s *SQLStore) Workspace(ctx context.Context, siteID int64) (Workspace, erro
 	if err != nil {
 		return Workspace{}, err
 	}
+	if record.spec.FrameworkProfile == types.PHPFrameworkLaravel && record.spec.PublicPath == "public" {
+		// An absent recovery point must not block normal hosting, editing or deployments.
+		workspace.MigrationBackupID, _ = candidateMigrationBackup(ctx, tx, record.spec, 0)
+	}
 	workspace.Workers, err = loadWorkersTx(ctx, tx, record.spec.ApplicationID)
 	if err != nil {
 		return Workspace{}, err
@@ -397,7 +401,10 @@ func (s *SQLStore) QueueDeployment(ctx context.Context, actorID, siteID int64, i
 	}
 	var backupID int64
 	if input.RunMigrations {
-		backupID, err = migrationBackup(ctx, tx, record.spec, input.RequestedRevision, 0)
+		if input.MigrationBackupID <= 0 {
+			return types.PHPDeployment{}, invalidInput(errors.New("review a current site recovery point before running Laravel migrations"))
+		}
+		backupID, err = migrationBackup(ctx, tx, record.spec, input.RequestedRevision, input.MigrationBackupID)
 		if err != nil {
 			return types.PHPDeployment{}, invalidInput(err)
 		}

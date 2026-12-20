@@ -58,7 +58,22 @@ func PackagePath(name string, dir bool) bool {
 // Unpack reads only a bounded amount of data. It is run separately by the
 // panel and the agent. Files are not published until the whole ZIP validates.
 func Unpack(runtime Runtime, raw []byte) (map[string][]byte, error) {
-	if len(raw) == 0 || len(raw) > types.MaxNativeArchive || EntryPoint(runtime) == "" {
+	if EntryPoint(runtime) == "" {
+		return nil, ErrPackage
+	}
+	files, err := unpackFiles(raw, "")
+	if err != nil {
+		return nil, err
+	}
+	entry := files[EntryPoint(runtime)]
+	if len(bytes.TrimSpace(entry)) == 0 || len(entry) > types.MaxNativeSource {
+		return nil, ErrPackage
+	}
+	return files, nil
+}
+
+func unpackFiles(raw []byte, prefix string) (map[string][]byte, error) {
+	if len(raw) == 0 || len(raw) > types.MaxNativeArchive {
 		return nil, ErrPackage
 	}
 	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
@@ -72,6 +87,9 @@ func Unpack(runtime Runtime, raw []byte) (map[string][]byte, error) {
 	for _, entry := range z.File {
 		dir := entry.Mode().IsDir()
 		name := strings.TrimSuffix(entry.Name, "/")
+		if prefix != "" && !strings.HasPrefix(name, prefix+"/") && !(dir && name == prefix) {
+			return nil, ErrPackage
+		}
 		if !PackagePath(name, dir) || explicit[name] || entry.Flags&1 != 0 || entry.NonUTF8 || entry.Method != zip.Store && entry.Method != zip.Deflate || entry.UncompressedSize64 > MaxPackageFileBytes || entry.UncompressedSize64 > remaining {
 			return nil, ErrPackage
 		}
@@ -115,10 +133,6 @@ func Unpack(runtime Runtime, raw []byte) (map[string][]byte, error) {
 		}
 		remaining -= uint64(len(data))
 		files[name] = data
-	}
-	entry := files[EntryPoint(runtime)]
-	if len(bytes.TrimSpace(entry)) == 0 || len(entry) > types.MaxNativeSource {
-		return nil, ErrPackage
 	}
 	return files, nil
 }

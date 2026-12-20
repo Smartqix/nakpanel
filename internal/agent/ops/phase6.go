@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/certificates"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 	"github.com/nakroteck/nakpanel/internal/site"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"golang.org/x/sys/unix"
@@ -223,9 +224,10 @@ func (p *BackupProvisioner) CreateBackup(ctx context.Context, req types.CreateBa
 
 func (p *BackupProvisioner) writeBackupArchive(ctx context.Context, writer *tar.Writer, req types.CreateBackupReq) error {
 	manifest := map[string]any{
-		"domain":    req.Domain,
-		"username":  req.Username,
-		"databases": req.Databases,
+		"domain":             req.Domain,
+		"username":           req.Username,
+		"databases":          req.Databases,
+		"hosting_postgresql": req.HostingPG,
 	}
 	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -239,7 +241,21 @@ func (p *BackupProvisioner) writeBackupArchive(ctx context.Context, writer *tar.
 		return fmt.Errorf("archive docroot: %w", err)
 	}
 
+	pg, err := pgBindings(req.Databases, req.HostingPG)
+	if err != nil {
+		return err
+	}
 	for _, database := range req.Databases {
+		if target, ok := pg[database]; ok {
+			var buf bytes.Buffer
+			if err := hostpg.Dump(ctx, target, &buf); err != nil {
+				return err
+			}
+			if err := writeTarFile(writer, "databases/"+database+".pgdump", buf.Bytes(), 0600); err != nil {
+				return err
+			}
+			continue
+		}
 		if p.dumper == nil {
 			return errors.New("database dumper is not configured")
 		}
@@ -346,7 +362,11 @@ func (p *RestoreProvisioner) RestoreBackup(ctx context.Context, req types.Restor
 		}
 	}()
 
-	fileCount, dumps, err := extractRestoreArchive(normalized.ArchivePath, tempDocroot, normalized.Databases)
+	pg, err := pgBindings(normalized.Databases, normalized.HostingPG)
+	if err != nil {
+		return types.RestoreBackupResult{}, err
+	}
+	fileCount, dumps, err := extractRestoreArchive(normalized.ArchivePath, tempDocroot, normalized.Databases, pg)
 	if err != nil {
 		return types.RestoreBackupResult{}, err
 	}
@@ -356,7 +376,12 @@ func (p *RestoreProvisioner) RestoreBackup(ctx context.Context, req types.Restor
 			return types.RestoreBackupResult{}, fmt.Errorf("backup archive is missing requested database dump %q", database)
 		}
 	}
-	if len(dumps) > 0 && p.restorer == nil {
+	for _, target := range pg {
+		if err = hostpg.Verify(ctx, target); err != nil {
+			return types.RestoreBackupResult{}, err
+		}
+	}
+	if len(dumps) > len(pg) && p.restorer == nil {
 		return types.RestoreBackupResult{}, errors.New("database restorer is not configured")
 	}
 	if p.ownership != nil {
@@ -377,6 +402,13 @@ func (p *RestoreProvisioner) RestoreBackup(ctx context.Context, req types.Restor
 	// failure, and explicitly report that the database may require recovery.
 	restoredDatabases := make([]string, 0, len(dumps))
 	for _, database := range sortedMapKeys(dumps) {
+		if target, ok := pg[database]; ok {
+			if err := hostpg.Restore(ctx, target, bytes.NewReader(dumps[database])); err != nil {
+				return types.RestoreBackupResult{}, fmt.Errorf("restore PostgreSQL database %q (original files retained): %w", database, err)
+			}
+			restoredDatabases = append(restoredDatabases, database)
+			continue
+		}
 		if err := p.restorer.RestoreDatabase(ctx, database, dumps[database]); err != nil {
 			return types.RestoreBackupResult{}, fmt.Errorf("restore database %q (original files retained; database imports may have partially committed): %w", database, err)
 		}
@@ -458,7 +490,7 @@ func normalizeRestoreRequest(req types.RestoreBackupReq, homeRoot string) (types
 	return req, nil
 }
 
-func extractRestoreArchive(archivePath string, docroot string, requestedDatabases []string) (int, map[string][]byte, error) {
+func extractRestoreArchive(archivePath string, docroot string, requestedDatabases []string, pg map[string]hostpg.Target) (int, map[string][]byte, error) {
 	file, err := os.Open(archivePath)
 	if err != nil {
 		return 0, nil, fmt.Errorf("open backup archive: %w", err)
@@ -475,6 +507,7 @@ func extractRestoreArchive(archivePath string, docroot string, requestedDatabase
 		requested[name] = struct{}{}
 	}
 	restoreAllDatabases := len(requested) == 0
+	checkedPG := false
 	dumps := make(map[string][]byte)
 	fileCount := 0
 	var links []websiteLink
@@ -500,6 +533,28 @@ func extractRestoreArchive(archivePath string, docroot string, requestedDatabase
 		}
 		cleanName := path.Clean(header.Name)
 		switch {
+		case cleanName == "manifest.json" && len(pg) > 0:
+			if checkedPG || header.Typeflag != tar.TypeReg || header.Size > 1<<20 {
+				return 0, nil, errors.New("invalid hosted database manifest")
+			}
+			var manifest struct {
+				Databases []string        `json:"databases"`
+				Targets   []hostpg.Target `json:"hosting_postgresql"`
+			}
+			b, err := io.ReadAll(reader)
+			if err != nil || json.Unmarshal(b, &manifest) != nil {
+				return 0, nil, errors.New("invalid hosted database manifest")
+			}
+			bindings, err := pgBindings(manifest.Databases, manifest.Targets)
+			if err != nil {
+				return 0, nil, err
+			}
+			for name, target := range pg {
+				if bindings[name] != target {
+					return 0, nil, errors.New("PostgreSQL identity differs from the recovery point")
+				}
+			}
+			checkedPG = true
 		case strings.HasPrefix(cleanName, "files/"):
 			rel := strings.TrimPrefix(cleanName, "files/")
 			target, err := safeRestorePath(docroot, rel)
@@ -535,17 +590,27 @@ func extractRestoreArchive(archivePath string, docroot string, requestedDatabase
 				return 0, nil, fmt.Errorf("close restore file %q: %w", target, err)
 			}
 			fileCount++
-		case header.Typeflag == tar.TypeReg && strings.HasPrefix(cleanName, "databases/") && strings.HasSuffix(cleanName, ".sql"):
-			name := strings.TrimSuffix(strings.TrimPrefix(cleanName, "databases/"), ".sql")
+		case header.Typeflag == tar.TypeReg && strings.HasPrefix(cleanName, "databases/") && (strings.HasSuffix(cleanName, ".sql") || strings.HasSuffix(cleanName, ".pgdump")):
+			ext := filepath.Ext(cleanName)
+			name := strings.TrimSuffix(strings.TrimPrefix(cleanName, "databases/"), ext)
 			if !phase6DBIdentifierRE.MatchString(name) {
 				return 0, nil, fmt.Errorf("invalid database dump name %q", name)
 			}
 			if _, ok := requested[name]; !restoreAllDatabases && !ok {
 				continue
 			}
+			if _, duplicate := dumps[name]; duplicate {
+				return 0, nil, errors.New("duplicate database archive entry")
+			}
+			if _, postgres := pg[name]; postgres != (ext == ".pgdump") {
+				return 0, nil, errors.New("database engine differs from the recovery point")
+			}
 			dump, err := io.ReadAll(reader)
 			if err != nil {
 				return 0, nil, fmt.Errorf("read database dump %q: %w", name, err)
+			}
+			if ext == ".pgdump" && (!checkedPG || !bytes.HasPrefix(dump, []byte("PGDMP"))) {
+				return 0, nil, errors.New("invalid PostgreSQL recovery point")
 			}
 			dumps[name] = dump
 		}
@@ -1666,7 +1731,12 @@ func (p *ReconciliationProvisioner) ReconcileSystem(ctx context.Context, req typ
 	}
 	for _, db := range req.Databases {
 		item := types.ReconcileResourceResult{ResourceType: "database", ResourceID: db.DatabaseID, CustomerID: db.CustomerID, SubscriptionID: db.SubscriptionID, Name: db.Name, Outcome: "unchanged"}
-		if p.databases == nil {
+		if db.Engine == types.EnginePgSQL {
+			if err := hostpg.Verify(ctx, hostpg.Target{DatabaseID: db.DatabaseID, Name: db.Name, Principal: db.Principal}); err != nil {
+				item.Outcome = "failed"
+				item.Error = err.Error()
+			}
+		} else if p.databases == nil {
 			item.Outcome = "failed"
 			item.Error = "database drift checker is not configured"
 		} else if exists, err := p.databases.DatabaseExists(ctx, db.Name); err != nil {

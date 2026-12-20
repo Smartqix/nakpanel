@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"os"
 	"path/filepath"
@@ -205,7 +206,7 @@ func databasePrincipalDependencies(ctx context.Context, inspector databaseOwners
 	return shared, err
 }
 
-func (p *SiteTeardownProvisioner) validateSelectedDatabaseOwnership(req types.TeardownSiteReq) error {
+func (p *SiteTeardownProvisioner) validateSelectedDatabaseOwnership(ctx context.Context, req types.TeardownSiteReq) error {
 	if len(req.DeleteDatabaseIDs) == 0 {
 		return nil
 	}
@@ -215,6 +216,12 @@ func (p *SiteTeardownProvisioner) validateSelectedDatabaseOwnership(req types.Te
 	for _, id := range req.DeleteDatabaseIDs {
 		for _, target := range req.Snapshot.Databases {
 			if target.ID == id {
+				if target.Engine == types.EnginePgSQL {
+					if err := hostpg.ConfirmRemoval(ctx, hostpg.Target{DatabaseID: id, Name: target.Name, Principal: target.Principal}); err != nil {
+						return err
+					}
+					continue
+				}
 				if err := p.options.MariaDB.verifiedDatabaseOwnership(databaseOwnership{DatabaseID: id, Name: target.Name, Principal: target.Principal}); err != nil {
 					return err
 				}
@@ -257,7 +264,14 @@ func (p *SiteTeardownProvisioner) removeSelectedDatabases(ctx context.Context, r
 				continue
 			}
 			if err := p.removalCheckpoint(journalPath, journal, "database-removed:"+siteRemovalID(id), func() error {
-				removed, err := p.options.MariaDB.RemoveOwnedDatabase(ctx, req.OperationID, database)
+				var removed bool
+				var err error
+				if database.Engine == types.EnginePgSQL {
+					err = hostpg.Remove(ctx, hostpg.Target{DatabaseID: id, Name: database.Name, Principal: database.Principal})
+					removed = err == nil
+				} else {
+					removed, err = p.options.MariaDB.RemoveOwnedDatabase(ctx, req.OperationID, database)
+				}
 				if err != nil {
 					return err
 				}

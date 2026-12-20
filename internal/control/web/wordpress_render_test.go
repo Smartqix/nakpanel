@@ -282,3 +282,35 @@ func TestWordPressUpdatePolicyEntitlementAndOptOut(t *testing.T) {
 		t.Fatal("existing policy cannot be turned off")
 	}
 }
+
+func TestWordPressNetworkControlsRenderOnlyEntitledSubsites(t *testing.T) {
+	ws := controlwordpress.Workspace{Policy: wordpressPolicy(), Available: true, Instance: &controlwordpress.Instance{
+		ID: 9, SiteID: 7, SubscriptionID: 20, DatabaseID: 41, DatabaseManaged: true, InstalledVersion: "7.1", DesiredState: "present", ObservedState: "healthy", ConvergenceStatus: "in_sync", ChecksumStatus: "valid", LastScannedAt: time.Now(),
+		Inventory: types.WordPressInventory{Multisite: true, Sites: []types.WordPressSubsite{{ID: 1, Path: "/"}, {ID: 2, Path: "/shop/"}, {ID: 3, Path: "/notice/", Archived: true}}},
+	}}
+	ws.Policy.Permissions.WordPressAutoUpdates = true
+	ws.Policy.Permissions.Staging = true
+	ws.Policy.Permissions.Backups = true
+	ws.Policy.Backups.Enabled = true
+	ws.Policy.Resources.MaxBackups = 2
+	render := func(tab string) string {
+		return renderPhase30Page(t, wordpressRenderData(), WorkspaceView{Route: "site-detail", DetailID: 7, Tab: "wordpress", WordPressTab: tab, WordPress: &ws, CSRFToken: "network-token"})
+	}
+	if strings.Contains(render("overview"), "WordPress Multisite") || strings.Contains(render("updates"), "Enable automatic updates") {
+		t.Fatal("unentitled network controls")
+	}
+	ws.Policy.Permissions.WordPressMultisite = true
+	body := render("overview")
+	for _, want := range []string{"WordPress Multisite", "Main site", "2.shop", "3.notice", "Archive /shop/", "Restore access to /notice/", "network-token", "data-np-compare", "data-np-diff-report"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "Copy to staging") || strings.Count(body, `name="target_type" value="subsite"`) != 2 {
+		t.Fatal("unexpected network actions")
+	}
+	ws.Instance.DatabaseManaged = false
+	if strings.Contains(render("overview"), `name="target_type" value="subsite"`) {
+		t.Fatal("network operation without managed database")
+	}
+}

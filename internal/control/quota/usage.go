@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 	"net"
 	"net/smtp"
 	"strconv"
@@ -102,7 +103,7 @@ func (w *CollectUsageWorker) collectSubscription(ctx context.Context, subscripti
 	if err != nil {
 		return err
 	}
-	databaseNames, err := w.loadDatabaseNames(ctx, subscriptionID)
+	databaseNames, postgres, err := w.loadDatabaseNames(ctx, subscriptionID)
 	if err != nil {
 		return err
 	}
@@ -116,7 +117,7 @@ func (w *CollectUsageWorker) collectSubscription(ctx context.Context, subscripti
 	}
 	result, err := w.agent.CollectUsage(ctx, types.CollectUsageReq{
 		SubscriptionID: subscriptionID, Sites: sites, AccountUsernames: accountUsernames,
-		Databases: databaseNames, PeriodStart: period,
+		Databases: databaseNames, HostingPG: postgres, PeriodStart: period,
 	})
 	if err != nil {
 		return err
@@ -223,21 +224,27 @@ WHERE s.subscription_id=$1 AND s.status<>'failed' ORDER BY s.id`, subscriptionID
 	return out, rows.Err()
 }
 
-func (w *CollectUsageWorker) loadDatabaseNames(ctx context.Context, subscriptionID int64) ([]string, error) {
-	rows, err := w.db.QueryContext(ctx, `SELECT db_name FROM databases WHERE subscription_id=$1 AND status<>'failed' ORDER BY id`, subscriptionID)
+func (w *CollectUsageWorker) loadDatabaseNames(ctx context.Context, subscriptionID int64) ([]string, []hostpg.Target, error) {
+	rows, err := w.db.QueryContext(ctx, `SELECT id,db_name,db_user,engine FROM databases WHERE subscription_id=$1 AND status<>'failed' ORDER BY id`, subscriptionID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	var out []string
+	var names []string
+	var pg []hostpg.Target
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, err
+		var target hostpg.Target
+		var engine string
+		if err := rows.Scan(&target.DatabaseID, &target.Name, &target.Principal, &engine); err != nil {
+			return nil, nil, err
 		}
-		out = append(out, name)
+		if engine == "pgsql" {
+			pg = append(pg, target)
+		} else {
+			names = append(names, target.Name)
+		}
 	}
-	return out, rows.Err()
+	return names, pg, rows.Err()
 }
 
 func (w *CollectUsageWorker) recordCollectionFailure(ctx context.Context, subscriptionID int64, cause error) error {
@@ -455,7 +462,11 @@ func (w *DeliverNotificationsWorker) Work(ctx context.Context, _ *river.Job[Deli
 	profileBytes, _ := json.Marshal(w.config)
 	profile := sha256.Sum256(profileBytes)
 	return operations.NewEmailService(w.db, func(ctx context.Context, to, subject, body string) error {
-		return sendSMTP(ctx, w.config, to, subject, body)
+		cfg := w.config
+		if from := operations.NotificationFrom(ctx); from != "" {
+			cfg.From = from
+		}
+		return sendSMTP(ctx, cfg, to, subject, body)
 	}, hex.EncodeToString(profile[:])).Deliver(ctx)
 }
 

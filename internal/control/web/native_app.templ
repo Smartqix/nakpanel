@@ -120,9 +120,11 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
  }
  </select></label>
                         <label>Application ZIP<input type="file" name="archive" accept=".zip" required aria-describedby="native-zip-help native-zip-error"/></label>
+                        <label>Dependency ZIP (optional)<input type="file" name="dependencies" accept=".zip" aria-describedby="native-vendor-help native-zip-error"/></label>
+                        <p class="np-form-help" id="native-vendor-help">Node.js modules belong under <code>node_modules/</code>. Place Python modules under <code>vendor/</code> and add this directory to the import path in your application. Python runs in isolated mode. Nakpanel combines the two archives without overwriting files.</p>
                         <span class="np-muted" id="native-zip-error" role="status"></span>
                         <p class="np-form-help" id="native-zip-help">Place <code>app.mjs</code> or <code>app.py</code> at the root. Include local modules and static assets. Skip hidden files, links and secrets. Nakpanel runs no install or build commands.</p>
-                        <p class="np-form-help">Choose a ZIP up to 512 KiB with at most 128 entries and 4 MiB unpacked. The entry point can be up to 64 KiB and each other file up to 1 MiB.</p>
+                        <p class="np-form-help">The combined ZIP must fit 512 KiB with at most 128 entries and 4 MiB unpacked. The entry point can be up to 64 KiB and each other file up to 1 MiB.</p>
                         <p class="np-form-help">Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. The current website stays live until the new release passes this check.</p>
                         <p class="np-form-help" data-np-dependency-report role="status" aria-live="polite">Review the ZIP and dependency manifest before deploying. This check does not run code or verify imports.</p>
                         <div class="np-row-actions"><button type="button" class="np-btn np-btn-secondary" data-np-review-package>Check ZIP and dependencies</button><button type="submit" class="np-btn np-btn-primary" data-np-confirm="Publish this ZIP application after a health check?">Deploy ZIP</button></div>

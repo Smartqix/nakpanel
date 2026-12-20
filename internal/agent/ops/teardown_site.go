@@ -112,7 +112,7 @@ func (p *SiteTeardownProvisioner) TeardownSite(ctx context.Context, req types.Te
 		if _, err = p.sharedRemovalArtifacts(req); err != nil {
 			return err
 		}
-		if err = p.validateSelectedDatabaseOwnership(req); err != nil {
+		if err = p.validateSelectedDatabaseOwnership(ctx, req); err != nil {
 			return err
 		}
 		if err = p.verifyToolkitRecoveryBackups(ctx, req); err != nil {

@@ -25,8 +25,6 @@ const (
 	maxQueueMetadataBytes = maxMailQueueResponseBytes - (16 << 10)
 )
 
-var errQueuePageTooLarge = errors.New("Stalwart queue response exceeded the configured limit")
-
 var stalwartQueueIDRE = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 
 type stalwartQueueMessage struct {
@@ -80,7 +78,7 @@ func (p *MailProvisioner) QueryMailQueue(ctx context.Context, req types.MailQueu
 		pageSize = size
 		query.Set("limit", strconv.Itoa(size))
 		body, err = p.stalwartAdminGET(ctx, "/api/queue/messages?"+query.Encode(), maxMailQueueResponseBytes)
-		if !errors.Is(err, errQueuePageTooLarge) {
+		if !errors.Is(err, types.ErrMailQueueOversize) {
 			break
 		}
 	}
@@ -126,7 +124,7 @@ func (p *MailProvisioner) QueryMailQueue(ctx context.Context, req types.MailQueu
 		}
 		if len(encoded) > remaining {
 			if len(result.Messages) == 0 {
-				return types.MailQueueQueryResult{}, errQueuePageTooLarge
+				return types.MailQueueQueryResult{}, types.ErrMailQueueOversize
 			}
 			result.Truncated = true
 			break
@@ -165,7 +163,7 @@ func (p *MailProvisioner) InspectQueuedMail(ctx context.Context, req types.Inspe
 		return types.MailQueueMessage{}, err
 	}
 	if len(encoded) > maxQueueMetadataBytes {
-		return types.MailQueueMessage{}, errQueuePageTooLarge
+		return types.MailQueueMessage{}, types.ErrMailQueueOversize
 	}
 	return message, nil
 }
@@ -233,7 +231,7 @@ func (p *MailProvisioner) readStalwartQueue(request *http.Request, limit int64) 
 		return nil, err
 	}
 	if int64(len(body)) > limit {
-		return nil, errQueuePageTooLarge
+		return nil, types.ErrMailQueueOversize
 	}
 	return body, nil
 }

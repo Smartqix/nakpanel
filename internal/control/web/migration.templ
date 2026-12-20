@@ -1,6 +1,11 @@
 package web
 
-templ migrationWizard(view WorkspaceView) {
+import (
+ "strconv"
+ "github.com/nakroteck/nakpanel/internal/control/dashboard"
+)
+
+templ migrationWizard(data dashboard.Data, view WorkspaceView) {
  <div class="np-settings-focus-head">
   <div>
    <h1 id="settings-focus-title">Website migration</h1>
@@ -45,7 +50,33 @@ templ migrationWizard(view WorkspaceView) {
     <h2>2. Prepare each website</h2>
     <p>Create the target in the correct subscription. Keep external MX records and defer certificate requests until validation is possible.</p>
     <p>Copy files with SFTP and import SQL in <a href="/databases">Databases</a>. For hosted mail, create the destination mailbox and run <a href="/mail">Mail import</a>.</p>
-    <h2>3. Verify before switching DNS</h2>
+   </div>
+  </section>
+  <form method="post" class="np-panel" enctype="multipart/form-data" action="/tools-settings/migration/transfer" data-np-full-nav>
+   @csrfInput(view)
+   <div class="np-card-body np-form">
+    <h2>3. Stage website files</h2>
+    <p>Hosting and staging must be enabled for this domain. This transfer creates a private directory beside public_html. It never replaces the live site.</p>
+    <label>Destination website<select required name="site_id">
+     <option value="">Select an active website</option>
+     for _, site := range data.Sites {
+      if site.Status=="active" && site.SubscriptionID>0 && !site.Delivery.NoWebsite() && !site.Delivery.Redirect() {
+       <option value={ strconv.FormatInt(site.ID,10) }>{ site.Domain }</option>
+      }
+     }
+    </select></label>
+    <label>Confirm destination domain<input name="domain" type="text" required autocomplete="off" spellcheck="false"/></label>
+    <label>Website ZIP<input type="file" name="archive" accept=".zip,application/zip" required aria-describedby="migration-archive-help"/></label>
+    <p id="migration-archive-help">Up to 32 MiB compressed, 128 MiB extracted and 4,096 entries. Exclude secrets, links, database dumps and email.</p>
+    <label>Source SHA-256<input name="sha256" type="text" required minlength="64" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="migration-checksum-help"/></label>
+    <p id="migration-checksum-help">Run <code>shasum -a 256 website.zip</code> on the source computer. Paste only the 64-character checksum.</p>
+    <button class="np-btn np-btn-secondary" type="submit">Verify and stage ZIP</button>
+   </div>
+  </form>
+  <section class="np-panel">
+   <div class="np-card-body">
+    <h2>4. Verify before switching DNS</h2>
+    <p>In the website’s domain directory, review <code>migration-</code> followed by the first 16 checksum characters. Scan the files, configure credentials separately and publish only reviewed content.</p>
     <p>Compare file and data counts, permissions, scheduled tasks and application health. Freeze source writes and synchronize final changes.</p>
     <p>Take a <a href="/backups">backup</a>. Update DNS only after verifying the destination. Test HTTPS and mail, keeping the source available for rollback.</p>
    </div>

@@ -142,3 +142,44 @@ func TestWordPressPlanCannotAdvertiseZeroInstallations(t *testing.T) {
 		t.Fatalf("disabled WordPress should allow zero: %+v", got)
 	}
 }
+
+func TestOptionalHostingControls(t *testing.T) {
+	var p types.HostingPolicy
+	p.Permissions.PostgreSQL = true
+	p.Permissions.WordPressMultisite = true
+	p.Permissions.WAF = true
+	gaps := map[string]bool{}
+	for _, v := range ValidatePlanCapabilities(p, types.RuntimeCapabilities{}) {
+		gaps[v.Code] = v.Blocking
+	}
+	for _, c := range []string{"hosting_postgresql_unavailable", "hosting_postgresql_capacity", "waf_unavailable", "multisite_requires_backups"} {
+		if !gaps[c] {
+			t.Error(c)
+		}
+	}
+	p.Permissions.Databases = true
+	p.Resources.MaxDatabases, p.Resources.MaxDatabaseUsers = 1, 1
+	p.Permissions.WordPressToolkit, p.Permissions.Backups = true, true
+	p.Resources.MaxWordPressSites = 1
+	caps := types.RuntimeCapabilities{PostgreSQLAvailable: true, WAFAvailable: true, WPCLIAvailable: true, PHPVersions: []string{"8.5"}}
+	if gaps := ValidatePlanCapabilities(p, caps); len(gaps) > 0 {
+		t.Fatal(gaps)
+	}
+	base := Upgrade(testPolicy())
+	site := base
+	site.Web.RequestFilter = "waf"
+	if Validate(site) == nil {
+		t.Error("ungranted WAF accepted")
+	}
+	site.Permissions.WAF = true
+	if ValidateSiteWithin(site, base) == nil {
+		t.Error("site granted itself WAF")
+	}
+	base.Permissions.WAF = true
+	if err := ValidateSiteWithin(site, base); err != nil {
+		t.Fatal(err)
+	}
+	if ValidateSiteWithin(base, site) == nil {
+		t.Error("weakened mandatory WAF")
+	}
+}

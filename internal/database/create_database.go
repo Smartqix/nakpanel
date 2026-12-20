@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/nakroteck/nakpanel/internal/hostpg"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -37,7 +38,10 @@ func ValidateCreateDatabaseRequest(req types.CreateDatabaseReq) error {
 	if reservedDatabaseName(req.DBName) || reservedDatabaseName(req.DBUser) {
 		return errors.New("database name or user is reserved for system services")
 	}
-	if !passwordPattern.MatchString(req.Password) {
+	if req.Engine == types.EnginePgSQL && (hostpg.Target{DatabaseID: 1, Name: req.DBName, Principal: req.DBUser}).Validate() != nil {
+		return errors.New("database name or user is reserved for PostgreSQL")
+	}
+	if !passwordPattern.MatchString(req.Password) || (req.Engine == types.EnginePgSQL && !hostpg.ValidPassword(req.Password)) {
 		return errors.New("database password must be 12-256 URL-safe characters")
 	}
 	return nil
