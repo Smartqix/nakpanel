@@ -5810,7 +5810,7 @@
     mountEach("[data-np-mail-status]", root, function () { loadMailStatus(); });
     mountEach("[data-np-security-state]", root, function () { loadServerSecurity(); });
     // Route mounts finish before the shell restores focus and scroll. Handle
-    // static targets here. Managed service rows arrive with their inventory.
+    // managed service rows separately when their inventory arrives.
     mountEach(".np-settings-focus, .np-plan-editor", root, function (section) {
       var hash = window.location.hash;
       if (!/^#(firewall|ssh|malware|filter|incremental|postgresql|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter))$/.test(hash)) return;
@@ -5820,6 +5820,31 @@
           if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
           target.focus({preventScroll:true});
           target.scrollIntoView({block:"start"});
+          // Archive history and security tables expand above these links.
+          // Follow the initial layout changes only while the link owns focus.
+          if (!window.ResizeObserver || !/^#(incremental|malware|firewall|ssh)$/.test(hash)) return;
+          var signal = lifetime(section);
+          var stopped = false;
+          var events = ["wheel", "touchstart", "pointerdown", "keydown"];
+          var observer = new window.ResizeObserver(function () {
+            if (stopped) return;
+            if (!target.isConnected || document.activeElement !== target || window.location.hash !== hash) {
+              stopTracking();
+              return;
+            }
+            target.scrollIntoView({block:"start"});
+          });
+          function stopTracking() {
+            if (stopped) return;
+            stopped = true;
+            observer.disconnect();
+            events.forEach(function (event) { window.removeEventListener(event, stopTracking, true); });
+            signal.removeEventListener("abort", stopTracking);
+          }
+          observer.observe(section);
+          events.forEach(function (event) { window.addEventListener(event, stopTracking, {capture:true, passive:true}); });
+          signal.addEventListener("abort", stopTracking, {once:true});
+          later(section, stopTracking, 12000);
         }
       });
     });

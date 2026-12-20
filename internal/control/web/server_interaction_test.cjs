@@ -251,3 +251,34 @@ test('settings and plan section links focus the requested group after navigation
     assert.deepEqual(calls,hash ? ['load',['tabindex','-1'],'focus','scroll'] : ['load']);
   }
 });
+
+test('late archive and jail rows keep the requested section visible until the user moves on', () => {
+  const start = source.indexOf('    mountEach("[data-np-security-state]"');
+  const end = source.indexOf('    bindSecurityControls(root);', start);
+  for (const hash of ['#incremental', '#malware', '#ssh', '#firewall']) {
+    let resized, stopped = false, scrolls = 0, expired;
+    const page = new AbortController();
+    const win = new EventTarget();
+    Object.assign(win, {location:{hash},requestAnimationFrame:cb=>cb(), ResizeObserver:class {
+      constructor(fn){ resized = fn; }
+      observe(el){ assert.equal(el, section); }
+      disconnect(){ stopped = true; }
+    }});
+    const target = {isConnected:true,closest:()=>null,hasAttribute:()=>true,
+      focus(){},scrollIntoView(){scrolls++;}};
+    const section = {querySelector:()=>target};
+    const context = vm.createContext({window:win, document:{activeElement:target},
+      lifetime:()=>page.signal, later:(el,fn)=>{expired = fn;}, root:{},
+      mountEach:(_,root,init)=>init(section),loadServerSecurity(){}});
+    vm.runInContext(source.slice(start,end),context);
+    resized();
+    assert.equal(scrolls, 2);
+    if(hash==='#incremental') win.dispatchEvent(new Event('wheel'));
+    if(hash==='#malware') page.abort();
+    if(hash==='#ssh') expired();
+    if(hash==='#firewall') { context.document.activeElement = null; resized(); }
+    assert.ok(stopped);
+    resized();
+    assert.equal(scrolls, 2);
+  }
+});
