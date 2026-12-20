@@ -679,6 +679,11 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		view.CloneFrom = parseQueryInt64(r, "clone_from")
 		view.Tab = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tab")))
 		view.Drawer = workspaceDrawerID(r.URL.Query().Get("drawer"))
+		if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
+			if runtime := r.URL.Query().Get("runtime"); runtime == "node" || runtime == "python" {
+				view.NativeRuntime = runtime
+			}
+		}
 		view.ApplicationTab = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("app_tab")))
 		view.WordPressTab = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("wp_tab")))
 		view.LogSource = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
@@ -704,6 +709,7 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 			return
 		}
 		if route == "subscription-new" {
+			view.NewCustomer = r.URL.Query().Get("customer_mode") == "new"
 			view.DetailID = parseQueryInt64(r, "customer_id")
 		}
 		if route == "tools-settings" && view.SettingsFocus == "migration" && r.Method == http.MethodPost {
@@ -1616,6 +1622,35 @@ func (s *Server) handleOnboardSubscription(w http.ResponseWriter, r *http.Reques
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
+	var input websiteCreateInput
+	var result web.SiteCreationResult
+	if req.CreateSite {
+		w.Header().Set("Cache-Control", "private, no-store")
+		kind := firstNonEmpty(r.PostForm.Get("website_type"), "php")
+		switch kind {
+		case "php", "wordpress", "git", "laravel", "static", "node", "python":
+		default:
+			formFailure(w, r, "Choose a website or application for the first site.")
+			return
+		}
+		var parseErr error
+		input, parseErr = parseWebsiteOptions(r, websiteCreateInput{Kind: kind, Domain: req.Site.Domain, SecureWithSSL: secureWithSSL, IncludeWWW: parseFormBool(r, "include_www")})
+		if parseErr != nil {
+			formFailure(w, r, "Review your website details and administrator email.")
+			return
+		}
+		if s.sites == nil || (kind == "wordpress" && s.wordpress == nil) {
+			formFailure(w, r, "Website setup is unavailable.")
+			return
+		}
+		if msg := s.websiteGate(r, user, req.PlanID, input); msg != "" {
+			formFailure(w, r, msg)
+			return
+		}
+		req.Site.PHPVersion = input.PHPVersion
+		req.Site.Limits.Delivery = input.Delivery
+		req.Site.IncludeWWW = input.IncludeWWW
+	}
 	sub, err := s.quotas.CreateSubscription(r.Context(), user, subscriptionReq)
 	if err != nil {
 		writeQuotaError(w, r, "Could not create subscription", err)
@@ -1627,17 +1662,19 @@ func (s *Server) handleOnboardSubscription(w http.ResponseWriter, r *http.Reques
 	var siteID int64
 	var siteErr error
 	if req.CreateSite {
-		if s.sites == nil {
-			notice = "subscription-site-warning"
-			siteErr = errors.New("website management is not configured")
-		} else {
-			req.Site.SubscriptionID = sub.ID
+		req.Site.SubscriptionID = sub.ID
+		input.SubscriptionID = sub.ID
+		if input.Kind == "wordpress" {
+			siteErr = s.wordpress.PreflightNewSite(r.Context(), user, sub.ID)
+		}
+		if siteErr == nil {
 			siteID, siteErr = s.sites.CreateSiteFor(r.Context(), user, user.ID, req.Site)
-			if siteErr != nil {
-				notice = "subscription-site-warning"
-			} else {
-				s.recordAudit(r.Context(), user, req.CustomerID, sub.ID, "site.queued", "site", siteID, nil)
-			}
+		}
+		if siteErr != nil {
+			notice = "subscription-site-warning"
+		} else {
+			s.recordAudit(r.Context(), user, req.CustomerID, sub.ID, "site.queued", "site", siteID, map[string]any{"website_type": input.Kind, "source": input.Guide, "domain": input.Domain})
+			result, _ = s.finishWebsite(r, user, siteID, input)
 		}
 	}
 	if sub.Warning != "" && notice == "subscription-saved" {
@@ -1658,16 +1695,21 @@ func (s *Server) handleOnboardSubscription(w http.ResponseWriter, r *http.Reques
 		}
 		if req.CreateSite && siteID > 0 {
 			payload := map[string]any{
-				"ok":               true,
-				"subscription_id":  sub.ID,
-				"site_id":          siteID,
-				"redirect":         "/sites/" + strconv.FormatInt(siteID, 10) + "/setup",
+				"ok":              true,
+				"subscription_id": sub.ID,
+				"site_id":         siteID,
+				"redirect":        result.SetupURL, "website_type": input.Kind,
+				"admin_password": result.AdminPassword, "admin_user": result.AdminUser, "partial": result.Partial,
 				"subscription_url": "/subscriptions/" + strconv.FormatInt(sub.ID, 10),
 				"notice":           "Subscription created and website setup started.",
 			}
 			if sub.Warning != "" {
 				payload["warning"] = sub.Warning
 				payload["notice"] = "Subscription created and website setup started. " + sub.Warning
+			}
+			if result.Partial {
+				payload["warning"] = result.Message
+				payload["notice"] = result.Message
 			}
 			writeSPAJSON(w, http.StatusCreated, payload)
 			return
@@ -1683,6 +1725,14 @@ func (s *Server) handleOnboardSubscription(w http.ResponseWriter, r *http.Reques
 			payload["notice"] = "Subscription created. " + sub.Warning
 		}
 		writeSPAJSON(w, http.StatusCreated, payload)
+		return
+	}
+	if siteID > 0 && siteErr == nil {
+		if input.Kind == "wordpress" {
+			s.renderWebsiteCreatePage(w, r, user, http.StatusAccepted, input, "", &result)
+			return
+		}
+		http.Redirect(w, r, result.SetupURL, http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/subscriptions/"+strconv.FormatInt(sub.ID, 10)+"?notice="+notice, http.StatusSeeOther)

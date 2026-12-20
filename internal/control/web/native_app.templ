@@ -80,7 +80,12 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
 			} else if item.Status!="active" {
 				<p class="np-gate is-blocked">Activate the website to start or deploy an application.</p>
 			} else {
-				<details class="np-disclosure">
+				if view.NativeRuntime=="python" {
+ <p class="np-callout">Start with app.py. A WSGI module alone needs an HTTP server on file descriptor 3. Include prebuilt dependencies under vendor/ and add that directory to the import path.</p>
+ } else if view.NativeRuntime=="node" {
+ <p class="np-callout">Start with app.mjs. Build locally and include prebuilt node_modules/ if needed. Custom npm start commands are not run.</p>
+ }
+ <details class="np-disclosure">
 					<summary>Deploy a single-file application</summary>
 					<form method="post" action={ templ.SafeURL("/sites/" + formatJobID(item.ID) + "/native-app") } class="np-form np-native-source" data-np-dirty-guard>
 						@csrfInput(view)
@@ -91,7 +96,7 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
  <option value="node">Node.js · app.mjs</option>
  }
  if permissions.Python {
- <option value="python">Python · app.py</option>
+ <option value="python" selected?={view.NativeRuntime=="python"}>Python · app.py</option>
  }
  </select></label>
 						<div class="np-row-actions">
@@ -116,7 +121,7 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
  <option value="node">Node.js · app.mjs</option>
  }
  if permissions.Python {
- <option value="python">Python · app.py</option>
+ <option value="python" selected?={view.NativeRuntime=="python"}>Python · app.py</option>
  }
  </select></label>
                         <label>Application ZIP<input type="file" name="archive" accept=".zip" required aria-describedby="native-zip-help native-zip-error"/></label>

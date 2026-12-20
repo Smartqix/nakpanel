@@ -163,6 +163,22 @@ func (s *Server) renderRoutedPage(w http.ResponseWriter, r *http.Request, title 
 	if view.Route == "site-detail" || view.Route == "site-files" || view.Route == "site-file-edit" {
 		view.DeploymentGuide = web.DeploymentGuide(r.URL.Query().Get("guide"))
 	}
+	if view.Route == "site-detail" && view.Tab == "overview" && view.DeploymentGuide == "" {
+		if reader, ok := s.workspace.(interface {
+			SetupHint(context.Context, int64, int64) string
+		}); ok {
+			for _, current := range data.Sites {
+				if current.ID != view.DetailID || current.SubscriptionID <= 0 || current.Delivery.Mode != "" {
+					continue
+				}
+				hint := setupNext(reader.SetupHint(r.Context(), current.ID, current.SubscriptionID))
+				if hint == "wordpress" || ((hint == "node" || hint == "python") && user.Role == auth.RoleAdmin && view.SupportCustomerID == 0) {
+					view.SiteSetupNext = hint
+				}
+				break
+			}
+		}
+	}
 	if view.Route == "site-detail" && view.Tab == "overview" && s.operations != nil && workspaceDetailVisible(view.Route, view.DetailID, data) {
 		resource := operations.Resource{Kind: operations.ResourceSite, ID: view.DetailID}
 		page, err := s.operations.Page(r.Context(), user, "issues", operations.Filter{Resource: resource, Status: "open", Limit: 3})

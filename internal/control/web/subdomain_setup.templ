@@ -31,7 +31,7 @@ templ siteSetupProgress(status types.SiteSetupStatus, view WorkspaceView, dialog
 				<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,"/sites")) }>Continue in background</a>
 			}
 			<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,path+"/setup"+next)) } data-np-setup-check hidden?={ status.State=="pending" && !view.SiteSetupTimedOut }>Check status again</a>
-				<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,path+"?tab=overview")) } data-np-setup-view>Open website</a>
+				<a class="np-secondary-link" href={ templ.SafeURL(workspacePath(view,path+SetupTool(view.SiteSetupNext))) } data-np-setup-view>Open website</a>
 		</div>
 		<form method="post" action={ workspacePath(view,path+"/setup/retry-ssl"+next) } data-np-setup-retry hidden?={!status.CanRetrySSL}>
 			@csrfInput(view)

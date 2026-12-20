@@ -78,24 +78,22 @@ func setupNext(kind string) string {
 	switch kind {
 	case "git", "laravel", "blank", "zip":
 		return kind
-	case "mail", "dns", "wordpress":
+	case "mail", "dns", "wordpress", "node", "python":
 		return kind
 	}
 	return ""
 }
 
 func setupDestination(r *http.Request, supportID int64, setup types.SiteSetupStatus) string {
-	tab := setupNext(r.URL.Query().Get("next"))
-	if guide := web.DeploymentGuide(tab); guide != "" {
-		if guide != "wordpress" {
-			tab = "overview"
-		}
-		return setupPath(supportID, setup.SiteID, "?tab="+tab+"&notice="+setupNotice(setup)+"&guide="+guide)
+	next := setupNext(r.URL.Query().Get("next"))
+	suffix := web.SetupTool(next)
+	if next == "wordpress" {
+		suffix += "&guide=wordpress"
 	}
-	if tab == "" {
-		tab = "overview"
+	if setup.State == "ready" {
+		suffix += "&notice=" + setupNotice(setup)
 	}
-	return setupPath(supportID, setup.SiteID, "?tab="+tab+"&notice="+setupNotice(setup))
+	return setupPath(supportID, setup.SiteID, suffix)
 }
 
 func (s *Server) handleSiteSetupStatus(w http.ResponseWriter, r *http.Request) {

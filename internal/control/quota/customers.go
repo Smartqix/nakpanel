@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -808,6 +809,8 @@ const subscriptionSummarySQL = `SELECT
     e.overuse_policy,
     e.disk_warning_percent,
     e.traffic_warning_percent,
+    e.hosting_policy,
+    COALESCE((SELECT policy_patch FROM subscription_policy_overrides WHERE subscription_id=s.id),'{}'::jsonb),
     e.service_presets,
     COALESCE(s.primary_site_id,0)
 FROM subscriptions s
@@ -847,7 +850,7 @@ type subscriptionSummaryScanner interface {
 
 func scanSubscriptionSummary(row subscriptionSummaryScanner) (types.SubscriptionSummary, error) {
 	var summary types.SubscriptionSummary
-	var servicePresets []byte
+	var stored, patch, servicePresets []byte
 	if err := row.Scan(
 		&summary.ID,
 		&summary.CustomerID,
@@ -900,11 +903,22 @@ func scanSubscriptionSummary(row subscriptionSummaryScanner) (types.Subscription
 		&summary.AllowPHPSettings,
 		&summary.OverusePolicy,
 		&summary.DiskWarningPercent,
-		&summary.TrafficWarningPercent,
+		&summary.TrafficWarningPercent, &stored, &patch,
 		&servicePresets,
 		&summary.PrimarySiteID,
 	); err != nil {
 		return types.SubscriptionSummary{}, err
+	}
+	if hasConfiguredPolicy(stored) {
+		var base types.HostingPolicy
+		if err := json.Unmarshal(stored, &base); err != nil {
+			return types.SubscriptionSummary{}, err
+		}
+		effective, err := controlpolicy.Resolve(base, patch, nil)
+		if err != nil {
+			return types.SubscriptionSummary{}, err
+		}
+		summary.SetupPolicy = &effective
 	}
 	if err := json.Unmarshal(servicePresets, &summary.ServicePresets); err != nil {
 		return types.SubscriptionSummary{}, fmt.Errorf("decode subscription service presets: %w", err)

@@ -2,6 +2,7 @@ package panelhttp
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -57,7 +58,13 @@ func parseWebsiteCreateInput(r *http.Request) (websiteCreateInput, error) {
 	if input.SubscriptionID <= 0 || input.Domain == "" {
 		return input, errors.New("select a subscription and enter a domain")
 	}
+	return parseWebsiteOptions(r, input)
+}
+
+func parseWebsiteOptions(r *http.Request, input websiteCreateInput) (websiteCreateInput, error) {
 	switch input.Kind {
+	case "node", "python":
+		return input, nil
 	case "alias", "forward", "dns", "mail", "static":
 		input.Delivery = types.WebDelivery{Mode: input.Kind, Target: site.NormalizeDomain(r.PostForm.Get("destination"))}
 		if input.Kind == "static" && r.PostForm.Get("spa") == "true" {
@@ -138,6 +145,10 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if msg := s.websiteGate(r, actor, 0, input); msg != "" {
+		s.writeWebsiteCreateError(w, r, actor, http.StatusBadRequest, msg, input)
+		return
+	}
 	if input.Kind == "wordpress" {
 		if err := s.wordpress.PreflightNewSite(r.Context(), actor, input.SubscriptionID); err != nil {
 			if errors.Is(err, controlwordpress.ErrNotFound) {
@@ -166,10 +177,31 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 	if s.workspace != nil {
 		customerID, _ = s.workspace.CustomerIDForSubscription(r.Context(), input.SubscriptionID)
 	}
-	s.recordAudit(r.Context(), actor, customerID, input.SubscriptionID, "site.queued", "site", siteID, map[string]any{"domain": input.Domain, "website_type": input.Kind})
+	s.recordAudit(r.Context(), actor, customerID, input.SubscriptionID, "site.queued", "site", siteID, map[string]any{"domain": input.Domain, "website_type": input.Kind, "source": input.Guide})
+	result, statusURL := s.finishWebsite(r, actor, siteID, input)
+	if wantsSPAJSON(r) {
+		writeSPAJSON(w, http.StatusAccepted, map[string]any{
+			"ok": true, "site_id": siteID, "website_type": input.Kind, "operation_id": result.OperationID,
+			"redirect": result.Redirect, "notice": result.Message, "partial": result.Partial,
+			"admin_user": result.AdminUser, "admin_password": result.AdminPassword,
+			"status_url": statusURL, "setup_url": result.SetupURL, "kind": "website", "domain": input.Domain, "ssl_requested": input.SecureWithSSL,
+		})
+		return
+	}
+	if input.Kind != "wordpress" {
+		http.Redirect(w, r, result.SetupURL, http.StatusSeeOther)
+		return
+	}
+	s.renderWebsiteCreatePage(w, r, actor, http.StatusAccepted, input, "", &result)
+}
+
+func (s *Server) finishWebsite(r *http.Request, actor auth.SessionUser, siteID int64, input websiteCreateInput) (web.SiteCreationResult, string) {
 	result := web.SiteCreationResult{SiteID: siteID, Domain: input.Domain, Kind: input.Kind, Message: "Website setup is underway."}
 	result.Redirect = "/sites/" + strconv.FormatInt(siteID, 10)
 	switch input.Kind {
+	case "node", "python":
+		result.Redirect += "?tab=applications&runtime=" + input.Kind
+		result.Message = "Hosting is being prepared. Review your application package and verify its health before switching traffic."
 	case "dns", "mail":
 		result.Redirect += "?tab=" + input.Kind
 		result.Message = "Domain reserved. Configure " + map[string]string{"mail": "mail routing and mailboxes", "dns": "the DNS zone and delegation"}[input.Kind] + " next."
@@ -217,20 +249,32 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 		result.SetupURL += "?next=" + next
 		statusURL += "?next=" + next
 	}
-	if wantsSPAJSON(r) {
-		writeSPAJSON(w, http.StatusAccepted, map[string]any{
-			"ok": true, "site_id": siteID, "website_type": input.Kind, "operation_id": result.OperationID,
-			"redirect": result.Redirect, "notice": result.Message, "partial": result.Partial,
-			"admin_user": result.AdminUser, "admin_password": result.AdminPassword,
-			"status_url": statusURL, "setup_url": result.SetupURL, "kind": "website", "domain": input.Domain, "ssl_requested": input.SecureWithSSL,
-		})
-		return
+	return result, statusURL
+}
+
+func (s *Server) websiteGate(r *http.Request, actor auth.SessionUser, planID int64, input websiteCreateInput) string {
+	kind := input.Kind
+	if input.Guide == "git" {
+		kind = "git"
 	}
-	if input.Kind != "wordpress" {
-		http.Redirect(w, r, result.SetupURL, http.StatusSeeOther)
-		return
+	native := kind == "node" || kind == "python"
+	if native && (actor.Role != auth.RoleAdmin || s.nativeApps == nil || r.Form.Has("support_customer_id")) {
+		return "Native application setup requires a server administrator."
 	}
-	s.renderWebsiteCreatePage(w, r, actor, http.StatusAccepted, input, "", &result)
+	if !native && kind != "git" && kind != "laravel" && !(kind == "wordpress" && planID > 0) {
+		return ""
+	}
+	reader, ok := s.sites.(interface {
+		WebsitePolicy(context.Context, auth.SessionUser, int64, int64, bool) (types.HostingPolicy, types.RuntimeCapabilities, error)
+	})
+	if !ok {
+		return "Website policy is unavailable."
+	}
+	policy, caps, err := reader.WebsitePolicy(r.Context(), actor, planID, input.SubscriptionID, native)
+	if err != nil {
+		return "Cannot verify the selected hosting permissions."
+	}
+	return web.WebsiteBlock(kind, policy, caps)
 }
 
 func wordpressPreflightMessage(err error) string {

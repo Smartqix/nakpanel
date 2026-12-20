@@ -68,6 +68,10 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-v2-create-form > .np-check + .np-form-help { margin: -10px 0 0; }
   .np-v2-create-form > .np-form-help { line-height: 1.5; }
   .np-v2-create-form > .np-v2-create-actions { border-top: 1px solid var(--np-border); padding-top: 16px; }
+  .np-setup-group { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+  h2.np-setup-group { font-size: 1rem; }
+  .np-onboarding-fields [data-np-kind][hidden], .np-onboarding-fields [data-np-php-options][hidden] { display: none; }
+  .np-onboarding-fields div[data-np-kind] { display: grid; gap: 12px; }
   .np-v2-type-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
   .np-v2-type { align-items: flex-start; background: var(--np-surface); border: 1px solid var(--np-border); border-radius: 8px; color: var(--np-ink); display: flex; gap: 12px; min-height: 96px; padding: 18px; text-decoration: none; }
   .np-v2-type:hover { border-color: var(--np-primary); color: var(--np-ink); }

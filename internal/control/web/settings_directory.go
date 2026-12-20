@@ -60,6 +60,8 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 	provider.Tools = append(provider.Tools,
 		settingsTool{"Website migration", "Review Plesk and cPanel inventory and stage website files", "/tools-settings/migration", "import migration compatibility transfer"},
 		settingsTool{"Extensions & API", "Review release channels, extensions and the provisioning API", "/tools-settings/extensions", "marketplace plugins whmcs billing monitor openapi rest channel update rollout publisher"},
+		settingsTool{"Add website", "Create a website or application on a subscription", "/sites/new", "wordpress node.js python static html php laravel git"},
+		settingsTool{"Add domain service", "Configure DNS, mail, forwarding or an alias", "/sites/new?type=dns", "domain alias forwarding"},
 		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "postgresql node.js python wordpress toolkit multisite auto updates backups dnssec ssl wildcard tls filtering WAF migrations staging mail valkey git managed php scheduled tasks"},
 		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions hosting plans add-on reseller"},
 		settingsTool{"Resellers", "Manage branding, delegated access and allocations", "/resellers", "providers sender address branding hostname accent reseller notification"},

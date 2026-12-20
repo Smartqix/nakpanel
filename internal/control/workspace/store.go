@@ -422,3 +422,18 @@ func (s *Store) CustomerIDForBackup(ctx context.Context, backupID int64) (int64,
 }
 
 func (s *Store) String() string { return fmt.Sprintf("workspace.Store(%p)", s.db) }
+
+// SetupHint returns only a navigation hint for an already authorized site.
+// Scope it to its current subscription and stop suggesting native setup after deployment.
+func (s *Store) SetupHint(ctx context.Context, siteID, subscriptionID int64) string {
+	var hint string
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(metadata->>'source',''),metadata->>'website_type','')
+ FROM audit_events WHERE target_type='site' AND target_id=$1 AND action='site.queued' AND subscription_id=$2
+ AND NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.target_type='site' AND a.target_id=$1
+ AND a.action='native.application.deploy' AND a.metadata->>'success'='true')
+ ORDER BY id DESC LIMIT 1`, siteID, subscriptionID).Scan(&hint)
+	if err != nil {
+		return ""
+	}
+	return hint
+}

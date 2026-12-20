@@ -408,7 +408,7 @@ func TestPleskSubscriptionOnboardingRenderAndDrawer(t *testing.T) {
 		`name="php_version" data-np-onboarding-php`,
 		`data-np-customer-filter`,
 		`data-np-customer-select`,
-		`data-search="alice owner acme corp owner@example.test"`,
+		`data-search="#88 alice owner acme corp owner@example.test"`,
 		`data-np-onboarding-login-toggle`,
 		`data-np-onboarding-password-wrap>Password`,
 		`data-np-toggle-password`,

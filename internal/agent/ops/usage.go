@@ -150,6 +150,12 @@ func (c *UsageCollector) RuntimeCapabilities(ctx context.Context) (types.Runtime
 	capabilities.ComposerAvailable, capabilities.ComposerVersion = probeToolVersion(ctx, probe, "composer", []string{"--no-plugins", "--no-scripts", "--version", "--no-ansi"}, composerVersionRE)
 	capabilities.WPCLIAvailable, capabilities.WPCLIVersion = probeToolVersion(ctx, probe, "wp", []string{"--version", "--allow-root"}, wpCLIVersionRE)
 	capabilities.GoAccessAvailable, capabilities.GoAccessVersion = probeToolVersion(ctx, probe, "goaccess", []string{"--version"}, goAccessVersionRE)
+	if nativeEnabled() && nativePlatform() == nil {
+		_, nodeErr := probe.LookPath("/usr/bin/node")
+		_, pythonErr := probe.LookPath("/usr/bin/python3")
+		capabilities.NodeAvailable = nodeErr == nil
+		capabilities.PythonAvailable = pythonErr == nil
+	}
 	capabilities.WAFAvailable = wafInstalled(os.Stat)
 	capabilities.PostgreSQLAvailable = hostpg.Ready(ctx)
 	capabilities.ValkeyAvailable, _ = probeToolVersion(ctx, probe, "/usr/bin/valkey-server", []string{"--version"}, valkeyVersionRE)

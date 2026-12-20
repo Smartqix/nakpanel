@@ -966,6 +966,27 @@
       var option = selectedOption(plan);
       var hasPlan = Boolean(option && option.value);
       var ds = (hasPlan && option && option.dataset) || {};
+      var type = form.querySelector("[data-np-onboarding-type]");
+      var kind = type ? type.value : "php";
+      var needsPHP = ["php","laravel","git"].includes(kind);
+      var block = "";
+      if (type) {
+        type.disabled = !createChecked;
+        form.querySelectorAll("[data-np-kind]").forEach(function (group) {
+          group.hidden = !createChecked || !group.dataset.npKind.split(" ").includes(kind);
+          group.querySelectorAll("input, select").forEach(function (field) {
+            field.disabled = group.hidden;
+            if (field.name === "admin_email") field.required = !group.hidden;
+          });
+        });
+        form.querySelector("[data-np-php-options]").hidden = !createChecked || !needsPHP;
+        var source = form.querySelector('[name="source"]');
+        var rule = kind === "php" && source.value === "git" ? "git" : kind;
+        if (createChecked && hasPlan) block = JSON.parse(ds.websiteBlocks || "{}")[rule] || "";
+        var reason = form.querySelector("[data-np-kind-block]");
+        reason.hidden = !block;
+        reason.textContent = block;
+      }
       var versions = hasPlan && ds.phpVersions ? ds.phpVersions.split(",").map(function (value) { return value.trim(); }).filter(Boolean) : [];
       var defaultPHP = hasPlan ? (ds.defaultPhp || "").trim() : "";
       var planValue = plan ? String(plan.value || "") : "";
@@ -993,7 +1014,7 @@
         else if (!planChanged && (previous === "" || versions.indexOf(previous) !== -1)) php.value = previous;
         else if (defaultPHP && versions.indexOf(defaultPHP) !== -1) php.value = defaultPHP;
         else php.value = versions[0];
-        php.disabled = !hasPlan || !createChecked || versions.length === 0;
+        php.disabled = !needsPHP || !hasPlan || !createChecked || versions.length === 0;
       }
 
       var allowTLS = hasPlan && ds.allowTls === "true";
@@ -1012,11 +1033,11 @@
         }
       }
       if (sslNote) sslNote.hidden = !hasPlan || !createChecked || allowTLS;
-      if (gate) gate.hidden = !(hasPlan && createChecked && versions.length === 0);
+      if (gate) gate.hidden = !(hasPlan && createChecked && needsPHP && versions.length === 0);
 
       var submit = form.querySelector('button[type="submit"]');
       if (submit) {
-        submit.disabled = !hasPlan || (createChecked && versions.length === 0) || (typeof form.getAttribute === "function" && form.getAttribute("aria-busy") === "true");
+        submit.disabled = Boolean(block) || !hasPlan || (createChecked && needsPHP && versions.length === 0) || (typeof form.getAttribute === "function" && form.getAttribute("aria-busy") === "true");
       }
 
       updateOnboardingSummary(form, {
@@ -1029,8 +1050,42 @@
         subscriptionName: nameInput ? nameInput.value.trim() : "",
         planDataset: ds,
         planLabel: hasPlan && option ? (option.textContent || "").trim() : "",
-        phpValue: (php && php.value) || defaultPHP || ""
+        phpValue: needsPHP ? ((php && php.value) || defaultPHP || "") : (kind === "wordpress" ? defaultPHP : "Not applicable")
       });
+    });
+  }
+
+  function reviewHosting(form, submit) {
+    if (!form.elements || !form.elements.website_type) return submit(form);
+    var button = form.querySelector('button[type="submit"]');
+    if (!button || button.disabled || form.dataset.npReviewing) return;
+    var fields = form.elements;
+    var sub = fields.subscription_id;
+    var owner = sub ? (selectedOption(sub) || sub).dataset.owner :
+      (fields.customer_mode.value === "new" ? fields.customer_email.value : selectedOption(fields.customer_id).textContent.trim()) +
+      " · " + selectedOption(fields.plan_id).textContent.trim();
+    var kind = fields.website_type.value;
+    var label = {node:"Node.js",python:"Python",php:"PHP website",static:"Static HTML",wordpress:"WordPress",git:"Git",laravel:"Laravel",mail:"Mail only",dns:"DNS only",alias:"Alias",forward:"Forwarding"}[kind];
+    var details = [owner];
+    if (fields.create_site && !fields.create_site.checked) {
+      details.push("Create " + fields.subscription_name.value + " without a website.");
+    } else {
+      details.push(label + " · " + normalizeOnboardingDomain(fields.domain.value));
+      if (fields.destination) details.push("Destination · " + fields.destination.value);
+      if (fields.admin_email && kind === "wordpress") details.push("Administrator · " + fields.admin_email.value + ". Uses one WordPress slot and one database.");
+      if (fields.secure_with_ssl) details.push("Publish the web records at your DNS provider. Existing external mail records stay unchanged.");
+      if (fields.include_www && fields.include_www.checked) details.push("Redirect www.");
+      if (fields.secure_with_ssl) details.push(fields.secure_with_ssl.checked ? "Request SSL once DNS points here." : "No SSL request.");
+      if (kind === "node" || kind === "python") details.push("Upload and verify the application after hosting is ready.");
+      if (sub) {
+        var limits = (selectedOption(sub) || sub).dataset;
+        details.push(limits.sitesUsed + " of " + (limits.maxSites === "-1" ? "unlimited" : limits.maxSites) + " domains used.");
+      }
+    }
+    form.dataset.npReviewing = "true";
+    askConfirmation(details.join(" • "), button, button).then(function (approved) {
+      delete form.dataset.npReviewing;
+      if (approved && form.isConnected && !button.disabled) submit(form);
     });
   }
 
@@ -1067,6 +1122,35 @@
         throw new Error((payload && (payload.error || payload.message)) || "Could not create subscription.");
       }
       clearSensitiveInputs(form);
+      if (payload.admin_password) {
+        var section = document.createElement("section");
+        section.className = "np-panel np-form";
+        var title = document.createElement("h2");
+        title.textContent = "Save your WordPress login";
+        title.tabIndex = -1;
+        var label = document.createElement("label");
+        label.textContent = payload.admin_user + " · One-time password";
+        var secret = document.createElement("input");
+        secret.readOnly = true;
+        secret.autocomplete = "off";
+        secret.setAttribute("data-np-generated-password", "");
+        secret.value = payload.admin_password;
+        label.appendChild(secret);
+        var link = document.createElement("a");
+        link.className = "np-primary-link";
+        link.href = payload.redirect;
+        link.textContent = "I saved the login · View website setup";
+        section.append(title, label, link);
+        var drawer = form.closest("dialog");
+        form.replaceWith(section);
+        if (drawer) drawer.addEventListener("close", function () {
+          secret.value = "";
+          window.location.assign(payload.redirect);
+        }, { once: true });
+        navigated = true;
+        title.focus();
+        return;
+      }
       var dialog = form.closest && form.closest("dialog");
       if (dialog && dialog.open) closeDialog(dialog);
       showToastNotice(payload.notice || "Subscription created.", payload.warning ? "warning" : "success");
@@ -3186,6 +3270,10 @@
               return;
             }
             renderSiteSetupProgress(panel, next);
+            if (view && next.redirect) {
+              var tool = new URL(next.redirect, window.location.href);
+              if (tool.origin === window.location.origin && tool.pathname === base) view.href = tool.href;
+            }
             if (next.state === 'ready') {
               var target = new URL(next.redirect || panel.dataset.npSetupRedirect, window.location.href);
               if (target.origin === window.location.origin && target.pathname === base && panel.dataset.npSetupHold !== 'true' && !document.querySelector('[data-np-dirty-guard][data-np-dirty="true"]')) {
@@ -3326,7 +3414,13 @@
     var submit = form.querySelector("[data-np-v2-create-submit]");
     var message = blocked ? "This subscription cannot add another domain." : "";
     var kind = form.querySelector('[name="website_type"]');
-    if (!blocked && kind && kind.value === 'dns' && selected.dataset.allowDns === 'false') {
+    if (!blocked && kind && selected.dataset.websiteBlocks) {
+      var source = form.querySelector('[name="source"]');
+      var rule = kind.value === "php" && source && source.value === "git" ? "git" : kind.value;
+      message = JSON.parse(selected.dataset.websiteBlocks)[rule] || "";
+      blocked = Boolean(message);
+    }
+    if (!blocked && kind && kind.value === 'dns'  && selected.dataset.allowDns === 'false') {
       blocked = true;
       message = 'DNS management is disabled for this subscription.';
     }
@@ -4631,8 +4725,8 @@
   document.addEventListener("change", function (event) {
     if (event.target.matches('[data-np-create-site-form] select[name="subscription_id"]')) updateCreateGate(event.target.closest("form"));
     if (event.target.matches('[data-np-creation-php][data-np-migration-php]')) updateV2CreateGate(event.target.closest("form"));
-    if (event.target.matches('[data-np-v2-create-site-form] select[name="subscription_id"]')) updateV2CreateGate(event.target.closest("form"));
-    if (event.target.matches('input[name="customer_mode"], [data-np-create-first-site], [data-np-onboarding-plan], [data-np-onboarding-login-toggle], [data-np-onboarding-ssl], [data-np-onboarding-php], [data-np-customer-select]')) {
+    if (event.target.matches('[data-np-v2-create-site-form] select[name="subscription_id"], [data-np-v2-create-site-form] select[name="source"]')) updateV2CreateGate(event.target.closest("form"));
+    if (event.target.matches('input[name="customer_mode"], [data-np-create-first-site], [data-np-onboarding-type], [data-np-onboarding] select[name="source"], [data-np-onboarding-plan], [data-np-onboarding-login-toggle], [data-np-onboarding-ssl], [data-np-onboarding-php], [data-np-customer-select]')) {
       if (event.target.matches("[data-np-onboarding-ssl]") && event.target.dataset) {
         event.target.dataset.npSslManual = event.target.checked ? "false" : "true";
       }
@@ -4834,7 +4928,7 @@
     var onboardingForm = event.target && event.target.closest ? event.target.closest("form[data-np-onboarding]") : null;
     if (onboardingForm && ((window.NakpanelUI && window.NakpanelUI.fetch) || window.fetch)) {
       event.preventDefault();
-      submitOnboardingForm(onboardingForm);
+      reviewHosting(onboardingForm, submitOnboardingForm);
       return;
     }
     var inlineToggleForm = event.target && event.target.closest ? event.target.closest("form[data-np-inline-toggle]") : null;
@@ -4914,7 +5008,7 @@
 	var v2Form = event.target.closest("[data-np-v2-create-site-form]");
 	if (v2Form && window.fetch) {
 	  event.preventDefault();
-	  submitWebsiteV2(v2Form);
+	  reviewHosting(v2Form, submitWebsiteV2);
 	  return;
 	}
 	var subdomainForm = event.target.closest("[data-np-create-subdomain-form]");
@@ -5813,7 +5907,7 @@
     // managed service rows separately when their inventory arrives.
     mountEach(".np-settings-focus, .np-plan-editor", root, function (section) {
       var hash = window.location.hash;
-      if (!/^#(firewall|ssh|malware|filter|incremental|postgresql|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter))$/.test(hash)) return;
+      if (!/^#(firewall|ssh|malware|filter|incremental|postgresql|nodejs|python|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter))$/.test(hash)) return;
       var target = section.querySelector(hash);
       if (target) window.requestAnimationFrame(function () {
         if (target.isConnected && window.location.hash === hash && !target.closest("[hidden]")) {

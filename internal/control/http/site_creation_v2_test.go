@@ -2,6 +2,7 @@ package panelhttp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"mime/multipart"
@@ -372,8 +373,23 @@ func TestWordPressWebsiteFragmentSupportViewPopulatesCustomerNameAndClientAction
 	}
 }
 
+type policySiteCreator struct {
+	fakeSiteCreator
+	policy                 types.HostingPolicy
+	capabilities           types.RuntimeCapabilities
+	planID, subscriptionID int64
+}
+
+func (c *policySiteCreator) WebsitePolicy(_ context.Context, _ auth.SessionUser, plan, subscription int64, _ bool) (types.HostingPolicy, types.RuntimeCapabilities, error) {
+	c.planID, c.subscriptionID = plan, subscription
+	return c.policy, c.capabilities, nil
+}
+func allowedCreator() *policySiteCreator {
+	return &policySiteCreator{policy: types.HostingPolicy{SchemaVersion: 1, Permissions: types.HostingPermissionPolicy{Hosting: true, Git: true, ManagedPHPDeployments: true, Composer: true, WordPressToolkit: true, NodeJS: true, Python: true}, Resources: types.HostingResourcePolicy{MaxSites: 2, MaxDatabases: 1, MaxWordPressSites: 1, CPUPercent: 100, MemoryMB: 256, MaxTasks: 32}}, capabilities: types.RuntimeCapabilities{NodeAvailable: true, PythonAvailable: true}}
+}
+
 func TestDomainHostingChoices(t *testing.T) {
-	creator := &fakeSiteCreator{}
+	creator := allowedCreator()
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{SiteCreator: creator})
 	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
 	for _, kind := range []string{"php", "static", "alias", "forward", "dns", "mail", "laravel", "git"} {
@@ -432,6 +448,107 @@ func TestGuidedSetupSource(t *testing.T) {
 		dest := setupDestination(httptest.NewRequest(http.MethodGet, "/sites/7/setup?next="+source, nil), 3, types.SiteSetupStatus{SiteID: 7})
 		if !strings.HasPrefix(dest, "/support/customers/3/sites/7?tab=overview") || !strings.HasSuffix(dest, "&guide="+source) {
 			t.Fatal(dest)
+		}
+	}
+}
+
+func TestUnifiedFirstSite(t *testing.T) {
+	for _, kind := range []string{"static", "php", "wordpress", "node", "python", "laravel", "git", "blocked", "bademail", "partial", "dns"} {
+		t.Run(kind, func(t *testing.T) {
+			q := &fakeQuotaManager{}
+			c := allowedCreator()
+			wp := &fakeWordPressService{}
+			h, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{SiteCreator: c, QuotaManager: q, WordPress: wp, NativeApps: &fakeNative{}})
+			cookie := login(t, h, "admin@nakpanel.test", "NakpanelAdmin!2026")
+			form := url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "create_site": {"true"}, "website_type": {kind}, "include_www": {"true"}, "domain": {"Example.Test"}, "admin_email": {"editor@example.test"}}
+			switch kind {
+			case "static":
+				form.Set("spa", "true")
+			case "blocked":
+				c.capabilities.NodeAvailable = false
+				form.Set("website_type", "node")
+			case "bademail":
+				form.Set("website_type", "wordpress")
+				form.Set("admin_email", "bad")
+			case "partial":
+				form.Set("website_type", "wordpress")
+				wp.err = errors.New("install unavailable")
+			case "php":
+				form.Set("source", "zip")
+			}
+			req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/onboard", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("X-Nakpanel-SPA", "true")
+			addAuthenticatedCookie(req, cookie)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if kind == "blocked" || kind == "bademail" || kind == "dns" {
+				if rec.Code != 400 || q.subCalled || len(c.requests) != 0 {
+					t.Fatalf("invalid input wrote resources (HTTP %d)", rec.Code)
+				}
+				return
+			}
+			if rec.Code != 201 || !q.subCalled || len(c.requests) != 1 {
+				t.Fatalf("unexpected status %d, site count %d", rec.Code, len(c.requests))
+			}
+			site := c.requests[0]
+			if site.SubscriptionID != 77 || site.Domain != "example.test" || !site.IncludeWWW || q.subscriptionReq.CustomerID != 88 {
+				t.Fatal("lost account or domain choices")
+			}
+			if kind == "static" && site.Limits.Delivery.Mode != "spa" {
+				t.Fatal("missing SPA")
+			}
+			var result struct {
+				Redirect string
+				Partial  bool
+				Password string `json:"admin_password"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			next := kind
+			if kind == "partial" {
+				next = "wordpress"
+			}
+			if kind == "php" {
+				next = "zip"
+			}
+			if kind != "static" && result.Redirect != "/sites/7/setup?next="+next {
+				t.Errorf("redirect %s", result.Redirect)
+			}
+			if kind == "wordpress" && (wp.siteID != 7 || wp.preflightCalls != 1 || result.Password == "" || rec.Header().Get("Cache-Control") != "private, no-store") {
+				t.Error("first-site WordPress handoff failed")
+			}
+			if kind == "partial" && (!result.Partial || result.Password != "") {
+				t.Error("install failure lost recovery or returned a password")
+			}
+		})
+	}
+}
+
+func TestNativeCreationScopeAndLimits(t *testing.T) {
+	for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleClient} {
+		c := allowedCreator()
+		h, _ := newTestHandlerWithOptions(t, role, ServerOptions{SiteCreator: c, NativeApps: &fakeNative{}})
+		email, pass := "admin@nakpanel.test", "NakpanelAdmin!2026"
+		if role == auth.RoleClient {
+			email, pass = "client@nakpanel.test", "NakpanelClient!2026"
+		}
+		cookie := login(t, h, email, pass)
+		for _, kind := range []string{"node", "python"} {
+			form := url.Values{"domain": {"app.test"}, "subscription_id": {"20"}, "website_type": {kind}}
+			for _, limit := range []int{63, 64} {
+				c.policy.Resources.MemoryMB = limit
+				before := len(c.requests)
+				rec := postWebsiteForTest(t, h, cookie, form)
+				if role != auth.RoleAdmin || limit == 63 {
+					if rec.Code != 400 || len(c.requests) != before {
+						t.Errorf("unexpected creation %s %d", role, limit)
+					}
+				} else if rec.Code != 202 || c.subscriptionID != 20 || !strings.Contains(rec.Body.String(), "/setup?next="+kind) {
+					t.Errorf("native handoff %d", rec.Code)
+				}
+			}
 		}
 	}
 }

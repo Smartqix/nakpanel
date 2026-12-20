@@ -840,6 +840,8 @@ type CollectUsageResult struct {
 }
 
 type RuntimeCapabilities struct {
+	NodeAvailable       bool                   `json:"node_available"`
+	PythonAvailable     bool                   `json:"python_available"`
 	ACMEAvailable       bool                   `json:"acme_available"`
 	GoAccessAvailable   bool                   `json:"goaccess_available"`
 	GoAccessVersion     string                 `json:"goaccess_version,omitempty"`
@@ -996,6 +998,7 @@ type AuditEvent struct {
 }
 
 type SubscriptionSummary struct {
+	SetupPolicy           *HostingPolicy               `json:"-"`
 	ID                    int64                        `json:"id"`
 	PrimarySiteID         int64                        `json:"primary_site_id,omitempty"`
 	CustomerID            int64                        `json:"customer_id"`

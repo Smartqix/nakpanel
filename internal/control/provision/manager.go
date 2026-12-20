@@ -1569,3 +1569,42 @@ func GenerateDatabasePassword() (string, error) {
 	}
 	return base64.RawURLEncoding.EncodeToString(b[:]), nil
 }
+
+// WebsitePolicy checks the selected owner before resolving setup requirements.
+// Existing subscriptions use their own snapshot and overrides, never the current plan.
+func (m *Manager) WebsitePolicy(ctx context.Context, actor auth.SessionUser, planID, subscriptionID int64, native bool) (types.HostingPolicy, types.RuntimeCapabilities, error) {
+	var p types.HostingPolicy
+	var c types.RuntimeCapabilities
+	var err error
+	if subscriptionID > 0 {
+		if err = m.canManageSubscription(ctx, actor, subscriptionID); err != nil {
+			return p, c, err
+		}
+		reader, ok := m.quotaStore.(interface {
+			EffectiveSubscriptionPolicy(context.Context, int64) (types.HostingPolicy, error)
+		})
+		if !ok {
+			return p, c, errors.New("subscription policy unavailable")
+		}
+		p, err = reader.EffectiveSubscriptionPolicy(ctx, subscriptionID)
+	} else {
+		if err = m.canManagePlan(ctx, actor, planID); err != nil {
+			return p, c, err
+		}
+		reader, ok := m.quotaAdmin.(interface {
+			GetPlan(context.Context, int64) (controlquota.Plan, error)
+		})
+		if !ok {
+			return p, c, errors.New("plan policy unavailable")
+		}
+		plan, lookupErr := reader.GetPlan(ctx, planID)
+		if lookupErr != nil {
+			return p, c, lookupErr
+		}
+		p = controlquota.EffectivePlanHostingPolicy(plan)
+	}
+	if native && err == nil && m.capabilities != nil {
+		c, err = m.capabilities.RuntimeCapabilities(ctx)
+	}
+	return p, c, err
+}

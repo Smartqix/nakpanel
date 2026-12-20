@@ -15,6 +15,7 @@ import (
 )
 
 templ RoutedDashboardPage(title string, user auth.SessionUser, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+ {{ view.ShowHostingControls = user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 }}
 	<!doctype html>
 	<html lang="en" data-np-palette={ resellerPalette(user) }>
 		<head>
@@ -123,6 +124,7 @@ templ routedMain(user auth.SessionUser, data dashboard.Data, actions DashboardAc
 }
 
 templ RoutedFragment(title string, user auth.SessionUser, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+ {{ view.ShowHostingControls = user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 }}
 	{{ view.Fragment = true }}
 	if view.Target == "domain-card-tools" && view.DetailID > 0 {
 		<template data-np-shell="meta" data-keep-shell="true" data-title={ title } data-body-class={ domainWorkspaceClass(view) } data-route={ view.Route } data-target={ view.Target }></template>
@@ -2747,7 +2749,7 @@ templ subscriptionObjectHead(user auth.SessionUser, subscription types.Subscript
 					}
 				}
 				if actions.CanCreateSite && view.Tab!="backups" {
-					<a class="np-primary-link" href={ templ.SafeURL(siteCreateChoicePath(WorkspaceView{SupportCustomerID: view.SupportCustomerID, SelectedSubscription: subscription.ID}, "php")) }>@icon("plus")<span>Add Domain</span></a>
+					<a class="np-primary-link" href={ templ.SafeURL(siteCreateChoicePath(WorkspaceView{SupportCustomerID: view.SupportCustomerID, SelectedSubscription: subscription.ID}, "php")) }>@icon("plus")<span>Add website</span></a>
 				}
 			</div>
 		</div>
@@ -3742,7 +3744,7 @@ templ subscriptionOnboardingDialog(data dashboard.Data, view WorkspaceView) {
 			<div>
 				<span class="np-kicker">Account management</span>
 				<h2 id="subscription-onboarding-dialog-title">Add subscription</h2>
-				<p>Create the primary website, service plan, and customer in one step.</p>
+				<p>Choose a customer and plan, then add a first website or application.</p>
 			</div>
 			<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog" title="Close">@icon("x")</button>
 		</div>
@@ -3788,20 +3790,33 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
 	<p class="np-notice np-notice-fail" data-np-onboarding-error role="alert" hidden></p>
 	<section class="np-panel np-onboarding-section">
 		<div class="np-onboarding-section-head">
-			<h2>Primary website</h2>
-			<p>Start with the domain name. Nakpanel configures DNS, hosting, and SSL automatically.</p>
+			<h2>Customer</h2>
+			<p>Assign this subscription to an existing customer or create a new account.</p>
 		</div>
-		<label class="np-check"><input type="checkbox" name="create_site" value="true" checked data-np-create-first-site/>Create primary website now</label>
-		<div class="np-onboarding-fields" data-np-first-site>
-			<label>Domain name<input name="domain" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" data-np-onboarding-domain/></label>
-			<label class="np-check"><input type="checkbox" name="secure_with_ssl" value="true" checked?={ hasInitialPlan && initialPlan.AllowTLS } disabled?={ hasInitialPlan && !initialPlan.AllowTLS } data-np-onboarding-ssl/>Secure with Let's Encrypt SSL</label>
-			<small class="np-form-help" data-np-onboarding-ssl-note hidden?={ !hasInitialPlan || initialPlan.AllowTLS }>This service plan does not include SSL/TLS management.</small>
+		<div class="np-segmented">
+			<label><input type="radio" name="customer_mode" value="existing" checked?={ hasCustomers && !view.NewCustomer }/>Existing customer</label>
+			<label><input type="radio" name="customer_mode" value="new" checked?={ !hasCustomers || view.NewCustomer }/>New customer</label>
 		</div>
-		<div class="np-onboarding-fields">
-			<label>Subscription name<input name="subscription_name" placeholder="Auto-filled from domain" data-np-onboarding-name/></label>
+		<div class="np-onboarding-fields" data-np-customer-mode="existing" hidden?={ !hasCustomers || view.NewCustomer }>
+			<input type="search" class="np-customer-filter" placeholder="Filter customers by ID, name, company, or email..." autocomplete="off" aria-label="Filter customers" data-np-customer-filter/>
+			<label>Customer
+				<select name="customer_id" data-np-customer-select>
+					<option value="">Select customer</option>
+					for _, customer := range data.Customers {
+						<option value={ formatJobID(customer.ID) } selected?={ customer.ID == view.DetailID } data-reseller-id={ formatJobID(customer.ResellerID) } data-search={ strings.ToLower("#"+formatJobID(customer.ID)+" "+displayCustomer(customer) + " " + customer.Company + " " + customer.Email) }>#{ formatJobID(customer.ID) } · { displayCustomer(customer) } · { customer.Email }</option>
+					}
+				</select>
+			</label>
+		</div>
+		<div class="np-onboarding-fields" data-np-customer-mode="new">
+			<label>Email<input type="email" name="customer_email"/></label>
+			<label>Name<input name="customer_name"/></label>
+			<label>Company<input name="company"/></label>
+			<label class="np-check"><input type="checkbox" name="enable_login" value="true" data-np-onboarding-login-toggle/>Enable panel login</label>
+			<label data-np-onboarding-password-wrap>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Show password" aria-label="Show password" aria-pressed="false" data-np-toggle-password>@icon("eye")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label>
 		</div>
 	</section>
-	<section class="np-panel np-onboarding-section">
+ <section class="np-panel np-onboarding-section">
 		<div class="np-onboarding-section-head">
 			<h2>Service plan</h2>
 			<p>Choose the hosting package that defines quotas, PHP runtimes, and permissions.</p>
@@ -3817,7 +3832,7 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
 							<option
 								value={ formatPlanID(plan.ID) }
 								data-reseller-id={ formatJobID(plan.ResellerID) }
-								data-plan-name={ plan.Name }
+								data-plan-name={ plan.Name } data-website-blocks={ websiteBlocks(&plan.HostingPolicy,data.Capabilities,view.ShowHostingControls) }
 								data-price={ formatOnboardingPlanPrice(plan.PriceCents) }
 								data-disk={ formatPlanLimitMB(plan.DiskMB) }
 								data-sites={ formatPlanLimit(plan.MaxSites) }
@@ -3844,7 +3859,7 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
 			</label>
 			<p class="np-gate is-blocked" data-np-onboarding-plan-gate hidden>No active service plans belong to this customer's provider.</p>
 			<p class="np-gate is-blocked" data-np-onboarding-php-gate hidden>No installed PHP-FPM version is allowed by this plan.</p>
-			<details class="np-onboarding-advanced">
+			<details class="np-onboarding-advanced" data-np-php-options>
 				<summary>Hosting options (PHP version)</summary>
 				<label>PHP version
 					<select name="php_version" data-np-onboarding-php>
@@ -3861,30 +3876,34 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
 	</section>
 	<section class="np-panel np-onboarding-section">
 		<div class="np-onboarding-section-head">
-			<h2>Customer</h2>
-			<p>Assign this subscription to an existing customer or create a new account.</p>
+			<h2>Primary website</h2>
+			<p>Choose what to host. Public DNS must point here before SSL can finish.</p>
 		</div>
-		<div class="np-segmented">
-			<label><input type="radio" name="customer_mode" value="existing" checked?={ hasCustomers }/>Existing customer</label>
-			<label><input type="radio" name="customer_mode" value="new" checked?={ !hasCustomers }/>New customer</label>
+		<label class="np-check"><input type="checkbox" name="create_site" value="true" checked data-np-create-first-site/>Create primary website now</label>
+		<div class="np-onboarding-fields" data-np-first-site>
+			<label>Website or application<select name="website_type" data-np-onboarding-type>
+ for _, choice:=range websiteChoices(view.ShowHostingControls,true) {
+ <option value={choice.Kind}>{siteCreateTitle(choice.Kind)}</option>
+ }
+ </select></label>
+ @applicationHelp(view)
+ <p data-np-kind-block class="np-gate is-blocked" role="status" hidden></p>
+ <div data-np-kind="wordpress" hidden>
+ <label>Site title<input name="site_title" placeholder="Use domain name"/></label>
+ <label>WordPress administrator email<input type="email" name="admin_email" autocomplete="email" disabled/></label>
+ <small class="np-form-help">Save the generated siteadmin password after submitting.</small>
+ </div>
+ <label data-np-kind="php">Website source<select name="source"><option value="blank">Blank website</option><option value="zip">Upload a ZIP in File Manager</option><option value="git">Git repository</option></select></label>
+ <label data-np-kind="static" class="np-check" hidden><input type="checkbox" name="spa" value="true"/>Send unmatched routes to index.html</label>
+ <p data-np-kind="laravel" class="np-form-help" hidden>Connect Git after setup and serve only the public directory using managed PHP releases.</p>
+ <p data-np-kind="node python" class="np-form-help" hidden>Prepare hosting first. Review your source or ZIP and check application health before switching traffic.</p>
+ <label>Domain name<input name="domain" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" data-np-onboarding-domain/></label>
+			<label class="np-check"><input type="checkbox" name="include_www" value="true"/>Redirect www to this domain</label>
+ <label class="np-check"><input type="checkbox" name="secure_with_ssl" value="true" checked?={ hasInitialPlan && initialPlan.AllowTLS } disabled?={ hasInitialPlan && !initialPlan.AllowTLS } data-np-onboarding-ssl/>Secure with Let's Encrypt SSL</label>
+			<small class="np-form-help" data-np-onboarding-ssl-note hidden?={ !hasInitialPlan || initialPlan.AllowTLS }>This service plan does not include SSL/TLS management.</small>
 		</div>
-		<div class="np-onboarding-fields" data-np-customer-mode="existing" hidden?={ !hasCustomers }>
-			<input type="search" class="np-customer-filter" placeholder="Filter customers by name, company, or email..." autocomplete="off" aria-label="Filter customers" data-np-customer-filter/>
-			<label>Customer
-				<select name="customer_id" data-np-customer-select>
-					<option value="">Select customer</option>
-					for _, customer := range data.Customers {
-						<option value={ formatJobID(customer.ID) } selected?={ customer.ID == view.DetailID } data-reseller-id={ formatJobID(customer.ResellerID) } data-search={ strings.ToLower(displayCustomer(customer) + " " + customer.Company + " " + customer.Email) }>{ displayCustomer(customer) } · { customer.Email }</option>
-					}
-				</select>
-			</label>
-		</div>
-		<div class="np-onboarding-fields" data-np-customer-mode="new">
-			<label>Email<input type="email" name="customer_email"/></label>
-			<label>Name<input name="customer_name"/></label>
-			<label>Company<input name="company"/></label>
-			<label class="np-check"><input type="checkbox" name="enable_login" value="true" data-np-onboarding-login-toggle/>Enable panel login</label>
-			<label data-np-onboarding-password-wrap>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Show password" aria-label="Show password" aria-pressed="false" data-np-toggle-password>@icon("eye")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label>
+		<div class="np-onboarding-fields">
+			<label>Subscription name<input name="subscription_name" placeholder="Auto-filled from domain" data-np-onboarding-name/></label>
 		</div>
 	</section>
 }
@@ -3974,7 +3993,7 @@ templ routedPlans(data dashboard.Data, user auth.SessionUser, view WorkspaceView
 	@pageHead("Account management", "Service Plans", "Define reusable hosting resources, permissions and service presets.") {
 		<div class="np-plan-head-actions">
 			if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
-				<a class="np-secondary-button" href="/tools-settings/hosting-controls">Compare hosting controls</a>
+				<a class="np-secondary-button" href="/tools-settings/hosting-controls">Compare hosting controls</a><a class="np-secondary-link" href="/tools-settings/components#nodejs">Runtime readiness</a>
 			}
 			if planListType(view) == "hosting" {
 				<a class="np-primary-link" href="/service-plans/new">Create plan</a>
@@ -4554,7 +4573,7 @@ templ routedSubscriptionSelect(subscriptions []types.SubscriptionSummary, capabi
 }
 
 templ customerDialog(view WorkspaceView) {
-	<dialog class="np-dialog np-drawer" id="customer-dialog" data-np-dialog aria-labelledby="customer-dialog-title"><div class="np-dialog-head"><span class="np-kicker">Account management</span><h2 id="customer-dialog-title">Add customer</h2><p>Create a contact-only customer or enable panel access now.</p><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action="/customers"><div class="np-drawer-body">@csrfInput(view)<label>Email<input type="email" name="customer_email" required/></label><label>Name<input name="customer_name"/></label><label>Company<input name="company"/></label><label>Notes<input name="notes"/></label><label class="np-check"><input type="checkbox" name="enable_login" value="true"/>Enable panel login</label><label>Password<input type="password" name="password" autocomplete="new-password"/></label></div><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Create customer</button></div></form></dialog>
+	<dialog class="np-dialog np-drawer" id="customer-dialog" data-np-dialog aria-labelledby="customer-dialog-title"><div class="np-dialog-head"><span class="np-kicker">Account management</span><h2 id="customer-dialog-title">Add customer</h2><p>Create a contact-only customer or enable panel access now.</p><a href="/subscriptions/new?customer_mode=new" data-np-full-nav>Create customer with hosting</a><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action="/customers"><div class="np-drawer-body">@csrfInput(view)<label>Email<input type="email" name="customer_email" required/></label><label>Name<input name="customer_name"/></label><label>Company<input name="company"/></label><label>Notes<input name="notes"/></label><label class="np-check"><input type="checkbox" name="enable_login" value="true"/>Enable panel login</label><label>Password<input type="password" name="password" autocomplete="new-password"/></label></div><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Create customer</button></div></form></dialog>
 }
 
 templ noticeBanner(message string, kind dashboard.NoticeKind) {

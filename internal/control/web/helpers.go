@@ -59,6 +59,8 @@ type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPo
 type ServedCertificate struct{ Name, Result string }
 
 type WorkspaceView struct {
+	NativeRuntime         string
+	NewCustomer           bool
 	ShowHostingControls   bool
 	UsageHistory          []UsagePoint
 	UsageHistoryError     bool
@@ -2127,7 +2129,7 @@ func workspacePath(view WorkspaceView, path string) string {
 
 func siteCreateKind(kind string) string {
 	switch kind {
-	case "wordpress", "git", "static", "laravel", "alias", "forward", "dns", "mail":
+	case "node", "python", "wordpress", "git", "static", "laravel", "alias", "forward", "dns", "mail":
 		return kind
 	default:
 		return "php"
@@ -2150,11 +2152,13 @@ func siteCreateBasePath(view WorkspaceView) string {
 }
 
 func siteCreateTitle(kind string) string {
-	return map[string]string{"php": "PHP website", "wordpress": "WordPress", "static": "Static HTML", "git": "Deploy from Git", "laravel": "Laravel", "alias": "Domain alias", "forward": "Forwarding", "dns": "DNS only", "mail": "Mail only"}[siteCreateKind(kind)]
+	return map[string]string{"node": "Node.js application", "python": "Python application", "php": "PHP website", "wordpress": "WordPress", "static": "Static HTML", "git": "Deploy from Git", "laravel": "Laravel", "alias": "Domain alias", "forward": "Forwarding", "dns": "DNS only", "mail": "Mail only"}[siteCreateKind(kind)]
 }
 
 func siteCreateSubmitLabel(kind string) string {
 	switch siteCreateKind(kind) {
+	case "node", "python":
+		return "Continue to application setup"
 	case "static":
 		return "Create HTML site"
 	case "laravel":

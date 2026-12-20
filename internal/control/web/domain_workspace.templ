@@ -172,7 +172,14 @@ templ domainSSLRecovery(item dashboard.Site, view WorkspaceView) {
 }
 
 templ domainWorkspaceOverview(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
-	if wp:=siteOverviewWordPressState(view.WordPress);wp=="installing" || wp=="failed" || wp=="removing" {
+	if view.SiteSetupNext!="" && (view.SiteSetupNext!="wordpress" || siteOverviewWordPressState(view.WordPress)=="") {
+ <div class="np-domain-attention" role="status">
+ @icon("layers")
+ <div><strong>{siteCreateTitle(view.SiteSetupNext)} setup</strong><p>Hosting and application setup are separate. Continue on this website without creating another domain.</p></div>
+ <a class="np-secondary-link" href={templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID)+SetupTool(view.SiteSetupNext)))}>Continue setup</a>
+ </div>
+ }
+ if wp:=siteOverviewWordPressState(view.WordPress);wp=="installing" || wp=="failed" || wp=="removing" {
 		<div class="np-domain-attention" role="status">
 			@icon("layers")
 			<div>
