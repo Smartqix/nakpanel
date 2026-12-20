@@ -35,28 +35,28 @@ templ hostingControls(data dashboard.Data) {
  <p class="np-empty">Create a hosting plan to assign services.</p>
  } else {
  <section class="np-panel">
- <div class="np-table-wrap"><table class="np-table">
+ <div class="np-table-wrap"><table class="np-table np-hosting-controls">
  <thead><tr><th scope="col">Service plan</th><th scope="col">Applications</th><th scope="col">Data & recovery</th><th scope="col">Domain security</th><th scope="col">Request filter</th></tr></thead>
  <tbody>
  for _,plan:=range data.Plans {
  {{ policy := plan.HostingPolicy }}
  <tr>
  <td data-label="Service plan"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=services")}>{plan.Name}</a></td>
- <td data-label="Applications">
+ <td data-label="Applications"><div class="np-hosting-grants">
  @planGrant("Node.js",policy.Permissions.NodeJS)
  @planGrant("Python",policy.Permissions.Python)
  @planGrant("WordPress updates",policy.Permissions.WordPressAutoUpdates)
  @planGrant("Multisite",policy.Permissions.WordPressMultisite)
- </td>
- <td data-label="Data & recovery">
+ </div></td>
+ <td data-label="Data & recovery"><div class="np-hosting-grants">
  @planGrant("PostgreSQL",policy.Permissions.PostgreSQL)
  @planGrant("Incremental backups",policy.Permissions.IncrementalBackups)
- </td>
- <td data-label="Domain security">
+ </div></td>
+ <td data-label="Domain security"><div class="np-hosting-grants">
  @planGrant("Wildcard TLS",policy.Permissions.WildcardTLS && policy.Permissions.TLS)
  <a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=defaults")}>@planGrant("DNSSEC",policy.DNS.DNSSEC && policy.DNS.Enabled && policy.Permissions.DNS)</a>
  @planGrant("Firewall",policy.Permissions.WAF)
- </td>
+ </div></td>
  <td data-label="Request filter"><a href={templ.SafeURL("/service-plans/"+formatPlanID(plan.ID)+"?tab=advanced")}>
  switch policy.Web.RequestFilter {
  case "standard":
@@ -88,5 +88,5 @@ templ hostingControls(data dashboard.Data) {
 }
 
 templ planGrant(label string, enabled bool) {
- <div class="np-row-actions"><span>{label}</span>@hostingAccess(enabled)</div>
+ <div class="np-hosting-grant"><span>{label}</span>@hostingAccess(enabled)</div>
 }

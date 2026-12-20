@@ -1172,6 +1172,11 @@ func (p *DNSProvisioner) ConfigureDNSZone(ctx context.Context, req types.Configu
 			return types.ConfigureDNSZoneResult{}, fmt.Errorf("write secondary DNS include: %w", err)
 		}
 	default:
+		if normalized.DNSSEC {
+			if err := resetInactiveSigner(zonePath, includePath); err != nil {
+				return types.ConfigureDNSZoneResult{}, err
+			}
+		}
 		if err := writeFileAtomic(zonePath, []byte(RenderDNSZone(normalized)), 0o644); err != nil {
 			return types.ConfigureDNSZoneResult{}, fmt.Errorf("write dns zone: %w", err)
 		}

@@ -7,6 +7,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -59,6 +60,36 @@ func prepareDNSKeys(zoneID int64) error {
 			return err
 		}
 		if err = dir.Chmod(d.mode); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// BIND can load the last signed snapshot unchanged when an unsigned zone
+// returns to inline signing. The old serial can even precede the secondary's
+// current serial. Discard only derived, inactive files. Keep keys and state.
+func resetInactiveSigner(master, include string) error {
+	config, err := os.ReadFile(include)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if strings.Contains(string(config), "inline-signing yes;") {
+		return nil
+	}
+	for _, suffix := range []string{".signed", ".signed.jnl", ".signed.jbk", ".jnl", ".jbk"} {
+		name := master + suffix
+		info, err := os.Lstat(name)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return errors.New("invalid DNS signing cache file")
+		}
+		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}

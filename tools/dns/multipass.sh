@@ -26,7 +26,7 @@ multipass exec "$NAKPANEL_MULTIPASS_VM" --working-directory / -- sudo -u postgre
   psql -XAtqd nakpanel -v ON_ERROR_STOP=1 -v zone="$zone" >"$tmp/expected.json" <<'SQL'
 BEGIN READ ONLY;
 WITH wanted AS (
-  SELECT id,domain,serial FROM dns_zones
+  SELECT id,domain,serial,dnssec_enabled FROM dns_zones
   WHERE domain=:'zone' AND mode='primary' AND status='active'
 ), sets AS (
   SELECT r.host,r.record_type,
@@ -38,7 +38,7 @@ WITH wanted AS (
      OR (r.host='_dmarc' AND r.record_type='TXT')
   GROUP BY r.host,r.record_type
 )
-SELECT json_build_object('zone',domain,'serial',serial,'records',
+SELECT json_build_object('zone',domain,'serial',serial,'signed',dnssec_enabled,'records',
  (SELECT json_agg(json_build_object('name',host,'type',record_type,'values',vals)
   ORDER BY host,record_type) FROM sets)) FROM wanted;
 COMMIT;
@@ -47,5 +47,25 @@ if [[ ! -s "$tmp/expected.json" ]]; then
   echo 'No active primary zone was found for the supplied .test domain.' >&2
   exit 2
 fi
+# Compare the desired serial to BIND's input before using the independently
+# incremented inline SOA for the on-wire checks. Never trust a stale signed view.
+multipass exec "$NAKPANEL_MULTIPASS_VM" --working-directory / -- sudo rndc zonestatus "$zone" >"$tmp/status"
+python3 - "$tmp/expected.json" "$tmp/status" <<'PYDNS'
+import json, pathlib, sys
+file = pathlib.Path(sys.argv[1])
+expected = json.loads(file.read_text())
+status = dict(line.split(': ', 1) for line in pathlib.Path(sys.argv[2]).read_text().splitlines() if ': ' in line)
+serial = expected['serial']
+if int(status['serial']) != serial:
+    raise SystemExit("BIND has not loaded the requested master serial")
+if expected.pop('signed'):
+    signed = int(status['signed serial'])
+    if status.get('secure') != 'yes' or (signed - serial) % (1 << 32) >= (1 << 31):
+        raise SystemExit("BIND signing is incomplete or stale")
+    expected['serial'] = signed
+elif status.get('secure') != 'no':
+    raise SystemExit("Unexpected signed view")
+file.write_text(json.dumps(expected))
+PYDNS
 go build -o "$tmp/dns" ./tools/dns
 "$tmp/dns" --server "$ip" --expect "$tmp/expected.json" --json

@@ -19,3 +19,5 @@ The existing ACME action and automatic renewal can request the apex and one wild
 * Issue from SSL/TLS. Verify the served SANs and expiration date. This does not add wildcard vhosts or create hosted subdomains. Recheck DNS and tenant ownership before each delegation change. An enrolled but ineligible site fails issuance. Retire enrollment by securely moving the key out of the enrollment directory, issuing a replacement with HTTP verification and checking coverage before revoking the old certificate.
 
 Keep public issuance disabled on disposable qualification domains. Use local fixtures for challenge updates and ACME authorization. Independent public DNS, CA issuance and registrar operations require separate evidence.
+
+When enabling signing again, the agent removes inactive BIND signing cache files before the zone reload. It keeps the original keys and key state. BIND can advance the signed serial separately while creating signatures. Compare the stored serial to the input serial in `rndc zonestatus`, then verify that each secondary serves the current signed serial and expected records. The Multipass DNS check performs that comparison on the primary.

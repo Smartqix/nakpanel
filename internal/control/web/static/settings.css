@@ -1,4 +1,18 @@
 @layer features {
+  .np-hosting-grants { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+  .np-hosting-grant {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 10px;
+    min-height: 24px;
+  }
+  .np-hosting-grant > :last-child { white-space: nowrap; }
+  @media (max-width: 540px) {
+    .np-hosting-controls td:has(.np-hosting-grants) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .np-hosting-grants { gap: 4px; }
+  }
+
   .np-settings-page { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; }
   .np-settings-page .np-dialog { margin: auto; }
   .np-settings-page .np-dialog-head { position: sticky; top: 0; z-index: 7; background: var(--np-surface-elevated); }

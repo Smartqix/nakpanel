@@ -633,18 +633,33 @@ func (p *WordPressProvisioner) wordpressIdentity(ctx context.Context, spec types
 	return title, adminUser, adminEmail, nil
 }
 
+// WP-CLI reports false for must-use plugins without an update channel.
+// Normalise only absent update indicators. Other non-string values must
+// still fail inventory validation before any future maintenance action.
+type wordpressUpdateStatus string
+
+func (s *wordpressUpdateStatus) UnmarshalJSON(raw []byte) error {
+	switch string(raw) {
+	case "false", "null":
+		*s = "none"
+		return nil
+	default:
+		return json.Unmarshal(raw, (*string)(s))
+	}
+}
+
 func (p *WordPressProvisioner) componentList(ctx context.Context, spec types.WordPressSiteSpec, kind string) ([]types.WordPressComponent, error) {
 	output, err := p.runWP(ctx, spec, kind, "list", "--format=json")
 	if err != nil {
 		return nil, err
 	}
 	var raw []struct {
-		Name          string `json:"name"`
-		Status        string `json:"status"`
-		Version       string `json:"version"`
-		Update        string `json:"update"`
-		UpdateVersion string `json:"update_version"`
-		AutoUpdate    string `json:"auto_update"`
+		Name          string                `json:"name"`
+		Status        string                `json:"status"`
+		Version       string                `json:"version"`
+		Update        wordpressUpdateStatus `json:"update"`
+		UpdateVersion string                `json:"update_version"`
+		AutoUpdate    string                `json:"auto_update"`
 	}
 	if err = json.Unmarshal(output, &raw); err != nil {
 		return nil, fmt.Errorf("decode WordPress %s inventory: %w", kind, err)
@@ -654,7 +669,7 @@ func (p *WordPressProvisioner) componentList(ctx context.Context, spec types.Wor
 		if !wordpressSlugRE.MatchString(item.Name) || len(item.Version) > 64 || len(item.Status) > 32 || len(item.UpdateVersion) > 64 {
 			return nil, fmt.Errorf("invalid WordPress %s inventory", kind)
 		}
-		items = append(items, types.WordPressComponent{Slug: item.Name, Status: item.Status, Version: item.Version, Update: item.Update, UpdateVersion: item.UpdateVersion, AutoUpdate: item.AutoUpdate})
+		items = append(items, types.WordPressComponent{Slug: item.Name, Status: item.Status, Version: item.Version, Update: string(item.Update), UpdateVersion: item.UpdateVersion, AutoUpdate: item.AutoUpdate})
 	}
 	return items, nil
 }

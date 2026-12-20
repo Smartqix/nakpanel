@@ -737,3 +737,33 @@ func TestWordPressPinnedAutomaticUpdateChecksVersionAndPermission(t *testing.T) 
 		t.Fatal("accepted failed checksums")
 	}
 }
+
+func TestWordPressPluginInventoryMustUseUpdateFlag(t *testing.T) {
+	runner := &wordpressRunner{outputs: map[string][]byte{}, fail: map[string]error{}}
+	p := newWordPressProvisionerForTest(t, runner)
+	spec := wordpressSpec()
+	root, err := p.documentRoot(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.MkdirAll(root, 0750); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"plugin", "list", "--format=json"}
+	// WP-CLI 2.12 reports a boolean for a must-use plugin alongside normal
+	// string-valued plugin records, even in a healthy network.
+	p.setTestWPOutput(runner, spec, args, []byte(`[
+ {"name":"akismet","status":"active","update":"available","version":"5.7.1","update_version":"5.7.2","auto_update":"off"},
+ {"name":"local-qa-mail","status":"must-use","update":false,"version":"","update_version":"","auto_update":"off"},
+ {"name":"object-cache.php","status":"dropin","update":null,"version":"","update_version":"","auto_update":"off"}]`))
+	items, err := p.componentList(t.Context(), spec, "plugin")
+	if err != nil || len(items) != 3 || !items[0].MaintenanceEligible() || items[1].Update != "none" || items[2].Update != "none" || items[1].MaintenanceEligible() {
+		t.Fatalf("unexpected mixed inventory: %+v, %v", items, err)
+	}
+	for _, flag := range []string{"true", "{}", "1", "[]"} {
+		p.setTestWPOutput(runner, spec, args, []byte(`[{"name":"active-plugin","status":"active","update":`+flag+`,"version":"1.0","update_version":"1.1","auto_update":"off"}]`))
+		if _, err = p.componentList(t.Context(), spec, "plugin"); err == nil {
+			t.Fatalf("accepted malformed update flag %s", flag)
+		}
+	}
+}
