@@ -2,9 +2,11 @@
 
 - `banner.svg`, `status.svg`, `ubuntu.svg`, `php.svg`: original static vector
   artwork for this README. No external fonts, scripts or embedded remote assets.
-- `hosting.png`: captured on 2026-10-26 from `RoutedDashboardPage` at source
-  `226ac6f`, with fictional `studio.example`, customer and subscription data.
-  Only a loopback HTML/CSS fixture was served; no database or agent was connected.
+- `hosting.png` and `settings.png` were captured on 2026-12-20 from
+  `RoutedDashboardPage` at `d4047d7`. The light website overview and dark
+  Tools & Settings directory use fictional domains, accounts and service
+  responses from a local Go test fixture. Chrome connected only to the
+  loopback server. No database, agent or hosted panel was connected.
 - `operations.png`: unchanged copy of
   `../../verification/assets/2026-10-23-operations/desktop-results.png`, an
   existing fictional-data preview of the real Operations Center templates.
