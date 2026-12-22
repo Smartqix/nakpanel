@@ -247,3 +247,25 @@ func TestNativeAppUsesOneMatchingExistingSite(t *testing.T) {
 		t.Fatal(response)
 	}
 }
+
+type provisioningDeadlineGuard struct {
+	SiteIdentityGuard
+	remaining time.Duration
+}
+
+func (g *provisioningDeadlineGuard) WithCreation(ctx context.Context, _ []types.SiteIdentity, _ func(context.Context) error) error {
+	if deadline, ok := ctx.Deadline(); ok {
+		g.remaining = time.Until(deadline)
+	}
+	return errors.New("test stopped before write")
+}
+
+func TestCreateSiteDeadlineIncludesWaitingForLease(t *testing.T) {
+	guard := &provisioningDeadlineGuard{}
+	dispatcher := NewDispatcher(nil, Options{SiteGuard: guard})
+	data, _ := json.Marshal(types.CreateSiteReq{SiteID: 1, SubscriptionID: 2, Username: "nps2", Domain: "slow.test", PHPVersion: "8.4"})
+	dispatcher.Dispatch(context.Background(), types.Request{Op: types.OpCreateSite, ID: "test", Data: data})
+	if guard.remaining <= time.Minute || guard.remaining > types.SiteProvisionTimeout {
+		t.Fatalf("lease deadline = %v", guard.remaining)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"github.com/nakroteck/nakpanel/internal/types"
 	"os"
 	"strings"
+	"time"
 )
 
 type SiteIdentityGuard interface {
@@ -394,6 +395,23 @@ func prepareSiteGuard(req types.Request, registry SiteIdentityGuard) (preparedSi
 	}
 }
 func (d *Dispatcher) dispatch(ctx context.Context, req types.Request) types.Response {
+	// The RPC server has its own context. Include time waiting for a site
+	// lease so a disconnected worker cannot leave a queued mutation behind.
+	var budget time.Duration
+	switch req.Op {
+	case types.OpRunWordPress:
+		budget = types.WordPressOperationTimeout
+	case types.OpCreateSite:
+		budget = types.SiteProvisionTimeout
+	case types.OpCreateDatabase:
+		budget = types.DatabaseProvisionTimeout
+	}
+	if budget > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, budget)
+		defer cancel()
+	}
+
 	if d.siteGuard == nil {
 		return d.dispatchUnchecked(ctx, req)
 	}
