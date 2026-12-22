@@ -36,6 +36,16 @@ type backupRemovalApproval struct {
 }
 
 func (s *Server) loadBackupManager(w http.ResponseWriter, r *http.Request, user auth.SessionUser, data *dashboard.Data, view *web.WorkspaceView) bool {
+	if view.Tab == "backups" || view.SettingsFocus == "backups" || view.Route == "plan-detail" || view.Route == "plan-new" || view.Route == "addon-detail" || view.Route == "addon-new" || view.Route == "subscription-detail" {
+		if m, ok := s.serverAdmin.(websiteRotationManager); ok {
+			p, err := m.WebsiteRotation(r.Context())
+			if err == nil {
+				view.RotationKnown = true
+				view.RotationEnabled = p.Enabled
+				view.RotationRevision = p.Revision
+			}
+		}
+	}
 	if view.Route != "subscription-detail" || view.Tab != "backups" {
 		return true
 	}

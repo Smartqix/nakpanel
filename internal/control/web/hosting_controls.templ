@@ -74,6 +74,9 @@ templ hostingControls(data dashboard.Data) {
  @planGrant("PostgreSQL",access.PostgreSQL)
  @planGrant("Valkey",access.Valkey)
  @planGrant("Backups",access.Backups)
+ if access.Backups {
+ <a href={templ.SafeURL(base+"?tab=resources#plan-retention")}>{formatPlanLimit(plan.MaxBackups)} backups · {retentionLabel(plan.BackupRetentionDays)}</a>
+ }
  @planGrant("Incremental backups",access.IncrementalBackups)
  @planGrant("Staging",access.Staging)
  @planGrant("Mail",access.Mail)

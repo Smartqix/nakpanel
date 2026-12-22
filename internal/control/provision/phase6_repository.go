@@ -1280,12 +1280,14 @@ func (s *SQLPhase6StatusStore) RefreshBackupIntent(ctx context.Context, args Cre
 			return CreateBackupArgs{}, controlquota.ErrExceeded
 		}
 	}
+	args.MaxArchiveBytes = 0
 	if limits.BackupStorageMB >= 0 {
 		var used int64
 		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(sum(size_bytes),0) FROM backups WHERE subscription_id=$1`, subscriptionID).Scan(&used); err != nil {
 			return CreateBackupArgs{}, err
 		}
-		if used >= int64(limits.BackupStorageMB)*1024*1024 {
+		args.MaxArchiveBytes = int64(limits.BackupStorageMB)*1024*1024 - used
+		if args.MaxArchiveBytes <= 0 {
 			return CreateBackupArgs{}, controlquota.ErrExceeded
 		}
 	}

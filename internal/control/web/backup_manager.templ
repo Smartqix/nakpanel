@@ -40,9 +40,21 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 		<p class="np-backup-compliance"><span>Compliance:</span>
 			@compliancePill(subscription)
 		</p>
-		<p class="np-backup-preservation">@icon("shield-check")<span>Existing recovery points are kept until you select and confirm removal.</span></p>
+		<p class="np-backup-preservation">@icon("shield-check")<span>
+ <strong>Rotation · {rotationLabel(view,subscription.BackupRetentionDays,subscription.AllowBackups)}</strong> · Plan retention · {retentionLabel(subscription.BackupRetentionDays)}<br/>
+ if view.RotationEnabled && subscription.AllowBackups && subscription.BackupRetentionDays>0 {
+ Scheduled backups rotate after expiry or earlier when space is needed. Manual copies and the newest scheduled copy per website are protected.
+ } else if !view.RotationKnown {
+ Check server settings before relying on automatic cleanup.
+ } else {
+ Existing recovery points are kept until you select and confirm removal.
+ }
+ if view.IncrementalAdmin {
+ <a href="/tools-settings/backups#rotation" data-np-full-nav>Manage rotation</a>
+ }
+ </span></p>
 		if subscription.MaxBackups>=0 && subscription.BackupsUsed>subscription.MaxBackups {
-			<p class="np-gate is-blocked">This subscription holds more than its plan allows: backups { formatPlanLimit(subscription.BackupsUsed) } against a limit of { formatPlanLimit(subscription.MaxBackups) }. No existing backup will be removed automatically.</p>
+			<p class="np-gate is-blocked">This subscription holds more than its plan allows: backups { formatPlanLimit(subscription.BackupsUsed) } against a limit of { formatPlanLimit(subscription.MaxBackups) }. Review protected copies or increase the limit to resume backups.</p>
 		}
 		<p class="np-gate" role="status" aria-live="polite" data-np-backup-progress hidden></p>
 		<noscript>
@@ -73,7 +85,12 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 					<tr data-np-backup-row data-backup-domain={ item.TargetName } data-backup-status={ item.Status } data-backup-id={ formatJobID(item.ID) }>
 						<td data-label="Select"><label class="np-backup-check-target"><input type="checkbox" name="backup_id" value={ formatJobID(item.ID) } form="np-backup-selection" aria-label={ "Select backup for "+item.TargetName+" from "+formatStampLabel(item.CreatedAt) } data-np-backup-check disabled?={ !backupRemovable(item.Status) }/></label></td>
 						<td data-label="Recovery point"><strong>{ item.TargetName }</strong><small>{ formatStampLabel(item.CreatedAt) }</small>
-							if canRestoreBackup(item) {
+							if item.Scheduled && item.SiteID>0 {
+ <small>Scheduled</small>
+ } else if item.SiteID>0 {
+ <small>Protected from rotation</small>
+ }
+ if canRestoreBackup(item) {
 								@browseBackupLink(view,item)
 							}
 							if item.SiteID==0 {

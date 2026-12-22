@@ -46,7 +46,7 @@ func TestBackupInventoryRecoveryAvailability(t *testing.T) {
 
 func TestSubscriptionBackupManagerHasFocusedActionsAndNoCrampedRail(t *testing.T) {
 	html := renderSubscriptionDetail(t, auth.RoleAdmin, "backups")
-	for _, marker := range []string{"data-np-backup-manager", "Back Up Now", "Remove selected", "Search backups", "Filter backup domain", "6 backups", "Existing recovery points are kept until you select and confirm removal."} {
+	for _, marker := range []string{"data-np-backup-manager", "Back Up Now", "Remove selected", "Search backups", "Filter backup domain", "6 backups", "Plan retention", "Check server settings before relying on automatic cleanup."} {
 		if !strings.Contains(html, marker) {
 			t.Errorf("missing backup workflow %q", marker)
 		}

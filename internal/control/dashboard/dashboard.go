@@ -279,6 +279,7 @@ type Phase6Data struct {
 }
 
 type Backup struct {
+	Scheduled      bool
 	ID             int64
 	TargetName     string
 	Status         string

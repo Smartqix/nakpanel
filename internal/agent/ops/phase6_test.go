@@ -718,3 +718,20 @@ func TestDNSSecondaryPersistenceAndNotifyTargets(t *testing.T) {
 		t.Fatal(primary)
 	}
 }
+
+func TestBackupRejectsOversizeBeforePublishing(t *testing.T) {
+	root := t.TempDir()
+	doc := filepath.Join(root, "home", "npdemo", "public_html")
+	if err := os.MkdirAll(doc, 0755); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "backups")
+	p := NewBackupProvisioner(BackupProvisionerOptions{OutputDir: dir, HomeRoot: filepath.Join(root, "home")})
+	_, err := p.CreateBackup(context.Background(), types.CreateBackupReq{Domain: "example.test", Username: "npdemo", Docroot: doc, MaxArchiveBytes: 1})
+	if err == nil {
+		t.Fatal("published oversized archive")
+	}
+	if files, e := os.ReadDir(dir); e != nil || len(files) > 0 {
+		t.Fatal(files, e)
+	}
+}

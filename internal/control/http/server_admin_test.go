@@ -570,3 +570,56 @@ func TestComponentChecksAreAdminOnly(t *testing.T) {
 		}
 	}
 }
+
+type rotationAdmin struct {
+	phase26ServerAdminFake
+	changes int
+}
+
+func (a *rotationAdmin) WebsiteRotation(context.Context) (serveradmin.WebsiteRotation, error) {
+	return serveradmin.WebsiteRotation{}, nil
+}
+func (a *rotationAdmin) SetWebsiteRotation(_ context.Context, actor int64, enabled bool, revision int64) error {
+	if actor == 0 || !enabled || revision != 0 {
+		return errors.New("unexpected setting")
+	}
+	a.changes++
+	return nil
+}
+func TestWebsiteRotationRequiresAdminConfirmationAndRecentLogin(t *testing.T) {
+	admin := &rotationAdmin{}
+	handler, sessions := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{ServerAdmin: admin})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+	post := func(fields string, csrf bool, status int) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/tools-settings/backups/rotation", strings.NewReader(fields))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if csrf {
+			addAuthenticatedCookie(req, cookie)
+		} else {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Fatalf("rotation returned %d, want %d", rec.Code, status)
+		}
+		return rec.Header().Get("Location")
+	}
+	body := "mode=enable&revision=0&confirm=yes"
+	post(body, false, 403)
+	post("mode=enable&revision=0", true, 400)
+	if !strings.Contains(post(body, true, 303), "rotation-saved") {
+		t.Fatal("change was not saved")
+	}
+	sessions.user.AuthenticatedAt = time.Date(2026, 7, 7, 11, 49, 0, 0, time.UTC)
+	if !strings.Contains(post(body, true, 303), "rotation-auth") {
+		t.Fatal("stale session")
+	}
+	handler, _ = newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{ServerAdmin: admin})
+	cookie = login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
+	post(body, true, 403)
+	if admin.changes != 1 {
+		t.Fatal("unexpected change count", admin.changes)
+	}
+}

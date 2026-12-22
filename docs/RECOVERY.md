@@ -32,16 +32,41 @@ server recovery. Use full archives for mail, DNS, databases and panel state.
 
 Open a subscription's **Backups** tab to create, download, restore, or remove
 website recovery points, including backups retained after website removal.
-Removal requires selecting the exact recovery points, reviewing their domain,
+Manual removal requires selecting the exact recovery points, reviewing their domain,
 date and total size, and explicitly acknowledging permanent deletion.
 Preview and Cancel never change a backup.
 
 Website backup count and storage allowances apply to the entire subscription.
 Queued or failed archive deletion continues to consume storage until the archive
-is removed successfully. Existing recovery points are not automatically purged
-to satisfy a count limit or retention age. The plan's retention age is advisory;
-operators must review and confirm website backup removal. Server disaster-recovery
-backup destinations retain their separately configured retention policy.
+is removed successfully. The compressed archive must fit in the remaining
+storage before the agent publishes it. Website archive jobs share a serial queue.
+
+### Automatic website backup rotation
+
+An administrator can opt in under **Tools & Settings → Website backup rotation**.
+Use a recent administrator login and confirm the scope. Turning the switch off
+stops future automatic removals. Server recovery destinations and incremental
+snapshots use independent schedules and policies.
+
+Under **Service Plans → Resources**, set backup count, storage and retention
+in days. Check the effective limits after add-ons in **Subscriptions → Resources**.
+Zero or unlimited retention keeps scheduled copies indefinitely and disables
+both expiry and capacity rotation. Positive retention enables these two checks
+when the server switch is on.
+
+- At 03:00 server time the sweep checks the age since completion.
+- Before scheduling a 02:00 backup the worker can remove older points sooner,
+  oldest first across the same subscription, to free a slot or space for an
+  archive the size of the website’s last backup. A larger new archive can still
+  fail the storage check. Review the backup task and shared capacity in that case.
+
+Only active scheduled copies are eligible. Rotation keeps each website’s newest
+scheduled backup, rechecks the newer archive’s checksum, size, ownership and
+database coverage, and skips shared archives and protected operations.
+Manual backups and recovery points retained after site removal require manual
+review. When protected copies fill the quota, review them or increase capacity.
+The audit history records policy changes and each removal with its reason and
+replacement ID. Check Backup Manager and Activity for verification and issues.
 
 If removal fails, review its error and confirm a fresh removal request. Legacy
 unconfirmed deletion jobs are canceled. Maintenance recovers orphaned removal

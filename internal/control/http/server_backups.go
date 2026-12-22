@@ -3,8 +3,10 @@ package panelhttp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +31,7 @@ type serverBackupService interface {
 }
 
 func (s *Server) registerServerBackupRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /tools-settings/backups/rotation", s.handleWebsiteRotation)
 	mux.HandleFunc("GET /tools-settings/backups/status", s.handleServerBackupStatus)
 	mux.HandleFunc("POST /tools-settings/backups/incremental", s.handleIncrementalBackup)
 	mux.HandleFunc("POST /tools-settings/backups/destinations", s.handleServerBackupSaveDestination)
@@ -311,4 +314,51 @@ func (s *Server) handleIncrementalBackup(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeSPAJSON(w, 200, map[string]bool{"ok": true})
+}
+
+type websiteRotationManager interface {
+	WebsiteRotation(context.Context) (serveradmin.WebsiteRotation, error)
+	SetWebsiteRotation(context.Context, int64, bool, int64) error
+}
+
+func (s *Server) handleWebsiteRotation(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	if r.URL.Query().Has("support_customer_id") {
+		http.Error(w, "Leave support view first", 403)
+		return
+	}
+	redirect := func(notice string) {
+		http.Redirect(w, r, "/tools-settings/backups?notice="+notice+"#rotation", http.StatusSeeOther)
+	}
+	if !s.sessions.RecentlyAuthenticated(actor, 10*time.Minute) {
+		redirect("rotation-auth")
+		return
+	}
+	service, ok := s.serverAdmin.(websiteRotationManager)
+	if !ok {
+		http.Error(w, "Backup settings unavailable", 503)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form", 400)
+		return
+	}
+	mode := r.PostForm.Get("mode")
+	revision, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
+	if err != nil || revision < 0 || (mode != "enable" && mode != "disable") || (mode == "enable" && r.PostForm.Get("confirm") != "yes") {
+		http.Error(w, "Review the rotation policy before enabling removal", 400)
+		return
+	}
+	if err = service.SetWebsiteRotation(r.Context(), actor.ID, mode == "enable", revision); err != nil {
+		if errors.Is(err, serveradmin.ErrRotationChanged) {
+			redirect("rotation-changed")
+			return
+		}
+		http.Error(w, "Could not save website backup rotation", 503)
+		return
+	}
+	redirect("rotation-saved")
 }

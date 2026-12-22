@@ -143,6 +143,21 @@ func NewBackupProvisioner(opts BackupProvisionerOptions) *BackupProvisioner {
 	return &BackupProvisioner{outputDir: outputDir, homeRoot: homeRoot, dumper: opts.DatabaseDumper, now: now}
 }
 
+// Bound the compressed stream, including the gzip trailer, before publication.
+type archiveBudget struct {
+	dst       io.Writer
+	remaining int64
+}
+
+func (w *archiveBudget) Write(b []byte) (int, error) {
+	if int64(len(b)) > w.remaining {
+		return 0, errors.New("backup exceeds remaining subscription storage")
+	}
+	n, err := w.dst.Write(b)
+	w.remaining -= int64(n)
+	return n, err
+}
+
 func (p *BackupProvisioner) CreateBackup(ctx context.Context, req types.CreateBackupReq) (types.CreateBackupResult, error) {
 	normalized, err := normalizeBackupRequest(req, p.outputDir, p.homeRoot)
 	if err != nil {
@@ -176,7 +191,10 @@ func (p *BackupProvisioner) CreateBackup(ctx context.Context, req types.CreateBa
 	}()
 
 	hash := sha256.New()
-	writer := io.MultiWriter(tmp, hash)
+	var writer io.Writer = io.MultiWriter(tmp, hash)
+	if normalized.MaxArchiveBytes > 0 {
+		writer = &archiveBudget{writer, normalized.MaxArchiveBytes}
+	}
 	gzipWriter := gzip.NewWriter(writer)
 	tarWriter := tar.NewWriter(gzipWriter)
 	if err := p.writeBackupArchive(ctx, tarWriter, normalized); err != nil {

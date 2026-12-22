@@ -437,14 +437,15 @@ type InstallCustomCertResult struct {
 }
 
 type CreateBackupReq struct {
-	HostingPG      []hostpg.Target `json:"hosting_postgresql,omitempty"`
-	SiteID         int64           `json:"site_id,omitempty"`
-	SubscriptionID int64           `json:"subscription_id"`
-	Domain         string          `json:"domain"`
-	Username       string          `json:"username"`
-	Docroot        string          `json:"docroot"`
-	Databases      []string        `json:"databases"`
-	OutputDir      string          `json:"output_dir"`
+	MaxArchiveBytes int64           `json:"max_archive_bytes,omitempty"`
+	HostingPG       []hostpg.Target `json:"hosting_postgresql,omitempty"`
+	SiteID          int64           `json:"site_id,omitempty"`
+	SubscriptionID  int64           `json:"subscription_id"`
+	Domain          string          `json:"domain"`
+	Username        string          `json:"username"`
+	Docroot         string          `json:"docroot"`
+	Databases       []string        `json:"databases"`
+	OutputDir       string          `json:"output_dir"`
 }
 
 type Customer struct {

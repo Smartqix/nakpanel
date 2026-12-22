@@ -210,8 +210,9 @@ func (s *Service) scheduleBackups(ctx context.Context, window time.Time) error {
 	rows, err := s.db.QueryContext(ctx, `SELECT site.id,site.owner_user_id,site.customer_id,site.subscription_id,site.username,site.domain,site.document_root
 FROM sites site JOIN subscriptions sub ON sub.id=site.subscription_id JOIN customers c ON c.id=site.customer_id
 JOIN subscription_entitlements e ON e.subscription_id=sub.id
-WHERE site.status='active' AND sub.status='active' AND c.status='active' AND e.allow_backups=true
+WHERE site.status='active' AND site.desired_status='active' AND site.removal_state='none' AND sub.status='active' AND c.status='active' AND e.allow_backups=true
 AND e.max_backups<>0 AND e.backup_storage_mb<>0
+AND NOT EXISTS (SELECT 1 FROM backups WHERE site_id=site.id AND scheduled_for=$1::timestamptz::date)
 AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.site_id=site.id AND b.status='active' AND b.created_at >= $1 AND b.created_at < $1+interval '1 day')
 AND NOT EXISTS (SELECT 1 FROM river_job job WHERE job.kind='create_backup' AND job.state IN ('available','retryable','running','scheduled') AND job.args->>'site_id'=site.id::text)
 ORDER BY site.id`, window)
@@ -219,11 +220,25 @@ ORDER BY site.id`, window)
 		return err
 	}
 	defer rows.Close()
+	var sweepErr error
 	for rows.Next() {
 		var siteID, ownerID, customerID, subscriptionID int64
 		var username, domain, documentRoot string
 		if err := rows.Scan(&siteID, &ownerID, &customerID, &subscriptionID, &username, &domain, &documentRoot); err != nil {
 			return err
+		}
+		policy, err := controlquota.NewSQLStore(s.db).EffectiveSitePolicy(ctx, siteID)
+		if err != nil {
+			sweepErr = errors.Join(sweepErr, err)
+			continue
+		}
+		if !scheduledBackupsAllowed(policy) {
+			continue
+		}
+		if window.Format("2006-01-02") == s.now().Format("2006-01-02") {
+			if err = s.rotateBackups(ctx, subscriptionID, siteID); err != nil {
+				sweepErr = errors.Join(sweepErr, err)
+			}
 		}
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
@@ -279,7 +294,7 @@ ON CONFLICT(site_id,scheduled_for) WHERE scheduled_for IS NOT NULL DO NOTHING RE
 			return err
 		}
 	}
-	return rows.Err()
+	return errors.Join(sweepErr, rows.Err())
 }
 
 type PruneBackupsWorker struct {
@@ -289,7 +304,10 @@ type PruneBackupsWorker struct {
 
 func NewPruneBackupsWorker(s *Service) *PruneBackupsWorker { return &PruneBackupsWorker{service: s} }
 func (w *PruneBackupsWorker) Work(ctx context.Context, _ *river.Job[PruneBackupsArgs]) error {
-	return w.service.enqueuePrunes(ctx, 0)
+	if err := w.service.enqueuePrunes(ctx, 0); err != nil {
+		return err
+	}
+	return w.service.rotateBackups(ctx, 0, 0)
 }
 
 type PruneSiteWorker struct {
@@ -303,8 +321,7 @@ func (w *PruneSiteWorker) Work(ctx context.Context, j *river.Job[PruneSiteArgs])
 }
 
 func (s *Service) enqueuePrunes(ctx context.Context, siteID int64) error {
-	// Keep legacy sweep jobs compatible, but never turn a limit or an expired
-	// retention window into authorization to destroy a recovery point.
+	// Repair interrupted manual removals separately from scheduled rotation.
 	_, err := s.db.ExecContext(ctx, `UPDATE backups backup SET status='delete_failed',last_error='Removal did not complete. The recovery point is preserved; review it before retrying.',updated_at=now()
  WHERE backup.status='deleting' AND ($1::bigint=0 OR backup.site_id=$1)
  AND NOT EXISTS(SELECT 1 FROM river_job job JOIN audit_events approval ON approval.id::text=job.args->>'approval_id'

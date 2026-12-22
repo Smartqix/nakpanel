@@ -47,6 +47,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		mail.Tools = append(mail.Tools, settingsTool{"MariaDB administration", "Check databases and manage user access", "/tools-settings/databases", "mysql passwords roles database server"})
 	}
 	recovery := settingsGroup{"Recovery & activity", "archive", []settingsTool{
+		{"Website backup rotation", "Set automatic retention for scheduled website backups", "/tools-settings/backups#rotation", "rotate expire cleanup storage slots service plans"},
 		{"Incremental backups", "Manage scheduled website snapshots and recovery", "/tools-settings/backups#incremental", "restic sftp schedule restore"},
 		{"Server backups & recovery", "Schedule encrypted copies of the whole server", "/tools-settings/backups", "disaster recovery restore sftp s3 archive storage"},
 		{"Website backups & restore", "Download or restore a website recovery point", "/backups", "archives retention files"},

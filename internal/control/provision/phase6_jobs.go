@@ -15,24 +15,26 @@ import (
 )
 
 type CreateBackupArgs struct {
-	HostingPG      []hostpg.Target `json:"hosting_postgresql,omitempty"`
-	BackupID       int64           `json:"backup_id" river:"unique"`
-	SiteID         int64           `json:"site_id,omitempty"`
-	SubscriptionID int64           `json:"subscription_id,omitempty"`
-	CustomerID     int64           `json:"customer_id,omitempty"`
-	ActorUserID    int64           `json:"actor_user_id,omitempty"`
-	Automated      bool            `json:"automated,omitempty"`
-	Domain         string          `json:"domain"`
-	Username       string          `json:"username"`
-	Docroot        string          `json:"docroot"`
-	Databases      []string        `json:"databases"`
+	MaxArchiveBytes int64           `json:"-"`
+	HostingPG       []hostpg.Target `json:"hosting_postgresql,omitempty"`
+	BackupID        int64           `json:"backup_id" river:"unique"`
+	SiteID          int64           `json:"site_id,omitempty"`
+	SubscriptionID  int64           `json:"subscription_id,omitempty"`
+	CustomerID      int64           `json:"customer_id,omitempty"`
+	ActorUserID     int64           `json:"actor_user_id,omitempty"`
+	Automated       bool            `json:"automated,omitempty"`
+	Domain          string          `json:"domain"`
+	Username        string          `json:"username"`
+	Docroot         string          `json:"docroot"`
+	Databases       []string        `json:"databases"`
 }
 
 func (CreateBackupArgs) Kind() string { return "create_backup" }
 
 func (CreateBackupArgs) InsertOpts() river.InsertOpts {
 	opts := activeUniqueOpts()
-	opts.Queue = "heavy"
+	// Serialize archive creation so two jobs cannot spend the same storage budget.
+	opts.Queue = "backup"
 	return opts
 }
 
@@ -198,7 +200,7 @@ func (w *CreateBackupWorker) Work(ctx context.Context, job *river.Job[CreateBack
 		return errors.New("agent backup client is not configured")
 	}
 	resp, err := w.agent.CreateBackup(ctx, types.CreateBackupReq{
-		SiteID: args.SiteID, SubscriptionID: args.SubscriptionID,
+		SiteID: args.SiteID, SubscriptionID: args.SubscriptionID, MaxArchiveBytes: args.MaxArchiveBytes,
 		Domain:    args.Domain,
 		Username:  args.Username,
 		Docroot:   args.Docroot,

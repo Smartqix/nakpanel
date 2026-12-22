@@ -54,6 +54,36 @@ templ serverRecovery(view WorkspaceView) {
 		</div>
 	</section>
  if view.SupportCustomerID==0 {
+    <section id="rotation" class="np-recovery-section np-data-panel" aria-labelledby="rotation-heading">
+      <div class="np-panel-title"><h2 id="rotation-heading">Website backup rotation</h2>
+      if view.RotationKnown {
+       if view.RotationEnabled {
+        @tonePill("On","ok")
+       } else {
+        @tonePill("Off","susp")
+       }
+      }
+      </div>
+      <p>At 03:00 server time, remove scheduled website backups older than the retention period in each service plan. Before the 02:00 backup, older copies may rotate sooner to make room within the slot or storage limit.</p>
+      <p class="np-muted">Each website keeps its newest scheduled copy. Removal requires a newer copy that passes verification. Manual backups, retained websites, server archives and incremental snapshots stay separate. Zero or unlimited days disables rotation.</p>
+      <div class="np-row-actions"><a class="np-secondary-link" href="/service-plans">Edit service plans</a><a class="np-secondary-link" href="/backups">Review website backups</a><a class="np-secondary-link" href="/activity?tab=history">Audit history</a></div>
+      if view.RotationKnown {
+       <form method="post" action="/tools-settings/backups/rotation" data-np-full-nav>
+        @csrfInput(view)
+        <input type="hidden" name="revision" value={formatJobID(view.RotationRevision)}/>
+        if view.RotationEnabled {
+         <input type="hidden" name="mode" value="disable"/>
+         <button class="np-secondary-button" type="submit">Disable rotation</button>
+        } else {
+         <input type="hidden" name="mode" value="enable"/>
+         <label class="np-permission-row"><input type="checkbox" name="confirm" value="yes" required/><span>I authorize permanent removal of eligible scheduled backups across this server.</span></label>
+         <button class="np-primary-link" type="submit">Enable rotation</button>
+        }
+       </form>
+      } else {
+       <p role="alert" class="np-notice">Rotation status unavailable. Refresh before making changes.</p>
+      }
+    </section>
     <section id="incremental" class="np-recovery-section np-data-panel" aria-labelledby="np-incremental-title">
         <h2 id="np-incremental-title">Incremental website backups</h2>
         <p class="np-muted" role="status" data-np-incremental-status hidden></p>

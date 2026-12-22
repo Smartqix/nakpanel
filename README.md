@@ -96,6 +96,7 @@ Choose the smallest restore that covers what you lost.
 | --- | --- |
 | **One missing file** | In **Backups → Browse files**, search a recovery point by path. [Download a file or restore it](docs/RECOVERY.md#recover-one-website-file) to its original location if the path is free. |
 | **A website and its data** | Use the [Website Backup Manager](docs/RECOVERY.md#website-backup-manager) to create, download and restore recovery points. Review the included databases before restoring. |
+| **Scheduled backup retention** | Enable [website backup rotation](docs/RECOVERY.md#automatic-website-backup-rotation) in **Tools & Settings**. Set days, slots and storage in **Service Plans → Resources**. |
 | **Frequent file snapshots** | Enable [incremental backups](docs/RECOVERY.md#incremental-website-files) with a dedicated encrypted Restic repository and timer. These snapshots cover website files only. |
 | **A lost server** | Schedule encrypted full archives. Keep the recovery key separately and [rehearse a restore](docs/RECOVERY.md#rebuilding-a-destroyed-server) on a compatible fresh host. |
 

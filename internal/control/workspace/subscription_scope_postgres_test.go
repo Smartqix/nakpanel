@@ -170,7 +170,7 @@ func TestSiteBackupsScopedBeforeLimitPostgres(t *testing.T) {
 	_, err := db.Exec(`
 CREATE TABLE reseller_accounts(id bigint PRIMARY KEY, login_user_id bigint);
 CREATE TABLE customers(id bigint PRIMARY KEY, login_user_id bigint, reseller_id bigint);
-CREATE TABLE backups(id bigint, target_name text DEFAULT 'site.test', status text DEFAULT 'active', archive_path text DEFAULT '', size_bytes bigint DEFAULT 1, last_error text DEFAULT '', created_at timestamptz DEFAULT now(), site_id bigint, subscription_id bigint DEFAULT 1, customer_id bigint);
+CREATE TABLE backups(id bigint, scheduled_for date, target_name text DEFAULT 'site.test', status text DEFAULT 'active', archive_path text DEFAULT '', size_bytes bigint DEFAULT 1, last_error text DEFAULT '', created_at timestamptz DEFAULT now(), site_id bigint, subscription_id bigint DEFAULT 1, customer_id bigint);
 INSERT INTO reseller_accounts VALUES(4,40);
 INSERT INTO customers VALUES(1,10,4),(2,20,NULL);
 INSERT INTO backups(id,site_id,customer_id) VALUES (1,7,1),(2,7,1),(3,8,2);

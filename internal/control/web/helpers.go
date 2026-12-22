@@ -59,99 +59,101 @@ type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPo
 type ServedCertificate struct{ Name, Result string }
 
 type WorkspaceView struct {
-	NativeRuntime         string
-	NewCustomer           bool
-	ShowHostingControls   bool
-	UsageHistory          []UsagePoint
-	UsageHistoryError     bool
-	Migration             MigrationPreview
-	SiteAPI               map[string]bool
-	SiteWebhook           *sitehook.Settings
-	SiteWebhookError      bool
-	NativeApp             *types.NativeStatus
-	NativeUnavailable     bool
-	OneTimeSecret         templ.Component
-	DNSAnswers            []DNSAnswer
-	ServedCertificates    []ServedCertificate
-	DNSReplication        string
-	DNSInSync             bool
-	SiteCreateTarget      string
-	SiteCreatePHP         string
-	SiteCreateWWW         bool
-	SiteCreateSPA         bool
-	SiteCreateTargets     []dashboard.Site
-	SiteSetupNext         string
-	FileDelivery          types.WebDelivery
-	Operations            operations.Page
-	OperationsQuick       operations.Page
-	OperationsInbox       operations.Page
-	OperationsError       string
-	OperationsTab         string
-	InstantNavDisabled    bool
-	Fragment              bool
-	SiteRemoval           *SiteRemovalView
-	BackupFiles           *BackupFilesView
-	BackupRemoval         *BackupRemovalView
-	IncrementalAdmin      bool
-	BackupPage            int
-	BackupHasMore         bool
-	Route                 string
-	Title                 string
-	SiteCreateError       string
-	SiteCreateDomain      string
-	SiteCreateKind        string
-	DeploymentGuide       string
-	SiteIssues            []operations.Issue
-	SiteIssuesUnavailable bool
-	SiteCreateTitle       string
-	SiteCreateEmail       string
-	SiteCreated           *SiteCreationResult
-	SiteCreateSSL         *bool
-	SiteSetup             *types.SiteSetupStatus
-	SiteSetupTimedOut     bool
-	DetailID              int64
-	SelectedSubscription  int64
-	SelectedMailDomain    int64
-	CSRFToken             string
-	TwoFactor             *TwoFactorView
-	SupportCustomerID     int64
-	SupportCustomerName   string
-	PlanType              string
-	PlanTab               string
-	SearchQuery           string
-	StatusFilter          string
-	ProviderFilter        string
-	CloneFrom             int64
-	Tab                   string
-	Drawer                string
-	FileManager           *FileManagerView
-	FileEditor            *FileEditorView
-	MailSettings          types.MailSettingsView
-	MailSettingsError     string
-	MailView              string
-	MailEditID            int64
-	MailClient            types.MailClientProfile
-	MailClientError       string
-	MailClientAddress     string
-	MailClientSiteID      int64
-	MailRules             mailrules.Record
-	DNSSettings           types.DNSTemplateView
-	DNSSettingsError      string
-	DNSPreview            *types.DNSSyncRun
-	DNSPreviewUnavailable bool
-	SettingsFocus         string
-	MalwareScans          []types.SiteMalwareScan
-	MalwareAvailable      bool
-	MalwareDomain         string
-	LogSource             string
-	ApplicationTab        string
-	WordPressTab          string
-	PHPApplication        *controlphpapp.Workspace
-	WordPress             *controlwordpress.Workspace
-	MailImports           *types.MailImportWorkspace
-	WebStatistics         *webstatistics.Workspace
-	StatisticsSettings    *webstatistics.Settings
-	PHPRuntimeInventory   *types.RuntimeCapabilities
+	RotationEnabled, RotationKnown bool
+	RotationRevision               int64
+	NativeRuntime                  string
+	NewCustomer                    bool
+	ShowHostingControls            bool
+	UsageHistory                   []UsagePoint
+	UsageHistoryError              bool
+	Migration                      MigrationPreview
+	SiteAPI                        map[string]bool
+	SiteWebhook                    *sitehook.Settings
+	SiteWebhookError               bool
+	NativeApp                      *types.NativeStatus
+	NativeUnavailable              bool
+	OneTimeSecret                  templ.Component
+	DNSAnswers                     []DNSAnswer
+	ServedCertificates             []ServedCertificate
+	DNSReplication                 string
+	DNSInSync                      bool
+	SiteCreateTarget               string
+	SiteCreatePHP                  string
+	SiteCreateWWW                  bool
+	SiteCreateSPA                  bool
+	SiteCreateTargets              []dashboard.Site
+	SiteSetupNext                  string
+	FileDelivery                   types.WebDelivery
+	Operations                     operations.Page
+	OperationsQuick                operations.Page
+	OperationsInbox                operations.Page
+	OperationsError                string
+	OperationsTab                  string
+	InstantNavDisabled             bool
+	Fragment                       bool
+	SiteRemoval                    *SiteRemovalView
+	BackupFiles                    *BackupFilesView
+	BackupRemoval                  *BackupRemovalView
+	IncrementalAdmin               bool
+	BackupPage                     int
+	BackupHasMore                  bool
+	Route                          string
+	Title                          string
+	SiteCreateError                string
+	SiteCreateDomain               string
+	SiteCreateKind                 string
+	DeploymentGuide                string
+	SiteIssues                     []operations.Issue
+	SiteIssuesUnavailable          bool
+	SiteCreateTitle                string
+	SiteCreateEmail                string
+	SiteCreated                    *SiteCreationResult
+	SiteCreateSSL                  *bool
+	SiteSetup                      *types.SiteSetupStatus
+	SiteSetupTimedOut              bool
+	DetailID                       int64
+	SelectedSubscription           int64
+	SelectedMailDomain             int64
+	CSRFToken                      string
+	TwoFactor                      *TwoFactorView
+	SupportCustomerID              int64
+	SupportCustomerName            string
+	PlanType                       string
+	PlanTab                        string
+	SearchQuery                    string
+	StatusFilter                   string
+	ProviderFilter                 string
+	CloneFrom                      int64
+	Tab                            string
+	Drawer                         string
+	FileManager                    *FileManagerView
+	FileEditor                     *FileEditorView
+	MailSettings                   types.MailSettingsView
+	MailSettingsError              string
+	MailView                       string
+	MailEditID                     int64
+	MailClient                     types.MailClientProfile
+	MailClientError                string
+	MailClientAddress              string
+	MailClientSiteID               int64
+	MailRules                      mailrules.Record
+	DNSSettings                    types.DNSTemplateView
+	DNSSettingsError               string
+	DNSPreview                     *types.DNSSyncRun
+	DNSPreviewUnavailable          bool
+	SettingsFocus                  string
+	MalwareScans                   []types.SiteMalwareScan
+	MalwareAvailable               bool
+	MalwareDomain                  string
+	LogSource                      string
+	ApplicationTab                 string
+	WordPressTab                   string
+	PHPApplication                 *controlphpapp.Workspace
+	WordPress                      *controlwordpress.Workspace
+	MailImports                    *types.MailImportWorkspace
+	WebStatistics                  *webstatistics.Workspace
+	StatisticsSettings             *webstatistics.Settings
+	PHPRuntimeInventory            *types.RuntimeCapabilities
 
 	DNSPreviewDomains     []types.DNSPreviewDomain
 	DNSDomainPreview      *types.DNSDomainPreview
@@ -1301,7 +1303,32 @@ func planRevisionActor(revision types.PlanRevision) string {
 	return "System"
 }
 
+func retentionLabel(days int) string {
+	if days <= 0 {
+		return "Keep indefinitely"
+	}
+	if days == 1 {
+		return "1 day"
+	}
+	return fmt.Sprintf("%d days", days)
+}
+
+func rotationLabel(view WorkspaceView, days int, allowed bool) string {
+	if !allowed || days <= 0 {
+		return "Off"
+	}
+	if !view.RotationKnown {
+		return "Unavailable"
+	}
+	if view.RotationEnabled {
+		return "On"
+	}
+	return "Off"
+}
 func planInputEnforcement(name string) string {
+	if name == "backup_retention_days" {
+		return "rotation_policy"
+	}
 	switch name {
 	case "disk_mb", "bandwidth_mb":
 		return string(types.PlanEnforcementMeasuredLimit)
@@ -1315,6 +1342,9 @@ func planInputEnforcement(name string) string {
 }
 
 func planEnforcementLabel(name string) string {
+	if name == "backup_retention_days" {
+		return "Rotation policy"
+	}
 	switch types.PlanEnforcementKind(planInputEnforcement(name)) {
 	case types.PlanEnforcementMeasuredLimit:
 		return "Measured"

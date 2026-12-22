@@ -20,7 +20,7 @@ func (s *Store) SubscriptionBackups(ctx context.Context, actor auth.SessionUser,
 	if !allowed {
 		return nil, false, ErrNotFound
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,target_name,status,archive_path,size_bytes,last_error,created_at,COALESCE(site_id,0),subscription_id FROM backups WHERE subscription_id=$1 ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET $2`, id, page*50)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,target_name,status,archive_path,size_bytes,last_error,created_at,COALESCE(site_id,0),subscription_id,scheduled_for IS NOT NULL FROM backups WHERE subscription_id=$1 ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET $2`, id, page*50)
 	if err != nil {
 		return nil, false, err
 	}
@@ -28,7 +28,7 @@ func (s *Store) SubscriptionBackups(ctx context.Context, actor auth.SessionUser,
 	var result []dashboard.Backup
 	for rows.Next() {
 		var b dashboard.Backup
-		if err = rows.Scan(&b.ID, &b.TargetName, &b.Status, &b.ArchivePath, &b.SizeBytes, &b.LastError, &b.CreatedAt, &b.SiteID, &b.SubscriptionID); err != nil {
+		if err = rows.Scan(&b.ID, &b.TargetName, &b.Status, &b.ArchivePath, &b.SizeBytes, &b.LastError, &b.CreatedAt, &b.SiteID, &b.SubscriptionID, &b.Scheduled); err != nil {
 			return nil, false, err
 		}
 		result = append(result, b)
