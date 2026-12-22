@@ -496,6 +496,9 @@ func TestDeployPHPReleaseHealthGatesActivationAndRedactsSecrets(t *testing.T) {
 	if scans := strings.Count(joinedCalls, "/usr/bin/clamscan"); scans != 2 {
 		t.Fatalf("release must be malware-scanned before and after dependency installation, scans=%d:\n%s", scans, joinedCalls)
 	}
+	if scans := strings.Count(joinedCalls, "RuntimeMaxSec=600"); scans != 2 {
+		t.Fatalf("both release scans need a bounded ten-minute budget, got %d", scans)
+	}
 	if scans := strings.Count(joinedCalls, "MemoryMax=1536M"); scans != 2 {
 		t.Fatalf("release malware scans must have the 1536 MiB memory bound, scans=%d:\n%s", scans, joinedCalls)
 	}

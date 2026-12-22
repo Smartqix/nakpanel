@@ -31,7 +31,8 @@ post(){
 }
 wait_for(){
   local query=$1 want=$2 value
-  for _ in {1..180};do
+  local deadline=$((SECONDS + ${3:-900}))
+  while (( SECONDS < deadline )); do
     value=$(db "$query")
     [[ "$value" == "$want" ]] && return 0
     [[ "$value" != *failed* && "$value" != discarded && "$value" != cancelled ]] || break
@@ -113,8 +114,13 @@ GIT
     api "$app/environment" -d "name=${kv%=*}" -d "value=${kv#*=}" -d secret=false
   done
   printf 'base64:%s' "$(openssl rand -base64 32)" | api "$app/environment" -d name=APP_KEY -d secret=true --data-urlencode 'secret_value@-'
+  # Environment writes queue reconciliation. Wait for the latest revision to
+  # finish before probing the runtime and requesting the first deployment.
+  wait_for "SELECT state FROM river_job WHERE kind='reconcile_php_application' AND args->>'application_id'='$aid'
+    AND args->>'desired_revision'=(SELECT desired_revision::text FROM php_applications WHERE id=$aid)
+    ORDER BY id DESC LIMIT 1" completed
   api "$app/deployments" -d "revision=$commit" -d cache_laravel_routes=confirmed
-  wait_for "SELECT status FROM php_deployments WHERE application_id=$aid AND requested_revision='$commit' ORDER BY id DESC LIMIT 1" healthy
+  wait_for "SELECT status FROM php_deployments WHERE application_id=$aid AND requested_revision='$commit' ORDER BY id DESC LIMIT 1" healthy 5500
   curl -fsS --max-time 30 --resolve "$host:80:$ip" "http://$host/up" >/dev/null
   curl -fsS --max-time 30 --resolve "$host:80:$ip" "http://$host/" | jq -e '.marker=="np-test" and (.laravel|startswith("13."))' >/dev/null
 }

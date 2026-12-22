@@ -519,7 +519,7 @@ func TestDeployPHPReleaseTimeoutCoversBoundedDeploymentSteps(t *testing.T) {
 	// Four Composer steps, two scans, optional migration and health checks.
 	for _, backup := range []int64{0, 7} {
 		job := &river.Job[DeployPHPReleaseArgs]{Args: DeployPHPReleaseArgs{MigrationBackupID: backup}}
-		if got := worker.Timeout(job); got <= 75*time.Minute || got > 90*time.Minute {
+		if got := worker.Timeout(job); got <= 85*time.Minute || got > 90*time.Minute {
 			t.Fatalf("deployment timeout %v must cover the agent work and remain bounded", got)
 		}
 	}

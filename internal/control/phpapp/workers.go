@@ -208,10 +208,10 @@ func NewDeployPHPReleaseWorker(store *SQLStore, agent PHPApplicationAgent, capab
 }
 
 // The default one-minute River timeout can expire during the second scan.
-// Budget four 15-minute Composer steps, two five-minute scans, one five-minute
+// Budget four 15-minute Composer steps, two release scans, one five-minute
 // migration and five minutes for export, health checks and activation.
 func (*DeployPHPReleaseWorker) Timeout(*river.Job[DeployPHPReleaseArgs]) time.Duration {
-	return 80 * time.Minute
+	return 70*time.Minute + 2*types.PHPReleaseScanTimeout
 }
 
 func (w *DeployPHPReleaseWorker) Work(ctx context.Context, job *river.Job[DeployPHPReleaseArgs]) error {
