@@ -177,7 +177,7 @@ func (p *SiteProvisioner) startNative(ctx context.Context, state nativeState, pl
 	if err = nativeSystemctl(ctx, p.runner, "start", unit); err != nil {
 		return err
 	}
-	if err = plan.Check(ctx); err != nil {
+	if err = plan.CheckStartup(ctx); err != nil {
 		return err
 	}
 	return nativeSystemctl(ctx, p.runner, "enable", "--no-reload", unit)

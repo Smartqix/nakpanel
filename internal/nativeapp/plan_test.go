@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -213,5 +214,39 @@ func TestConcurrentNativeActivationsCommitOnlyOneRevision(t *testing.T) {
 	}
 	if active, revision := slot.Current(); active != first || revision != 3 {
 		t.Fatal("lost rollback target")
+	}
+}
+
+func TestSocketActivationAllowsColdStartAndChecksRelease(t *testing.T) {
+	p := planFor(t, Node, 17)
+	p.socket = shortSocket(t)
+	listener, err := net.Listen("unix", p.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(2200 * time.Millisecond):
+			_, _ = fmt.Fprint(w, "ok 17\n")
+		}
+	})}
+	go server.Serve(listener)
+	t.Cleanup(func() { server.Close() })
+	if err := p.CheckStartup(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Check(t.Context()); !errors.Is(err, ErrUnhealthy) {
+		t.Fatalf("slow status response: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := p.CheckStartup(ctx); !errors.Is(err, ErrUnhealthy) {
+		t.Fatalf("cancelled activation: %v", err)
+	}
+	wrong := serve(t, 18, 200, "ok 17\n")
+	if err := wrong.CheckStartup(t.Context()); !errors.Is(err, ErrUnhealthy) {
+		t.Fatalf("wrong release: %v", err)
 	}
 }

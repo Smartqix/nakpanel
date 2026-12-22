@@ -20,10 +20,21 @@ var (
 // Check never uses system proxy settings, DNS, redirects or TCP. Even an
 // untrusted response cannot choose another target or inject errors into logs.
 func (p Plan) Check(ctx context.Context) error {
+	return p.check(ctx, 2*time.Second)
+}
+
+// CheckStartup includes the time spent starting a runtime on the first
+// connection to the systemd socket. The caller's activation deadline still
+// applies, and the release must answer the same health challenge.
+func (p Plan) CheckStartup(ctx context.Context) error {
+	return p.check(ctx, 8*time.Second)
+}
+
+func (p Plan) check(ctx context.Context, timeout time.Duration) error {
 	if p.unit == "" {
 		return ErrDisabled
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	transport := &http.Transport{
 		DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: 4096,
