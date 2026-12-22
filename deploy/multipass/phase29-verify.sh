@@ -822,4 +822,10 @@ multipass_exec_short "${DR_VM_NAME}" -- sudo bash -c "$(declare -f assert_phase2
 
 destroy_vm "${DR_VM_NAME}"
 
+if [[ "${NAKPANEL_VERIFY_APPLICATIONS:-0}" == 1 ]]; then
+  admin_login apps.cookies || fail "application fixture login failed"
+  assert_admin_workspace "${tmpdir}/apps.cookies.html" "application fixture login"
+  NAKPANEL_APPLICATION_COOKIES="${tmpdir}/apps.cookies" bash "${SCRIPT_DIR}/application-journey.sh"
+fi
+
 echo "Phase 29 production reliability verification passed on ${VM_NAME} (${VM_IP})."

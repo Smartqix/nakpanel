@@ -7,6 +7,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 fixtures="${NATIVE_FIXTURES:-$root/internal/nativeapp/testdata}"
 page="$PANEL_URL/sites/$SITE_ID"
 curl_panel=(curl -sS -b "$COOKIE_JAR" -c "$COOKIE_JAR")
+if [[ -n "${PANEL_PIN:-}" ]]; then
+  [[ "$PANEL_PIN" =~ ^[A-Za-z0-9+/]{43}=$ ]] || exit 1
+  curl_panel+=(--insecure --pinnedpubkey "sha256//$PANEL_PIN")
+fi
 if [[ -n "${PANEL_CA:-}" ]]; then curl_panel+=(--cacert "$PANEL_CA"); fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
