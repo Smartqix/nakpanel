@@ -8,10 +8,14 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,7 +89,7 @@ func (c *fakeACMEProtocolClient) WaitOrder(ctx context.Context, url string) (*ac
 	return &acme.Order{URI: url, Status: acme.StatusReady, FinalizeURL: "finalize-url"}, nil
 }
 
-func (c *fakeACMEProtocolClient) CreateOrderCert(ctx context.Context, finalizeURL string, csrDER []byte, bundle bool) ([][]byte, string, error) {
+func (c *fakeACMEProtocolClient) CreateCertFromOrder(ctx context.Context, order *acme.Order, csrDER []byte, bundle bool) ([][]byte, string, error) {
 	csr, err := x509.ParseCertificateRequest(csrDER)
 	if err != nil {
 		return nil, "", err
@@ -228,5 +232,60 @@ func TestCertificateForPreferredHost(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+}
+
+// Finalization can return processing without a Location header. The account
+// must poll the original order URL before fetching the finished certificate.
+func TestACMEFinalizationRetainsOrderURL(t *testing.T) {
+	dir := t.TempDir()
+	cert := testCertificateDER(t, "async.test", time.Now().Add(time.Hour))
+	var finalized atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base := "http://" + r.Host
+		w.Header().Set("Replay-Nonce", "dGVzdG5vbmNl")
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/dir":
+			fmt.Fprintf(w, `{"newNonce":"%s/nonce","newAccount":"%s/account","newOrder":"%s/orders"}`, base, base, base)
+		case "/nonce":
+			w.WriteHeader(http.StatusNoContent)
+		case "/account":
+			w.Header().Set("Location", base+"/account/1")
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"status":"valid"}`)
+		case "/orders":
+			w.Header().Set("Location", base+"/order/1")
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprintf(w, `{"status":"ready","finalize":"%s/finalize"}`, base)
+		case "/order/1":
+			if finalized.Load() {
+				fmt.Fprintf(w, `{"status":"valid","certificate":"%s/cert"}`, base)
+			} else {
+				fmt.Fprintf(w, `{"status":"ready","finalize":"%s/finalize"}`, base)
+			}
+		case "/finalize":
+			finalized.Store(true)
+			fmt.Fprint(w, `{"status":"processing"}`)
+		case "/cert":
+			w.Header().Set("Content-Type", "application/pem-certificate-chain")
+			pem.Encode(w, &pem.Block{Type: "CERTIFICATE", Bytes: cert})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	issuer := NewACMEHTTP01Issuer(ACMEHTTP01IssuerOptions{
+		DirectoryURL: server.URL + "/dir", AccountKeyPath: filepath.Join(dir, "account.key"),
+		ChallengeChecker: func(context.Context, string, string, string) error { return nil },
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	_, err := issuer.Issue(ctx, ACMEIssueRequest{Domain: "async.test", Docroot: dir, CertPath: filepath.Join(dir, "cert"), KeyPath: filepath.Join(dir, "key")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !finalized.Load() {
+		t.Fatal("order was not finalized")
 	}
 }

@@ -37,7 +37,7 @@ type ACMEProtocolClient interface {
 	Accept(ctx context.Context, challenge *acme.Challenge) (*acme.Challenge, error)
 	WaitAuthorization(ctx context.Context, url string) (*acme.Authorization, error)
 	WaitOrder(ctx context.Context, url string) (*acme.Order, error)
-	CreateOrderCert(ctx context.Context, finalizeURL string, csrDER []byte, bundle bool) ([][]byte, string, error)
+	CreateCertFromOrder(ctx context.Context, order *acme.Order, csrDER []byte, bundle bool) ([][]byte, string, error)
 }
 
 type ACMEHTTP01IssuerOptions struct {
@@ -142,11 +142,12 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 			return ACMEIssueResult{}, err
 		}
 	}
-	if order.URI != "" {
-		order, err = client.WaitOrder(ctx, order.URI)
-		if err != nil {
-			return ACMEIssueResult{}, fmt.Errorf("wait acme order: %w", err)
-		}
+	if order.URI == "" {
+		return ACMEIssueResult{}, errors.New("acme order is missing order URL")
+	}
+	order, err = client.WaitOrder(ctx, order.URI)
+	if err != nil {
+		return ACMEIssueResult{}, fmt.Errorf("wait acme order: %w", err)
 	}
 	if order.FinalizeURL == "" {
 		return ACMEIssueResult{}, errors.New("acme order is missing finalize URL")
@@ -163,7 +164,7 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 	if err != nil {
 		return ACMEIssueResult{}, fmt.Errorf("create certificate request: %w", err)
 	}
-	certsDER, _, err := client.CreateOrderCert(ctx, order.FinalizeURL, csrDER, true)
+	certsDER, _, err := client.CreateCertFromOrder(ctx, order, csrDER, true)
 	if err != nil {
 		return ACMEIssueResult{}, fmt.Errorf("create acme certificate: %w", err)
 	}
@@ -384,6 +385,6 @@ func (c *realACMEProtocolClient) WaitOrder(ctx context.Context, url string) (*ac
 	return c.client.WaitOrder(ctx, url)
 }
 
-func (c *realACMEProtocolClient) CreateOrderCert(ctx context.Context, finalizeURL string, csrDER []byte, bundle bool) ([][]byte, string, error) {
-	return c.client.CreateOrderCert(ctx, finalizeURL, csrDER, bundle)
+func (c *realACMEProtocolClient) CreateCertFromOrder(ctx context.Context, order *acme.Order, csrDER []byte, bundle bool) ([][]byte, string, error) {
+	return c.client.CreateCertFromOrder(ctx, order, csrDER, bundle)
 }
