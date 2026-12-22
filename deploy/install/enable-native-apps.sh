@@ -18,7 +18,7 @@ for package in nodejs python3; do
   [[ -n "$version" ]] || { echo "No Resolute candidate for $package." >&2; exit 1; }
   specs+=("$package=$version")
 done
-apt-get install --no-install-recommends --no-remove -y "${specs[@]}"
+apt-get -o DPkg::Lock::Timeout=300 install --no-install-recommends --no-remove -y "${specs[@]}"
 /usr/bin/node --version
 /usr/bin/python3 -I -B --version
 install -o root -g root -m 0600 /dev/null /etc/nakpanel/native-apps.enabled

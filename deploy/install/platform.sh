@@ -221,7 +221,7 @@ nakpanel_preflight_packages() {
 nakpanel_prepare_package_sources() {
   apt-get update
   # Bootstrap only signed distribution tooling, before replacing app files or DBs.
-  apt-get install -y --no-install-recommends ca-certificates curl gnupg python3
+  apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends ca-certificates curl gnupg python3
   if [[ "${NAKPANEL_PLATFORM_ID}" == ubuntu-26.04-sury ]]; then
     source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/sury.sh"
     sury_prepare_source ubuntu-26.04-sury

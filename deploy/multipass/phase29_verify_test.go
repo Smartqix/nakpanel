@@ -199,8 +199,9 @@ func TestUnifiedInstallerSerializesUbuntuBackgroundPackageWork(t *testing.T) {
 			t.Fatalf("install.sh is missing package-lock safety %q", want)
 		}
 	}
-	if strings.Count(script, "pause_apt_background") < 3 {
-		t.Fatal("fresh and upgrade paths must both pause background package activity")
+	if strings.Count(script, "\n  prepare_platform_install\n") != 2 ||
+		!strings.Contains(script, "\n  pause_apt_background\n  nakpanel_prepare_package_sources\n") {
+		t.Fatal("fresh and upgrade paths must pause background package activity before the first APT operation")
 	}
 	if !strings.Contains(script, "resume_apt_timers\n") {
 		t.Fatal("installer cleanup must restore the package timers")

@@ -264,6 +264,7 @@ RESUMING_NATIVE_BOOTSTRAP=0
 SCRIPT_DIR=unused
 source(){ :; }
 nakpanel_preflight_host(){ echo host >> "$EVENT_LOG"; }
+pause_apt_background(){ echo pause >> "$EVENT_LOG"; }
 nakpanel_prepare_package_sources(){ echo packages >> "$EVENT_LOG"; }
 nakpanel_prepare_roundcube_artifact(){ echo roundcube >> "$EVENT_LOG"; }
 nakpanel_prepare_stalwart_artifact(){ echo stalwart >> "$EVENT_LOG"; return "$ARTIFACT_RESULT"; }
@@ -277,7 +278,7 @@ echo application-mutation >> "$EVENT_LOG"
 				if (runErr != nil) != (failure != "0") {
 					t.Fatalf("artifact failure boundary: %v: %s", runErr, out)
 				}
-				want := "host\npackages\n"
+				want := "host\npause\npackages\n"
 				if version == "26.04" {
 					want += "roundcube\n"
 				}

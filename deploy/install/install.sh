@@ -414,6 +414,9 @@ prepare_platform_install() {
       return 1
     fi
   fi
+  # Source setup installs bootstrap packages. Both entry points already
+  # have an EXIT trap to restore active timers if preflight fails.
+  pause_apt_background
   nakpanel_prepare_package_sources
   if [[ "${NAKPANEL_OS_VERSION}" == 26.04 ]]; then
     source "${SCRIPT_DIR}/roundcube.sh"
@@ -624,7 +627,6 @@ fresh_install() {
     systemctl stop nakpanel.service 2>/dev/null || true
     nakpanel_write_platform_state true
   fi
-  pause_apt_background
   ensure_build_prereqs
   ensure_go_toolchain
   if [[ -n "${BIN_DIR}" ]]; then
@@ -884,7 +886,6 @@ upgrade_install() {
   trap 'status=$?; cleanup_stages; exit "${status}"' EXIT
   prepare_platform_install
   trap cleanup_upgrade EXIT
-  pause_apt_background
   ensure_build_prereqs
   ensure_go_toolchain
   if [[ -n "${BIN_DIR}" ]]; then
