@@ -316,3 +316,46 @@ func TestWordPressNotificationsUseCurrentSchemaAndResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWordPressTimeoutPersistsFinalFailure(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	worker := NewOperationWorker(&SQLStore{db: db}, nil)
+	if worker.Timeout(nil) < 5*time.Minute {
+		t.Fatal("WordPress needs time for download, install and verification")
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	job := &river.Job[OperationArgs]{JobRow: &rivertype.JobRow{Attempt: 2, MaxAttempts: 2}, Args: OperationArgs{InstanceID: 12, OperationID: 13, DesiredRevision: 2}}
+	mock.ExpectBegin()
+	mock.ExpectExec("UPDATE wordpress_operations SET status='failed'").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE wordpress_instances SET observed_state='failed'").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+	var cancelled *river.JobCancelError
+	if err = worker.fail(ctx, job, loadedOperation{}, context.DeadlineExceeded); !errors.As(err, &cancelled) {
+		t.Fatal(err)
+	}
+	if err = mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLateFailureDoesNotOverwriteCompletedWordPress(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mock.ExpectBegin()
+	mock.ExpectExec("UPDATE wordpress_operations SET status='failed'").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectRollback()
+	if err = (&SQLStore{db: db}).failOperation(t.Context(), OperationArgs{OperationID: 1, InstanceID: 2, DesiredRevision: 1}, loadedOperation{}, context.DeadlineExceeded); err != nil {
+		t.Fatal(err)
+	}
+	if err = mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

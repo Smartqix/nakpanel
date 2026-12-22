@@ -555,3 +555,50 @@ func mustMarshalIssueCertResult(t *testing.T, result types.IssueCertResult) json
 	}
 	return data
 }
+
+type deadlineStatus struct {
+	recordingSiteStatusStore
+	recorded bool
+}
+
+func (s *deadlineStatus) MarkSiteFailed(ctx context.Context, id int64, _ string) error {
+	_, bounded := ctx.Deadline()
+	s.recorded = bounded && ctx.Err() == nil && id == 12
+	return ctx.Err()
+}
+
+func TestProvisioningTimeoutRetryAndFinalStatus(t *testing.T) {
+	status := &deadlineStatus{}
+	worker := NewCreateSiteWorker(&fakeAgentSiteClient{err: context.DeadlineExceeded}, status)
+	if worker.Timeout(nil) < 5*time.Minute || NewCreateDatabaseWorker(nil, nil).Timeout(nil) < 3*time.Minute {
+		t.Fatal("provisioning inherits short default timeout")
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	job := &river.Job[CreateSiteArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 2}, Args: CreateSiteArgs{SiteID: 12}}
+	for attempt := 1; attempt <= 2; attempt++ {
+		job.Attempt = attempt
+		if err := worker.Work(ctx, job); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("unexpected failure: %v", err)
+		}
+		if status.recorded != (attempt == 2) {
+			t.Fatalf("attempt %d, recorded failure %t", attempt, status.recorded)
+		}
+	}
+}
+
+func TestProvisioningDatabaseFailureWaitsForFinalRetry(t *testing.T) {
+	status := &recordingDatabaseStatusStore{}
+	secrets := &recordingDatabaseCredentialStore{values: map[string][]byte{"database/provision-11": []byte("fixture")}}
+	worker := NewCreateDatabaseWorker(&fakeAgentDatabaseClient{err: context.DeadlineExceeded}, status, secrets)
+	job := &river.Job[CreateDatabaseArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 2}, Args: CreateDatabaseArgs{DatabaseID: 11, CredentialRef: "provision-11"}}
+	for attempt := 1; attempt <= 2; attempt++ {
+		job.Attempt = attempt
+		if err := worker.Work(t.Context(), job); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		if (status.failedID == 11) != (attempt == 2) {
+			t.Fatalf("attempt %d, failed ID %d", attempt, status.failedID)
+		}
+	}
+}

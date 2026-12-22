@@ -29,6 +29,7 @@ func (CreateSiteArgs) Kind() string { return "create_site" }
 
 func (CreateSiteArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
+		MaxAttempts: 5,
 		UniqueOpts: river.UniqueOpts{
 			ByArgs: true,
 			ByState: []rivertype.JobState{
@@ -70,6 +71,7 @@ func (CreateDatabaseArgs) Kind() string { return "create_database" }
 
 func (CreateDatabaseArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
+		MaxAttempts: 5,
 		UniqueOpts: river.UniqueOpts{
 			ByArgs: true,
 			ByState: []rivertype.JobState{
@@ -148,6 +150,12 @@ type SiteTLSStatusStore interface {
 	MarkSiteTLSFailed(ctx context.Context, id int64, message string) error
 }
 
+// WordPress treats failed dependencies as terminal. Leave them pending while
+// River can retry and persist the final result even if the attempt timed out.
+func publishProvisionFailure(ctx context.Context, row *rivertype.JobRow) bool {
+	return !errors.Is(ctx.Err(), context.Canceled) && (row == nil || row.MaxAttempts <= 0 || row.Attempt >= row.MaxAttempts)
+}
+
 type CreateSiteWorker struct {
 	river.WorkerDefaults[CreateSiteArgs]
 
@@ -165,6 +173,10 @@ func NewCreateSiteWorker(agent AgentSiteClient, sites SiteStatusStore, dns ...Su
 		worker.dns = dns[0]
 	}
 	return worker
+}
+
+func (*CreateSiteWorker) Timeout(*river.Job[CreateSiteArgs]) time.Duration {
+	return types.SiteProvisionTimeout + types.ProvisioningOverhead
 }
 
 func (w *CreateSiteWorker) Work(ctx context.Context, job *river.Job[CreateSiteArgs]) error {
@@ -190,21 +202,23 @@ func (w *CreateSiteWorker) Work(ctx context.Context, job *river.Job[CreateSiteAr
 			return river.JobCancel(errors.New("website is inactive, missing or being removed"))
 		}
 		if err != nil {
+			w.markFailed(ctx, job.JobRow, job.Args.SiteID, "Could not load the website configuration.")
 			return err
 		}
 	}
 	resp, err := w.agent.CreateSite(ctx, req)
 	if err != nil {
-		w.markFailed(ctx, job.Args.SiteID, err.Error())
+		w.markFailed(ctx, job.JobRow, job.Args.SiteID, err.Error())
 		return err
 	}
 	if !resp.OK {
 		err := fmt.Errorf("agent create_site failed: %s", resp.Error)
-		w.markFailed(ctx, job.Args.SiteID, err.Error())
+		w.markFailed(ctx, job.JobRow, job.Args.SiteID, err.Error())
 		return err
 	}
 	if w.sites != nil {
 		if err := w.sites.MarkSiteActive(ctx, job.Args.SiteID); err != nil {
+			w.markFailed(ctx, job.JobRow, job.Args.SiteID, "Could not confirm site provisioning. Check the task before retrying.")
 			return fmt.Errorf("mark site active: %w", err)
 		}
 	}
@@ -216,7 +230,12 @@ func (w *CreateSiteWorker) Work(ctx context.Context, job *river.Job[CreateSiteAr
 	return nil
 }
 
-func (w *CreateSiteWorker) markFailed(ctx context.Context, id int64, message string) {
+func (w *CreateSiteWorker) markFailed(ctx context.Context, row *rivertype.JobRow, id int64, message string) {
+	if !publishProvisionFailure(ctx, row) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	if w.sites != nil {
 		_ = w.sites.MarkSiteFailed(ctx, id, message)
 	}
@@ -241,6 +260,10 @@ func NewCreateDatabaseWorker(agent AgentDatabaseClient, database DatabaseStatusS
 	return worker
 }
 
+func (*CreateDatabaseWorker) Timeout(*river.Job[CreateDatabaseArgs]) time.Duration {
+	return types.DatabaseProvisionTimeout + types.ProvisioningOverhead
+}
+
 func (w *CreateDatabaseWorker) Work(ctx context.Context, job *river.Job[CreateDatabaseArgs]) error {
 	if w.agent == nil {
 		return errors.New("agent database client is not configured")
@@ -258,7 +281,7 @@ func (w *CreateDatabaseWorker) Work(ctx context.Context, job *river.Job[CreateDa
 			if errors.Is(err, sql.ErrNoRows) {
 				return river.JobCancel(err)
 			}
-			w.markFailed(ctx, job.Args.DatabaseID, "Check the website and PostgreSQL plan permissions.")
+			w.markFailed(ctx, job.JobRow, job.Args.DatabaseID, "Check the website and PostgreSQL plan permissions.")
 			return err
 		}
 		if !approved {
@@ -267,7 +290,7 @@ func (w *CreateDatabaseWorker) Work(ctx context.Context, job *river.Job[CreateDa
 	}
 	password, err := w.databasePassword(ctx, job)
 	if err != nil {
-		w.markFailed(ctx, job.Args.DatabaseID, err.Error())
+		w.markFailed(ctx, job.JobRow, job.Args.DatabaseID, err.Error())
 		return err
 	}
 	defer clear(password)
@@ -280,16 +303,17 @@ func (w *CreateDatabaseWorker) Work(ctx context.Context, job *river.Job[CreateDa
 		Password:   string(password),
 	})
 	if err != nil {
-		w.markFailed(ctx, job.Args.DatabaseID, err.Error())
+		w.markFailed(ctx, job.JobRow, job.Args.DatabaseID, err.Error())
 		return err
 	}
 	if !resp.OK {
 		err := fmt.Errorf("agent create_database failed: %s", resp.Error)
-		w.markFailed(ctx, job.Args.DatabaseID, err.Error())
+		w.markFailed(ctx, job.JobRow, job.Args.DatabaseID, err.Error())
 		return err
 	}
 	if w.database != nil {
 		if err := w.database.MarkDatabaseActive(ctx, job.Args.DatabaseID); err != nil {
+			w.markFailed(ctx, job.JobRow, job.Args.DatabaseID, "Could not confirm database provisioning. Check the task before retrying.")
 			return fmt.Errorf("mark database active: %w", err)
 		}
 		if job.JobRow != nil {
@@ -347,7 +371,12 @@ func (w *CreateDatabaseWorker) databasePassword(ctx context.Context, job *river.
 	return plaintext, nil
 }
 
-func (w *CreateDatabaseWorker) markFailed(ctx context.Context, id int64, message string) {
+func (w *CreateDatabaseWorker) markFailed(ctx context.Context, row *rivertype.JobRow, id int64, message string) {
+	if !publishProvisionFailure(ctx, row) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	if w.database != nil {
 		_ = w.database.MarkDatabaseFailed(ctx, id, message)
 	}

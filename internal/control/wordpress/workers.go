@@ -253,6 +253,11 @@ func NewOperationWorker(store *SQLStore, agent Agent) *OperationWorker {
 	return &OperationWorker{store: store, agent: agent}
 }
 
+// Core download, installation and inventory verification run in one job.
+func (*OperationWorker) Timeout(*river.Job[OperationArgs]) time.Duration {
+	return types.WordPressOperationTimeout + types.ProvisioningOverhead
+}
+
 func (w *OperationWorker) Work(ctx context.Context, job *river.Job[OperationArgs]) error {
 	unlock := lockWorker(job.Args.InstanceID)
 	defer unlock()
@@ -295,6 +300,9 @@ func (w *OperationWorker) Work(ctx context.Context, job *river.Job[OperationArgs
 		return w.fail(ctx, job, loaded, errors.New("agent returned an invalid WordPress result"))
 	}
 	if err = w.store.completeOperation(ctx, loaded, result); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return w.fail(ctx, job, loaded, ctx.Err())
+		}
 		return err
 	}
 	if job.Args.ScheduledRefresh && loaded.operation.Kind == types.WordPressActionRefresh {
@@ -397,6 +405,11 @@ func (w *OperationWorker) fail(ctx context.Context, job *river.Job[OperationArgs
 	}
 	terminal := loaded.operation.Automatic() || terminalError(cause) || finalAttempt(job) || (loaded.operation.Kind.NeedsRecoveryPoint() && loaded.operation.Kind != types.WordPressActionUpdate)
 	if terminal && w.store != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+		}
 		if err := w.store.failOperation(ctx, job.Args, loaded, cause); err != nil {
 			return errors.Join(cause, err)
 		}
@@ -630,8 +643,13 @@ func (s *SQLStore) failOperation(ctx context.Context, args OperationArgs, loaded
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `UPDATE wordpress_operations SET status='failed',last_error=$4,finished_at=now()
-WHERE id=$1 AND instance_id=$2 AND desired_revision=$3 AND status IN ('pending','waiting_backup','running')`, args.OperationID, args.InstanceID, args.DesiredRevision, message); err != nil {
+	updated, err := tx.ExecContext(ctx, `UPDATE wordpress_operations SET status='failed',last_error=$4,finished_at=now()
+WHERE id=$1 AND instance_id=$2 AND desired_revision=$3 AND status IN ('pending','waiting_backup','running')`, args.OperationID, args.InstanceID, args.DesiredRevision, message)
+	if err != nil {
+		return err
+	}
+	// A completion may have committed just as the worker timed out.
+	if n, err := updated.RowsAffected(); err != nil || n == 0 {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE wordpress_instances SET observed_state='failed',convergence_status='failed',last_error=$3,updated_at=now()

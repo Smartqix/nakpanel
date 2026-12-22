@@ -1196,6 +1196,8 @@ func (d *Dispatcher) dispatchUnchecked(ctx context.Context, req types.Request) t
 		}
 		return okResponse(req.ID, result)
 	case types.OpRunWordPress:
+		ctx, cancel := context.WithTimeout(ctx, types.WordPressOperationTimeout)
+		defer cancel()
 		var payload types.WordPressOperationReq
 		if err := decodeStrict(req.Data, &payload); err != nil {
 			return validationResponse(req.ID, err.Error())
@@ -1209,6 +1211,8 @@ func (d *Dispatcher) dispatchUnchecked(ctx context.Context, req types.Request) t
 		}
 		return okResponse(req.ID, result)
 	case types.OpCreateSite:
+		ctx, cancel := context.WithTimeout(ctx, types.SiteProvisionTimeout)
+		defer cancel()
 		var payload types.CreateSiteReq
 		if err := decodeStrict(req.Data, &payload); err != nil {
 			return validationResponse(req.ID, err.Error())
@@ -1253,6 +1257,8 @@ func (d *Dispatcher) dispatchUnchecked(ctx context.Context, req types.Request) t
 		}
 		return okResponse(req.ID, result)
 	case types.OpCreateDatabase:
+		ctx, cancel := context.WithTimeout(ctx, types.DatabaseProvisionTimeout)
+		defer cancel()
 		var payload types.CreateDatabaseReq
 		if err := decodeStrict(req.Data, &payload); err != nil {
 			return validationResponse(req.ID, err.Error())
