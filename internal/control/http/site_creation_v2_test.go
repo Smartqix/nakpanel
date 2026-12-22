@@ -378,14 +378,15 @@ type policySiteCreator struct {
 	policy                 types.HostingPolicy
 	capabilities           types.RuntimeCapabilities
 	planID, subscriptionID int64
+	policyErr              error
 }
 
 func (c *policySiteCreator) WebsitePolicy(_ context.Context, _ auth.SessionUser, plan, subscription int64, _ bool) (types.HostingPolicy, types.RuntimeCapabilities, error) {
 	c.planID, c.subscriptionID = plan, subscription
-	return c.policy, c.capabilities, nil
+	return c.policy, c.capabilities, c.policyErr
 }
 func allowedCreator() *policySiteCreator {
-	return &policySiteCreator{policy: types.HostingPolicy{SchemaVersion: 1, Permissions: types.HostingPermissionPolicy{Hosting: true, Git: true, ManagedPHPDeployments: true, Composer: true, WordPressToolkit: true, NodeJS: true, Python: true}, Resources: types.HostingResourcePolicy{MaxSites: 2, MaxDatabases: 1, MaxWordPressSites: 1, CPUPercent: 100, MemoryMB: 256, MaxTasks: 32}}, capabilities: types.RuntimeCapabilities{NodeAvailable: true, PythonAvailable: true}}
+	return &policySiteCreator{policy: types.HostingPolicy{SchemaVersion: 1, PHP: types.HostingPHPPolicy{AllowedVersions: []string{"8.3", "8.4", "8.5"}}, Permissions: types.HostingPermissionPolicy{TLS: true, Hosting: true, Git: true, ManagedPHPDeployments: true, Composer: true, WordPressToolkit: true, NodeJS: true, Python: true}, Resources: types.HostingResourcePolicy{MaxSites: 2, MaxDatabases: 1, MaxWordPressSites: 1, CPUPercent: 100, MemoryMB: 256, MaxTasks: 32}}, capabilities: types.RuntimeCapabilities{ACMEAvailable: true, PHPVersions: []string{"8.3", "8.4", "8.5"}, NodeAvailable: true, PythonAvailable: true}}
 }
 
 func TestDomainHostingChoices(t *testing.T) {
@@ -453,7 +454,7 @@ func TestGuidedSetupSource(t *testing.T) {
 }
 
 func TestUnifiedFirstSite(t *testing.T) {
-	for _, kind := range []string{"static", "php", "wordpress", "node", "python", "laravel", "git", "blocked", "bademail", "partial", "dns"} {
+	for _, kind := range []string{"static", "php", "wordpress", "node", "python", "laravel", "git", "blocked", "bademail", "partial", "dns", "no-runtime", "no-acme", "timed-out"} {
 		t.Run(kind, func(t *testing.T) {
 			q := &fakeQuotaManager{}
 			c := allowedCreator()
@@ -464,6 +465,16 @@ func TestUnifiedFirstSite(t *testing.T) {
 			switch kind {
 			case "static":
 				form.Set("spa", "true")
+			case "no-runtime":
+				form.Set("website_type", "php")
+				c.capabilities.PHPVersions = nil
+			case "no-acme":
+				form.Set("website_type", "wordpress")
+				form.Set("secure_with_ssl", "true")
+				c.capabilities.ACMEAvailable = false
+			case "timed-out":
+				form.Set("website_type", "node")
+				c.policyErr = context.DeadlineExceeded
 			case "blocked":
 				c.capabilities.NodeAvailable = false
 				form.Set("website_type", "node")
@@ -482,7 +493,7 @@ func TestUnifiedFirstSite(t *testing.T) {
 			addAuthenticatedCookie(req, cookie)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			if kind == "blocked" || kind == "bademail" || kind == "dns" {
+			if kind == "blocked" || kind == "bademail" || kind == "dns" || kind == "no-runtime" || kind == "no-acme" || kind == "timed-out" {
 				if rec.Code != 400 || q.subCalled || len(c.requests) != 0 {
 					t.Fatalf("invalid input wrote resources (HTTP %d)", rec.Code)
 				}
@@ -551,4 +562,9 @@ func TestNativeCreationScopeAndLimits(t *testing.T) {
 			}
 		}
 	}
+}
+
+func (c *fakeSiteCreator) WebsitePolicy(context.Context, auth.SessionUser, int64, int64, bool) (types.HostingPolicy, types.RuntimeCapabilities, error) {
+	f := allowedCreator()
+	return f.policy, f.capabilities, nil
 }

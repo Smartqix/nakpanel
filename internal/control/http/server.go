@@ -50,6 +50,7 @@ type UserStore interface {
 }
 
 type SiteCreator interface {
+	WebsitePolicy(context.Context, auth.SessionUser, int64, int64, bool) (types.HostingPolicy, types.RuntimeCapabilities, error)
 	CreateSiteFor(ctx context.Context, owner auth.SessionUser, resourceOwnerID int64, req types.CreateSiteReq) (int64, error)
 }
 
@@ -1643,6 +1644,7 @@ func (s *Server) handleOnboardSubscription(w http.ResponseWriter, r *http.Reques
 			formFailure(w, r, "Website setup is unavailable.")
 			return
 		}
+		r = r.WithContext(provision.WithSiteRuntimeCheck(r.Context()))
 		if msg := s.websiteGate(r, user, req.PlanID, input); msg != "" {
 			formFailure(w, r, msg)
 			return

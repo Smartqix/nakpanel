@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
@@ -38,8 +39,12 @@ func TestCreationSSLChecksEntitlementAndCapabilitiesBeforeWritingIntent(t *testi
 			if err := json.Unmarshal([]byte(`{"php_versions":["8.4"],"acme_available":`+map[bool]string{true: "true", false: "false"}[tc.acme]+`}`), &capabilities); err != nil {
 				t.Fatal(err)
 			}
-			manager := NewManager(repo, WithQuotaStore(quotas), WithRuntimeCapabilities(fakeRuntimeCapabilities{result: capabilities}))
+			calls := 0
+			manager := NewManager(repo, WithQuotaStore(quotas), WithRuntimeCapabilities(fakeRuntimeCapabilities{result: capabilities, calls: &calls}))
 			_, err := manager.CreateSiteForSubscription(context.Background(), auth.SessionUser{ID: 9, Role: auth.RoleAdmin}, 20, req)
+			if calls != 1 {
+				t.Fatalf("expected one runtime probe, got %d", calls)
+			}
 			if tc.allowed {
 				if err != nil {
 					t.Fatal(err)
@@ -54,5 +59,48 @@ func TestCreationSSLChecksEntitlementAndCapabilitiesBeforeWritingIntent(t *testi
 				t.Fatalf("denied request wrote intent: %#v error=%v", repo.req, err)
 			}
 		})
+	}
+}
+
+type setupProbe struct {
+	t     *testing.T
+	calls int
+}
+
+func (p *setupProbe) RuntimeCapabilities(ctx context.Context) (types.RuntimeCapabilities, error) {
+	p.calls++
+	if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 20*time.Second {
+		p.t.Fatal("setup probe did not bound agent wait")
+	}
+	return types.RuntimeCapabilities{PHPVersions: []string{"8.4"}, NodeAvailable: true, ACMEAvailable: true}, nil
+}
+
+func TestSetupProbeSharedOnlyWithinOneRequest(t *testing.T) {
+	probe := &setupProbe{t: t}
+	policy := types.HostingPolicy{Permissions: types.HostingPermissionPolicy{TLS: true}}
+	store := &sslQuotaStore{fakeQuotaStore: &fakeQuotaStore{hasLimits: true, limits: controlquota.Limits{
+		MaxSites: -1, SiteDiskQuotaMB: 512, PHPFPMMaxChildren: 3, PHPMemoryMB: 128, PHPAllowlist: "8.4",
+	}}, policy: policy}
+	m := NewManager(&fakeSiteRepository{}, WithQuotaStore(store), WithRuntimeCapabilities(probe))
+	m.quotaAdmin = &fakePlanAdminStore{plan: controlquota.Plan{ID: 7}}
+	user := auth.SessionUser{ID: 1, Role: auth.RoleAdmin}
+	for i, native := range []bool{true, false} {
+		ctx := WithSiteRuntimeCheck(t.Context())
+		_, caps, err := m.WebsitePolicy(ctx, user, 7, 0, native)
+		if err != nil || !caps.NodeAvailable || probe.calls != i+1 {
+			t.Fatalf("preflight %d probes=%d err=%v", i, probe.calls, err)
+		}
+		req := types.CreateSiteReq{Domain: "demo.test", SecureWithSSL: true}
+		if _, err := m.CreateSiteForSubscription(ctx, user, 20, req); err != nil {
+			t.Fatal(err)
+		}
+		if probe.calls != i+1 {
+			t.Fatal("repeated agent inventory after subscription creation")
+		}
+		store.policy.Permissions.TLS = false
+		if _, err := m.CreateSiteForSubscription(ctx, user, 20, req); err == nil {
+			t.Fatal("used stale subscription permissions")
+		}
+		store.policy.Permissions.TLS = true
 	}
 }

@@ -145,6 +145,7 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	r = r.WithContext(provision.WithSiteRuntimeCheck(r.Context()))
 	if msg := s.websiteGate(r, actor, 0, input); msg != "" {
 		s.writeWebsiteCreateError(w, r, actor, http.StatusBadRequest, msg, input)
 		return
@@ -261,20 +262,31 @@ func (s *Server) websiteGate(r *http.Request, actor auth.SessionUser, planID int
 	if native && (actor.Role != auth.RoleAdmin || s.nativeApps == nil || r.Form.Has("support_customer_id")) {
 		return "Native application setup requires a server administrator."
 	}
-	if !native && kind != "git" && kind != "laravel" && !(kind == "wordpress" && planID > 0) {
+	if planID == 0 && !native && kind != "git" && kind != "laravel" {
 		return ""
 	}
-	reader, ok := s.sites.(interface {
-		WebsitePolicy(context.Context, auth.SessionUser, int64, int64, bool) (types.HostingPolicy, types.RuntimeCapabilities, error)
-	})
-	if !ok {
-		return "Website policy is unavailable."
+	policy, caps, err := s.sites.WebsitePolicy(r.Context(), actor, planID, input.SubscriptionID, native)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return websiteCreateMessage(err)
 	}
-	policy, caps, err := reader.WebsitePolicy(r.Context(), actor, planID, input.SubscriptionID, native)
 	if err != nil {
 		return "Cannot verify the selected hosting permissions."
 	}
-	return web.WebsiteBlock(kind, policy, caps)
+	if msg := web.WebsiteBlock(kind, policy, caps); msg != "" {
+		return msg
+	}
+	if planID > 0 {
+		// Site creation requires a ready PHP runtime even for a non-PHP
+		// delivery mode. Check before committing a customer and subscription.
+		limits := controlquota.Limits{PHPAllowlist: strings.Join(policy.PHP.AllowedVersions, ","), DefaultPHPVersion: policy.PHP.DefaultVersion}
+		if _, err := controlquota.ResolveReadyPHPVersion(limits, input.PHPVersion, controlquota.ReadyPHPVersions(caps)); err != nil {
+			return "Choose a ready PHP version allowed by this plan before creating the subscription."
+		}
+		if input.SecureWithSSL && (!policy.Permissions.TLS || !caps.ACMEAvailable) {
+			return "Free SSL is unavailable for this plan or server. Review SSL settings or continue without SSL."
+		}
+	}
+	return ""
 }
 
 func wordpressPreflightMessage(err error) string {
@@ -294,6 +306,8 @@ func wordpressPreflightMessage(err error) string {
 
 func websiteCreateMessage(err error) string {
 	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "Server readiness checks timed out. Check the hosting status before retrying."
 	case errors.Is(err, provision.ErrAliasTarget), errors.Is(err, provision.ErrDomainReserved), errors.Is(err, provision.ErrSubdomainRequired):
 		return err.Error()
 	case errors.Is(err, controlquota.ErrExceeded):

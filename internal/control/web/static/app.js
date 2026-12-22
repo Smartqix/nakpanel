@@ -1044,11 +1044,11 @@
         sslNote.hidden = !hasPlan || !createChecked || (allowTLS && sslAvailable);
         sslNote.textContent = allowTLS ? "Free SSL is unavailable on this server." : "This service plan does not include SSL/TLS management.";
       }
-      if (gate) gate.hidden = !(hasPlan && createChecked && usesPHP && versions.length === 0);
+      if (gate) gate.hidden = !(hasPlan && createChecked && versions.length === 0);
 
       var submit = form.querySelector('button[type="submit"]');
       if (submit) {
-        submit.disabled = Boolean(block) || !hasPlan || (createChecked && usesPHP && versions.length === 0) || (typeof form.getAttribute === "function" && form.getAttribute("aria-busy") === "true");
+        submit.disabled = Boolean(block) || !hasPlan || (createChecked && versions.length === 0) || (typeof form.getAttribute === "function" && form.getAttribute("aria-busy") === "true");
       }
 
       updateOnboardingSummary(form, {
@@ -3489,7 +3489,7 @@
       }
     }
     var data = selected ? selected.dataset : {};
-    if (!blocked && kind && ["php", "wordpress", "git", "laravel"].includes(kind.value) && !data.phpVersions) {
+    if (!blocked && kind && data.phpVersions === "") {
       blocked = true;
       message = "No installed PHP-FPM version is allowed by this subscription.";
     }

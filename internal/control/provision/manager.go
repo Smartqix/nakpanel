@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
@@ -216,11 +218,46 @@ func WithHostingToolkitAgent(agent HostingToolkitAgent) ManagerOption {
 	return func(m *Manager) { m.hostingToolkitAgent = agent }
 }
 
+// WithSiteRuntimeCheck shares a single fresh inventory within one setup
+// request. Never share it across requests or cache subscription permissions.
+func WithSiteRuntimeCheck(ctx context.Context) context.Context {
+	if ctx.Value(siteCheckKey{}) != nil {
+		return ctx
+	}
+	return context.WithValue(ctx, siteCheckKey{}, &siteCheck{})
+}
+
+type siteCheckKey struct{}
+type siteCheck struct {
+	once sync.Once
+	caps types.RuntimeCapabilities
+	err  error
+}
+
+func (m *Manager) siteRuntime(ctx context.Context) (types.RuntimeCapabilities, error) {
+	if err := ctx.Err(); err != nil {
+		return types.RuntimeCapabilities{}, err
+	}
+	check, ok := ctx.Value(siteCheckKey{}).(*siteCheck)
+	if !ok {
+		check = &siteCheck{}
+	}
+	check.once.Do(func() {
+		probe, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		check.caps, check.err = m.capabilities.RuntimeCapabilities(probe)
+		if check.err == nil {
+			check.err = probe.Err()
+		}
+	})
+	return check.caps, check.err
+}
+
 func (m *Manager) resolveReadyPHPVersion(ctx context.Context, limits controlquota.Limits, requested string) (string, error) {
 	if m.capabilities == nil {
 		return controlquota.ResolvePHPVersion(limits, requested)
 	}
-	capabilities, err := m.capabilities.RuntimeCapabilities(ctx)
+	capabilities, err := m.siteRuntime(ctx)
 	if err != nil {
 		return "", fmt.Errorf("load agent PHP capabilities: %w", err)
 	}
@@ -231,7 +268,7 @@ func (m *Manager) validateInstalledPHP(ctx context.Context, version string) erro
 	if m.capabilities == nil {
 		return nil
 	}
-	capabilities, err := m.capabilities.RuntimeCapabilities(ctx)
+	capabilities, err := m.siteRuntime(ctx)
 	if err != nil {
 		return fmt.Errorf("load agent PHP capabilities: %w", err)
 	}
@@ -483,6 +520,7 @@ func (m *Manager) CreateSiteFor(ctx context.Context, actor auth.SessionUser, res
 		return 0, errors.New("site repository is not configured")
 	}
 
+	ctx = WithSiteRuntimeCheck(ctx)
 	normalized := site.NormalizeCreateSiteRequest(req)
 	limits, err := controlquota.SiteLimits(ctx, m.quotaStore, resourceOwnerID)
 	if err != nil {
@@ -537,14 +575,13 @@ func (m *Manager) CreateSiteForSubscription(ctx context.Context, actor auth.Sess
 	if err != nil {
 		return 0, err
 	}
+	// ResolveReadyPHPVersion checks both the allowlist and installed runtime.
+	ctx = WithSiteRuntimeCheck(ctx)
 	normalized.PHPVersion, err = m.resolveReadyPHPVersion(ctx, entitlement, normalized.PHPVersion)
 	if err != nil {
 		return 0, err
 	}
 	if err := site.ValidateSubscriptionCreateSiteRequest(normalized); err != nil {
-		return 0, err
-	}
-	if err := m.validateInstalledPHP(ctx, normalized.PHPVersion); err != nil {
 		return 0, err
 	}
 	if normalized.SecureWithSSL {
@@ -564,12 +601,10 @@ func (m *Manager) CreateSiteForSubscription(ctx context.Context, actor auth.Sess
 		if m.capabilities == nil {
 			return 0, errors.New("free SSL is unavailable on this server")
 		}
-		capabilities, err := m.capabilities.RuntimeCapabilities(ctx)
+		capabilities, err := m.siteRuntime(ctx)
 		if err != nil || !capabilities.ACMEAvailable {
 			return 0, errors.New("free SSL is unavailable on this server")
 		}
-	}
-	if normalized.SecureWithSSL {
 		normalized.RequestedByUserID = actor.ID
 	}
 	normalized.SubscriptionID = subscriptionID
@@ -1603,8 +1638,8 @@ func (m *Manager) WebsitePolicy(ctx context.Context, actor auth.SessionUser, pla
 		}
 		p = controlquota.EffectivePlanHostingPolicy(plan)
 	}
-	if native && err == nil && m.capabilities != nil {
-		c, err = m.capabilities.RuntimeCapabilities(ctx)
+	if (native || planID > 0) && err == nil && m.capabilities != nil {
+		c, err = m.siteRuntime(ctx)
 	}
 	return p, c, err
 }
