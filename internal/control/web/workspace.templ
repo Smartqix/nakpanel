@@ -3886,8 +3886,8 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
  <option value={choice.Kind}>{siteCreateTitle(choice.Kind)}</option>
  }
  </select></label>
- @applicationHelp(view)
  <p data-np-kind-block class="np-gate is-blocked" role="status" hidden></p>
+			@applicationHelp(view)
  <div data-np-kind="wordpress" hidden>
  <label>Site title<input name="site_title" placeholder="Use domain name"/></label>
  <label>WordPress administrator email<input type="email" name="admin_email" autocomplete="email" disabled/></label>
@@ -3899,8 +3899,8 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
  <p data-np-kind="node python" class="np-form-help" hidden>Prepare hosting first. Review your source or ZIP and check application health before switching traffic.</p>
  <label>Domain name<input name="domain" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" data-np-onboarding-domain/></label>
 			<label class="np-check"><input type="checkbox" name="include_www" value="true"/>Redirect www to this domain</label>
- <label class="np-check"><input type="checkbox" name="secure_with_ssl" value="true" checked?={ hasInitialPlan && initialPlan.AllowTLS } disabled?={ hasInitialPlan && !initialPlan.AllowTLS } data-np-onboarding-ssl/>Secure with Let's Encrypt SSL</label>
-			<small class="np-form-help" data-np-onboarding-ssl-note hidden?={ !hasInitialPlan || initialPlan.AllowTLS }>This service plan does not include SSL/TLS management.</small>
+ <label class="np-check"><input type="checkbox" name="secure_with_ssl" value="true" checked?={ hasInitialPlan && initialPlan.AllowTLS && data.Capabilities.ACMEAvailable } disabled?={ !hasInitialPlan || !initialPlan.AllowTLS || !data.Capabilities.ACMEAvailable } data-np-onboarding-ssl data-np-ssl-available={ formatBool(data.Capabilities.ACMEAvailable) }/>Secure with Let's Encrypt SSL</label>
+			<small class="np-form-help" data-np-onboarding-ssl-note hidden?={ !hasInitialPlan || (initialPlan.AllowTLS && data.Capabilities.ACMEAvailable) }>{ onboardingSSLNote(initialPlan.AllowTLS) }</small>
 		</div>
 		<div class="np-onboarding-fields">
 			<label>Subscription name<input name="subscription_name" placeholder="Auto-filled from domain" data-np-onboarding-name/></label>
@@ -3924,7 +3924,8 @@ templ subscriptionOnboardingSummary(data dashboard.Data, view WorkspaceView) {
 		</div>
 		<dl class="np-onboarding-summary-facts">
 			<div><dt>Primary website</dt><dd data-np-summary-domain>Enter a domain</dd></div>
-			<div><dt>SSL/TLS</dt><dd data-np-summary-ssl>{ onboardingInitialSSLLabel(initialPlan, hasInitialPlan) }</dd></div>
+			<div><dt>Application</dt><dd data-np-summary-application>PHP website</dd></div>
+			<div><dt>SSL/TLS</dt><dd data-np-summary-ssl>{ onboardingInitialSSLLabel(initialPlan, hasInitialPlan, data.Capabilities.ACMEAvailable) }</dd></div>
 			<div><dt>Subscription name</dt><dd data-np-summary-name>Auto-filled from domain</dd></div>
 			<div><dt>Customer</dt><dd data-np-summary-owner>{ onboardingInitialOwnerLabel(data.Customers, view.DetailID) }</dd></div>
 		</dl>
@@ -3993,7 +3994,7 @@ templ routedPlans(data dashboard.Data, user auth.SessionUser, view WorkspaceView
 	@pageHead("Account management", "Service Plans", "Define reusable hosting resources, permissions and service presets.") {
 		<div class="np-plan-head-actions">
 			if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
-				<a class="np-secondary-button" href="/tools-settings/hosting-controls">Compare hosting controls</a><a class="np-secondary-link" href="/tools-settings/components#nodejs">Runtime readiness</a>
+				<a class="np-secondary-button" href="/tools-settings/hosting-controls">Compare hosting controls</a><a class="np-secondary-link" href="/tools-settings/components">Runtime readiness</a>
 			}
 			if planListType(view) == "hosting" {
 				<a class="np-primary-link" href="/service-plans/new">Create plan</a>

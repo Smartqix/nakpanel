@@ -69,6 +69,10 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .np-v2-create-form > .np-form-help { line-height: 1.5; }
   .np-v2-create-form > .np-v2-create-actions { border-top: 1px solid var(--np-border); padding-top: 16px; }
   .np-setup-group { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+  .np-setup-links { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-block: 6px; border-block: 1px solid var(--np-border); }
+  .np-setup-links a { display: inline-flex; align-items: center; min-height: 36px; text-decoration: underline; text-underline-offset: 3px; }
+  .np-setup-links a[hidden] { display: none; }
+  @media (max-width: 600px) { .np-setup-links a { min-height: 44px; } }
   h2.np-setup-group { font-size: 1rem; }
   .np-onboarding-fields [data-np-kind][hidden], .np-onboarding-fields [data-np-php-options][hidden] { display: none; }
   .np-onboarding-fields div[data-np-kind] { display: grid; gap: 12px; }

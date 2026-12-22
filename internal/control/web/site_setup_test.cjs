@@ -222,3 +222,70 @@ test('remote backups isolate credentials, omit inactive fields and preserve mail
   assert.doesNotMatch(JSON.stringify(s3.settings), /secret|access|ssh|operator/);
   assert.doesNotMatch(JSON.stringify(s3.credential), /password/);
 });
+
+test('setup shortcuts follow plan, application and PHP changes without stale links', () => {
+  const start = source.indexOf('  function updateV2CreateGate(');
+  const end = source.indexOf('  function submitWebsiteV2(', start);
+  const context = vm.createContext({updateCreationSSLChoice() {}});
+  vm.runInContext(source.slice(start, end), context);
+  const links = {};
+  const selected = {dataset: {planId:'17', defaultVersion:'8.4', phpVersions:'8.4,8.5', websiteBlocks:'{"python":"Disabled by plan"}'}};
+  const kind = {}, submit = {}, gate = {};
+  const fields = {
+    '[data-np-v2-subscription]':selected, '[name="website_type"]':kind,
+    '[data-np-v2-create-submit]':submit, '[data-np-v2-create-gate]':gate,
+    '[data-np-setup-links]':{querySelector(key) {return links[key] ||= {removeAttribute(name){delete this[name]}}}}
+  };
+  const form = {dataset:{},querySelector:key=>fields[key]};
+  for (const [value, component, section] of [
+    ['node','#nodejs'], ['python','#python'], ['wordpress','#wp-cli','wordpress'],
+    ['laravel','#composer'], ['git','#runtime-8.4'], ['static',''], ['dns','','security'], ['mail','','access']
+  ]) {
+    kind.value = value;
+    context.updateV2CreateGate(form);
+    assert.equal(links['[data-np-setup-components]'].href,'/tools-settings/components'+component);
+    assert.equal(links['[data-np-setup-plan]'].href,'/service-plans/17?tab=services#plan-'+(section || 'applications'));
+    assert.equal(links['[data-np-setup-limits]'].href,'/service-plans/17?tab=resources');
+    assert.equal(submit.disabled, value==='python');
+  }
+  kind.value='php';
+  selected.dataset.planId='9';
+  fields['[data-np-creation-php]']={value:'8.5',options:[{value:''}]};
+  context.updateV2CreateGate(form);
+  assert.match(links['[data-np-setup-components]'].href, /#runtime-8\.5$/);
+  assert.match(links['[data-np-setup-plan]'].href, /plans\/9\?/);
+  selected.dataset.planId='0';
+  selected.dataset.phpVersions='';
+  kind.value='wordpress';
+  context.updateV2CreateGate(form);
+  assert.ok(submit.disabled);
+  assert.match(gate.textContent,/PHP-FPM/);
+  for (const key of ['[data-np-setup-plan]', '[data-np-setup-limits]']) {
+    assert.ok(links[key].hidden);
+    assert.equal(links[key].href, undefined);
+  }
+});
+
+test('review only describes active hosting fields and never echoes a password', async () => {
+  let copy;
+  const context = vm.createContext({
+    selectedOption:el=>el, normalizeOnboardingDomain:d=>d,
+    askConfirmation:async value=>{copy=value;return false}
+  });
+  vm.runInContext(source.slice(source.indexOf('  function hostingLabel('),source.indexOf('  async function submitOnboardingForm(')), context);
+  const fields = {subscription_id:{dataset:{owner:'Team',defaultVersion:'8.4'}},website_type:{value:'php'},
+    domain:{value:'site.test'},php_version:{value:'8.5'},source:{textContent:'Git repository'},
+    admin_password:{value:'test-only'},admin_email:{value:'owner@site.test'},spa:{checked:true}};
+  for(const kind of ['php','wordpress','static','python']){
+    fields.website_type.value=kind;
+    fields.php_version.disabled=kind!=='php';
+    context.reviewHosting({dataset:{},elements:fields,querySelector:()=>({})},assert.fail);
+    await Promise.resolve();
+    assert.equal(copy.includes('PHP 8.5'),kind==='php');
+    assert.equal(copy.includes('Git repository'),kind==='php');
+    assert.equal(copy.includes('PHP 8.4'),kind==='wordpress');
+    assert.equal(copy.includes('owner@site.test'),kind==='wordpress');
+    assert.equal(copy.includes('index.html'),kind==='static');
+    assert.doesNotMatch(copy,/test-only/);
+  }
+});

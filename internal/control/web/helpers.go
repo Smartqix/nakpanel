@@ -3324,11 +3324,21 @@ func onboardingInitialOwnerLabel(customers []types.Customer, selectedID int64) s
 	return "Select a customer"
 }
 
-func onboardingInitialSSLLabel(plan controlquota.Plan, hasPlan bool) string {
+func onboardingSSLNote(included bool) string {
+	if !included {
+		return "This service plan does not include SSL/TLS management."
+	}
+	return "Free SSL is unavailable on this server."
+}
+
+func onboardingInitialSSLLabel(plan controlquota.Plan, hasPlan, available bool) string {
 	if !hasPlan {
 		return "—"
 	}
 	if plan.AllowTLS {
+		if !available {
+			return "Free SSL unavailable"
+		}
 		return "Let's Encrypt SSL"
 	}
 	return "Not included in plan"

@@ -22,7 +22,6 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
  for _, choice:=range websiteChoices(view.ShowHostingControls,actions.CanUseWordPress){
  @siteCreateType(view,choice.Kind,siteCreateTitle(choice.Kind),choice.Description,choice.Icon)
  }
- @applicationHelp(view)
  <h2 class="np-setup-group">Domain services</h2>
  @siteCreateType(view, "alias", "Domain alias", "Point to your HTTPS website", "globe")
 				@siteCreateType(view, "forward", "Forwarding", "Redirect to another host", "external-link")
@@ -106,7 +105,7 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
  <p class="np-form-help">After hosting is ready, follow the checklist to publish your code, review SSL and check the website.</p>
 						}
 						<label class="np-check"><input type="checkbox" name="include_www" value="true" checked?={ view.SiteCreateWWW }/>Redirect www to this domain</label>
-						<p class="np-form-help">Point both names here before requesting SSL. Leave unchecked to use your plan’s default.</p>
+						<p class="np-form-help">Point both names here before requesting SSL. Leave unchecked to use only the entered domain.</p>
 						@creationSSLChoice(creationSubscriptionTLS(subscriptions, view.SelectedSubscription), capabilities.ACMEAvailable, view)
 					}
 					if siteCreateKind(view.SiteCreateKind) == "wordpress" {
@@ -121,6 +120,7 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 						</div>
 					}
 					<p class="np-v2-create-gate" data-np-v2-create-gate role="status"></p>
+					@applicationHelp(view)
 					<div class="np-v2-create-actions">
 						<button type="submit" data-np-v2-create-submit>{ siteCreateSubmitLabel(view.SiteCreateKind) }</button>
 						<a href={ templ.SafeURL(workspacePath(view, "/sites")) }>Cancel</a>
@@ -173,14 +173,14 @@ templ creationSSLChoice(allowed bool, available bool, view WorkspaceView) {
 
 templ siteCreateSubscription(subscriptions []types.SubscriptionSummary, view WorkspaceView, capabilities types.RuntimeCapabilities, services dashboard.SubscriptionServicesData) {
 	if len(subscriptions) == 1 {
-		<input type="hidden" name="subscription_id" value={ formatJobID(subscriptions[0].ID) } data-np-v2-subscription data-website-blocks={ websiteBlocks(subscriptions[0].SetupPolicy,capabilities,view.ShowHostingControls) } data-owner={ subscriptionSelectLabel(subscriptions[0]) } data-php-versions={ strings.Join(phpVersionsFromCapabilities(capabilities, subscriptions[0].PHPAllowlist), ",") } data-default-version={ subscriptionDefaultPHPVersion(subscriptions[0], capabilities) } data-allow-mail={ formatBool(subscriptionMailEnabled(subscriptions[0], services)) } data-allow-dns={ formatBool(subscriptions[0].AllowDNS) } data-alias-full={ formatBool(subscriptions[0].MaxDomainAliases >= 0 && subscriptionAliasCount(subscriptions[0], view.SiteCreateTargets) >= subscriptions[0].MaxDomainAliases) } data-allow-tls={ formatBool(subscriptions[0].AllowTLS) } data-max-sites={ formatPlanLimitFormValue(subscriptions[0].MaxSites) } data-sites-used={ formatPlanLimitFormValue(subscriptions[0].DomainsUsed) }/>
+		<input type="hidden" name="subscription_id" value={ formatJobID(subscriptions[0].ID) } data-np-v2-subscription data-plan-id={ formatPlanID(subscriptions[0].PlanID) } data-website-blocks={ websiteBlocks(subscriptions[0].SetupPolicy,capabilities,view.ShowHostingControls) } data-owner={ subscriptionSelectLabel(subscriptions[0]) } data-php-versions={ strings.Join(phpVersionsFromCapabilities(capabilities, subscriptions[0].PHPAllowlist), ",") } data-default-version={ subscriptionDefaultPHPVersion(subscriptions[0], capabilities) } data-allow-mail={ formatBool(subscriptionMailEnabled(subscriptions[0], services)) } data-allow-dns={ formatBool(subscriptions[0].AllowDNS) } data-alias-full={ formatBool(subscriptions[0].MaxDomainAliases >= 0 && subscriptionAliasCount(subscriptions[0], view.SiteCreateTargets) >= subscriptions[0].MaxDomainAliases) } data-allow-tls={ formatBool(subscriptions[0].AllowTLS) } data-max-sites={ formatPlanLimitFormValue(subscriptions[0].MaxSites) } data-sites-used={ formatPlanLimitFormValue(subscriptions[0].DomainsUsed) }/>
 		<div class="np-v2-create-subscription"><span>Subscription</span><strong>{ subscriptionSelectLabel(subscriptions[0]) }</strong><small>{ subscriptions[0].PlanName } · { formatQuotaCompactCount(subscriptions[0].DomainsUsed, subscriptions[0].MaxSites, true) } domains</small></div>
 	} else {
 		<label class="np-v2-create-field">
 			Subscription
 			<select name="subscription_id" data-np-v2-subscription required>
 				for _, subscription := range subscriptions {
-					<option value={ formatJobID(subscription.ID) } selected?={ subscription.ID == view.SelectedSubscription } data-website-blocks={ websiteBlocks(subscription.SetupPolicy,capabilities,view.ShowHostingControls) } data-owner={ subscriptionSelectLabel(subscription) } data-php-versions={ strings.Join(phpVersionsFromCapabilities(capabilities, subscription.PHPAllowlist), ",") } data-default-version={ subscriptionDefaultPHPVersion(subscription, capabilities) } data-allow-dns={ formatBool(subscription.AllowDNS) } data-alias-full={ formatBool(subscription.MaxDomainAliases >= 0 && subscriptionAliasCount(subscription, view.SiteCreateTargets) >= subscription.MaxDomainAliases) } data-allow-mail={ formatBool(subscriptionMailEnabled(subscription, services)) } data-allow-tls={ formatBool(subscription.AllowTLS) } data-max-sites={ formatPlanLimitFormValue(subscription.MaxSites) } data-sites-used={ formatPlanLimitFormValue(subscription.DomainsUsed) }>{ subscriptionSelectLabel(subscription) }</option>
+					<option value={ formatJobID(subscription.ID) } selected?={ subscription.ID == view.SelectedSubscription } data-plan-id={ formatPlanID(subscription.PlanID) } data-website-blocks={ websiteBlocks(subscription.SetupPolicy,capabilities,view.ShowHostingControls) } data-owner={ subscriptionSelectLabel(subscription) } data-php-versions={ strings.Join(phpVersionsFromCapabilities(capabilities, subscription.PHPAllowlist), ",") } data-default-version={ subscriptionDefaultPHPVersion(subscription, capabilities) } data-allow-dns={ formatBool(subscription.AllowDNS) } data-alias-full={ formatBool(subscription.MaxDomainAliases >= 0 && subscriptionAliasCount(subscription, view.SiteCreateTargets) >= subscription.MaxDomainAliases) } data-allow-mail={ formatBool(subscriptionMailEnabled(subscription, services)) } data-allow-tls={ formatBool(subscription.AllowTLS) } data-max-sites={ formatPlanLimitFormValue(subscription.MaxSites) } data-sites-used={ formatPlanLimitFormValue(subscription.DomainsUsed) }>{ subscriptionSelectLabel(subscription) }</option>
 				}
 			</select>
 		</label>
@@ -238,9 +238,14 @@ templ laravelProcesses(siteID int64, workers []types.PHPWorker, view WorkspaceVi
 }
 
 templ applicationHelp(view WorkspaceView) {
- if view.ShowHostingControls {
- <p class="np-setup-group np-form-help">Check <a href="/tools-settings/components#nodejs">Server components</a> to verify installed runtimes and <a href="/tools-settings/hosting-controls">Hosting controls</a> to review plan permissions and limits.</p>
- } else {
- <p class="np-setup-group np-form-help">Node.js and Python require administrator setup. Contact your hosting provider with your domain and runtime.</p>
- }
+	if view.ShowHostingControls {
+		<nav class="np-setup-links" aria-label="Hosting requirements" data-np-setup-links>
+			<a data-np-setup-plan hidden target="_blank" rel="noopener">Plan settings</a>
+			<a data-np-setup-limits hidden target="_blank" rel="noopener">Resource limits</a>
+			<a data-np-setup-components href="/tools-settings/components" target="_blank" rel="noopener">Server components</a>
+			<a href="/tools-settings/hosting-controls" target="_blank" rel="noopener">Hosting controls</a>
+		</nav>
+	} else {
+		<p class="np-setup-group np-form-help">Node.js and Python require administrator setup. Contact your hosting provider with your domain and runtime.</p>
+	}
 }

@@ -485,7 +485,7 @@ func TestPleskSubscriptionOnboardingRenderAndDrawer(t *testing.T) {
 }
 
 func TestSubscriptionOnboardingEdgeCasesAndSupportViewLinks(t *testing.T) {
-	if got := onboardingInitialSSLLabel(controlquota.Plan{}, false); got != "—" {
+	if got := onboardingInitialSSLLabel(controlquota.Plan{}, false, false); got != "—" {
 		t.Fatalf("onboardingInitialSSLLabel(!hasPlan) = %q, want %q", got, "—")
 	}
 
@@ -646,5 +646,30 @@ func TestDomainSwitchStaysInSupportedTool(t *testing.T) {
 	tool := domainSwitchTool(dashboard.Site{}, view, DashboardActions{CanUseFileManager: true})
 	if got := domainToolURL(42, tool, view); got != "/support/customers/88/sites/42/files" {
 		t.Fatalf("switch lost support context: %s", got)
+	}
+}
+
+func TestSetupLinksAndServerAvailability(t *testing.T) {
+	data := dashboard.Data{Plans: []controlquota.Plan{{ID: 7, Name: "Team", IsActive: true, AllowTLS: true}}}
+	for _, admin := range []bool{true, false} {
+		view := WorkspaceView{ShowHostingControls: admin}
+		body := renderDrawerComponent(t, routedSubscriptionOnboarding(data, view))
+		if !strings.Contains(body, "Free SSL is unavailable on this server.") || !strings.Contains(body, "disabled data-np-onboarding-ssl") ||
+			!strings.Contains(body, "data-np-summary-ssl>Free SSL unavailable") {
+			t.Error("onboarding did not account for unavailable ACME")
+		}
+		for _, html := range []string{body, renderDrawerComponent(t, applicationHelp(view))} {
+			for _, link := range []string{"data-np-setup-plan", "data-np-setup-limits", "/tools-settings/components", "/tools-settings/hosting-controls"} {
+				if strings.Contains(html, link) != admin {
+					t.Errorf("unexpected link %q with hosting controls %v", link, admin)
+				}
+			}
+		}
+	}
+	for _, subscriptions := range [][]types.SubscriptionSummary{{{ID: 1, PlanID: 7}}, {{ID: 1, PlanID: 7}, {ID: 2, PlanID: 8}}} {
+		body := renderDrawerComponent(t, siteCreateSubscription(subscriptions, WorkspaceView{ShowHostingControls: true}, data.Capabilities, data.SubscriptionServices))
+		if !strings.Contains(body, "data-plan-id=\"7\"") || strings.Count(body, "data-plan-id=") != len(subscriptions) {
+			t.Error("subscription choices must identify their plan")
+		}
 	}
 }

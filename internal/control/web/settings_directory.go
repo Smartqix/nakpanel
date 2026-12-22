@@ -16,7 +16,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 	server := settingsGroup{"Server", "server", []settingsTool{
 		{"Server overview", "Host identity, date and time, CPU and memory", "/tools-settings/server", "hostname ntp timezone clock resource monitoring disk load"},
 		{"Managed services", "Check, restart or stop a service", "/tools-settings/services", "systemd reload start service management fpm"},
-		{"Server components", "Check dependencies and resolve missing tools", "/tools-settings/components", "health repair phpmyadmin composer wp-cli goaccess"},
+		{"Server components", "Check dependencies and resolve missing tools", "/tools-settings/components", "health repair phpmyadmin composer wp-cli goaccess node.js nodejs python wordpress laravel php runtime application readiness acme ssl"},
 		{"System updates", "Review packages and simulate updates", "/tools-settings/updates", "apt patch install security php maintenance"},
 		{"Server logs", "Inspect recent system and service events", "/tools-settings/logs", "diagnostics journal"},
 		{"Host operations", "Reboot or shut down this server", "/tools-settings/operations", "power restart shutdown"},
@@ -62,8 +62,8 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		settingsTool{"Extensions & API", "Review release channels, extensions and the provisioning API", "/tools-settings/extensions", "marketplace plugins whmcs billing monitor openapi rest channel update rollout publisher"},
 		settingsTool{"Add website", "Create a website or application on a subscription", "/sites/new", "wordpress node.js python static html php laravel git"},
 		settingsTool{"Add domain service", "Configure DNS, mail, forwarding or an alias", "/sites/new?type=dns", "domain alias forwarding"},
-		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "postgresql node.js python wordpress toolkit multisite auto updates backups dnssec ssl wildcard tls filtering WAF migrations staging mail valkey git managed php scheduled tasks"},
-		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions hosting plans add-on reseller"},
+		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "customer subscription website domain application laravel postgresql nodejs node.js python wordpress toolkit multisite auto updates backups dnssec ssl wildcard tls filtering WAF migrations staging mail valkey git managed php scheduled tasks"},
+		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions hosting plans add-on reseller customer subscription domain website application limits"},
 		settingsTool{"Resellers", "Manage branding, delegated access and allocations", "/resellers", "providers sender address branding hostname accent reseller notification"},
 		settingsTool{"Valkey cache", "Choose a subscription to manage its cache", "/subscriptions", "redis memory"},
 	)
