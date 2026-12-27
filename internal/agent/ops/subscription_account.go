@@ -617,7 +617,8 @@ func (p *SubscriptionAccountProvisioner) EnsureSubscriptionAccount(ctx context.C
 		if domain.HostingMode == types.PHPHostingModeManaged {
 			path, mode = filepath.Dir(domain.DocumentRoot), 0o711
 		}
-		if err := ensureManagedDirectory(p.homeRoot, path, mode); err != nil {
+		active := domain.HostingMode != types.PHPHostingModeManaged && req.State == "active" && domain.State == "active"
+		if err := ensureWebRoot(p.homeRoot, path, mode, domain.Delivery.Mode, active); err != nil {
 			return types.EnsureSubscriptionAccountResult{}, fmt.Errorf("create document root %q: %w", domain.DocumentRoot, err)
 		}
 	}

@@ -352,3 +352,40 @@ func TestSuspendStaticAccountWithoutPHPUnit(t *testing.T) {
 		t.Fatalf("static-only subscription touched PHP: starts=%d stops=%d", observer.phpStarts, observer.stops)
 	}
 }
+
+func TestStaticWelcomeOnlyOnNewDocumentRoot(t *testing.T) {
+	for _, mode := range []string{"static", "spa"} {
+		t.Run(mode, func(t *testing.T) {
+			p, req, observer, plan := convergenceRuntimeFixture(t)
+			req.Domains[0].Delivery.Mode = mode
+			ensure := func() {
+				t.Helper()
+				if _, err := p.EnsureSubscriptionAccount(context.Background(), req); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ensure()
+			index := filepath.Join(plan.Docroot, "index.html")
+			if data, err := os.ReadFile(index); err != nil || !strings.Contains(string(data), "Website ready") {
+				t.Fatalf("starter page: %q, %v", data, err)
+			}
+			if observer.phpStarts != 0 {
+				t.Fatal("static site started PHP")
+			}
+			if err := os.WriteFile(index, []byte("customer content"), 0640); err != nil {
+				t.Fatal(err)
+			}
+			ensure()
+			if data, err := os.ReadFile(index); err != nil || string(data) != "customer content" {
+				t.Fatalf("replaced index: %q, %v", data, err)
+			}
+			if err := os.Remove(index); err != nil {
+				t.Fatal(err)
+			}
+			ensure()
+			if _, err := os.Lstat(index); !os.IsNotExist(err) {
+				t.Fatalf("recreated deleted index: %v", err)
+			}
+		})
+	}
+}

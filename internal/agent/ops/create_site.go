@@ -1156,7 +1156,11 @@ func (p *SiteProvisioner) createSiteRuntime(ctx context.Context, req types.Creat
 		rel, relErr := filepath.Rel(homeRoot, dir)
 		var mkdirErr error
 		if relErr == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			mkdirErr = ensureManagedDirectory(homeRoot, dir, 0o755)
+			if dir == plan.Docroot {
+				mkdirErr = ensureWebRoot(homeRoot, dir, 0o755, plan.Limits.Delivery.Mode, state == "active")
+			} else {
+				mkdirErr = ensureManagedDirectory(homeRoot, dir, 0o755)
+			}
 		} else {
 			mkdirErr = os.MkdirAll(dir, 0o755)
 		}
