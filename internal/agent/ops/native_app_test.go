@@ -162,3 +162,19 @@ func TestNativePackageVerifiedBeforeActivation(t *testing.T) {
 		t.Fatal("linked module")
 	}
 }
+
+func TestRetireNativeReleaseClearsOnlyItsFailedUnits(t *testing.T) {
+	runner := &accountTestRunner{}
+	state := nativeState{SiteID: 66, Owner: nativeapp.Identity{SubscriptionID: 19}}
+	if err := state.retireUnits(t.Context(), runner, 456, true, true); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"systemctl disable --now nakpanel-native-19-66-456.socket", "systemctl stop nakpanel-native-19-66-456.service", "systemctl reset-failed nakpanel-native-19-66-456.socket nakpanel-native-19-66-456.service"}
+	if strings.Join(runner.calls, "\n") != strings.Join(want, "\n") {
+		t.Fatal(runner.calls)
+	}
+	runner.calls = nil
+	if err := state.retireUnits(t.Context(), runner, 456, false, false); err != nil || len(runner.calls) > 0 {
+		t.Fatal(err, runner.calls)
+	}
+}

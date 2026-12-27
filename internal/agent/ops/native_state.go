@@ -171,6 +171,29 @@ func nativeSystemctl(ctx context.Context, runner CommandRunner, args ...string) 
 	return nil
 }
 
+func (s nativeState) retireUnits(ctx context.Context, runner CommandRunner, id int64, socket, service bool) error {
+	unit := s.unit(id)
+	var retired []string
+	if socket {
+		if err := nativeSystemctl(ctx, runner, "disable", "--now", unit+".socket"); err != nil {
+			return err
+		}
+		retired = append(retired, unit+".socket")
+	}
+	if service {
+		if err := nativeSystemctl(ctx, runner, "stop", unit+".service"); err != nil {
+			return err
+		}
+		retired = append(retired, unit+".service")
+	}
+	// A rejected release can leave failed units visible after daemon-reload.
+	// Clear just this release. Already unloaded units need no further cleanup.
+	if len(retired) > 0 {
+		_ = nativeSystemctl(ctx, runner, append([]string{"reset-failed"}, retired...)...)
+	}
+	return nil
+}
+
 // Enumerate the exact site tree as well as the selected release. A process
 // interruption can leave a candidate on disk before its health check commits.
 func (s nativeState) prune(ctx context.Context, runner CommandRunner, keep nativeState) error {
@@ -196,18 +219,15 @@ func (s nativeState) prune(ctx context.Context, runner CommandRunner, keep nativ
 		unit := s.unit(id)
 		socket := filepath.Join(nativeUnits, unit+".socket")
 		service := filepath.Join(nativeUnits, unit+".service")
-		if _, err = os.Lstat(socket); err == nil {
-			if err = nativeSystemctl(ctx, runner, "disable", "--now", unit+".socket"); err != nil {
-				return err
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
+		_, socketErr := os.Lstat(socket)
+		_, serviceErr := os.Lstat(service)
+		if socketErr != nil && !errors.Is(socketErr, os.ErrNotExist) {
+			return socketErr
 		}
-		if _, err = os.Lstat(service); err == nil {
-			if err = nativeSystemctl(ctx, runner, "stop", unit+".service"); err != nil {
-				return err
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
+		if serviceErr != nil && !errors.Is(serviceErr, os.ErrNotExist) {
+			return serviceErr
+		}
+		if err = s.retireUnits(ctx, runner, id, socketErr == nil, serviceErr == nil); err != nil {
 			return err
 		}
 		for _, path := range []string{socket, service} {
