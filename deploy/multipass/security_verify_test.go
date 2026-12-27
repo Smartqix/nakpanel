@@ -60,6 +60,46 @@ func TestSecurityDatabaseDenialsUseValidEnhancedFormsAndNoIntentProof(t *testing
 	}
 }
 
+func TestDatabaseLimitVerifierChecksResponseAndIntent(t *testing.T) {
+	data, err := os.ReadFile("security-verify.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, part, ok := strings.Cut(string(data), `-d "db_user=dbuover${STAMP}")"`)
+	if !ok {
+		t.Fatal("missing over-limit database request")
+	}
+	check, _, ok := strings.Cut(part, `db "UPDATE subscription_entitlements`)
+	if !ok {
+		t.Fatal("missing entitlement reset")
+	}
+	const denial = `{"error":"This plan allows 1 database and it is already in use. Remove it, or move to a larger plan.","field":"","ok":false}`
+	for _, tt := range []struct {
+		status, body, rows string
+		want               bool
+	}{
+		{"400", denial, "0", true},
+		{"400", denial, "1", false},
+		{"202", denial, "0", false},
+		{"400", `{"ok":false,"error":"Invalid database name."}`, "0", false},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "out"), []byte(tt.body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		const setup = `set -eu
+tmpdir=$1 code=$2 rows=$3 STAMP=123
+db(){ echo "$rows"; }
+ok(){ exit 0; }
+fail(){ exit 1; }
+`
+		err := exec.Command("bash", "-c", setup+check, "quota", dir, tt.status, tt.rows).Run()
+		if (err == nil) != tt.want {
+			t.Errorf("status %s, body %s, rows %s: %v", tt.status, tt.body, tt.rows, err)
+		}
+	}
+}
+
 func TestSecurityCIKeepsHostGoCachesPrivate(t *testing.T) {
 	data, err := os.ReadFile("../../.github/workflows/ci.yml")
 	if err != nil {

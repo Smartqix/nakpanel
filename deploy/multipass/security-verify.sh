@@ -364,7 +364,13 @@ db "UPDATE subscription_entitlements SET hosting_policy=jsonb_set(hosting_policy
 # is refused. A already has one database, so the next create trips the gate.
 db "UPDATE subscription_entitlements SET max_databases=1, overuse_policy='block' WHERE subscription_id=${A_SUB}" >/dev/null
 code="$(admin_post databases -d "subscription_id=${A_SUB}" -d "site_id=${A_SITE}" -d "db_name=over${STAMP}" -d "db_user=dbuover${STAMP}")"
-if [[ "${code}" == 400 ]] && grep -qiE 'quota exceeded|exceeded|limits' "${tmpdir}/out" && [[ "$(db "SELECT count(*) FROM databases WHERE db_name='over${STAMP}'")" == 0 ]]; then ok "UI database over plan limit is rejected with no intent"; else fail "UI accepted a DB past the limit: HTTP ${code} $(cat "${tmpdir}/out")"; fi
+if [[ "${code}" == 400 ]] &&
+   grep -Fq 'This plan allows 1 database and it is already in use.' "${tmpdir}/out" &&
+   [[ "$(db "SELECT count(*) FROM databases WHERE db_name='over${STAMP}'")" == 0 ]]; then
+  ok "UI database over plan limit is rejected with no intent"
+else
+  fail "Expected the one-database plan denial and no database intent, got HTTP ${code} $(cat "${tmpdir}/out")"
+fi
 db "UPDATE subscription_entitlements SET max_databases=3 WHERE subscription_id=${A_SUB}" >/dev/null
 
 # Suspended subscription: provisioning is denied while suspended.
