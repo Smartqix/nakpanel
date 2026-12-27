@@ -74,3 +74,50 @@ func TestPlanFiltersOfferOnlyRealStates(t *testing.T) {
 		t.Error("status choices do not match the states these plans have")
 	}
 }
+
+func TestWarningsLeadToAllActionsInSupportScope(t *testing.T) {
+	data, _ := domainDesignFixture()
+	data.Sites = nil
+	data.Subscriptions[0].MaxBackups, data.Subscriptions[0].BackupsUsed = 5, 4
+	view := WorkspaceView{SupportCustomerID: 88}
+	for i := 1; i <= attentionDisplayLimit; i++ {
+		view.Operations.Issues = append(view.Operations.Issues, operations.Issue{ID: int64(i), State: "open", Severity: "warning", Title: "Monitored"})
+	}
+	side := renderDrawerComponent(t, routedSidebar(auth.SessionUser{Role: auth.RoleClient}, data, WorkspaceView{SelectedSubscription: 20}))
+	if !strings.Contains(side, `href="/dashboard?subscription_id=20#home-attention"`) {
+		t.Error("warning lost its subscription context")
+	}
+	body := renderDrawerComponent(t, homeAttentionPanel(data, view))
+	for _, want := range []string{`id="home-attention"`, `<summary`, `/support/customers/88/subscriptions/20?tab=resources`, `Review limits`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q from warning list", want)
+		}
+	}
+}
+
+func TestHomeShowsNewestSitesWithParentOutsideList(t *testing.T) {
+	data, actions := domainDesignFixture()
+	for id := int64(2); id < 7; id++ {
+		data.Sites = append(data.Sites, dashboard.Site{ID: id, Domain: "alpha" + formatJobID(id) + ".test"})
+	}
+	body := renderDrawerComponent(t, routedHome(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, WorkspaceView{Route: "dashboard"}))
+	_, rows, found := strings.Cut(body, `class="np-object-row np-site-row"`)
+	newest, previous := strings.Index(rows, `href="/sites/7"`), strings.Index(rows, `href="/sites/6"`)
+	if !found || !strings.Contains(rows, "Subdomain of example.test") || newest < 0 || newest > previous || strings.Count(body, `class="np-object-row np-site-row"`) != 6 {
+		t.Error("expected six newest websites, newest first with parent context")
+	}
+}
+
+func TestAttentionMatchesSelectedSubscriptionAndCountsUnloadedIssues(t *testing.T) {
+	data, _ := domainDesignFixture()
+	data.Subscriptions[0].MaxBackups, data.Subscriptions[0].BackupsUsed = 5, 4
+	view := WorkspaceView{SelectedSubscription: 21}
+	view.Operations.Counts.OpenIssues = 3
+	view.Operations.Issues = []operations.Issue{{ID: 3, State: "open", Severity: "warning"}}
+	if got := cockpitNeedsAttention(data, view); len(got) != 1 || got[0].Kind != "issue" {
+		t.Fatalf("other subscription appeared in warnings: %v", got)
+	}
+	if got := sidebarAttention(auth.SessionUser{Role: auth.RoleClient}, data, view); got.Total() != 3 {
+		t.Errorf("filtered issue list changed sidebar count: %v", got)
+	}
+}

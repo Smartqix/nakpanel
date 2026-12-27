@@ -3006,7 +3006,7 @@ func capacityTitle(item CapacityItem) string {
 }
 
 // attentionDisplayLimit keeps Home scannable. The heading still counts
-// everything, and the panel says how many rows it left out.
+// everything, and the remaining rows can be expanded in place.
 const attentionDisplayLimit = 6
 
 // cockpitNeedsAttention lists every open problem in scope, most urgent first.
@@ -3041,7 +3041,7 @@ func cockpitNeedsAttention(data dashboard.Data, view WorkspaceView) []cockpitAtt
 			Tone:     operationsIssueTone(issue.Severity),
 		})
 	}
-	for _, site := range sitesInDomainOrder(sitesForCustomer(data.Sites, view.SupportCustomerID)) {
+	for _, site := range sitesInDomainOrder(sitesForSubscription(sitesForCustomer(data.Sites, view.SupportCustomerID), view.SelectedSubscription)) {
 		health := siteHealthOf(site)
 		for _, issue := range health.Issues {
 			// A monitored certificate issue and the certificate state stored on
@@ -3060,13 +3060,21 @@ func cockpitNeedsAttention(data dashboard.Data, view WorkspaceView) []cockpitAtt
 			})
 		}
 	}
-	for _, p := range capacityPressure(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID), data) {
+	subscriptions := subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID)
+	if view.SelectedSubscription > 0 {
+		selected, ok := subscriptionByID(subscriptions, view.SelectedSubscription)
+		subscriptions = nil
+		if ok {
+			subscriptions = []types.SubscriptionSummary{selected}
+		}
+	}
+	for _, p := range capacityPressure(subscriptions, data) {
 		items = append(items, cockpitAttentionItem{
 			Kind:        "capacity",
 			Title:       capacityTitle(p),
 			Detail:      p.Row.Used + " of " + p.Row.Limit + " on the " + displayFallback(p.PlanName, "custom") + " plan",
 			ActionLabel: "Review limits",
-			ActionURL:   subscriptionPath(view, p.SubscriptionID),
+			ActionURL:   string(subscriptionTabPath(view, p.SubscriptionID, "resources")),
 			Severity:    displayFallback(p.Severity.Label(), "Warning"),
 			Tone:        p.Severity.Class(),
 		})
@@ -3113,9 +3121,9 @@ func sidebarAttention(user auth.SessionUser, data dashboard.Data, view Workspace
 			a.Warning++
 		}
 	}
-	// Pages that do not load the issue list still know how many are open.
-	if issues == 0 {
-		a.Warning += view.Operations.Counts.OpenIssues
+	// A filtered or paged list may only contain some of the open issues.
+	if missing := view.Operations.Counts.OpenIssues - issues; missing > 0 {
+		a.Warning += missing
 	}
 	return a
 }

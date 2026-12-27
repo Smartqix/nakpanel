@@ -669,7 +669,7 @@ test('persistent shell syncs sidebar and topbar in-place on same scope and swaps
   ok: true, status: 200, url: 'https://panel.test/sites', redirected: false,
   headers: {get: n => n === 'Content-Type' ? 'text/html' : null},
   text: async () => `<template data-np-shell="meta" data-title="Websites" data-body-class="np-app" data-route="sites"></template>` +
-   `<template data-np-shell="sidebar"><aside class="np-routed-side"><span class="np-brand-mark">n<span class="np-brand-health-dot np-side-health-pend"></span></span><a href="/activity" class="np-side-health np-side-health-pend" title="3 warning" aria-label="3 warning"><span class="np-side-health-text">3 warnings</span></a><a class="np-routed-nav-item" href="/dashboard" data-np-tooltip="Home">Home</a><a class="np-routed-nav-item is-active" href="/sites" data-np-tooltip="Websites" aria-current="page">Websites</a><a class="np-routed-nav-item" href="/activity" data-np-tooltip="Activity (3)">Activity<span class="np-nav-badge">3</span></a><a class="np-side-security is-active" href="/account/2fa" aria-current="page">2FA</a></aside></template>` +
+   `<template data-np-shell="sidebar"><aside class="np-routed-side"><span class="np-brand-mark">n<span class="np-brand-health-dot np-side-health-pend"></span></span><a href="/dashboard#home-attention" class="np-side-health np-side-health-pend" title="3 warning" aria-label="3 warning"><span class="np-side-health-text">3 warnings</span></a><a class="np-routed-nav-item" href="/dashboard" data-np-tooltip="Home">Home</a><a class="np-routed-nav-item is-active" href="/sites" data-np-tooltip="Websites" aria-current="page">Websites</a><a class="np-routed-nav-item" href="/activity" data-np-tooltip="Activity (3)">Activity<span class="np-nav-badge">3</span></a><a class="np-side-security is-active" href="/account/2fa" aria-current="page">2FA</a></aside></template>` +
    `<template data-np-shell="topbar">${topHTML('Websites', '15', '2')}</template>` +
    `<template data-np-shell="support"></template>` +
    `<template data-np-shell="customer-dialog"><dialog id="customer-dialog"><form id="fresh"></form></dialog></template>` +
@@ -689,6 +689,7 @@ test('persistent shell syncs sidebar and topbar in-place on same scope and swaps
  assert.equal(navLinks[2].querySelector('.np-nav-badge').textContent, '3');
  assert.equal(navLinks[2].getAttribute('data-np-tooltip'), 'Activity (3)');
  assert.equal(initialSide.querySelector('.np-side-health').classList.contains('np-side-health-pend'), true);
+ assert.equal(initialSide.querySelector('.np-side-health').getAttribute('href'), '/dashboard#home-attention');
  assert.equal(initialSide.querySelector('.np-side-health-text').textContent, '3 warnings');
  assert.equal(initialSide.querySelector('.np-brand-health-dot').classList.contains('np-side-health-pend'), true);
  assert.equal(initialSide.querySelector('.np-side-security').classList.contains('is-active'), true);

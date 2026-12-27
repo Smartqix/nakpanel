@@ -49,7 +49,7 @@ templ routedHome(user auth.SessionUser, data dashboard.Data, actions DashboardAc
 		</section>
 		<section class="np-panel">
 			<div class="np-panel-title"><h2>{ homeWebsitesTitle(provider) }</h2><a href={ templ.SafeURL(workspacePath(view, "/sites")) }>All websites</a></div>
-			@siteRows(recentSites(sitesForCustomer(data.Sites, view.SupportCustomerID)), actions, view)
+			@siteRows(sitesForCustomer(data.Sites, view.SupportCustomerID), actions, view)
 		</section>
 	</div>
 	<nav class="np-home-counts" aria-label="Totals">
@@ -96,8 +96,8 @@ templ setupChecklist(steps []setupStep, open bool) {
 
 templ homeAttentionPanel(data dashboard.Data, view WorkspaceView) {
 	{{ items := cockpitNeedsAttention(data, view) }}
-	{{ shown, hidden := homeAttention(items) }}
-	<section class="np-panel np-cockpit-attention" aria-labelledby="home-attention-title">
+	{{ visible := min(len(items), attentionDisplayLimit) }}
+	<section id="home-attention" tabindex="-1" class="np-panel np-cockpit-attention" aria-labelledby="home-attention-title">
 		<div class="np-panel-title">
 			<h2 id="home-attention-title">
 				Needs attention
@@ -105,7 +105,7 @@ templ homeAttentionPanel(data dashboard.Data, view WorkspaceView) {
 					<span class="np-nav-badge">{ formatPlanLimit(len(items)) }</span>
 				}
 			</h2>
-			<a href={ templ.SafeURL(operationsPath(view, "issues")) }>All issues</a>
+			<a href={ templ.SafeURL(operationsPath(view, "issues")) }>Monitored issues</a>
 		</div>
 		if view.OperationsError != "" {
 			<p role="status">Some checks could not be read, so this list may be incomplete. Reload the page to try again.</p>
@@ -114,35 +114,42 @@ templ homeAttentionPanel(data dashboard.Data, view WorkspaceView) {
 			<p>{ "Nothing needs you right now. Last checked " }<time datetime={ view.Operations.CheckedAt.UTC().Format(time.RFC3339) } title={ formatTime(view.Operations.CheckedAt) }>{ formatRelativeLabel(view.Operations.CheckedAt) }</time>.</p>
 		}
 		if len(items) > 0 {
-			<div class="np-cockpit-attention-list">
-				for _, item := range shown {
-					<article class="np-cockpit-attention-row">
-						<div>
-							if item.Kind == "issue" {
-								<button type="button" class="np-op-title" data-np-op-detail="issues" data-np-op-id={ item.ID }>{ item.Title }</button>
-							} else {
-								<strong>{ item.Title }</strong>
-							}
-							if item.Detail != "" {
-								<small>{ item.Detail }</small>
-							}
-						</div>
-						<div class="np-cockpit-attention-meta">
-							@tonePill(item.Severity, item.Tone)
-							if item.Kind == "issue" {
-								<button type="button" class="np-btn np-btn-secondary" data-np-op-detail="issues" data-np-op-id={ item.ID }>Review</button>
-							} else if item.ActionURL != "" {
-								<a class="np-btn np-btn-secondary" href={ templ.SafeURL(item.ActionURL) }>{ item.ActionLabel }</a>
-							}
-						</div>
-					</article>
-				}
-			</div>
-			if hidden > 0 {
-				<p class="np-cockpit-attention-more">{ pluralCount(hidden, "more problem") } not shown. Open <a href={ templ.SafeURL(workspacePath(view, "/sites?health=attention")) }>Websites</a> or <a href={ templ.SafeURL(operationsPath(view, "issues")) }>Activity</a> to see them all.</p>
+			@attentionRows(items[:visible])
+			if visible < len(items) {
+				<details class="np-cockpit-attention-more">
+					<summary>{ pluralCount(len(items)-visible, "more problem") }</summary>
+					@attentionRows(items[visible:])
+				</details>
 			}
 		}
 	</section>
+}
+
+templ attentionRows(items []cockpitAttentionItem) {
+	<div class="np-cockpit-attention-list">
+		for _, item := range items {
+			<article class="np-cockpit-attention-row">
+				<div>
+					if item.Kind == "issue" {
+						<button type="button" class="np-op-title" data-np-op-detail="issues" data-np-op-id={ item.ID }>{ item.Title }</button>
+					} else {
+						<strong>{ item.Title }</strong>
+					}
+					if item.Detail != "" {
+						<small>{ item.Detail }</small>
+					}
+				</div>
+				<div class="np-cockpit-attention-meta">
+					@tonePill(item.Severity, item.Tone)
+					if item.Kind == "issue" {
+						<button type="button" class="np-btn np-btn-secondary" data-np-op-detail="issues" data-np-op-id={ item.ID }>Review</button>
+					} else if item.ActionURL != "" {
+						<a class="np-btn np-btn-secondary" href={ templ.SafeURL(item.ActionURL) }>{ item.ActionLabel }</a>
+					}
+				</div>
+			</article>
+		}
+	</div>
 }
 
 // customerCapacity shows each plan's real limits, in the order people run out.
@@ -157,7 +164,7 @@ templ customerCapacity(data dashboard.Data, view WorkspaceView) {
 		<section class="np-panel np-home-usage" aria-label={ "Usage for " + subscription.SubscriptionName }>
 			<div class="np-panel-title">
 				<h2>{ subscription.SubscriptionName }<span class="np-muted">{ subscription.PlanName }</span></h2>
-				<a href={ templ.SafeURL(subscriptionPath(view, subscription.ID)) }>All limits</a>
+				<a href={ subscriptionTabPath(view, subscription.ID, "resources") }>All limits</a>
 			</div>
 			<div class="np-home-usage-rows">
 				for _, row := range subscriptionHeadlineLimits(subscription, data) {
@@ -226,7 +233,7 @@ templ siteRows(sites []dashboard.Site, actions DashboardActions, view WorkspaceV
 		@emptyState("globe", "No websites yet", "Websites appear here with links to their files, databases, mail and DNS.")
 	} else {
 		<div class="np-object-list">
-			for _, item := range sitesInDomainOrder(sites) {
+			for _, item := range recentSites(sites) {
 				<div class="np-object-row np-site-row">
 					<div>
 						<a href={ templ.SafeURL(workspacePath(view, "/sites/"+formatJobID(item.ID))) }><strong>{ item.Domain }</strong></a>

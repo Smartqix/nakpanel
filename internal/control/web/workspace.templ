@@ -168,7 +168,7 @@ if user.PanelBrand!="" && user.Role!=auth.RoleAdmin {
 		} else {
 			<div class="np-side-scope">
 				<span class="np-side-scope-pill">{ roleScopeLabel(user.Role) }</span>
-				<a href={ templ.SafeURL(workspacePath(view, "/activity")) } class={ "np-side-health " + attentionHealthClass(sideHealth) } title={ attentionHealthLabel(sideHealth) } aria-label={ attentionHealthLabel(sideHealth) }>
+				<a href={ templ.SafeURL(attentionPath(sideHealth, view)) } class={ "np-side-health " + attentionHealthClass(sideHealth) } title={ attentionHealthLabel(sideHealth) } aria-label={ attentionHealthLabel(sideHealth) }>
 					<span class="np-side-health-dot" aria-hidden="true"></span>
 					<span class="np-side-health-text">{ attentionHealthShortLabel(sideHealth) }</span>
 				</a>

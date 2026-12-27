@@ -685,7 +685,7 @@
   // the content above such a section arrives later and would push it away.
   function followSectionLink(section) {
     var hash = window.location.hash;
-    if (!/^#(firewall|ssh|malware|filter|incremental|postgresql|nodejs|python|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter))$/.test(hash)) return;
+    if (!/^#(home-attention|firewall|ssh|malware|filter|incremental|postgresql|nodejs|python|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter))$/.test(hash)) return;
     var target = section.querySelector(hash);
     if (target) window.requestAnimationFrame(function () {
       if (target.isConnected && window.location.hash === hash && !target.closest("[hidden]")) {

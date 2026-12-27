@@ -5596,7 +5596,7 @@
   }
 
   .np-cockpit-attention > .np-cockpit-attention-more { border-top: 1px solid var(--np-border-soft); }
-  .np-cockpit-attention-more a { color: var(--np-primary-ink); font-weight: 600; }
+  .np-cockpit-attention-more > summary { color: var(--np-primary-ink); cursor: pointer; font-weight: 600; padding: 14px 16px; }
 
   .np-cockpit-attention-list {
     display: grid;

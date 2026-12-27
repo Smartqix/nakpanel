@@ -466,6 +466,8 @@
     var liveHealth = existingSide.querySelector ? existingSide.querySelector('.np-side-health') : null;
     var nextHealth = nextSide.querySelector ? nextSide.querySelector('.np-side-health') : null;
     if (liveHealth && nextHealth) {
+      var nextHealthHref = nextHealth.getAttribute('href');
+      if (nextHealthHref !== null) liveHealth.setAttribute('href', nextHealthHref);
       var nextHealthCls = getAttr(nextHealth, 'class');
       if (nextHealthCls !== null) liveHealth.setAttribute('class', nextHealthCls);
       var nextHealthTitle = getAttr(nextHealth, 'title');

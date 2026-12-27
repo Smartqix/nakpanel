@@ -127,12 +127,12 @@ func homeIntro(user auth.SessionUser, view WorkspaceView) string {
 	}
 }
 
-// homeAttention limits the list to what fits; Activity has the rest.
-func homeAttention(items []cockpitAttentionItem) (shown []cockpitAttentionItem, hidden int) {
-	if len(items) <= attentionDisplayLimit {
-		return items, 0
+// The dashboard includes website and plan warnings that Activity does not track.
+func attentionPath(a Attention, view WorkspaceView) string {
+	if a.Total() > 0 {
+		return withSubscription(workspacePath(view, "/dashboard"), view.SelectedSubscription) + "#home-attention"
 	}
-	return items[:attentionDisplayLimit], len(items) - attentionDisplayLimit
+	return operationsPath(view, "issues")
 }
 
 // homeTasks is work that is running now or ended badly. Finished work belongs in

@@ -212,6 +212,19 @@ func TestQuickTasksKeepOlderActiveWorkAheadOfRoutineCompletions(t *testing.T) {
 	if len(p.Tasks) != 2 || p.Tasks[0].ID != activeID || p.Tasks[1].ID != failedID || p.Counts.ActiveTasks != 1 {
 		t.Fatalf("routine jobs dominated quick view: %#v", p)
 	}
+	// The work in progress must remain visible even after the target disappears.
+	if _, err = db.Exec(`DELETE FROM sites WHERE id=51`); err != nil {
+		t.Fatal(err)
+	}
+	quick, err := s.Page(ctx, admin, "tasks", operations.Filter{Limit: 8, ActiveFirst: true})
+	if err != nil || len(quick.Tasks) != 1 || quick.Tasks[0].ID != activeID {
+		t.Fatalf("after removal got %d quick tasks, want active work only: %v", len(quick.Tasks), err)
+	}
+	history, err := s.Page(ctx, admin, "tasks", operations.Filter{Status: "finished"})
+	if err != nil || len(history.Tasks) != 11 || history.Tasks[10].ID != failedID {
+		t.Fatalf("removed failure missing from Activity: %v", err)
+	}
+
 }
 
 func TestScopeSearchAndUnreadCounts(t *testing.T) {

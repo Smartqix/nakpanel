@@ -29,7 +29,7 @@ templ operationsCenter(user auth.SessionUser, view WorkspaceView) {
    if view.OperationsError!="" {
  { view.OperationsError }
  } else {
- Last checked
+ { "Last checked " }
  @timeAgo(view.Operations.CheckedAt)
  }
   </p>
@@ -109,7 +109,7 @@ if i.Cause!=nil {
 </article>
 }
   if len(page.Issues)==0 {
-@emptyState("shield-check", "No issues match this view.", "Checked services and hosting resources currently have no open issues.")
+@emptyState("shield-check", "No issues match this view.", "Try changing your filters. Website and plan warnings also appear on Home.")
 }
  }
 }
