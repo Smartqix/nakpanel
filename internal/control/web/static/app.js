@@ -681,12 +681,12 @@
 
   // --- page start -------------------------------------------------------------
 
-  // Tools & Settings and the plan editor link to sections by address. Some of
+  // The sidebar, Tools & Settings and the plan editor link to sections by address. Some of
   // the content above such a section arrives later and would push it away.
   function followSectionLink(section) {
     var hash = window.location.hash;
-    if (!/^#(home-attention|firewall|ssh|malware|filter|incremental|postgresql|nodejs|python|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter))$/.test(hash)) return;
-    var target = section.querySelector(hash);
+    if (!/^#(home-attention|rotation|firewall|ssh|malware|filter|incremental|postgresql|nodejs|python|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter))$/.test(hash)) return;
+    var target = section.matches && section.matches(hash) ? section : section.querySelector(hash);
     if (target) window.requestAnimationFrame(function () {
       if (target.isConnected && window.location.hash === hash && !target.closest("[hidden]")) {
         if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
@@ -694,7 +694,7 @@
         target.scrollIntoView({block:"start"});
         // Archive history and security tables expand above these links.
         // Follow the initial layout changes only while the link owns focus.
-        if (!window.ResizeObserver || !/^#(incremental|malware|firewall|ssh)$/.test(hash)) return;
+        if (!window.ResizeObserver || !/^#(rotation|incremental|malware|firewall|ssh)$/.test(hash)) return;
         var signal = lifetime(section);
         var stopped = false;
         var events = ["wheel", "touchstart", "pointerdown", "keydown"];
@@ -738,7 +738,7 @@
     mountEach("[data-np-unlimited]", root, updateUnlimited);
     initializeDirtyForms(root);
     initializeTabs(root);
-    mountEach(".np-settings-focus, .np-plan-editor", root, followSectionLink);
+    mountEach("#home-attention, .np-settings-focus, .np-plan-editor", root, followSectionLink);
   }
 
   ui.confirm = askConfirmation;

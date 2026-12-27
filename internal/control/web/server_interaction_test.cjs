@@ -230,8 +230,8 @@ test('update review lists every checked eligible package including filtered rows
   assert.doesNotMatch(review.textContent, /security-lib/);
 });
 
-test('settings and plan section links focus the requested group after navigation', () => {
-  for (const hash of ['', '#firewall', '#ssh', '#malware', '#postgresql', '#incremental', '#filter', '#plan-security', '#plan-applications', '#plan-filter']) {
+test('dashboard, settings and plan section links focus the requested group after navigation', () => {
+  for (const hash of ['', '#home-attention', '#rotation', '#firewall', '#ssh', '#malware', '#postgresql', '#incremental', '#filter', '#plan-security', '#plan-applications', '#plan-filter']) {
     const calls = [];
     const target = {
       isConnected:true, closest:()=>null, hasAttribute:()=>false, setAttribute:(k,v)=>calls.push([k,v]),
@@ -246,8 +246,23 @@ test('settings and plan section links focus the requested group after navigation
   }
 });
 
+test('a newly mounted dashboard can focus the warning panel itself', () => {
+  const calls = [];
+  const target = {
+    matches:selector=>selector==='#home-attention', querySelector:()=>null,
+    isConnected:true, closest:()=>null, hasAttribute:()=>true,
+    focus:()=>calls.push('focus'), scrollIntoView:()=>calls.push('scroll')
+  };
+  const context = vm.createContext({target,
+    window:{location:{hash:'#home-attention'}, requestAnimationFrame:cb=>cb()}
+  });
+  assert.match(code('mount'), /mountEach\("[^"]*#home-attention[^"]*", root, followSectionLink\)/);
+  vm.runInContext(code('followSectionLink')+'followSectionLink(target);',context);
+  assert.deepEqual(calls,['focus','scroll']);
+});
+
 test('late archive and jail rows keep the requested section visible until the user moves on', () => {
-  for (const hash of ['#incremental', '#malware', '#ssh', '#firewall']) {
+  for (const hash of ['#rotation', '#incremental', '#malware', '#ssh', '#firewall']) {
     let resized, stopped = false, scrolls = 0, expired;
     const page = new AbortController();
     const win = new EventTarget();
@@ -264,7 +279,7 @@ test('late archive and jail rows keep the requested section visible until the us
     vm.runInContext(code('followSectionLink')+'followSectionLink(section);',context);
     resized();
     assert.equal(scrolls, 2);
-    if(hash==='#incremental') win.dispatchEvent(new Event('wheel'));
+    if(hash==='#rotation'||hash==='#incremental') win.dispatchEvent(new Event('wheel'));
     if(hash==='#malware') page.abort();
     if(hash==='#ssh') expired();
     if(hash==='#firewall') { context.document.activeElement = null; resized(); }
