@@ -14,6 +14,21 @@ assert.equal(base.hostname, '127.0.0.1');
    page.on('pageerror', e => errors.push(e.message));
    await page.addInitScript(t=>localStorage.setItem('np-theme', t),theme);
    const go = path => page.goto(new URL(path,base).href);
+   await go('/customers/88');
+   const usage = page.locator('.np-detail-grid .np-usage-list a');
+   await usage.waitFor();
+   await page.evaluate(()=>document.fonts.ready);
+   for (const size of [800, 1024, width]) {
+    await page.setViewportSize({width:size,height:900});
+    assert.ok(await usage.evaluate(link=>{
+     const [name, count, meter] = link.children;
+     const bounds = link.closest('.np-panel').getBoundingClientRect();
+     const boxes = [name, count, meter].map(el=>el.getBoundingClientRect());
+     return boxes.every((box,i)=>box.width>0 && box.left>=bounds.left && box.right<=bounds.right &&
+       link.children[i].scrollWidth<=link.children[i].clientWidth+1 &&
+       boxes.slice(i+1).every(other=>box.right<=other.left || box.bottom<=other.top));
+    }), 'subscription name, domain count and meter must fit at '+size);
+   }
    await go('/tools-settings/components');
    await page.locator('#unit-time_sync').getByText('Chrony',{exact:true}).waitFor();
    // Reproduce an installed build even when the preview was compiled as dev.

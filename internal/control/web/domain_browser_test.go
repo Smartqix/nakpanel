@@ -174,6 +174,13 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			actor.Role = auth.RoleReseller
 		}
 		pageData, pageActions := data, actions
+		if r.URL.Path == "/customers/88" {
+			view.Route, view.DetailID = "customer-detail", 88
+			pageData.Customers = []types.Customer{{ID: 88, DisplayName: "Example customer", Email: "owner@example.test", Status: "active"}}
+			pageData.Subscriptions = append([]types.SubscriptionSummary(nil), data.Subscriptions...)
+			pageData.Subscriptions[0].SubscriptionName = "Customer Services"
+			pageData.Subscriptions[0].PlanName = "Business hosting"
+		}
 		if r.URL.Path == "/backups/1/files" {
 			view.Route, view.DetailID = "backup-files", 20
 			view.BackupFiles = &BackupFilesView{ID: 1, Domain: "example.test", Query: r.URL.Query().Get("q"), Version: strings.Repeat("a", 64), CreatedAt: time.Date(2026, 12, 19, 2, 0, 0, 0, time.UTC), DownloadLimit: 16 << 20, RestoreLimit: 16 << 20}
