@@ -15,7 +15,7 @@ func TestGitSettingsPreserveScopeAndHideNewHostedMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`action="/sites/58/git"`, `name="subscription_id" value="39"`, `value="csrf-test"`, `name="deployment_mode"`, `value="disabled"`, `name="trust_host"`, `data-git-prepare`, `data-git-prepared-key`, `name="connect" value="yes"`, `Add Repository`, `public_html`} {
+	for _, want := range []string{`action="/sites/58/git"`, `name="subscription_id" value="39"`, `value="csrf-test"`, `name="deployment_mode"`, `value="disabled"`, `name="trust_host"`, `data-git-prepare`, `data-git-prepared-key`, `name="connect" value="yes"`, `Add repository`, `public_html`} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q", want)
 		}
@@ -34,10 +34,10 @@ func TestGitCreationUsesSharedDialogFooter(t *testing.T) {
 	if !strings.Contains(html, `np-dialog-actions`) {
 		t.Fatal("Git creation must use the shared dialog action footer")
 	}
-	if strings.Index(html, `>Cancel</button>`) > strings.LastIndex(html, `Add Repository`) {
+	if strings.Index(html, `>Cancel</button>`) > strings.LastIndex(html, `Add repository`) {
 		t.Fatal("Cancel must precede the primary action")
 	}
-	if !strings.Contains(html, `icons.svg#chevron-right`) {
+	if !strings.Contains(html, iconRef("chevron-right")) {
 		t.Fatal("Git disclosures must use a bundled icon")
 	}
 }

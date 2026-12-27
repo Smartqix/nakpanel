@@ -2,6 +2,7 @@ package quota
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -66,13 +67,14 @@ func TestEnsureSubscriptionNotTerminatingTxRejectsPurgeState(t *testing.T) {
 	mock.ExpectExec(`SELECT pg_advisory_xact_lock`).
 		WithArgs(int64(83)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	expectSubscriptionNotDeleting(mock, 83)
 	mock.ExpectQuery(`SELECT provisioning_state`).
 		WithArgs(int64(83)).
 		WillReturnRows(sqlmock.NewRows([]string{"provisioning_state"}).AddRow("terminating"))
 	mock.ExpectRollback()
 
 	err = ensureSubscriptionNotTerminatingTx(context.Background(), tx, 83)
-	if err == nil || err.Error() != "billing account teardown has started" {
+	if !errors.Is(err, ErrSubscriptionTerminating) {
 		t.Fatalf("ensureSubscriptionNotTerminatingTx error = %v", err)
 	}
 	_ = tx.Rollback()

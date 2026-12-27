@@ -1,40 +1,78 @@
 package web
 
-templ LoginPage(passkeyToken string) {
+// SignInView is what the sign-in page needs to explain itself.
+type SignInView struct {
+	PasskeyToken string
+	// Email is kept after a failed attempt so only the password is retyped.
+	Email string
+	Error string
+}
+
+func signInTitle(view SignInView) string {
+	if view.Error != "" {
+		return "Error: Sign in · nakpanel"
+	}
+	return "Sign in · nakpanel"
+}
+
+templ signInAssets() {
+	<link rel="icon" type="image/svg+xml" href={ AssetURL("favicon.svg") }/>
+	<link rel="preload" as="font" type="font/woff2" href={ AssetURL("fonts/inter-latin.woff2") } crossorigin/>
+	<link rel="stylesheet" href={ AssetURL("signin.css") }/>
+}
+
+templ LoginPage(view SignInView) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="color-scheme" content="light dark"/>
-			<script src="/assets/shell-init.js"></script>
-			<title>nakpanel login</title>
-			<link rel="stylesheet" href="/assets/app.css"/>
+			<script src={ AssetURL("shell-init.js") }></script>
+			<title>{ signInTitle(view) }</title>
+			@signInAssets()
 		</head>
-		<body class="np-app np-auth antialiased">
+		<body class="np-auth">
 			<main class="np-login">
 				<section class="np-login-panel" aria-labelledby="login-title">
 					<div class="np-brand">
 						<span class="np-brand-mark" aria-hidden="true">n</span>
 						<span>nakpanel</span>
 					</div>
-					<h1 id="login-title">nakpanel login</h1>
-					<form class="np-form np-login-form" method="post" action="/login">
-						<label>Email <input type="email" name="email" autocomplete="username" required/></label>
-						<label>Password <input type="password" name="password" autocomplete="current-password" required/></label>
-						<button type="submit">Sign in</button>
+					<h1 id="login-title">Sign in</h1>
+					<p class="np-login-server">{ panelHostname(ctx) }</p>
+					if view.Error != "" {
+						<p class="np-notice np-notice-fail" id="login-error" role="alert">{ view.Error }</p>
+					}
+					<form class="np-login-form" method="post" action="/login">
+						<label>Email <input type="email" name="email" value={ view.Email } autocomplete="username" required/></label>
+						<label>Password
+							<span class="np-password-reveal">
+								<input type="password" name="password" autocomplete="current-password" required
+									if view.Error != "" {
+										aria-describedby="login-error"
+										autofocus
+									}
+								/>
+								<button type="button" class="np-password-toggle" data-np-password-toggle aria-pressed="false" hidden>Show</button>
+							</span>
+						</label>
+						<button class="np-btn np-btn-primary" type="submit">Sign in</button>
 					</form>
-					if passkeyToken != "" {
-						<div class="np-login-form" data-np-passkey={ passkeyToken }>
-							<button type="button" class="np-secondary-button">Sign in with a passkey</button>
+					if view.PasskeyToken != "" {
+						<div class="np-login-form" data-np-passkey={ view.PasskeyToken }>
+							<button type="button" class="np-btn np-btn-secondary">Sign in with a passkey</button>
 							<p role="status" class="np-notice" hidden></p>
 						</div>
-						<script defer src="/assets/passkeys.js"></script>
+						<script defer src={ AssetURL("passkeys.js") }></script>
 					}
+					<details class="np-login-help">
+						<summary>Forgot your password?</summary>
+						<p>Ask the person or company that gave you this account to set a new one. Server administrators can reset a password from the server's command line.</p>
+					</details>
 				</section>
 			</main>
-			<script defer src="/assets/interaction.js"></script>
-			<script defer src="/assets/app.js"></script>
+			<script defer src={ AssetURL("signin.js") }></script>
 		</body>
 	</html>
 }
@@ -46,11 +84,11 @@ templ TOTPChallengePage(csrfToken, errorMessage string) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="color-scheme" content="light dark"/>
-			<script src="/assets/shell-init.js"></script>
+			<script src={ AssetURL("shell-init.js") }></script>
 			<title>nakpanel verification</title>
-			<link rel="stylesheet" href="/assets/app.css"/>
+			@signInAssets()
 		</head>
-		<body class="np-app np-auth antialiased">
+		<body class="np-auth">
 			<main class="np-login">
 				<section class="np-login-panel" aria-labelledby="totp-title">
 					<div class="np-brand">
@@ -60,26 +98,25 @@ templ TOTPChallengePage(csrfToken, errorMessage string) {
 					<h1 id="totp-title">Two-factor verification</h1>
 					<p>Enter the 6-digit code from your authenticator app.</p>
 					if errorMessage != "" {
-						<p class="np-notice" role="alert">{ errorMessage }</p>
+						<p class="np-notice np-notice-fail" role="alert">{ errorMessage }</p>
 					}
-					<form class="np-form np-login-form" method="post" action="/login/2fa">
+					<form class="np-login-form" method="post" action="/login/2fa">
 						<input type="hidden" name="csrf_token" value={ csrfToken }/>
 						<label>Authenticator code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus/></label>
-						<button type="submit">Verify</button>
+						<button class="np-btn np-btn-primary" type="submit">Verify</button>
 					</form>
-					<details>
+					<details class="np-login-help">
 						<summary>Use a recovery code instead</summary>
-						<form class="np-form np-login-form" method="post" action="/login/2fa">
+						<form class="np-login-form" method="post" action="/login/2fa">
 							<input type="hidden" name="csrf_token" value={ csrfToken }/>
 							<label>Recovery code <input type="text" name="recovery_code" autocomplete="off" placeholder="XXXXX-XXXXX" required/></label>
-							<button type="submit">Use recovery code</button>
+							<button class="np-btn np-btn-primary" type="submit">Use recovery code</button>
 						</form>
 					</details>
 					<p><a href="/login">Back to login</a></p>
 				</section>
 			</main>
-			<script defer src="/assets/interaction.js"></script>
-			<script defer src="/assets/app.js"></script>
+			<script defer src={ AssetURL("signin.js") }></script>
 		</body>
 	</html>
 }
@@ -95,22 +132,14 @@ templ confirmationDialog() {
 			<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button>
 		</div>
 		<div class="np-dialog-actions np-confirmation-actions">
-			<button type="button" class="np-secondary-button" data-np-confirmation-cancel autofocus>Cancel</button>
-			<button type="button" class="np-danger-button" data-np-confirmation-accept>Continue</button>
+			<button type="button" class="np-btn np-btn-secondary" data-np-confirmation-cancel autofocus>Cancel</button>
+			<button type="button" class="np-btn np-btn-danger" data-np-confirmation-accept>Continue</button>
 		</div>
 	</dialog>
 }
 
-templ statCard(label string, value int, detail string) {
-	<article class="np-stat">
-		<span>{ label }</span>
-		<strong>{ formatPlanLimit(value) }</strong>
-		<p>{ detail }</p>
-	</article>
-}
-
 templ tableMeter(used int, allowed int, hasLimits bool) {
-	<div class={ "np-row-meter np-row-meter-" + usageMeter(used, allowed, hasLimits).Class } aria-hidden="true">
+	<div class={ "np-row-meter " + usageMeter(used, allowed, hasLimits).Class } aria-hidden="true">
 		<span style={ "width:" + usageMeter(used, allowed, hasLimits).Percent + "%" }></span>
 	</div>
 }

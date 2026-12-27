@@ -3,11 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 test('site policy keeps checked settings when hidden false fallbacks share the name', () => {
-  const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
-  const start = source.indexOf('  function buildSitePolicyPatch(form)');
-  const end = source.indexOf('\n  function ', start + 1);
+  const {source, code} = require('./script_source.cjs');
   const context = vm.createContext({});
-  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext(code('buildSitePolicyPatch'), context);
   const output = { value: '' };
   const elements = { site_fpm_mode: {value:'ondemand'}, site_fpm_children:{value:'20'}, site_fpm_requests:{value:'500'}, site_php_memory:{value:'512'}, site_php_log_errors:[{value:'false'},{value:'true',checked:true}] };
   context.form = {elements, querySelector(selector) {

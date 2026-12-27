@@ -163,15 +163,15 @@ if multipass exec "${VM_NAME}" -- sudo grep -Fq 'phase15-verify' "${authorized_k
 fi
 
 curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/subscriptions/${subscription_id}" > "${tmpdir}/subscription.html"
-for marker in 'Websites &amp; Domains' 'Resources' 'Account Access' 'Mail' 'Scheduled Tasks' 'Valkey cache' 'Activity' 'phase15-account.test'; do
+for marker in 'Websites' 'Resources' 'FTP &amp; SFTP' 'Mail' 'Scheduled Tasks' 'Valkey cache' 'Activity' 'phase15-account.test'; do
   assert_contains "${tmpdir}/subscription.html" "${marker}"
 done
-curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/sites/${site_id}/web-server" > "${tmpdir}/web-server.html"
+curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/sites/${site_id}?tab=hosting" > "${tmpdir}/hosting.html"
 for marker in 'Hosting' 'Requests / second' 'data-np-site-policy-builder'; do
-  assert_contains "${tmpdir}/web-server.html" "${marker}"
+  assert_contains "${tmpdir}/hosting.html" "${marker}"
 done
 curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/sites/${site_id}?tab=php" > "${tmpdir}/php.html"
-for marker in 'PHP settings' 'PHP-FPM master' 'data-np-site-policy-builder'; do
+for marker in 'PHP settings' 'data-np-site-policy-form'; do
   assert_contains "${tmpdir}/php.html" "${marker}"
 done
 

@@ -35,7 +35,7 @@ func domainApplications(item dashboard.Site, subscription types.SubscriptionSumm
 		}
 		ctx = templ.ClearChildren(ctx)
 		if view.NativeUnavailable {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<p class=\"np-gate is-blocked\">Node.js and Python status is unavailable. Check the site agent before making changes.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<p class=\"np-notice np-notice-fail\">Node.js and Python status is unavailable. Check the site agent before making changes.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -46,7 +46,7 @@ func domainApplications(item dashboard.Site, subscription types.SubscriptionSumm
 			}
 		}
 		if view.PHPApplication != nil && view.PHPApplication.NativeReserved {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<p class=\"np-callout\">An administrator has reserved this website for a native application. Remove it before switching to managed PHP.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<p class=\"np-notice\">An administrator has reserved this website for a native application. Remove it before switching to managed PHP.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -81,6 +81,7 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 			templ_7745c5c3_Var2 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
+		useScripts(ctx, "domains.js")
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<section class=\"np-php-app np-native\" id=\"native-app\" aria-labelledby=\"native-heading\"><div class=\"np-section-heading np-php-app-heading\"><div><span class=\"np-kicker\">Administrator</span><h2 id=\"native-heading\">Node.js and Python</h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -108,7 +109,7 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(formatJobID(status.ReleaseID))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 34, Col: 48}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 35, Col: 48}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {
@@ -165,19 +166,19 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 			}
 		} else {
 			if !permissions.NodeJS && !permissions.Python {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<p class=\"np-gate is-blocked\">This plan does not include Node.js or Python hosting. Enable the runtime under Services and synchronize the subscription.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<p class=\"np-notice np-notice-fail\">This plan does not include Node.js or Python hosting. Enable the runtime under Services and synchronize the subscription.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if subscription.PlanID > 0 {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<a class=\"np-secondary-button\" href=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<a class=\"np-btn np-btn-secondary\" href=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var4 templ.SafeURL
 					templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID) + "?tab=services"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 60, Col: 120}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 61, Col: 124}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 					if templ_7745c5c3_Err != nil {
@@ -201,7 +202,7 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 					var templ_7745c5c3_Var5 string
 					templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(warning)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 67, Col: 20}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 68, Col: 20}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 					if templ_7745c5c3_Err != nil {
@@ -217,14 +218,14 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 					return templ_7745c5c3_Err
 				}
 				if subscription.ID > 0 {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<a class=\"np-secondary-button\" href=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<a class=\"np-btn np-btn-secondary\" href=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var6 templ.SafeURL
 					templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "?tab=resources"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 73, Col: 127}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 74, Col: 131}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 					if templ_7745c5c3_Err != nil {
@@ -236,14 +237,14 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 					}
 				}
 				if subscription.PlanID > 0 {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<a class=\"np-secondary-button\" href=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<a class=\"np-btn np-btn-secondary\" href=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var7 templ.SafeURL
 					templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 76, Col: 112}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 77, Col: 116}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 					if templ_7745c5c3_Err != nil {
@@ -259,18 +260,18 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 					return templ_7745c5c3_Err
 				}
 			} else if item.Status != "active" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<p class=\"np-gate is-blocked\">Activate the website to start or deploy an application.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<p class=\"np-notice np-notice-fail\">Activate the website to start or deploy an application.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
 				if view.NativeRuntime == "python" {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<p class=\"np-callout\">Start with app.py. A WSGI module alone needs an HTTP server on file descriptor 3. Include prebuilt dependencies under vendor/ and add that directory to the import path.</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<p class=\"np-notice\">Start with app.py. A WSGI module alone needs an HTTP server on file descriptor 3. Include prebuilt dependencies under vendor/ and add that directory to the import path.</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else if view.NativeRuntime == "node" {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<p class=\"np-callout\">Start with app.mjs. Build locally and include prebuilt node_modules/ if needed. Custom npm start commands are not run.</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<p class=\"np-notice\">Start with app.mjs. Build locally and include prebuilt node_modules/ if needed. Custom npm start commands are not run.</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -282,7 +283,7 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 				var templ_7745c5c3_Var8 templ.SafeURL
 				templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/sites/" + formatJobID(item.ID) + "/native-app"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 90, Col: 97}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 91, Col: 97}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 				if templ_7745c5c3_Err != nil {
@@ -303,7 +304,7 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 				var templ_7745c5c3_Var9 string
 				templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(formatJobID(status.Revision))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 93, Col: 79}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 94, Col: 79}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 				if templ_7745c5c3_Err != nil {
@@ -343,14 +344,14 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "Insert example</button> <span class=\"np-muted\">Start with a working homepage or paste your own code. Clear the editor to insert another example.</span></div><label>Source code<textarea name=\"source\" rows=\"9\" spellcheck=\"false\" required maxlength=\"65536\" aria-describedby=\"native-help native-count\"></textarea></label> <span class=\"np-muted\" id=\"native-count\" data-np-native-count>0 of 65,536 bytes</span><p class=\"np-form-help\" id=\"native-help\">Use up to 64 KiB and standard libraries only. Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. Keep secrets out of the source.</p><p class=\"np-form-help\">The app replaces the public website after a health check. Protected directories keep their current handlers. Keep a separate copy of the code. Website backups exclude native releases.</p><div class=\"np-row-actions\"><button type=\"submit\" class=\"np-btn np-btn-primary\" data-np-confirm=\"Publish this application on the website?\">Deploy application</button></div></form></details> <details class=\"np-disclosure\"><summary>Deploy from a ZIP archive</summary><form method=\"post\" enctype=\"multipart/form-data\" action=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "Insert example</button> <span class=\"np-muted\">Start with a working homepage or paste your own code. Clear the editor to insert another example.</span></div><label>Source code<textarea name=\"source\" rows=\"9\" spellcheck=\"false\" required maxlength=\"65536\" aria-describedby=\"native-help native-count\"></textarea></label> <span class=\"np-muted\" id=\"native-count\" data-np-native-count>0 of 65,536 bytes</span><p class=\"np-form-help\" id=\"native-help\">Use up to 64 KB and standard libraries only. Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. Keep secrets out of the source.</p><p class=\"np-form-help\">The app replaces the public website after a health check. Protected directories keep their current handlers. Keep a separate copy of the code. Website backups exclude native releases.</p><div class=\"np-row-actions\"><button type=\"submit\" class=\"np-btn np-btn-primary\" data-np-confirm=\"Publish this application on the website?\">Deploy application</button></div></form></details> <details class=\"np-disclosure\"><summary>Deploy from a ZIP archive</summary><form method=\"post\" enctype=\"multipart/form-data\" action=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var10 templ.SafeURL
 				templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/sites/" + formatJobID(item.ID) + "/native-app"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 115, Col: 142}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 116, Col: 142}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 				if templ_7745c5c3_Err != nil {
@@ -371,7 +372,7 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 				var templ_7745c5c3_Var11 string
 				templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(formatJobID(status.Revision))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 118, Col: 97}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 119, Col: 97}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 				if templ_7745c5c3_Err != nil {
@@ -403,7 +404,7 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</select></label> <label>Application ZIP<input type=\"file\" name=\"archive\" accept=\".zip\" required aria-describedby=\"native-zip-help native-zip-error\"></label> <label>Dependency ZIP (optional)<input type=\"file\" name=\"dependencies\" accept=\".zip\" aria-describedby=\"native-vendor-help native-zip-error\"></label><p class=\"np-form-help\" id=\"native-vendor-help\">Node.js modules belong under <code>node_modules/</code>. Place Python modules under <code>vendor/</code> and add this directory to the import path in your application. Python runs in isolated mode. Nakpanel combines the two archives without overwriting files.</p><span class=\"np-muted\" id=\"native-zip-error\" role=\"status\"></span><p class=\"np-form-help\" id=\"native-zip-help\">Place <code>app.mjs</code> or <code>app.py</code> at the root. Include local modules and static assets. Skip hidden files, links and secrets. Nakpanel runs no install or build commands.</p><p class=\"np-form-help\">The combined ZIP must fit 512 KiB with at most 128 entries and 4 MiB unpacked. The entry point can be up to 64 KiB and each other file up to 1 MiB.</p><p class=\"np-form-help\">Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. The current website stays live until the new release passes this check.</p><p class=\"np-form-help\" data-np-dependency-report role=\"status\" aria-live=\"polite\">Review the ZIP and dependency manifest before deploying. This check does not run code or verify imports.</p><div class=\"np-row-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-review-package>Check ZIP and dependencies</button><button type=\"submit\" class=\"np-btn np-btn-primary\" data-np-confirm=\"Publish this ZIP application after a health check?\">Deploy ZIP</button></div></form></details> ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</select></label> <label>Application ZIP<input type=\"file\" name=\"archive\" accept=\".zip\" required aria-describedby=\"native-zip-help native-zip-error\"></label> <label>Dependency ZIP (optional)<input type=\"file\" name=\"dependencies\" accept=\".zip\" aria-describedby=\"native-vendor-help native-zip-error\"></label><p class=\"np-form-help\" id=\"native-vendor-help\">Node.js modules belong under <code>node_modules/</code>. Place Python modules under <code>vendor/</code> and add this directory to the import path in your application. Python runs in isolated mode. Nakpanel combines the two archives without overwriting files.</p><span class=\"np-muted\" id=\"native-zip-error\" role=\"status\"></span><p class=\"np-form-help\" id=\"native-zip-help\">Place <code>app.mjs</code> or <code>app.py</code> at the root. Include local modules and static assets. Skip hidden files, links and secrets. Nakpanel runs no install or build commands.</p><p class=\"np-form-help\">The combined ZIP must fit 512 KB with at most 128 entries and 4 MB unpacked. The entry point can be up to 64 KB and each other file up to 1 MB.</p><p class=\"np-form-help\">Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. The current website stays live until the new release passes this check.</p><p class=\"np-form-help\" data-np-dependency-report role=\"status\" aria-live=\"polite\">Review the ZIP and dependency manifest before deploying. This check does not run code or verify imports.</p><div class=\"np-row-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-review-package>Check ZIP and dependencies</button><button type=\"submit\" class=\"np-btn np-btn-primary\" data-np-confirm=\"Publish this ZIP application after a health check?\">Deploy ZIP</button></div></form></details> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -447,7 +448,7 @@ func nativeApplication(item dashboard.Site, subscription types.SubscriptionSumma
 				var templ_7745c5c3_Var12 string
 				templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs("nakpanel-native-" + formatJobID(item.SubscriptionID) + "-" + formatJobID(item.ID) + "-" + formatJobID(status.ReleaseID) + ".service")
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 154, Col: 171}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 155, Col: 171}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 				if templ_7745c5c3_Err != nil {
@@ -495,7 +496,7 @@ func nativeAction(id int64, view WorkspaceView, status types.NativeStatus, actio
 		var templ_7745c5c3_Var14 templ.SafeURL
 		templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/sites/" + formatJobID(id) + "/native-app"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 161, Col: 88}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 162, Col: 88}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 		if templ_7745c5c3_Err != nil {
@@ -516,7 +517,7 @@ func nativeAction(id int64, view WorkspaceView, status types.NativeStatus, actio
 		var templ_7745c5c3_Var15 string
 		templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(action)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 163, Col: 51}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 164, Col: 51}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 		if templ_7745c5c3_Err != nil {
@@ -529,7 +530,7 @@ func nativeAction(id int64, view WorkspaceView, status types.NativeStatus, actio
 		var templ_7745c5c3_Var16 string
 		templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(formatJobID(status.Revision))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 164, Col: 75}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 165, Col: 75}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 		if templ_7745c5c3_Err != nil {
@@ -542,7 +543,7 @@ func nativeAction(id int64, view WorkspaceView, status types.NativeStatus, actio
 		var templ_7745c5c3_Var17 string
 		templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(message)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 165, Col: 81}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 166, Col: 81}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 		if templ_7745c5c3_Err != nil {
@@ -555,7 +556,7 @@ func nativeAction(id int64, view WorkspaceView, status types.NativeStatus, actio
 		var templ_7745c5c3_Var18 string
 		templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(label)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 165, Col: 91}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/native_app.templ`, Line: 166, Col: 91}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 		if templ_7745c5c3_Err != nil {

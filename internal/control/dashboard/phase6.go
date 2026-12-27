@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/lib/pq"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -24,7 +25,7 @@ func (s *SQLPhase6Store) GetPhase6(ctx context.Context) (Phase6Data, error) {
 	if err != nil {
 		return Phase6Data{}, err
 	}
-	restores, err := s.listRestores(ctx)
+	restores, err := RestoreRuns(ctx, s.db, RestoreScope{SiteID: BackupSiteID(ctx)})
 	if err != nil {
 		return Phase6Data{}, err
 	}
@@ -55,7 +56,7 @@ func BackupSiteID(ctx context.Context) int64 {
 }
 
 func (s *SQLPhase6Store) listBackups(ctx context.Context) ([]Backup, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, target_name, status, archive_path, size_bytes, last_error, created_at, COALESCE(site_id,0), COALESCE(subscription_id,0) FROM backups WHERE ($1::bigint = 0 OR site_id = $1) ORDER BY created_at DESC, id DESC LIMIT 50`, BackupSiteID(ctx))
+	rows, err := s.db.QueryContext(ctx, `SELECT id, target_name, status, archive_path, size_bytes, last_error, created_at, COALESCE(site_id,0), COALESCE(subscription_id,0), database_names FROM backups WHERE ($1::bigint = 0 OR site_id = $1) ORDER BY created_at DESC, id DESC LIMIT 50`, BackupSiteID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +64,7 @@ func (s *SQLPhase6Store) listBackups(ctx context.Context) ([]Backup, error) {
 	var backups []Backup
 	for rows.Next() {
 		var backup Backup
-		if err := rows.Scan(&backup.ID, &backup.TargetName, &backup.Status, &backup.ArchivePath, &backup.SizeBytes, &backup.LastError, &backup.CreatedAt, &backup.SiteID, &backup.SubscriptionID); err != nil {
+		if err := rows.Scan(&backup.ID, &backup.TargetName, &backup.Status, &backup.ArchivePath, &backup.SizeBytes, &backup.LastError, &backup.CreatedAt, &backup.SiteID, &backup.SubscriptionID, pq.Array(&backup.Databases)); err != nil {
 			return nil, err
 		}
 		backups = append(backups, backup)
@@ -71,8 +72,28 @@ func (s *SQLPhase6Store) listBackups(ctx context.Context) ([]Backup, error) {
 	return backups, rows.Err()
 }
 
-func (s *SQLPhase6Store) listRestores(ctx context.Context) ([]RestoreRun, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, COALESCE(backup_id, 0), target_name, status, restored_at, last_error, created_at FROM restore_runs ORDER BY created_at DESC, id DESC LIMIT 10`)
+// RestoreScope limits whose restores are listed. A zero field does not limit.
+type RestoreScope struct {
+	LoginUserID, SubscriptionID, SiteID int64
+}
+
+// RestoreRuns lists the newest restore of each website: what is running, what
+// failed and still needs a decision, and what finished in the last week.
+func RestoreRuns(ctx context.Context, db *sql.DB, scope RestoreScope) ([]RestoreRun, error) {
+	rows, err := db.QueryContext(ctx, `SELECT * FROM (
+ SELECT DISTINCT ON (backup.subscription_id, run.target_name)
+  run.id, COALESCE(backup.subscription_id,0), COALESCE(site.id,0), COALESCE(run.backup_id,0), run.target_name, run.status, run.restored_at, run.last_error, run.created_at,
+  backup.created_at AS backup_created_at, COALESCE(backup.database_names,'{}'), COALESCE(backup.status='active' AND backup.archive_path<>'' AND site.id IS NOT NULL,false),
+  COALESCE(run.safety_backup_id,0), COALESCE(safety.status,''), safety.created_at AS safety_created_at
+ FROM restore_runs run
+ LEFT JOIN backups backup ON backup.id=run.backup_id
+ LEFT JOIN backups safety ON safety.id=run.safety_backup_id
+ LEFT JOIN customers customer ON customer.id=backup.customer_id
+ LEFT JOIN sites site ON site.subscription_id=backup.subscription_id AND site.domain=run.target_name
+ WHERE ($1::bigint=0 OR customer.login_user_id=$1 OR customer.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$1))
+  AND ($2::bigint=0 OR backup.subscription_id=$2) AND ($3::bigint=0 OR site.id=$3)
+ ORDER BY backup.subscription_id, run.target_name, run.created_at DESC, run.id DESC
+) newest WHERE status<>'active' OR created_at>now()-interval '7 days' ORDER BY created_at DESC, id DESC LIMIT 50`, scope.LoginUserID, scope.SubscriptionID, scope.SiteID)
 	if err != nil {
 		return nil, err
 	}
@@ -80,11 +101,14 @@ func (s *SQLPhase6Store) listRestores(ctx context.Context) ([]RestoreRun, error)
 	var restores []RestoreRun
 	for rows.Next() {
 		var run RestoreRun
-		var restoredAt sql.NullTime
-		if err := rows.Scan(&run.ID, &run.BackupID, &run.TargetName, &run.Status, &restoredAt, &run.LastError, &run.CreatedAt); err != nil {
+		var restoredAt, backupAt, safetyAt sql.NullTime
+		if err := rows.Scan(&run.ID, &run.SubscriptionID, &run.SiteID, &run.BackupID, &run.TargetName, &run.Status, &restoredAt, &run.LastError, &run.CreatedAt,
+			&backupAt, pq.Array(&run.Databases), &run.Restorable, &run.SafetyBackupID, &run.SafetyStatus, &safetyAt); err != nil {
 			return nil, err
 		}
 		run.RestoredAt = NullableTime{Time: restoredAt.Time, Valid: restoredAt.Valid}
+		run.BackupCreatedAt = NullableTime{Time: backupAt.Time, Valid: backupAt.Valid}
+		run.SafetyCreatedAt = NullableTime{Time: safetyAt.Time, Valid: safetyAt.Valid}
 		restores = append(restores, run)
 	}
 	return restores, rows.Err()

@@ -91,13 +91,24 @@ type TeardownSubscriptionReq struct {
 	HomePath            string                  `json:"home_path"`
 	SiteIDs             []int64                 `json:"site_ids,omitempty"`
 	Domains             []string                `json:"domains"`
-	DatabaseNames       []string                `json:"database_names"`
+	Databases           []TeardownDatabase      `json:"databases,omitempty"`
+	MailDomains         []string                `json:"mail_domains,omitempty"`
+	Mailboxes           []string                `json:"mailboxes,omitempty"`
+	WebmailHosts        []string                `json:"webmail_hosts,omitempty"`
+	DNSZones            []string                `json:"dns_zones,omitempty"`
 	TaskIDs             []int64                 `json:"task_ids,omitempty"`
 	StagingOperationIDs []int64                 `json:"staging_operation_ids,omitempty"`
 	PHPApplicationIDs   []int64                 `json:"php_application_ids,omitempty"`
 	PHPWorkerIDs        []int64                 `json:"php_worker_ids,omitempty"`
 	PHPDeployments      []TeardownPHPDeployment `json:"php_deployments,omitempty"`
 	ValkeyPresent       bool                    `json:"valkey_present,omitempty"`
+}
+
+// TeardownDatabase is a MariaDB database and the login that belongs to it.
+type TeardownDatabase struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Principal string `json:"principal"`
 }
 
 type TeardownPHPDeployment struct {
@@ -999,17 +1010,19 @@ type AuditEvent struct {
 }
 
 type SubscriptionSummary struct {
-	SetupPolicy           *HostingPolicy               `json:"-"`
-	ID                    int64                        `json:"id"`
-	PrimarySiteID         int64                        `json:"primary_site_id,omitempty"`
-	CustomerID            int64                        `json:"customer_id"`
-	CustomerUserID        int64                        `json:"customer_user_id,omitempty"`
-	CustomerEmail         string                       `json:"customer_email"`
-	CustomerName          string                       `json:"customer_name"`
-	CustomerCompany       string                       `json:"customer_company"`
-	PlanID                int64                        `json:"plan_id"`
-	PlanName              string                       `json:"plan_name"`
-	SubscriptionName      string                       `json:"subscription_name"`
+	SetupPolicy      *HostingPolicy `json:"-"`
+	ID               int64          `json:"id"`
+	PrimarySiteID    int64          `json:"primary_site_id,omitempty"`
+	CustomerID       int64          `json:"customer_id"`
+	CustomerUserID   int64          `json:"customer_user_id,omitempty"`
+	CustomerEmail    string         `json:"customer_email"`
+	CustomerName     string         `json:"customer_name"`
+	CustomerCompany  string         `json:"customer_company"`
+	PlanID           int64          `json:"plan_id"`
+	PlanName         string         `json:"plan_name"`
+	SubscriptionName string         `json:"subscription_name"`
+	// Deleting is true from the moment deletion is confirmed until it is done.
+	Deleting              bool                         `json:"deleting,omitempty"`
 	Status                string                       `json:"status"`
 	MaxSites              int                          `json:"max_sites"`
 	MaxDatabases          int                          `json:"max_databases"`
@@ -1055,6 +1068,7 @@ type SubscriptionSummary struct {
 	DiskWarningPercent    int                          `json:"disk_warning_percent"`
 	TrafficWarningPercent int                          `json:"traffic_warning_percent"`
 	ServicePresets        PlanServicePresets           `json:"service_presets"`
+	AddonIDs              []int64                      `json:"addon_ids,omitempty"`
 }
 
 type CreateBackupResult struct {
@@ -1070,6 +1084,16 @@ type DeleteBackupReq struct {
 type DeleteBackupResult struct {
 	ArchivePath string `json:"archive_path"`
 	Deleted     bool   `json:"deleted"`
+}
+
+// RestoreRequest is what a person asks for when restoring a website backup.
+type RestoreRequest struct {
+	BackupID int64
+	// TargetSiteID names the website to overwrite. Zero means the backup's own.
+	TargetSiteID int64
+	// BackUpFirst saves the website as it is now, and restores only once that
+	// copy is safe.
+	BackUpFirst bool
 }
 
 type RestoreBackupReq struct {

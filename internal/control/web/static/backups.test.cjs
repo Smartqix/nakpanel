@@ -1,14 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {matchesBackup, backupStateSignature, backupPending, backupOperationMessage, revealBackupTab} = require('./backups.js');
-test('mobile navigation reveals the active backup tab without scrolling the document', () => {
-  const active={clientWidth:90,getBoundingClientRect:()=>({left:640})};
-  const nav={scrollWidth:800,clientWidth:360,scrollLeft:0,querySelector:()=>active,getBoundingClientRect:()=>({left:15})};
-  revealBackupTab(nav);
-  assert.equal(nav.scrollLeft,490);
-  nav.scrollWidth=360;revealBackupTab(nav);assert.equal(nav.scrollLeft,490);
-  revealBackupTab(null);
-});
+const {matchesBackup, backupStateSignature, backupPending, backupOperationMessage} = require('./backups.js');
 test('backup filtering is case insensitive and domain exact', () => {
   assert.equal(matchesBackup('Blog.Example.com','2026-10-19','blog',''),true);
   assert.equal(matchesBackup('blog.example.com','2026-10-19','','example.com'),false);
@@ -25,4 +17,22 @@ test('polling detects removal and ignores key ordering', () => {
   assert.notEqual(backupStateSignature({1:'deleting'}),backupStateSignature({}));
   assert.equal(backupPending({1:'deleting'}),true);
   assert.equal(backupPending({1:'delete_failed'}),false);
+});
+
+test('a long restore in Backup Manager keeps polling after five minutes', async () => {
+  const vm = require('node:vm'), fs = require('node:fs');
+  let now = 0, scheduled;
+  const manager = {querySelector: () => null, querySelectorAll: () => []};
+  const document = {
+    hidden: true, addEventListener() {}, getElementById() {},
+    querySelector: s => s === '[data-np-backup-manager]' ? manager :
+      s === '[data-np-restores]' ? {hasAttribute: () => true} : null
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./backups.js'), 'utf8'), {
+    window: {document, NakpanelUI: {}}, Date: {now: () => now},
+    setTimeout: (callback, delay) => {scheduled = {callback,delay};}, clearTimeout: () => {scheduled = null;}
+  });
+  now = 360000;
+  await scheduled.callback();
+  assert.ok(scheduled && scheduled.delay >= 15000, 'should check again at a reduced rate');
 });

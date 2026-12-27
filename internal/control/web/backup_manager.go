@@ -65,20 +65,6 @@ func backupDomains(backups []dashboard.Backup) []string {
 	return domains
 }
 
-func backupRestores(restores []dashboard.RestoreRun, backups []dashboard.Backup) []dashboard.RestoreRun {
-	ids := map[int64]bool{}
-	for _, b := range backups {
-		ids[b.ID] = true
-	}
-	var result []dashboard.RestoreRun
-	for _, run := range restores {
-		if ids[run.BackupID] {
-			result = append(result, run)
-		}
-	}
-	return result
-}
-
 type BackupFilesView struct {
 	ID                            int64
 	Domain, Query, Version, Error string
@@ -102,4 +88,15 @@ func (b BackupFilesView) pageURL(view WorkspaceView, page int) string {
 }
 func (b BackupFilesView) downloadURL(view WorkspaceView, name string) string {
 	return backupFilesPath(view, b.ID) + "?download=" + url.QueryEscape(name)
+}
+
+// Only index recovery point details. Confirmation dialogs also live in the row.
+func backupSearchText(item dashboard.Backup) string {
+	kind := "Protected from rotation"
+	if item.SiteID == 0 {
+		kind = "Retained backup"
+	} else if item.Scheduled {
+		kind = "Scheduled"
+	}
+	return formatTime(item.CreatedAt) + " " + formatBytes(item.SizeBytes) + " " + backupStatusLabel(item.Status) + " " + kind
 }

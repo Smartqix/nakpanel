@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nakroteck/nakpanel/internal/control/display"
 	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -70,6 +71,7 @@ type Settings struct {
 	OversellPolicy       string
 	ServerDiskCapacityMB int
 	ValkeyCapacityMB     int
+	Currency             string
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 }
@@ -89,7 +91,7 @@ func ValidatePlan(plan Plan) error {
 		return errors.New("plan name is required")
 	}
 	if plan.PriceCents.Valid && plan.PriceCents.Int64 < 0 {
-		return errors.New("price_cents cannot be negative")
+		return errors.New("price cannot be negative")
 	}
 	switch plan.LifecycleStatus {
 	case types.PlanLifecycleDraft, types.PlanLifecycleActive, types.PlanLifecycleRetired:
@@ -434,7 +436,7 @@ func (s *SQLStore) PreviewPlan(ctx context.Context, plan Plan) (types.PlanPrevie
 		}
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE sync_mode='synced')::int,
 COUNT(*) FILTER (WHERE sync_mode='locked')::int,COUNT(*) FILTER (WHERE sync_mode='custom')::int
-FROM subscriptions WHERE plan_id=$1`, plan.ID).Scan(&preview.SyncedSubscriptions, &preview.LockedSubscriptions, &preview.CustomSubscriptions); err != nil {
+FROM subscriptions WHERE plan_id=$1 AND NOT nakpanel_subscription_ending(id)`, plan.ID).Scan(&preview.SyncedSubscriptions, &preview.LockedSubscriptions, &preview.CustomSubscriptions); err != nil {
 			return types.PlanPreview{}, err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT s.id,s.name,c.display_name
@@ -480,7 +482,7 @@ WHERE s.plan_id=$1 AND s.sync_mode='synced' ORDER BY s.id`, plan.ID)
 			}
 		}
 		if len(preview.SubscriptionImpacts) > 0 {
-			preview.Warnings = append(preview.Warnings, fmt.Sprintf("%d synchronized subscription(s) will be over the new limits; no resources will be deleted.", len(preview.SubscriptionImpacts)))
+			preview.Warnings = append(preview.Warnings, overLimitWarning(len(preview.SubscriptionImpacts)))
 		}
 	}
 	settings, err := getSettingsTx(ctx, tx)
@@ -517,7 +519,7 @@ WHERE s.plan_id=$1 AND s.sync_mode='synced' ORDER BY s.id`, plan.ID)
 		}
 		if resellerCapacity >= 0 && (resellerUnlimited || resellerCommitted > resellerCapacity) {
 			preview.Allowed = false
-			preview.Warning = fmt.Sprintf("Synchronized subscriptions would exceed the reseller disk allocation of %d MB.", resellerCapacity)
+			preview.Warning = fmt.Sprintf("Synchronized subscriptions would exceed the reseller disk allocation of %s.", display.Megabytes(resellerCapacity))
 			preview.BlockingReasons = append(preview.BlockingReasons, preview.Warning)
 		}
 	}
@@ -577,7 +579,7 @@ func enforceProjectedResellerPlanTx(ctx context.Context, tx *sql.Tx, plan Plan) 
 		return err
 	}
 	if capacity >= 0 && (unlimited || committed > capacity) {
-		return fmt.Errorf("%w: synchronized subscriptions would exceed reseller disk allocation %d MB", ErrResellerCapacity, capacity)
+		return fmt.Errorf("%w: synchronized subscriptions would exceed reseller disk allocation %s", ErrResellerCapacity, display.Megabytes(capacity))
 	}
 	return nil
 }
@@ -627,7 +629,7 @@ func enforceProjectedPlanCapTx(ctx context.Context, tx *sql.Tx, plan Plan) error
 		return fmt.Errorf("%w: synchronized subscriptions would include unlimited disk", ErrOversellCap)
 	}
 	if settings.ServerDiskCapacityMB > 0 && committed > settings.ServerDiskCapacityMB {
-		return fmt.Errorf("%w: synchronized committed disk %d MB exceeds capacity %d MB", ErrOversellCap, committed, settings.ServerDiskCapacityMB)
+		return fmt.Errorf("%w: synchronized committed disk %s exceeds capacity %s", ErrOversellCap, display.Megabytes(committed), display.Megabytes(settings.ServerDiskCapacityMB))
 	}
 	return nil
 }
@@ -719,6 +721,21 @@ ON CONFLICT (id) DO UPDATE SET
 		return err
 	}
 	return tx.Commit()
+}
+
+// UpdateCurrency changes the currency plan prices are shown in. It does not
+// convert prices that are already saved.
+func (s *SQLStore) UpdateCurrency(ctx context.Context, code string) error {
+	if s == nil || s.db == nil {
+		return errors.New("quota database is not configured")
+	}
+	if _, ok := display.FindCurrency(code); !ok {
+		return &types.InputError{Field: "currency", Message: "Choose a currency from the list."}
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (id, currency)
+VALUES (true, $1)
+ON CONFLICT (id) DO UPDATE SET currency = EXCLUDED.currency, updated_at = now()`, code)
+	return err
 }
 
 func (s *SQLStore) CommittedAllocationMB(ctx context.Context) (int, error) {
@@ -1038,7 +1055,7 @@ func subscriptionOversellWarningTx(ctx context.Context, tx *sql.Tx, customerUser
 			return "", fmt.Errorf("%w: existing active subscriptions include unlimited disk", ErrOversellCap)
 		}
 		if settings.ServerDiskCapacityMB > 0 && committed+plan.DiskMB > settings.ServerDiskCapacityMB {
-			return "", fmt.Errorf("%w: committed disk %d MB + plan %d MB exceeds capacity %d MB", ErrOversellCap, committed, plan.DiskMB, settings.ServerDiskCapacityMB)
+			return "", fmt.Errorf("%w: committed disk %s + plan %s exceeds capacity %s", ErrOversellCap, display.Megabytes(committed), display.Megabytes(plan.DiskMB), display.Megabytes(settings.ServerDiskCapacityMB))
 		}
 		return "", nil
 	}
@@ -1046,7 +1063,7 @@ func subscriptionOversellWarningTx(ctx context.Context, tx *sql.Tx, customerUser
 		return "Warning: committed allocation includes unlimited disk.", nil
 	}
 	if settings.ServerDiskCapacityMB > 0 && committed+plan.DiskMB > settings.ServerDiskCapacityMB {
-		return fmt.Sprintf("Warning: committed disk %d MB exceeds capacity %d MB.", committed+plan.DiskMB, settings.ServerDiskCapacityMB), nil
+		return fmt.Sprintf("Warning: committed disk %s exceeds capacity %s.", display.Megabytes(committed+plan.DiskMB), display.Megabytes(settings.ServerDiskCapacityMB)), nil
 	}
 	return "", nil
 }
@@ -1067,7 +1084,7 @@ func enforceCommittedAllocationCapTx(ctx context.Context, tx *sql.Tx) error {
 		return fmt.Errorf("%w: active subscriptions include unlimited disk", ErrOversellCap)
 	}
 	if settings.ServerDiskCapacityMB > 0 && committed > settings.ServerDiskCapacityMB {
-		return fmt.Errorf("%w: committed disk %d MB exceeds capacity %d MB", ErrOversellCap, committed, settings.ServerDiskCapacityMB)
+		return fmt.Errorf("%w: committed disk %s exceeds capacity %s", ErrOversellCap, display.Megabytes(committed), display.Megabytes(settings.ServerDiskCapacityMB))
 	}
 	return nil
 }
@@ -1083,7 +1100,7 @@ WHERE desired_state = 'enabled'`).Scan(&committedMB); err != nil {
 		return err
 	}
 	if committedMB > capacityMB {
-		return fmt.Errorf("%w: committed Valkey memory %d MB exceeds capacity %d MB", ErrExceeded, committedMB, capacityMB)
+		return fmt.Errorf("%w: committed Valkey memory %s exceeds capacity %s", ErrExceeded, display.Megabytes(committedMB), display.Megabytes(capacityMB))
 	}
 	return nil
 }
@@ -1094,18 +1111,18 @@ type queryRower interface {
 
 func getSettingsTx(ctx context.Context, q queryRower) (Settings, error) {
 	var settings Settings
-	err := q.QueryRowContext(ctx, `SELECT oversell_policy, server_disk_capacity_mb, valkey_capacity_mb, created_at, updated_at
+	err := q.QueryRowContext(ctx, `SELECT oversell_policy, server_disk_capacity_mb, valkey_capacity_mb, currency, created_at, updated_at
 FROM settings
-WHERE id = true`).Scan(&settings.OversellPolicy, &settings.ServerDiskCapacityMB, &settings.ValkeyCapacityMB, &settings.CreatedAt, &settings.UpdatedAt)
+WHERE id = true`).Scan(&settings.OversellPolicy, &settings.ServerDiskCapacityMB, &settings.ValkeyCapacityMB, &settings.Currency, &settings.CreatedAt, &settings.UpdatedAt)
 	return settings, err
 }
 
 func getSettingsForUpdateTx(ctx context.Context, tx *sql.Tx) (Settings, error) {
 	var settings Settings
-	err := tx.QueryRowContext(ctx, `SELECT oversell_policy, server_disk_capacity_mb, valkey_capacity_mb, created_at, updated_at
+	err := tx.QueryRowContext(ctx, `SELECT oversell_policy, server_disk_capacity_mb, valkey_capacity_mb, currency, created_at, updated_at
 FROM settings
 WHERE id = true
-FOR UPDATE`).Scan(&settings.OversellPolicy, &settings.ServerDiskCapacityMB, &settings.ValkeyCapacityMB, &settings.CreatedAt, &settings.UpdatedAt)
+FOR UPDATE`).Scan(&settings.OversellPolicy, &settings.ServerDiskCapacityMB, &settings.ValkeyCapacityMB, &settings.Currency, &settings.CreatedAt, &settings.UpdatedAt)
 	return settings, err
 }
 
@@ -1339,4 +1356,11 @@ func nullInt64Value(value sql.NullInt64) any {
 		return value.Int64
 	}
 	return nil
+}
+
+func overLimitWarning(subscriptions int) string {
+	if subscriptions == 1 {
+		return "1 subscription in sync with this plan will be over its new limits. Nothing is deleted."
+	}
+	return fmt.Sprintf("%d subscriptions in sync with this plan will be over their new limits. Nothing is deleted.", subscriptions)
 }

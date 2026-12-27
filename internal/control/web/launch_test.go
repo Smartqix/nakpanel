@@ -71,7 +71,7 @@ func TestDeploymentScopeAndPrerequisites(t *testing.T) {
 	for _, guide := range []string{"blank", "zip", "git", "laravel", "wordpress"} {
 		v.DeploymentGuide = guide
 		var b bytes.Buffer
-		if err := domainLaunch(item, types.SubscriptionSummary{}, data, DashboardActions{CanUseFileManager: true, CanUseWordPress: true}, v).Render(context.Background(), &b); err != nil || strings.Contains(b.String(), "@icon(") || !strings.Contains(b.String(), "Check progress") || strings.Contains(b.String(), `href="/sites/`) {
+		if err := domainGuide(item, data, DashboardActions{CanUseFileManager: true, CanUseWordPress: true}, v).Render(context.Background(), &b); err != nil || strings.Contains(b.String(), "@icon(") || !strings.Contains(b.String(), "Check progress") || strings.Contains(b.String(), `href="/sites/`) {
 			t.Fatalf("bad support guide %s: %v", guide, err)
 		}
 	}
@@ -98,7 +98,7 @@ func TestGuidedFileAndApplicationLinksStayOnSite(t *testing.T) {
 	}
 	v.FileManager = files
 	var out bytes.Buffer
-	if err := routedFileManager(v).Render(context.Background(), &out); err != nil {
+	if err := routedFileManager(dashboard.Data{}, DashboardActions{}, v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
 	for _, marker := range []string{`name="guide" value="zip"`, `/files/extract?guide=zip`, `/files/delete?guide=zip`, `/files/upload?path=my+folder&amp;guide=zip`} {

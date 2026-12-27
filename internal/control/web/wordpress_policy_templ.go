@@ -93,22 +93,22 @@ func wordpressUpdatePolicy(siteID int64, instance controlwordpress.Instance, vie
 				return templ_7745c5c3_Err
 			}
 			if instance.UpdatePolicy == controlwordpress.PolicyMaintenance {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<input type=\"hidden\" name=\"update_policy\" value=\"manual\"> <button class=\"np-secondary-button\" type=\"submit\">Turn off automatic updates</button>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<input type=\"hidden\" name=\"update_policy\" value=\"manual\"> <button class=\"np-btn np-btn-secondary\" type=\"submit\">Turn off automatic updates</button>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else if !instance.DatabaseManaged {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<p class=\"np-gate\">Automatic updates require a Toolkit-managed database.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<p class=\"np-notice\">Automatic updates require a Toolkit-managed database.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else if instance.MaintenanceMode || instance.ChecksumStatus != "valid" || instance.ObservedState != "healthy" || instance.ConvergenceStatus != "in_sync" || instance.LastScannedAt.IsZero() {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<p class=\"np-gate\">Finish maintenance, refresh WordPress and verify core checksums before enabling updates.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<p class=\"np-notice\">Finish maintenance, refresh WordPress and verify core checksums before enabling updates.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<input type=\"hidden\" name=\"update_policy\" value=\"maintenance\"> <button class=\"np-secondary-button\" type=\"submit\" data-np-confirm=\"Allow Nakpanel to update one eligible plugin or theme per day after a safety backup?\">Enable automatic updates</button>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<input type=\"hidden\" name=\"update_policy\" value=\"maintenance\"> <button class=\"np-btn np-btn-secondary\" type=\"submit\" data-np-confirm=\"Allow Nakpanel to update one eligible plugin or theme per day after a safety backup?\">Enable automatic updates</button>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

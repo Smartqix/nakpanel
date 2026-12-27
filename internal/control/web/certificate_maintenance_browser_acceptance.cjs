@@ -33,7 +33,7 @@ assert.equal(base.hostname, '127.0.0.1');
    await tls.getByRole('button',{name:'Upload certificate'}).press('Enter');
    await page.getByRole('dialog', {name:'Install custom certificate'}).waitFor();
    await page.keyboard.press('Escape');
-   await tls.getByRole('button',{name:'Issue with ACME'}).press('Enter');
+   await tls.getByRole('button',{name:'Get free SSL certificate'}).press('Enter');
    await page.locator('[data-np-confirmation-cancel]').press('Enter');
    await go('/sites/1?tab=ssl');
    await tls.getByText('Secured', {exact:true}).waitFor();

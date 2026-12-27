@@ -109,7 +109,7 @@
     }
     function restore(snapshot, main) {
       if (!snapshot) return false;
-      var error = main.querySelector('.np-notice[role="alert"]');
+      var error = main.querySelector('[data-np-result][role="alert"]');
       var dialog = document.getElementById(snapshot.id);
       if (!error || !dialog || !dialog.matches('dialog.np-drawer, dialog.np-mail-dialog')) return false;
       var form = dialog.querySelector('form[method="post"]');

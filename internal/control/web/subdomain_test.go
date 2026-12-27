@@ -19,7 +19,7 @@ func TestSubdomainDialogKeepsParentAndSubscriptionServerSelected(t *testing.T) {
 	if err := routedSubdomainDialog(parent, subscription, capabilities, WorkspaceView{}).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`action="/sites/9/subdomains"`, `name="label"`, `data-np-subdomain-preview`, `example.test`, `1/2`, `Inherited from subscription`, `data-np-setup-tracker`, `data-np-setup-background`, `data-np-setup-message`, `aria-live="polite"`} {
+	for _, want := range []string{`action="/sites/9/subdomains"`, `name="label"`, `data-np-subdomain-preview`, `example.test`, `1 of 2`, `Inherited from subscription`, `data-np-setup-tracker`, `data-np-setup-background`, `data-np-setup-message`, `aria-live="polite"`} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q from subdomain dialog", want)
 		}
@@ -38,7 +38,7 @@ func TestChildDomainCannotOfferNestedSubdomainCreation(t *testing.T) {
 	if strings.Contains(out.String(), "Add subdomain") || strings.Contains(out.String(), "subdomain-dialog-7") {
 		t.Fatal("child offers nested subdomain creation")
 	}
-	if !strings.Contains(out.String(), "Parent domain:") || !strings.Contains(out.String(), `href="/sites/1"`) {
+	if !strings.Contains(out.String(), "Parent website:") || !strings.Contains(out.String(), `href="/sites/1"`) {
 		t.Fatal("child lost parent context")
 	}
 	if strings.Contains(out.String(), "<h2>Subdomain setup</h2>") || strings.Count(out.String(), "np-domain-status-strip") != 1 {

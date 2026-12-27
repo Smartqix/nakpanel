@@ -567,6 +567,11 @@ FOR UPDATE OF b,subscription`, billingAccountID, subscriptionID).Scan(&state); e
 	if state == "terminated" {
 		return state, nil
 	}
+	if state != "terminating" {
+		if err := controlquota.StopMailTx(ctx, tx, subscriptionID); err != nil {
+			return "", err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE subscriptions SET status='cancelled',updated_at=now() WHERE id=$1`, subscriptionID); err != nil {
 		return "", err
 	}

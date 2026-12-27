@@ -139,7 +139,7 @@ assert_client_dashboard() {
   assert_not_contains "${file}" 'action="/certificates"'
 }
 
-curl -sk --fail "https://${VM_IP}:7443/login" | grep -q 'nakpanel login'
+curl -sk --fail "https://${VM_IP}:7443/login" | grep -q 'id="login-title"'
 
 multipass exec "${VM_NAME}" -- bash -se <<'REMOTE'
 set -euo pipefail
@@ -168,7 +168,6 @@ REMOTE
 
 curl -sk --fail -c "${tmpdir}/admin.cookies" -b "${tmpdir}/admin.cookies" -L \
   -d 'email=admin@nakpanel.test' \
-  -d 'legacy=1' \
   -d 'password=NakpanelAdmin!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/admin-dashboard.html"
 assert_contains "${tmpdir}/admin-dashboard.html" 'Admin dashboard'
@@ -266,7 +265,6 @@ REMOTE
 
 curl -sk --fail -c "${tmpdir}/client.cookies" -b "${tmpdir}/client.cookies" -L \
   -d 'email=client@nakpanel.test' \
-  -d 'legacy=1' \
   -d 'password=NakpanelClient!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/client-dashboard.html"
 assert_client_dashboard "${tmpdir}/client-dashboard.html"

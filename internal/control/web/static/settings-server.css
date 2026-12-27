@@ -7,8 +7,6 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .np-settings-focus :is(.np-service-head-actions, .np-update-head-actions) { align-items: center; flex-wrap: wrap; }
-  .np-host-section, .np-settings-service { scroll-margin-top: 128px; }
   .np-host-section { padding: 18px 20px; }
   .np-host-section:target, .np-settings-service:target { box-shadow: var(--np-focus); }
   .np-host-section h2, .np-update-inventory-head h2, .np-settings-service-group h2 {
@@ -16,7 +14,7 @@
     align-items: center;
     gap: 10px;
     color: var(--np-ink);
-    font-size: var(--np-text-section, 16px);
+    font-size: var(--np-text-section);
     font-weight: 600;
     margin: 0;
   }
@@ -24,13 +22,13 @@
   .np-host-facts, .np-host-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .np-host-facts { gap: 16px; margin: 16px 0 0; }
   .np-host-facts:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .np-host-facts dt, .np-host-strip span { font-size: var(--np-text-label, 12px); color: var(--np-muted); }
+  .np-host-facts dt, .np-host-strip span { font-size: var(--np-text-label); color: var(--np-muted); }
   .np-host-facts dd, .np-host-strip strong { color: var(--np-ink); font-weight: 600; margin: 4px 0 0; }
-  .np-host-section p, .np-host-note { color: var(--np-muted); font-size: var(--np-text-secondary, 13px); margin: 10px 0 0; }
+  .np-host-section p, .np-host-note { color: var(--np-muted); font-size: var(--np-text-secondary); margin: 10px 0 0; }
   .np-host-strip { margin-bottom: 10px; }
   .np-host-strip > div { display: grid; padding: 12px 16px; }
   .np-host-strip > div + div { border-inline-start: 1px solid var(--np-border-soft); }
-  .np-host-strip strong { font-size: var(--np-text-section, 16px); font-variant-numeric: tabular-nums; }
+  .np-host-strip strong { font-size: var(--np-text-section); font-variant-numeric: tabular-nums; }
   .np-host-strip [data-np-service-failed].has-failures { color: var(--np-fail-ink); }
   .np-host-section .np-table-wrap { margin-top: 14px; }
   .np-host-security-controls, .np-host-install-controls, .np-host-power {
@@ -45,16 +43,16 @@
   .np-settings-focus [data-np-power-oob][hidden], .np-settings-focus .np-update-table tr[hidden] { display: none; }
   .np-host-section .np-host-install { display: grid; gap: 8px; margin-top: 16px; }
   .np-host-install p { margin: 0; }
-  .np-host-install [data-np-update-review] { font-size: 13px; max-height: 10rem; overflow: auto; }
+  .np-host-install [data-np-update-review] { font-size: var(--np-text-secondary); max-height: 10rem; overflow: auto; }
   .np-host-install-controls { align-items: end; justify-content: start; margin-top: 8px; }
-  .np-host-install-controls label { font-size: var(--np-text-secondary, 13px); }
+  .np-host-install-controls label { font-size: var(--np-text-secondary); }
   .np-host-install-controls input { display: block; width: 100%; }
   .np-host-power > div { flex: 1 1 280px; }
   .np-host-power p { max-width: 68ch; margin-top: 6px; }
   .np-host-shutdown { border-inline-start: 4px solid var(--np-danger); }
   .np-host-shutdown h2 svg { color: var(--np-danger); }
   .np-settings-focus .np-service-auth-details { margin: 10px 0 0; }
-  .np-settings-focus .np-service-auth-details > summary { font-size: 13px; min-height: 36px; }
+  .np-settings-focus .np-service-auth-details > summary { font-size: var(--np-text-secondary); min-height: var(--np-control-h); }
   .np-settings-focus .np-service-auth-details .np-settings-reauth, #host-power-dialog .np-settings-reauth {
     position: static;
     width: 100%;
@@ -69,10 +67,10 @@
   #host-power-dialog .np-settings-reauth { padding: 16px 20px; margin: 0; }
   #host-power-dialog .np-settings-reauth p { grid-column: 1 / -1; margin: 0; }
   .np-settings-focus .np-service-identity small, .np-settings-focus .np-service-state small, .np-settings-focus .np-update-class,
-  .np-settings-focus .np-update-filter-label, .np-settings-focus .np-service-metadata dt { font-size: 12px; }
+  .np-settings-focus .np-update-filter-label, .np-settings-focus .np-service-metadata dt { font-size: var(--np-text-label); }
   .np-settings-focus .np-service-action-danger { border-top: 1px solid var(--np-border); }
-  .np-settings-focus .np-settings-service-actions button { min-height: 36px; }
-  .np-settings-focus .np-settings-service-group h2 { font-size: var(--np-text-card, 14px); }
+  .np-settings-focus .np-settings-service-actions button { min-height: var(--np-control-h); }
+  .np-settings-focus .np-settings-service-group h2 { font-size: var(--np-text-card); }
   .np-runtime-maintenance {
     display: flex;
     flex-wrap: wrap;
@@ -104,7 +102,7 @@
   @container settings (max-width: 740px) {
     .np-host-section { padding: 14px; }
     .np-host-strip > div { padding: 8px 12px; }
-    .np-host-strip strong { margin-top: 0; font-size: 14px; }
+    .np-host-strip strong { margin-top: 0; font-size: var(--np-text-body); }
     .np-host-power > button, .np-host-install-controls > *, .np-host-security-controls > *, .np-host-install-controls input { width: 100%; }
     .np-settings-focus .np-service-auth-details .np-settings-reauth, #host-power-dialog .np-settings-reauth { grid-template-columns: minmax(0, 1fr); }
     .np-settings-focus .np-service-auth-details > summary, .np-settings-focus .np-settings-service-actions button,

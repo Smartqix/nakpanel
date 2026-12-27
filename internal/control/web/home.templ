@@ -1,0 +1,313 @@
+package web
+
+import (
+	"time"
+
+	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+// routedHome keeps one order for every role: first steps, problems, capacity,
+// work in progress, then the newest websites.
+templ routedHome(user auth.SessionUser, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	{{ provider := user.Role != auth.RoleClient && view.SupportCustomerID == 0 }}
+	{{ admin := user.Role == auth.RoleAdmin && provider }}
+	{{ steps := setupSteps(user, data, actions, view) }}
+	@pageHead("", RouteTitle(view.Route), homeIntro(user, view)) {
+		<div class="np-page-actions">
+			if provider && actions.CanManageQuotas {
+				if actions.CanCreateSite && len(data.Subscriptions) > 0 {
+					<a class="np-btn np-btn-secondary" href={ templ.SafeURL(siteCreateBasePath(view)) }>@icon("plus")<span>Add website</span></a>
+				}
+				<a class="np-btn np-btn-primary" href={ templ.SafeURL(newCustomerPath) }>@icon("plus")<span>Add customer</span></a>
+			} else if actions.CanCreateSite {
+				<a class="np-btn np-btn-primary" href={ templ.SafeURL(siteCreateBasePath(view)) }>@icon("plus")<span>Add website</span></a>
+			}
+		</div>
+	}
+	if setupLeft(steps) > 0 {
+		@setupChecklist(steps, len(sitesForCustomer(data.Sites, view.SupportCustomerID)) == 0)
+	}
+	@homeAttentionPanel(data, view)
+	if admin {
+		@serverHealth(view)
+	} else if provider {
+		if len(data.ResellerPlans) > 0 {
+			<section class="np-panel">
+				<div class="np-panel-title"><h2>What you can still sell</h2><a href="/my-resources">All limits</a></div>
+				@allowanceTable(homeAllowance(resellerAllowance(data.ResellerPlans[0], data)))
+			</section>
+		}
+	} else {
+		@customerCapacity(data, view)
+	}
+	<div class="np-home-columns">
+		<section class="np-panel">
+			<div class="np-panel-title"><h2>Running and failed work</h2><a href={ templ.SafeURL(operationsPath(view, "tasks")) }>All tasks</a></div>
+			@homeWork(view)
+		</section>
+		<section class="np-panel">
+			<div class="np-panel-title"><h2>{ homeWebsitesTitle(provider) }</h2><a href={ templ.SafeURL(workspacePath(view, "/sites")) }>All websites</a></div>
+			@siteRows(recentSites(sitesForCustomer(data.Sites, view.SupportCustomerID)), actions, view)
+		</section>
+	</div>
+	<nav class="np-home-counts" aria-label="Totals">
+		for _, count := range homeCounts(user, data, view) {
+			<a href={ templ.SafeURL(count.URL) }><strong>{ formatPlanLimit(count.Value) }</strong><span>{ count.label() }</span></a>
+		}
+	</nav>
+}
+
+func homeWebsitesTitle(provider bool) string {
+	if provider {
+		return "Newest websites"
+	}
+	return "Your websites"
+}
+
+// setupChecklist opens itself until the first website exists, then folds away so
+// it never pushes problems down the page.
+templ setupChecklist(steps []setupStep, open bool) {
+	<details class="np-panel np-setup" open?={ open }>
+		<summary>
+			<h2>Get started</h2>
+			<span class="np-muted">{ setupProgress(steps) }</span>
+			@icon("chevron-down")
+		</summary>
+		<ol>
+			for _, step := range steps {
+				<li class={ templ.KV("is-done", step.Done) }>
+					if step.Done {
+						@icon("check")
+						<div><strong>{ step.Title }</strong><span class="np-sr-only"> (done)</span></div>
+					} else {
+						<span class="np-setup-mark" aria-hidden="true"></span>
+						<div><strong>{ step.Title }</strong><p>{ step.Detail }</p></div>
+						if step.URL != "" {
+							<a class="np-btn np-btn-secondary" href={ templ.SafeURL(step.URL) }>{ step.Action }</a>
+						}
+					}
+				</li>
+			}
+		</ol>
+	</details>
+}
+
+templ homeAttentionPanel(data dashboard.Data, view WorkspaceView) {
+	{{ items := cockpitNeedsAttention(data, view) }}
+	{{ shown, hidden := homeAttention(items) }}
+	<section class="np-panel np-cockpit-attention" aria-labelledby="home-attention-title">
+		<div class="np-panel-title">
+			<h2 id="home-attention-title">
+				Needs attention
+				if len(items) > 0 {
+					<span class="np-nav-badge">{ formatPlanLimit(len(items)) }</span>
+				}
+			</h2>
+			<a href={ templ.SafeURL(operationsPath(view, "issues")) }>All issues</a>
+		</div>
+		if view.OperationsError != "" {
+			<p role="status">Some checks could not be read, so this list may be incomplete. Reload the page to try again.</p>
+		}
+		if len(items) == 0 && view.OperationsError == "" {
+			<p>{ "Nothing needs you right now. Last checked " }<time datetime={ view.Operations.CheckedAt.UTC().Format(time.RFC3339) } title={ formatTime(view.Operations.CheckedAt) }>{ formatRelativeLabel(view.Operations.CheckedAt) }</time>.</p>
+		}
+		if len(items) > 0 {
+			<div class="np-cockpit-attention-list">
+				for _, item := range shown {
+					<article class="np-cockpit-attention-row">
+						<div>
+							if item.Kind == "issue" {
+								<button type="button" class="np-op-title" data-np-op-detail="issues" data-np-op-id={ item.ID }>{ item.Title }</button>
+							} else {
+								<strong>{ item.Title }</strong>
+							}
+							if item.Detail != "" {
+								<small>{ item.Detail }</small>
+							}
+						</div>
+						<div class="np-cockpit-attention-meta">
+							@tonePill(item.Severity, item.Tone)
+							if item.Kind == "issue" {
+								<button type="button" class="np-btn np-btn-secondary" data-np-op-detail="issues" data-np-op-id={ item.ID }>Review</button>
+							} else if item.ActionURL != "" {
+								<a class="np-btn np-btn-secondary" href={ templ.SafeURL(item.ActionURL) }>{ item.ActionLabel }</a>
+							}
+						</div>
+					</article>
+				}
+			</div>
+			if hidden > 0 {
+				<p class="np-cockpit-attention-more">{ pluralCount(hidden, "more problem") } not shown. Open <a href={ templ.SafeURL(workspacePath(view, "/sites?health=attention")) }>Websites</a> or <a href={ templ.SafeURL(operationsPath(view, "issues")) }>Activity</a> to see them all.</p>
+			}
+		}
+	</section>
+}
+
+// customerCapacity shows each plan's real limits, in the order people run out.
+templ customerCapacity(data dashboard.Data, view WorkspaceView) {
+	{{ subscriptions := subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID) }}
+	if len(subscriptions) == 0 {
+		<section class="np-panel">
+			@emptyState("card", "No hosting plan yet", "Your provider assigns a plan before you can add a website. Contact them to get started.")
+		</section>
+	}
+	for _, subscription := range subscriptions {
+		<section class="np-panel np-home-usage" aria-label={ "Usage for " + subscription.SubscriptionName }>
+			<div class="np-panel-title">
+				<h2>{ subscription.SubscriptionName }<span class="np-muted">{ subscription.PlanName }</span></h2>
+				<a href={ templ.SafeURL(subscriptionPath(view, subscription.ID)) }>All limits</a>
+			</div>
+			<div class="np-home-usage-rows">
+				for _, row := range subscriptionHeadlineLimits(subscription, data) {
+					@limitRowBlock(row)
+				}
+			</div>
+		</section>
+	}
+}
+
+templ allowanceTable(rows []allowanceRow) {
+	<div class="np-table-wrap">
+		<table class="np-table np-allowance-table">
+			<caption class="np-sr-only">Your allowance: what customers use, what you have sold and what is left</caption>
+			<thead><tr><th scope="col">Resource</th><th scope="col">In use</th><th scope="col">Sold</th><th scope="col">Left to sell</th><th scope="col">Your limit</th></tr></thead>
+			<tbody>
+				for _, row := range rows {
+					<tr class={ limitTableRowClass(limitRow{Tone: row.Tone}) }>
+						<th scope="row">{ row.Label }</th>
+						<td>{ row.Used }</td>
+						<td>{ row.Committed }</td>
+						<td>
+							<strong>{ row.Left }</strong>
+							if row.HasBar {
+								<span class={ limitBarClass(limitRow{Tone: row.Tone}) } aria-hidden="true"><span style={ "width:" + formatPlanLimit(row.Percent) + "%" }></span></span>
+							}
+						</td>
+						<td>{ row.Limit }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ homeWork(view WorkspaceView) {
+	{{ tasks := homeTasks(view.OperationsQuick) }}
+	if len(tasks) == 0 {
+		<p class="np-empty">Nothing is running, and nothing failed recently.</p>
+	} else {
+		<div class="np-object-list">
+			for _, task := range tasks {
+				<div class="np-object-row np-home-task">
+					<div>
+						<button class="np-op-title" type="button" data-np-op-detail="tasks" data-np-op-id={ formatJobID(task.ID) }>{ task.Title }</button>
+						<small>
+							{ task.Target + " · " }
+							@timeAgo(task.UpdatedAt)
+						</small>
+						@taskOutcome(task)
+					</div>
+					<div class="np-home-task-actions">
+						@tonePill(operationsStateLabel(string(task.State)), taskTone(string(task.State)))
+						@taskRetry(task)
+					</div>
+				</div>
+			}
+		</div>
+	}
+}
+
+// siteRows is a short list of websites: name, anything unusual, and the tools
+// people open most.
+templ siteRows(sites []dashboard.Site, actions DashboardActions, view WorkspaceView) {
+	if len(sites) == 0 {
+		@emptyState("globe", "No websites yet", "Websites appear here with links to their files, databases, mail and DNS.")
+	} else {
+		<div class="np-object-list">
+			for _, item := range sitesInDomainOrder(sites) {
+				<div class="np-object-row np-site-row">
+					<div>
+						<a href={ templ.SafeURL(workspacePath(view, "/sites/"+formatJobID(item.ID))) }><strong>{ item.Domain }</strong></a>
+						@siteUnusual(item)
+						<small>{ siteRowDetail(item, sites) }</small>
+					</div>
+					@siteTools(item, actions, view, "dns")
+				</div>
+			}
+		</div>
+	}
+}
+
+// siteUnusual stays silent for a healthy, active website.
+templ siteUnusual(item dashboard.Site) {
+	if removalBusy(item) || (item.Status != "" && item.Status != "active") {
+		@siteLifecyclePill(item)
+	}
+	if health := siteHealthOf(item); health.NeedsAttention() {
+		@tonePill(health.Summary, health.Issues[0].Severity.Class())
+	}
+}
+
+templ siteTools(item dashboard.Site, actions DashboardActions, view WorkspaceView, extra ...string) {
+	<div class="np-site-tools" role="group" aria-label={ "Tools for " + item.Domain }>
+		for _, tool := range siteRowTools(item, actions, extra) {
+			<a href={ templ.SafeURL(domainToolURL(item.ID, tool, view)) }>{ domainToolLabel(tool) }</a>
+		}
+	</div>
+}
+
+templ serverHealth(view WorkspaceView) {
+	{{ useScripts(ctx, "home.js") }}
+	{{ inventory := view.ServerPulse }}
+	<section class="np-panel np-cockpit-pulse" data-np-cockpit-pulse data-np-pulse-fresh={ formatBool(view.ServerPulseFresh) } aria-labelledby="home-server-title">
+		<div class="np-panel-title">
+			<div>
+				<h2 id="home-server-title">Server health</h2>
+				<p class="np-muted" data-np-pulse-host>{ serverHealthHost(inventory) }</p>
+			</div>
+			<div class="np-cockpit-pulse-actions">
+				if inventory != nil && inventory.Status != "" {
+					<span class={ "np-pill " + pulsePillClass(statusPillClass(inventory.Status)) } data-np-pulse-status>{ stateLabel(inventory.Status) }</span>
+				} else {
+					<span class="np-pill np-pill-pend" data-np-pulse-status>Checking</span>
+				}
+				<a href="/tools-settings/services">Services</a>
+			</div>
+		</div>
+		<div class="np-cockpit-metrics">
+			@serverMetric("Processor load", "cpu", pulseLoadLabel(inventory), "", 0)
+			@serverMetric("Memory", "ram", pulseMemoryLabel(inventory), pulseMemoryDetail(inventory), pulseMemoryPercent(inventory))
+			@serverMetric("Main disk", "disk", pulseDiskLabel(inventory), pulseDiskDetail(inventory), pulseDiskPercent(inventory))
+			<div class="np-cockpit-metric">
+				<span>Running for</span>
+				<strong data-np-pulse-uptime>{ pulseUptimeLabel(inventory) }</strong>
+			</div>
+		</div>
+		<div class="np-cockpit-services" data-np-pulse-services aria-label="Services">
+			for _, service := range cockpitCoreServices(inventory) {
+				<span class={ "np-pill " + pulsePillClass(service.Tone) } data-np-pulse-service={ service.ID }>{ service.Label }: { service.State }</span>
+			}
+		</div>
+	</section>
+}
+
+templ serverMetric(label, key, value, detail string, percent int) {
+	<div class="np-cockpit-metric">
+		<span>{ label }</span>
+		<strong { templ.Attributes{"data-np-pulse-" + key: true}... }>{ value }</strong>
+		<small { templ.Attributes{"data-np-pulse-" + key + "-detail": true}... }>{ detail }</small>
+		<div class={ "np-row-meter " + usageMeter(percent, 100, true).Class } aria-hidden="true"><span { templ.Attributes{"data-np-pulse-" + key + "-meter": true}... } style={ "width:" + formatPlanLimit(percent) + "%" }></span></div>
+	</div>
+}
+
+func serverHealthHost(inventory *types.ServerInventory) string {
+	if inventory == nil || inventory.Hostname == "" {
+		return "Reading the server…"
+	}
+	if inventory.OperatingSystem == "" {
+		return inventory.Hostname
+	}
+	return inventory.Hostname + " · " + inventory.OperatingSystem
+}

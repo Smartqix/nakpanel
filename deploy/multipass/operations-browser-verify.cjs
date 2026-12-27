@@ -104,7 +104,7 @@ async function until(read, accept, label, seconds = 120) {
   const failed = original.attempts.filter(a => a.state === 'failed').map(a => a.id);
   assert(failed.length > 0, 'Original failed backup attempt required');
   await page.goto(input.base + '/activity?tab=issues&issue=' + input.backup_issue);
-  await page.getByRole('button', {name: 'Review backup retry', exact: true}).click();
+  await page.getByRole('button', {name: 'Retry backup', exact: true}).click();
   const confirmation = page.locator('[data-np-op-confirm]');
   const retry = confirmation.getByRole('button', {name: 'Create backup and retry', exact: true});
   await retry.waitFor();

@@ -3,12 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
+const {source, code} = require('./script_source.cjs');
 
 function harness(responses, options = {}) {
-  const start = source.indexOf('  function renderSiteSetupProgress(');
-  const end = source.indexOf('\n  function submitSite(', start);
-  assert(start >= 0 && end > start, 'shared setup tracker exists');
   const nodes = {};
   const node = selector => nodes[selector] ||= {dataset:{},hidden:false,textContent:'',setAttribute(){},focus(){}};
   let closed = false, now = 0, sequence = 0;
@@ -19,7 +16,7 @@ function harness(responses, options = {}) {
   installLifecycle(context);
   context.window.NakpanelUI={lifecycle:context.testLifecycle};
   if(options.instantNav!==false)context.window.NakpanelUI.navigate=url=>navigations.push(url);
-  vm.runInContext(source.slice(start,end),context);
+  vm.runInContext('var siteSetupRuns = new WeakMap();\n' + code('renderSiteSetupProgress', 'trackSiteSetup', 'initSiteSetupProgress'),context);
   const data={site_id:7,status_url:'/sites/7/setup/status',redirect:'/sites/7?tab=overview',setup_url:'/sites/7/setup'};
   const begin=()=>context.trackSiteSetup(panel,data);
   async function tick(){const entry=[...timers].find(([,timer])=>timer.delay<10000);assert(entry,'status timer scheduled');timers.delete(entry[0]);await entry[1].fn();}
@@ -77,15 +74,14 @@ test('wrong site result cannot redirect',async()=>{
 });
 
 function submissionHarness(payload, status=202) {
-  const start=source.indexOf('  function submitSite('), end=source.indexOf('\n  function updateV2CreateGate(',start);
   let posts=0;const navigations=[],tracks=[];
   const submit={disabled:false},gate={textContent:'',classList:{add(){}}},panel={hidden:true,querySelector:()=>({focus(){}})};
-  const dialog={querySelector:selector=>selector==='[data-np-setup-tracker]'?panel:{textContent:''}};
+  const dialog={closest:()=>null,querySelector:selector=>selector==='[data-np-setup-tracker]'?panel:{textContent:''}};
   const form={dataset:{},hidden:false,action:'/sites/1/subdomains',matches:()=>true,closest:()=>dialog,querySelector:selector=>selector==='[data-np-create-submit]'?submit:gate};
-  const context=vm.createContext({FormData:class extends Array{constructor(){super();this.push(['label','blog']);}},URLSearchParams,setFormBusy(){},trackSiteSetup:(...args)=>tracks.push(args),window:{location:{assign:url=>navigations.push(url)},NakpanelUI:{fetch:async()=>{posts++;if(payload instanceof Error)throw payload;return {ok:status<400,status,text:async()=>typeof payload==='string'?payload:JSON.stringify(payload)};}}}});
+  const context=vm.createContext({FormData:class extends Array{constructor(){super();this.push(['label','blog']);}},URLSearchParams,document:{querySelector:()=>null},setFormBusy(){},trackSiteSetup:(...args)=>tracks.push(args),window:{location:{assign:url=>navigations.push(url)},NakpanelUI:{fetch:async()=>{posts++;if(payload instanceof Error)throw payload;return {ok:status<400,status,text:async()=>typeof payload==='string'?payload:JSON.stringify(payload)};}}}});
   installLifecycle(context);
-  vm.runInContext(source.slice(start,end),context);
-  return {submit:()=>context.submitSite(form),form,posts:()=>posts,navigations,tracks,gate};
+  vm.runInContext(code('refusal','showFieldRefusal','submitSubdomain'),context);
+  return {submit:()=>context.submitSubdomain(form),form,posts:()=>posts,navigations,tracks,gate};
 }
 test('accepted creation stays in its dialog and cannot POST twice',async()=>{
   const h=submissionHarness({ok:true,site_id:7,status_url:'/sites/7/setup/status',redirect:'/sites/7'});
@@ -106,15 +102,13 @@ test('shared fetch HTTP validation errors allow correction while keeping network
   const h=submissionHarness(error);await h.submit();await h.submit();assert.equal(h.posts(),2);assert.match(h.gate.textContent,/Invalid label/);
 });
 test('editing an uncertain request cannot erase its warning or re-enable Create',()=>{
-  const start=source.indexOf('  function updateSubdomainGate('),end=source.indexOf('\n  function updateCreateGate(',start);
   const form={dataset:{npSubmitting:'true'},querySelector(){throw new Error('must preserve the in-flight request state');}};
   const context=vm.createContext({each:(_selector,_scope,fn)=>fn(form),document:{}});
   installLifecycle(context);
-  vm.runInContext(source.slice(start,end),context);context.updateSubdomainGate();
+  vm.runInContext(code('updateSubdomainGate'),context);context.updateSubdomainGate();
 });
 
 function websiteSubmissionHarness(response, sharedClient=false) {
- const start=source.indexOf('  function submitWebsiteV2('),end=source.indexOf('\n  function updateCreationSSLChoice(',start);
  const submit={disabled:false,focus(){}},gate={textContent:'',setAttribute(){},removeAttribute(){}};
  const form={dataset:{},action:'/websites',querySelector:selector=>selector==='[data-np-v2-create-submit]'?submit:gate};
  let posts=0;
@@ -122,7 +116,7 @@ function websiteSubmissionHarness(response, sharedClient=false) {
  const request=sharedClient?require('./static/interaction.js').createClient({baseURL:'https://panel.test',csrf:()=> 'token',fetch:transport}).fetch:transport;
  const context=vm.createContext({URL,window:{location:{origin:'https://panel.test'}},FormData:class{},csrfToken:()=> 'token',updateV2CreateGate:f=>{if(f.dataset.npSubmitting!=='true')submit.disabled=false;},fetch:request});
  installLifecycle(context);
-  vm.runInContext(source.slice(start,end),context);
+  vm.runInContext(code('refusal','showFieldRefusal','submitWebsiteV2'),context);
  return {submit:()=>context.submitWebsiteV2(form),form,gate,button:submit,posts:()=>posts};
 }
 test('website login redirects preserve input and offer sign-in recovery',async()=>{
@@ -169,10 +163,8 @@ for(const instantNav of [true,false])test('pending setup resumes on reopen with 
 });
 
 test('changing subscription resets an unavailable PHP version and gates DNS, mail and aliases', () => {
-  const start = source.indexOf('  function updateV2CreateGate(');
-  const end = source.indexOf('  function submitWebsiteV2(', start);
   const context = vm.createContext({updateCreationSSLChoice() {}});
-  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext(code('updateV2CreateGate', 'updateHostingLinks'), context);
   const selected = {value: '12', dataset: {phpVersions: '8.5', defaultVersion: '8.5', allowDns: 'false', allowMail: 'false', aliasFull: 'true'}};
   const php = {value: '8.4', options: [{value: ''}, {value: '8.4'}, {value: '8.5'}]};
   const gate = {}, submit = {}, kind = {value: 'php'};
@@ -205,10 +197,7 @@ test('changing subscription resets an unavailable PHP version and gates DNS, mai
 });
 
 test('remote backups isolate credentials, omit inactive fields and preserve mail choice', () => {
-  const begin = source.indexOf('  function remoteBackupPayload(');
-  const end = source.indexOf('  function loadServerBackups(', begin);
-  assert(begin > 0 && end > begin);
-  const payload = vm.runInNewContext(source.slice(begin, end) + '\nremoteBackupPayload');
+  const payload = vm.runInNewContext(code('remoteBackupPayload') + '\nremoteBackupPayload');
   const fields = {name:'offsite',host:'storage.test',port:'22',username:'operator',host_key:'SHA256:abc',password:'ssh',access_key:'access',secret_key:'secret',bucket:'daily',retention_days:'0',retention_count:'3'};
   const ssh = payload({...fields,kind:'sftp'});
   assert.equal(ssh.settings.port,22);
@@ -224,10 +213,8 @@ test('remote backups isolate credentials, omit inactive fields and preserve mail
 });
 
 test('setup shortcuts follow plan, application and PHP changes without stale links', () => {
-  const start = source.indexOf('  function updateV2CreateGate(');
-  const end = source.indexOf('  function submitWebsiteV2(', start);
   const context = vm.createContext({updateCreationSSLChoice() {}});
-  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext(code('updateV2CreateGate', 'updateHostingLinks'), context);
   const links = {};
   const selected = {dataset: {planId:'17', defaultVersion:'8.4', phpVersions:'8.4,8.5', websiteBlocks:'{"python":"Disabled by plan"}'}};
   const kind = {}, submit = {}, gate = {};
@@ -264,6 +251,24 @@ test('setup shortcuts follow plan, application and PHP changes without stale lin
     assert.ok(links[key].hidden);
     assert.equal(links[key].href, undefined);
   }
+});
+
+test('a mistyped domain is refused beside its field, before the review', () => {
+  let refused, reviewed = 0;
+  const context = vm.createContext({
+    selectedOption:el=>el, normalizeOnboardingDomain:d=>d.replace(/[/].*$/, ''),
+    refusal:data=>data, showFieldRefusal:(form, failure)=>{refused=failure},
+    askConfirmation:async()=>{reviewed++;return false}
+  });
+  vm.runInContext(source.slice(source.indexOf('  function hostingLabel('),source.indexOf('  async function submitOnboardingForm(')), context);
+  const review = (value, extra = {}) => {
+    refused = null;
+    context.reviewHosting({dataset:{},querySelector:()=>({}),elements:{subscription_id:{dataset:{owner:'Team'}},website_type:{value:'static'},domain:{value},...extra}},assert.fail);
+  };
+  for (const value of ['invalid/domain', 'example', 'exa mple.com', 'example.', '']) { review(value); assert.equal(refused.field, 'domain', value); }
+  assert.equal(reviewed, 0);
+  for (const value of ['example.com', 'shop.example.co.uk', 'müller.example']) { review(value); assert.equal(refused, null, value); }
+  assert.equal(reviewed, 3);
 });
 
 test('review only describes active hosting fields and never echoes a password', async () => {

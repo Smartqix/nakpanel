@@ -10,6 +10,10 @@ import (
 )
 
 var ErrDatabaseExists = errors.New("database name is already in use")
+
+// ErrDomainTaken covers a domain hosted under another subscription. It tells the
+// person to pick another name without saying whose website it is.
+var ErrDomainTaken = &types.InputError{Field: "domain", Message: "This domain is already hosted on this server. Enter a different one.", Err: ErrForbidden}
 var ErrDatabaseIdempotencyConflict = errors.New("database request key was used with different values")
 
 type databaseCreateReplayRepository interface {
@@ -154,4 +158,21 @@ func (r *SQLDatabaseRepository) RetryDatabase(ctx context.Context, id, subscript
 		return err
 	}
 	return tx.Commit()
+}
+
+// DomainAvailable reports ErrDomainTaken when the name, or a parent of it, is
+// already hosted here. Creation repeats the check under a lock.
+func (m *Manager) DomainAvailable(ctx context.Context, domain string) error {
+	repository, ok := m.siteRepo.(*SQLSiteRepository)
+	if !ok || repository.db == nil {
+		return nil
+	}
+	var taken bool
+	if err := repository.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sites WHERE domain=$1 OR $1 LIKE '%.' || domain)`, domain).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return ErrDomainTaken
+	}
+	return nil
 }

@@ -6,7 +6,7 @@ Administrators can use search or Tools & Settings → Server Components to reche
 
 ## 8.2 Deployment
 
-Choose a PHP source on Add domain. To reopen the checklist, use Deployment guide on a website overview. Each guide is a shareable URL within the current account scope. Progress comes from observed service state. Switching guides never modifies the site. Check progress reloads the observations.
+Choose a PHP source on Add website. To reopen the checklist, use Deployment guide on a website overview. Each guide is a shareable URL within the current account scope. Progress comes from observed service state. Switching guides never modifies the site. Check progress reloads the observations.
 
 - Blank PHP and ZIP use File Manager. Only publish reviewed public files, remove uploaded archives and check the result in a browser. Archive publication is manual. Back up before overwriting files.
 - Git can publish directly. Laravel uses Git with No deployment, then PHP applications. Pull a reviewed revision, choose Laravel, configure environment and health path, then deploy. Use Releases for activation status and eligible rollbacks. Keep application code and secrets outside the public directory.
@@ -19,7 +19,7 @@ Release and backup summaries cover the current site. A failed latest attempt can
 
 ## 8.4 Diagnostics
 
-Expand Explain failure on failed tasks and open issues, or Explain log errors in website logs. Fixed rules run in the browser. Line numbers refer to the current filtered response. Guidance is a troubleshooting suggestion. No external inference, automatic repair or automatic retry runs. Confirm recovery separately. Backup retries still require administrator preflight and confirmation.
+Expand More to check on failed tasks and open issues, or Explain log errors in website logs. Fixed rules run in the browser. Line numbers refer to the current filtered response. Guidance is a troubleshooting suggestion. No external inference, automatic repair or automatic retry runs. Confirm recovery separately. Backup retries still require administrator preflight and confirmation.
 
 ## Integrated workflows
 
@@ -31,7 +31,7 @@ The overview selects the most recent backup for that website before applying the
 
 ## 8.9 Optional on-device troubleshooting
 
-Open **Explain failure** on a failed task or an open issue, or **Explain log
+Open **More to check** on a failed task or an open issue, or **Explain log
 errors** in a website’s logs. The standard checks are available without AI.
 
 To request a second explanation, check **Allow on-device AI for this

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -22,16 +21,6 @@ func domainCanAddChild(site dashboard.Site, subscription types.SubscriptionSumma
 		site.Status == "active" && site.DesiredStatus == "active" && site.ParentSiteID == 0
 }
 
-func domainKind(site dashboard.Site, subscription types.SubscriptionSummary) string {
-	if site.ParentSiteID > 0 {
-		return "Subdomain"
-	}
-	if site.ID == subscription.PrimarySiteID {
-		return "Primary domain"
-	}
-	return "Add-on domain"
-}
-
 func domainTLSLabel(site dashboard.Site) string {
 	return reviewCertificate(site, time.Now()).Label
 }
@@ -41,17 +30,6 @@ func domainTLSTone(site dashboard.Site) string {
 	case "ok":
 		return "success"
 	case "fail":
-		return "danger"
-	default:
-		return "warning"
-	}
-}
-
-func domainStateTone(state string) string {
-	switch state {
-	case "active", "in_sync", "configured":
-		return "success"
-	case "failed", "expired":
 		return "danger"
 	default:
 		return "warning"
@@ -87,14 +65,7 @@ func domainInventorySummary(sites []dashboard.Site) string {
 			domains++
 		}
 	}
-	return fmt.Sprintf("%d %s and %d %s", domains, pluralDomain(domains, "domain"), children, pluralDomain(children, "subdomain"))
-}
-
-func pluralDomain(count int, noun string) string {
-	if count == 1 {
-		return noun
-	}
-	return noun + "s"
+	return pluralCount(domains, "domain") + " and " + pluralCount(children, "subdomain")
 }
 
 // Only carry the tool to another domain, never resource IDs, paths or filters.
@@ -106,10 +77,6 @@ func domainSwitchTool(site dashboard.Site, view WorkspaceView, actions Dashboard
 	switch tool {
 	case "mail-imports":
 		tool = "mail"
-	case "web-server":
-		if site.Delivery.Mode != "" {
-			tool = "hosting"
-		}
 	case "files":
 		if !actions.CanUseFileManager {
 			return "overview"
@@ -169,21 +136,14 @@ func deliveryLabel(d types.WebDelivery) string {
 }
 func deliverySortLabel(item dashboard.Site) string {
 	if item.Delivery.Mode == "" {
-		return item.PHPVersion
+		return "PHP " + item.PHPVersion
 	}
 	return deliveryLabel(item.Delivery)
 }
 
-func deliveryIcon(tab string) string {
-	return map[string]string{"api": "file-code", "overview": "home", "hosting": "server", "ssl": "shield-check", "files": "folder", "git": "git-branch", "logs": "activity", "backups": "archive", "dns": "network", "mail": "mail"}[tab]
-}
-func deliveryToolTitle(tab string) string {
-	return map[string]string{"api": "API & webhooks", "overview": "Overview", "hosting": "Hosting", "ssl": "SSL/TLS", "files": "Files", "git": "Git", "logs": "Logs", "backups": "Backups", "dns": "DNS", "mail": "Mail"}[tab]
-}
-
 func inventoryCreatePath(view WorkspaceView) string {
 	if view.SelectedSubscription > 0 {
-		return siteCreateChoicePath(view, "php")
+		return siteCreateBasePath(view) + "?subscription_id=" + formatJobID(view.SelectedSubscription)
 	}
 	return siteCreateBasePath(view)
 }

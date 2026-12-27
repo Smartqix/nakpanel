@@ -276,6 +276,7 @@ test('browser runtime keeps SSE alive across #main-content unmount and wires toa
   addEventListener:(t,f)=>{if(!winListeners.has(t))winListeners.set(t,[]);winListeners.get(t).push(f);},
   removeEventListener:(t,f)=>{const l=winListeners.get(t);if(l){const i=l.indexOf(f);if(i>=0)l.splice(i,1);}},
   NakpanelUI:{
+   format:require('./format.js'),
    lifecycle,
    dialogs:{open(d){d.showModal();},close(d){d.close();}},
    async fetch(path,opts){
@@ -489,6 +490,7 @@ test('SSE refreshes quick-inbox and activity rows on count changes and operation
   setTimeout,clearTimeout,
   addEventListener(){},removeEventListener(){},
   NakpanelUI:{
+   format:require('./format.js'),
    lifecycle:createLifecycle(),
    async fetch(path){
     fetchPaths.push(path);

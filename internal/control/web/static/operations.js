@@ -493,12 +493,47 @@
     }
   }
 
-  function failureHelp(root, kind) {
-    const [title, detail] = explainFailure(kind);
+  // The cause and next step come first. General checks stay one click below.
+  function failureHelp(root, kind, cause, technical) {
+    if (cause) {
+      const note = node('section', null, 'np-notice np-notice-fail');
+      note.dataset.npCause = '';
+      note.append(node('strong', cause.title), node('p', cause.next));
+      if (technical) {
+        const raw = node('details', null, 'np-technical');
+        raw.open = true;
+        raw.append(node('summary', 'Technical details'), node('pre', technical));
+        note.append(raw);
+      }
+      root.append(note);
+    }
+    const [title, detail] = cause && diagnostics[cause.topic] || explainFailure(kind);
     const help = node('details', null, 'np-failure-help');
-    help.append(node('summary', 'Explain failure'), node('strong', title), node('p', detail));
+    help.append(node('summary', 'More to check'), node('strong', title), node('p', detail));
     root.append(help);
     appendLocalHelp(help, [title], detailController?.signal);
+  }
+
+  function settingsLink(data, text) {
+    const destination = settingsDestination(data.settings_url, window.location.pathname);
+    if (!destination) return null;
+    const link = node('a', text || data.settings_label || 'Open settings', 'np-btn np-btn-secondary');
+    link.href = destination;
+    return link;
+  }
+
+  async function retryTask(id, trigger) {
+    if (trigger) trigger.disabled = true;
+    const inDialog = !!trigger?.closest('dialog');
+    try {
+      await request(endpoint + '/tasks/' + id + '/retry', { method: 'POST' });
+      if (inDialog) await openDetail('tasks', id);
+      status('Trying again now. This list updates by itself.', inDialog);
+      refreshView();
+    } catch (e) {
+      if (trigger) trigger.disabled = false;
+      status(e.status === 409 ? 'This task can no longer be retried. Newer work has replaced it.' : e.message, inDialog);
+    }
   }
 
   function settingsDestination(path, pathname) {
@@ -658,7 +693,7 @@
     const badge = notifications.notificationBadge(counts.unread);
     $$('[data-np-op-count]').forEach(n => {
       const key = n.dataset.npOpCount, count = counts[key] || 0;
-      n.textContent = key === 'unread' ? badge.text : String(count);
+      n.textContent = notifications.notificationBadge(count).text;
       n.hidden = count === 0;
       if (key === 'open_issues' && n.closest) {
         const navLink = n.closest('.np-routed-nav-item');
@@ -730,16 +765,11 @@
     return n;
   }
 
-  function button(text, handler, cls = 'np-secondary-button') {
+  function button(text, handler, cls = 'np-btn np-btn-secondary') {
     const b = node('button', text, cls);
     b.type = 'button';
     b.addEventListener('click', handler);
     return b;
-  }
-
-  function stamp(v) {
-    const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? 'Unknown' : d.toLocaleString();
   }
 
   function label(s) {
@@ -753,7 +783,7 @@
       open: 'Open',
       acknowledged: 'Acknowledged',
       checking: 'Checking',
-      resolved: 'Verified recovery'
+      resolved: 'Fixed'
     })[s] || s;
   }
 
@@ -819,15 +849,16 @@
         const tone = item.state === 'resolved' || item.state === 'succeeded' ? 'ok' : item.state === 'failed' || item.severity === 'critical' ? 'fail' : item.state === 'running' || item.state === 'checking' ? 'run' : 'pend';
         const state = node('span', label(item.state), 'np-status-pill np-status-pill-' + tone);
         row.append(state);
-        body.append(node('small', item.summary || item.stage || ''));
-        if (item.last_check_status === 'unknown') body.append(node('small', 'Last check could not verify recovery.'));
+        body.append(node('small', item.cause ? item.cause.title + '. ' + item.cause.next : item.summary || item.stage || ''));
+        if (tab === 'tasks' && item.can_retry) row.append(button('Retry', event => retryTask(item.id, event.currentTarget)));
+        else if (tab === 'tasks' && item.cause) row.append(button('What to do', () => openDetail(tab, item.id)));
       } else if (tab === 'history') {
         body.append(node('strong', item.summary), node('p', item.kind.replaceAll('.', ' · ').replaceAll('_', ' ')));
         if (item.issue_id) body.append(button('View issue', () => openDetail('issues', item.issue_id)));
         else if (item.operation_id) body.append(button('View task', () => openDetail('tasks', item.operation_id)));
       }
       const at = item.observed_at || item.updated_at || item.created_at;
-      const time = node('time', stamp(at));
+      const time = node('time', ui.format.time(at));
       time.dateTime = at;
       row.append(time);
       root.append(row);
@@ -873,7 +904,7 @@
       const toastId = e.id != null ? 'op-event-' + e.id : undefined;
       if (toastId && handledToastIDs.has(toastId)) return;
       const tone = e.kind === 'task.failed' ? 'error' : e.kind === 'task.cancelled' ? 'warning' : 'success';
-      const title = e.kind === 'issue.resolved' ? 'Recovery verified' : e.kind === 'task.failed' ? 'Task failed' : e.kind === 'task.cancelled' ? 'Task cancelled' : 'Task completed';
+      const title = e.kind === 'issue.resolved' ? 'Problem fixed' : e.kind === 'task.failed' ? 'Task failed' : e.kind === 'task.cancelled' ? 'Task cancelled' : 'Task completed';
       const actionLabel = e.kind === 'task.failed' && (e.issue_id || e.operation_id) ? 'Explain failure' : e.issue_id ? 'View issue' : e.operation_id ? 'View task' : '';
       const displayed = toastManager.show({
         id: toastId,
@@ -961,7 +992,7 @@
         panel.dataset.npOpNext = page.next_before || 0;
         const more = $('[data-np-op-more]');
         if (more) more.hidden = !page.next_before;
-        status('Last checked ' + stamp(page.checked_at) + '.');
+        status('Last checked ' + ui.format.time(page.checked_at) + '.');
       }
       // Quick tasks use the same durable operation DTO as the full page.
       const normalizedTasks = normalizeTasks(tasks);
@@ -981,12 +1012,12 @@
   });
 
   function readDomCounts() {
-    const rawUnread = ($('[data-np-op-count="unread"]')?.textContent || '').trim();
-    const rawIssues = ($('[data-np-op-count="open_issues"]')?.textContent || '').trim();
-    return {
-      unread: /^\d+$/.test(rawUnread) ? Number(rawUnread) : (rawUnread === '99+' ? null : 0),
-      open_issues: /^\d+$/.test(rawIssues) ? Number(rawIssues) : 0
+    // A badge that shows 99+ does not say how many there are.
+    const read = key => {
+      const raw = ($('[data-np-op-count="' + key + '"]')?.textContent || '').trim();
+      return /^\d+$/.test(raw) ? Number(raw) : (raw === '99+' ? null : 0);
     };
+    return {unread: read('unread'), open_issues: read('open_issues')};
   }
 
   async function refreshScopedRegions({ refreshInbox = false, refreshRows = false } = {}) {
@@ -1024,7 +1055,7 @@
             livePanel.dataset.npOpNext = page.next_before || 0;
             const more = $('[data-np-op-more]');
             if (more) more.hidden = !page.next_before;
-            status('Last checked ' + stamp(page.checked_at) + '.');
+            status('Last checked ' + ui.format.time(page.checked_at) + '.');
           })
           .catch(() => {})
       );
@@ -1173,7 +1204,7 @@
         $('#np-op-detail-title').textContent = data.title;
         body.replaceChildren(node('p', data.summary, 'np-notification-detail-message'));
         const meta = node('dl', null, 'np-notification-detail-meta');
-        for (const [key, value] of [['Resource', data.target || 'Workspace'], ['Received', notifications.notificationTime(data.created_at).title], ['Status', data.read_at ? 'Read' : 'Unread']]) {
+        for (const [key, value] of [['Resource', data.target || 'Workspace'], ['Received', ui.format.time(data.created_at)], ['Status', data.read_at ? 'Read' : 'Unread']]) {
           const term = node('dt', key), definition = node('dd', value);
           if (key === 'Status') definition.dataset.npNotificationDetailRead = '';
           meta.append(term, definition);
@@ -1222,29 +1253,27 @@
       }
       selectedIssue = data;
       $('#np-op-detail-title').textContent = data.title;
-      body.append(node('p', data.target), node('span', label(data.state), 'np-status-pill np-status-pill-' + (data.state === 'resolved' ? 'ok' : data.severity === 'critical' ? 'fail' : 'pend')), node('p', data.summary), node('p', 'Last observed ' + stamp(data.observed_at) + '. ' + data.occurrences + ' occurrence(s).'));
-      if (data.state !== 'resolved' && data.resource_available !== false) {
-        failureHelp(body, data.kind === 'operation_failed' ? String(data.condition || '').split(':')[0] : data.kind);
+      const open = data.state !== 'resolved', admin = doc.body.dataset.npRole === 'admin' && !location.pathname.startsWith('/support/');
+      body.append(node('p', data.target), node('span', label(data.state), 'np-status-pill np-status-pill-' + (!open ? 'ok' : data.severity === 'critical' ? 'fail' : 'pend')));
+      if (!data.cause || !open) body.append(node('p', data.summary));
+      if (open && data.resource_available !== false) {
+        failureHelp(body, data.kind === 'operation_failed' ? String(data.condition || '').split(':')[0] : data.kind, data.cause);
       }
-      const destination = settingsDestination(data.settings_url, window.location.pathname);
-      if (destination) {
-        const link = node('a', data.settings_label || 'Open resource settings', 'np-secondary-button');
-        link.href = destination;
-        body.append(link);
-      } else body.append(node('p', data.settings_unavailable || 'Settings are unavailable in your current scope.'));
-      if (data.acknowledged_at) body.append(node('p', 'Acknowledged ' + stamp(data.acknowledged_at) + '. Recovery is still independently checked.'));
+      const actions = node('div', null, 'np-op-actions');
+      if (open && data.resource_available && admin && data.kind === 'backup') actions.append(button('Retry backup', () => preflight(data)));
+      const link = settingsLink(data);
+      if (link) actions.append(link);
+      else body.append(node('p', data.settings_unavailable || 'You cannot open these settings with your current access.'));
+      if (open && ['backup', 'tls', 'hosting', 'mail'].includes(data.kind)) actions.append(button('Check again', () => mutateIssue(id, 'verify')));
+      if (open && !data.acknowledged_at) actions.append(button('Acknowledge', () => mutateIssue(id, 'acknowledge')));
+      body.append(actions);
+      body.append(node('p', 'Last seen ' + ui.format.time(data.observed_at) + (data.occurrences > 1 ? ' · happened ' + data.occurrences + ' times' : '') + (data.acknowledged_at ? ' · acknowledged ' + ui.format.time(data.acknowledged_at) : ''), 'np-muted'));
       if (data.verification) {
         const rc = node('section', null, 'np-op-receipt');
-        rc.append(node('h3', 'Verified recovery'), node('p', data.verification.summary), node('p', stamp(data.verification.observed_at)));
+        rc.append(node('h3', 'Fixed'), node('p', data.verification.summary), node('p', ui.format.time(data.verification.observed_at)));
         body.append(rc);
-      } else {
-        body.append(node('p', data.last_check_status === 'unknown' ? 'Last check could not verify recovery. The issue remains open.' : 'A task result or acknowledgement does not verify recovery.'));
-        const actions = node('div', null, 'np-op-actions');
-        if (!data.acknowledged_at) actions.append(button('Acknowledge', () => mutateIssue(id, 'acknowledge')));
-        if (['backup', 'tls', 'hosting', 'mail'].includes(data.kind)) actions.append(button('Check recovery', () => mutateIssue(id, 'verify')));
-        if (data.resource_available && data.state !== 'resolved' && doc.body.dataset.npRole === 'admin' && !location.pathname.startsWith('/support/') && data.kind === 'backup') actions.append(button('Review backup retry', () => preflight(data)));
-        else body.append(node('p', 'Use the settings above or ask your provider for the required action. Automatic retry is not available for this operation.'));
-        body.append(actions);
+      } else if (open) {
+        body.append(node('p', data.last_check_status === 'unknown' && data.kind !== 'operation_failed' ? 'The last check could not confirm a fix, so this issue stays open.' : 'This issue closes by itself once the problem is fixed.', 'np-muted'));
       }
       await markOpenedNotification(notificationID, ticket);
       if (data.operation_id && ticket === detailVersion) {
@@ -1267,21 +1296,35 @@
   function renderTask(root, data) {
     const op = data.operation;
     $('#np-op-detail-title').textContent = selectedIssue?.operation_id === op.id ? selectedIssue.title : op.title;
-    root.append(node('h3', 'Task attempts'), node('p', label(op.state) + ' · ' + op.target));
-    if (op.state === 'failed' && !root.querySelector('.np-failure-help')) failureHelp(root, op.kind);
+    root.append(node('h3', selectedIssue ? 'Task' : 'Status'), node('p', label(op.state) + ' · ' + op.target));
+    const known = $('[data-np-cause]', root);
+    if (op.cause && !known) failureHelp(root, op.kind, op.cause, data.technical);
+    else if (known && data.technical && !$('.np-technical', known)) {
+      const raw = node('details', null, 'np-technical');
+      raw.open = true;
+      raw.append(node('summary', 'Technical details'), node('pre', data.technical));
+      known.append(raw);
+    }
+    if (op.cause) {
+      const actions = node('div', null, 'np-op-actions');
+      if (op.can_retry) actions.append(button('Retry', event => retryTask(op.id, event.currentTarget)));
+      const link = $('a.np-btn-secondary', root) ? null : settingsLink(data);
+      if (link) actions.append(link);
+      if (actions.children.length) root.append(actions);
+    }
+    if ((data.attempts || []).length) root.append(node('h3', 'Attempts'));
     (data.attempts || []).forEach(a => {
       const row = node('article', null, 'np-op-attempt');
-      row.append(node('strong', 'Attempt ' + a.number + ' · ' + label(a.state)), node('p', stamp(a.started_at) + (a.finished_at ? ' → ' + stamp(a.finished_at) : '')));
-      if (a.state === 'failed') row.append(node('p', 'This attempt failed. Its outcome is preserved.'));
+      row.append(node('strong', 'Attempt ' + a.number + ' · ' + label(a.state)), node('p', ui.format.time(a.started_at) + (a.finished_at ? ' → ' + ui.format.time(a.finished_at) : '')));
       root.append(row);
     });
-    if (!(data.attempts || []).length) root.append(node('p', 'Queued. Execution has not started.'));
+    if (!(data.attempts || []).length) root.append(node('p', 'Waiting to start.'));
   }
 
   async function mutateIssue(id, action) {
     try {
       await request(endpoint + '/issues/' + id + '/' + action, { method: 'POST' });
-      status(action === 'verify' ? 'Independent check queued. The issue stays open until verification passes.' : 'Acknowledged. Recovery is still required.', true);
+      status(action === 'verify' ? 'Checking again. The issue closes when the check passes.' : 'Acknowledged. The issue stays open until the problem is fixed.', true);
       refreshView();
       if (action === 'acknowledge') await openDetail('issues', id);
     } catch (e) {
@@ -1295,7 +1338,7 @@
     previous?.remove();
     const section = node('section', null, 'np-op-confirm');
     section.dataset.npOpConfirm = '';
-    section.append(node('h3', 'Review backup retry'), node('p', 'A new backup will be created from current settings. Existing archives and failed attempts will be kept.'));
+    section.append(node('h3', 'Retry backup'), node('p', 'A new backup will be created from current settings. Existing archives and failed attempts will be kept.'));
     body.prepend(section);
     try {
       const p = await request(endpoint + '/issues/' + issue.id + '/preflight');
@@ -1314,7 +1357,7 @@
         retry.disabled = true;
         try {
           const result = await request(endpoint + '/issues/' + issue.id + '/recover', { method: 'POST', body: JSON.stringify({ confirmation, confirmed: check.checked }) });
-          section.replaceChildren(node('h3', 'Recovery started'), node('p', 'The new attempt is queued. Verification will run separately.'), button('View task', () => { selectedIssue = null; openDetail('tasks', result.operation_id); }));
+          section.replaceChildren(node('h3', 'Backup started'), node('p', 'Nakpanel is trying again, then checks the result.'), button('View task', () => { selectedIssue = null; openDetail('tasks', result.operation_id); }));
           refreshView();
         } catch (e) {
           status(e.message, true);
@@ -1418,6 +1461,7 @@
   doc.addEventListener('click', async event => {
     const target = event.target.closest('button');
     if (!target) return;
+    if (target.matches('[data-np-op-retry]')) { retryTask(target.dataset.npOpRetry, target); return; }
     if (target.matches('[data-np-op-detail]')) { selectedIssue = null; openDetail(target.dataset.npOpDetail, target.dataset.npOpId, target.dataset.npOpOpenNotification); }
     if (target.matches('[data-np-notification-close]')) closeQuick(true);
     if (target.matches('[data-np-notification-filter]')) {

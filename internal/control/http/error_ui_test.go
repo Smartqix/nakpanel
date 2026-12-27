@@ -3,6 +3,7 @@ package panelhttp
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/nakroteck/nakpanel/internal/control/web"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -251,9 +252,9 @@ func TestUnknownGETRouteRendersBranded404NotFound(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		`<meta name="color-scheme" content="light dark"`,
-		`/assets/shell-init.js`,
-		`/assets/interaction.js`,
-		`/assets/app.js`,
+		web.AssetURL("shell-init.js"),
+		web.AssetURL("signin.css"),
+		web.AssetURL("signin.js"),
 		`np-auth`,
 		`np-brand-mark`,
 		`data-np-error-page`,

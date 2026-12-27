@@ -165,7 +165,7 @@
       if (spec.actionLabel && typeof spec.onAction === 'function') {
         const actionBtn = doc.createElement('button');
         actionBtn.type = 'button';
-        actionBtn.className = 'np-secondary-button np-toast-action';
+        actionBtn.className = 'np-btn np-btn-secondary np-toast-action';
         actionBtn.textContent = spec.actionLabel;
         actionBtn.addEventListener('click', () => {
           spec.onAction();

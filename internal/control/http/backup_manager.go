@@ -63,6 +63,7 @@ func (s *Server) loadBackupManager(w http.ResponseWriter, r *http.Request, user 
 	}
 	if store, ok := s.workspace.(interface {
 		SubscriptionBackups(context.Context, auth.SessionUser, int64, int) ([]dashboard.Backup, bool, error)
+		SubscriptionRestores(context.Context, auth.SessionUser, int64) ([]dashboard.RestoreRun, error)
 	}); ok {
 		view.BackupPage = parseBoundedQueryInt(r, "backup_page", 0, 0, 100000)
 		backups, more, err := store.SubscriptionBackups(r.Context(), user, view.DetailID, view.BackupPage)
@@ -70,7 +71,12 @@ func (s *Server) loadBackupManager(w http.ResponseWriter, r *http.Request, user 
 			http.Error(w, "Could not load subscription backups", 503)
 			return false
 		}
-		data.Phase6.Backups = backups
+		restores, err := store.SubscriptionRestores(r.Context(), user, view.DetailID)
+		if err != nil {
+			http.Error(w, "Could not load subscription restores", 503)
+			return false
+		}
+		data.Phase6.Backups, data.Phase6.Restores = backups, restores
 		view.BackupHasMore = more
 	}
 	return true

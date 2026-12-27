@@ -29,7 +29,8 @@ func serverRecovery(view WorkspaceView) templ.Component {
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">Server Backups &amp; Disaster Recovery</h1><p>Back up websites, databases, mail, DNS and certificates. A verified archive still needs a restore test.</p></div><button type=\"button\" class=\"np-secondary-button\" data-np-backup-refresh>")
+		useScripts(ctx, "server-backups.js", "reauth.js")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Server Backups &amp; Disaster Recovery</h1><p>Back up websites, databases, mail, DNS and certificates. A verified archive still needs a restore test.</p></div><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-backup-refresh>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -37,7 +38,7 @@ func serverRecovery(view WorkspaceView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "Refresh status</button></div><div class=\"np-recovery-summary\"><div class=\"np-recovery-state\" role=\"status\" aria-atomic=\"true\"><span class=\"np-pill np-pill-susp\" data-np-backup-state>Checking</span><span data-np-recovery-guidance>Checking the latest remote copy…</span></div><dl class=\"np-settings-facts\"><div><dt>Archive key</dt><dd data-np-backup-key>Checking…</dd></div><div><dt>Destinations</dt><dd data-np-backup-destination-count>Checking…</dd></div><div><dt>Latest backup</dt><dd data-np-backup-latest>Checking…</dd></div></dl></div><p class=\"np-notice\" data-np-backup-smtp-warning hidden>Backup alerts appear only in the panel until an operator configures notification email.</p><div class=\"np-recovery-controls\"><button type=\"button\" data-np-backup-key-init hidden disabled>Generate archive key</button> <details class=\"np-backup-auth\" data-np-backup-auth><summary>Confirm administrator password</summary><form class=\"np-settings-reauth\" method=\"post\" action=\"/tools-settings/reauthenticate\" data-np-reauth-form data-np-full-nav>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "Refresh status</button></div><div class=\"np-recovery-summary\"><div class=\"np-recovery-state\" role=\"status\" aria-atomic=\"true\"><span class=\"np-pill np-pill-susp\" data-np-backup-state>Checking</span><span data-np-recovery-guidance>Checking the latest remote copy…</span></div><dl class=\"np-settings-facts\"><div><dt>Archive key</dt><dd data-np-backup-key>Checking…</dd></div><div><dt>Destinations</dt><dd data-np-backup-destination-count>Checking…</dd></div><div><dt>Latest backup</dt><dd data-np-backup-latest>Checking…</dd></div></dl></div><p class=\"np-notice np-notice-pend\" data-np-backup-smtp-warning hidden>Backup alerts appear only in the panel until an operator configures notification email.</p><div class=\"np-recovery-controls\"><button class=\"np-btn np-btn-primary\" type=\"button\" data-np-backup-key-init hidden disabled>Generate archive key</button> <details class=\"np-backup-auth\" data-np-backup-auth><summary>Confirm administrator password</summary><form class=\"np-settings-reauth\" method=\"post\" action=\"/tools-settings/reauthenticate\" data-np-reauth-form data-np-full-nav>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -45,7 +46,7 @@ func serverRecovery(view WorkspaceView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<label><span>Administrator password</span><input type=\"password\" name=\"password\" autocomplete=\"current-password\" required></label> <button type=\"submit\" class=\"np-secondary-button\">Authorize for 10 minutes</button><p class=\"np-notice\" data-np-reauth-status role=\"status\" aria-live=\"polite\" hidden></p></form></details></div><section class=\"np-recovery-key\" data-np-key-reveal hidden aria-label=\"One-time recovery key\"><strong>Save your archive key offline now</strong><p>You need this key to restore the server. You cannot view it again after leaving this page.</p><pre data-np-backup-key-output tabindex=\"0\" hidden></pre><button class=\"np-secondary-button\" type=\"button\" data-np-key-hide>I saved the key. Hide it</button></section><p class=\"np-notice\" data-np-backup-error role=\"status\" hidden></p><section class=\"np-recovery-section np-data-panel\"><h2>Destinations</h2><p class=\"np-muted\">Test the connection, then run a backup and check the verification time. A scheduled run waits for the archive key and an available worker.</p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<label><span>Administrator password</span><input type=\"password\" name=\"password\" autocomplete=\"current-password\" required></label> <button type=\"submit\" class=\"np-btn np-btn-secondary\">Authorize for 10 minutes</button><p class=\"np-notice\" data-np-reauth-status role=\"status\" aria-live=\"polite\" hidden></p></form></details></div><section class=\"np-recovery-key\" data-np-key-reveal hidden aria-label=\"One-time recovery key\"><strong>Save your archive key offline now</strong><p>You need this key to restore the server. You cannot view it again after leaving this page.</p><pre data-np-backup-key-output tabindex=\"0\" hidden></pre><button class=\"np-btn np-btn-secondary\" type=\"button\" data-np-key-hide>I saved the key. Hide it</button></section><p class=\"np-notice np-notice-fail\" data-np-backup-error role=\"status\" hidden></p><section class=\"np-recovery-section np-data-panel\"><h2>Destinations</h2><p class=\"np-muted\">Test the connection, then run a backup and check the verification time. A scheduled run waits for the archive key and an available worker.</p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -53,7 +54,7 @@ func serverRecovery(view WorkspaceView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Backup destinations\"><thead><tr><th scope=\"col\">Name</th><th scope=\"col\">Storage</th><th scope=\"col\">Schedule</th><th scope=\"col\">Retention</th><th scope=\"col\">Last verification (UTC)</th><th scope=\"col\">Actions</th></tr></thead> <tbody data-np-backup-destinations><tr><td colspan=\"6\">Loading destinations…</td></tr></tbody></table></div></section><section class=\"np-recovery-section np-data-panel\"><h2>Recent archives</h2><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Recent archives\"><thead><tr><th scope=\"col\">ID</th><th scope=\"col\">Destination</th><th scope=\"col\">Status</th><th scope=\"col\">Archive</th><th scope=\"col\">Size</th><th scope=\"col\">Verification (UTC)</th></tr></thead> <tbody data-np-backup-rows><tr><td colspan=\"6\">Loading server backups…</td></tr></tbody></table></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Backup destinations\"><thead><tr><th scope=\"col\">Name</th><th scope=\"col\">Storage</th><th scope=\"col\">Schedule</th><th scope=\"col\">Retention</th><th scope=\"col\">Last verification</th><th scope=\"col\">Actions</th></tr></thead> <tbody data-np-backup-destinations><tr><td colspan=\"6\">Loading destinations…</td></tr></tbody></table></div></section><section class=\"np-recovery-section np-data-panel\"><h2>Recent archives</h2><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Recent archives\"><thead><tr><th scope=\"col\">ID</th><th scope=\"col\">Destination</th><th scope=\"col\">Status</th><th scope=\"col\">Archive</th><th scope=\"col\">Size</th><th scope=\"col\">Verification</th></tr></thead> <tbody data-np-backup-rows><tr><td colspan=\"6\">Loading server backups…</td></tr></tbody></table></div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -75,7 +76,7 @@ func serverRecovery(view WorkspaceView) templ.Component {
 					}
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</div><p>At 03:00 server time, remove scheduled website backups older than the retention period in each service plan. Before the 02:00 backup, older copies may rotate sooner to make room within the slot or storage limit.</p><p class=\"np-muted\">Each website keeps its newest scheduled copy. Removal requires a newer copy that passes verification. Manual backups, retained websites, server archives and incremental snapshots stay separate. Zero or unlimited days disables rotation.</p><div class=\"np-row-actions\"><a class=\"np-secondary-link\" href=\"/service-plans\">Edit service plans</a><a class=\"np-secondary-link\" href=\"/backups\">Review website backups</a><a class=\"np-secondary-link\" href=\"/activity?tab=history\">Audit history</a></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</div><p>At 03:00 server time, remove scheduled website backups older than the retention period in each service plan. Before the 02:00 backup, older copies may rotate sooner to make room within the slot or storage limit.</p><p class=\"np-muted\">Each website keeps its newest scheduled copy. Removal requires a newer copy that passes verification. Manual backups, retained websites, server archives and incremental snapshots stay separate. Zero or unlimited days disables rotation.</p><div class=\"np-row-actions\"><a class=\"np-btn np-btn-secondary\" href=\"/service-plans\">Edit service plans</a><a class=\"np-btn np-btn-secondary\" href=\"/backups\">Review website backups</a><a class=\"np-btn np-btn-secondary\" href=\"/activity?tab=history\">Audit history</a></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -95,7 +96,7 @@ func serverRecovery(view WorkspaceView) templ.Component {
 				var templ_7745c5c3_Var2 string
 				templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(formatJobID(view.RotationRevision))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 73, Col: 86}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 74, Col: 86}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
 				if templ_7745c5c3_Err != nil {
@@ -106,12 +107,12 @@ func serverRecovery(view WorkspaceView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				if view.RotationEnabled {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<input type=\"hidden\" name=\"mode\" value=\"disable\"> <button class=\"np-secondary-button\" type=\"submit\">Disable rotation</button>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<input type=\"hidden\" name=\"mode\" value=\"disable\"> <button class=\"np-btn np-btn-secondary\" type=\"submit\">Disable rotation</button>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<input type=\"hidden\" name=\"mode\" value=\"enable\"> <label class=\"np-permission-row\"><input type=\"checkbox\" name=\"confirm\" value=\"yes\" required><span>I authorize permanent removal of eligible scheduled backups across this server.</span></label> <button class=\"np-primary-link\" type=\"submit\">Enable rotation</button>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<input type=\"hidden\" name=\"mode\" value=\"enable\"> <label class=\"np-permission-row\"><input type=\"checkbox\" name=\"confirm\" value=\"yes\" required><span>I authorize permanent removal of eligible scheduled backups across this server.</span></label> <button class=\"np-btn np-btn-primary\" type=\"submit\">Enable rotation</button>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -121,12 +122,12 @@ func serverRecovery(view WorkspaceView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<p role=\"alert\" class=\"np-notice\">Rotation status unavailable. Refresh before making changes.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<p role=\"alert\" class=\"np-notice np-notice-fail\">Rotation status unavailable. Refresh before making changes.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</section><section id=\"incremental\" class=\"np-recovery-section np-data-panel\" aria-labelledby=\"np-incremental-title\"><h2 id=\"np-incremental-title\">Incremental website backups</h2><p class=\"np-muted\" role=\"status\" data-np-incremental-status hidden></p><p class=\"np-muted\">Each run saves changed file content and verifies a private restore. Schedules use provider storage with separate limits. Keep full server backups for databases, mail and server recovery.</p><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Incremental backup schedules\"><thead><tr><th scope=\"col\">Website</th><th scope=\"col\">Storage limits</th><th scope=\"col\">Next run (UTC)</th><th scope=\"col\">Restore verification (UTC)</th><th scope=\"col\">Actions</th></tr></thead> <tbody data-np-incremental-rows><tr><td colspan=\"5\">Checking schedules…</td></tr></tbody></table></div><details class=\"np-disclosure\"><summary>Set up a website repository</summary><p>Ask the server operator to register a dedicated Restic repository with <code>tools/backup/scheduled.py</code> and activate its timer. Enable incremental backups on the service plan, then refresh this page and choose a schedule. Local copies need separate off-server protection.</p><p>Enabling a schedule queues the first run immediately. Pausing keeps existing snapshots and lets an active run finish. When a limit is reached, the operator must review storage before resuming.</p></details></section>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</section><section id=\"incremental\" class=\"np-recovery-section np-data-panel\" aria-labelledby=\"np-incremental-title\"><h2 id=\"np-incremental-title\">Incremental website backups</h2><p class=\"np-muted\" role=\"status\" data-np-incremental-status hidden></p><p class=\"np-muted\">Each run saves changed file content and verifies a private restore. Schedules use provider storage with separate limits. Keep full server backups for databases, mail and server recovery.</p><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Incremental backup schedules\"><thead><tr><th scope=\"col\">Website</th><th scope=\"col\">Storage limits</th><th scope=\"col\">Next run</th><th scope=\"col\">Restore verification</th><th scope=\"col\">Actions</th></tr></thead> <tbody data-np-incremental-rows><tr><td colspan=\"5\">Checking schedules…</td></tr></tbody></table></div><details class=\"np-disclosure\"><summary>Set up a website repository</summary><p>Ask the server operator to register a dedicated Restic repository with <code>tools/backup/scheduled.py</code> and activate its timer. Enable incremental backups on the service plan, then refresh this page and choose a schedule. Local copies need separate off-server protection.</p><p>Enabling a schedule queues the first run immediately. Pausing keeps existing snapshots and lets an active run finish. When a limit is reached, the operator must review storage before resuming.</p></details></section>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -172,7 +173,7 @@ func remoteDestinationForm(view WorkspaceView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<label>Destination name<input title=\"Start with a lowercase letter. Use lowercase letters, digits and hyphens only.\" name=\"name\" pattern=\"[a-z][a-z0-9\\-]{0,63}\" placeholder=\"nightly-backup\" required></label> <label>Storage type<select name=\"kind\"><option value=\"s3\">S3 compatible</option><option value=\"sftp\">SFTP</option></select></label><fieldset data-storage=\"s3\"><legend>S3 connection</legend> <label>HTTPS endpoint<input name=\"endpoint\" type=\"url\" pattern=\"https://.+\" placeholder=\"https://storage.example.com\" required></label> <label>Bucket<input name=\"bucket\" required></label> <label>Region<input name=\"region\" value=\"us-east-1\" required></label> <label>Folder prefix<input name=\"prefix\" placeholder=\"server-1\"></label> <label>Access key<input name=\"access_key\" required></label> <label>Secret key<input type=\"password\" autocomplete=\"new-password\" name=\"secret_key\" required></label></fieldset><fieldset data-storage=\"sftp\" hidden disabled><legend>SFTP connection</legend> <label>Server hostname<input name=\"host\" required></label> <label>Port<input name=\"port\" type=\"number\" min=\"1\" max=\"65535\" value=\"22\" required></label> <label>Absolute directory<input name=\"path\" pattern=\"/.*\" placeholder=\"/backups\" required></label> <label>Username<input name=\"username\" required></label> <label>SSH host fingerprint<input name=\"host_key\" pattern=\"SHA256:[A-Za-z0-9+\\/]{43}\" title=\"Use the full SHA256 fingerprint supplied by your storage provider\" placeholder=\"SHA256:…\" required></label><p class=\"np-muted\">Confirm the fingerprint with the storage provider before adding credentials.</p><label>Password<input type=\"password\" name=\"password\" autocomplete=\"new-password\" required></label></fieldset><fieldset data-storage-policy><legend>Schedule and retention</legend> <label>Frequency (server time) <select name=\"frequency\"><option value=\"0 2 * * *\">Daily at 02:00</option> <option value=\"0 */6 * * *\">Every 6 hours</option> <option value=\"0 2 * * 0\">Sundays at 02:00</option> <option value=\"custom\">Custom cron expression</option></select></label> <label data-custom-cron hidden>Custom cron expression<input name=\"schedule_cron\" value=\"0 2 * * *\" required disabled></label> <label>Maximum archives<input name=\"retention_count\" type=\"number\" min=\"1\" value=\"7\" required></label> <label>Maximum age in days (0 disables age expiry)<input name=\"retention_days\" type=\"number\" min=\"0\" value=\"30\" required></label></fieldset><label class=\"np-check\"><input type=\"checkbox\" name=\"include_mail_data\" checked>Include mail data. Mail pauses briefly during the local copy.</label> <button type=\"submit\">Save schedule</button><p class=\"np-muted\" role=\"status\" data-storage-status></p></form></details>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<label>Destination name<input title=\"Start with a lowercase letter. Use lowercase letters, digits and hyphens only.\" name=\"name\" pattern=\"[a-z][a-z0-9\\-]{0,63}\" placeholder=\"nightly-backup\" required></label> <label>Storage type<select name=\"kind\"><option value=\"s3\">S3 compatible</option><option value=\"sftp\">SFTP</option></select></label><fieldset data-storage=\"s3\"><legend>S3 connection</legend> <label>HTTPS endpoint<input name=\"endpoint\" type=\"url\" pattern=\"https://.+\" placeholder=\"https://storage.example.com\" required></label> <label>Bucket<input name=\"bucket\" required></label> <label>Region<input name=\"region\" value=\"us-east-1\" required></label> <label>Folder prefix<input name=\"prefix\" placeholder=\"server-1\"></label> <label>Access key<input name=\"access_key\" required></label> <label>Secret key<input type=\"password\" autocomplete=\"new-password\" name=\"secret_key\" required></label></fieldset><fieldset data-storage=\"sftp\" hidden disabled><legend>SFTP connection</legend> <label>Server hostname<input name=\"host\" required></label> <label>Port<input name=\"port\" type=\"number\" min=\"1\" max=\"65535\" value=\"22\" required></label> <label>Absolute directory<input name=\"path\" pattern=\"/.*\" placeholder=\"/backups\" required></label> <label>Username<input name=\"username\" required></label> <label>SSH host fingerprint<input name=\"host_key\" pattern=\"SHA256:[A-Za-z0-9+\\/]{43}\" title=\"Use the full SHA256 fingerprint supplied by your storage provider\" placeholder=\"SHA256:…\" required></label><p class=\"np-muted\">Confirm the fingerprint with the storage provider before adding credentials.</p><label>Password<input type=\"password\" name=\"password\" autocomplete=\"new-password\" required></label></fieldset><fieldset data-storage-policy><legend>Schedule and retention</legend> <label>Frequency (server time) <select name=\"frequency\"><option value=\"0 2 * * *\">Daily at 02:00</option> <option value=\"0 */6 * * *\">Every 6 hours</option> <option value=\"0 2 * * 0\">Sundays at 02:00</option> <option value=\"custom\">Custom cron expression</option></select></label> <label data-custom-cron hidden>Custom cron expression<input name=\"schedule_cron\" value=\"0 2 * * *\" required disabled></label> <label>Maximum archives<input name=\"retention_count\" type=\"number\" min=\"1\" value=\"7\" required></label> <label>Maximum age in days (0 disables age expiry)<input name=\"retention_days\" type=\"number\" min=\"0\" value=\"30\" required></label></fieldset><label class=\"np-check\"><input type=\"checkbox\" name=\"include_mail_data\" checked>Include mail data. Mail pauses briefly during the local copy.</label> <button class=\"np-btn np-btn-primary\" type=\"submit\">Save schedule</button><p class=\"np-muted\" role=\"status\" data-storage-status></p></form></details>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -201,7 +202,7 @@ func serverLogViewer() templ.Component {
 			templ_7745c5c3_Var4 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">Server logs</h1><p>Review recent system and service messages.</p></div><a class=\"np-secondary-link\" href=\"/activity\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Server logs</h1><p>Review recent system and service messages.</p></div><a class=\"np-btn np-btn-secondary\" href=\"/activity\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -209,7 +210,7 @@ func serverLogViewer() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "Tasks and audit history</a></div><section class=\"np-data-panel\" aria-label=\"Server journal\"><form class=\"np-settings-log-toolbar\" data-np-journal-filter><label>Source <select name=\"source\"><option value=\"panel\">Panel</option> <option value=\"agent\">Agent</option> <option value=\"web\">Web and PHP</option> <option value=\"dns\">DNS</option> <option value=\"mail\">Mail</option> <option value=\"database\">Databases</option> <option value=\"system\">System services</option></select></label> <label>Window<select name=\"hours\"><option value=\"1\">Last hour</option><option value=\"6\">Last 6 hours</option><option value=\"24\">Last 24 hours</option><option value=\"168\">Last 7 days</option></select></label> <label>Entries<select name=\"limit\"><option value=\"50\">50</option><option value=\"100\" selected>100</option><option value=\"200\">200</option><option value=\"500\">500</option></select></label> <button type=\"submit\" class=\"np-secondary-button\">Refresh</button></form><p class=\"np-data-info\" data-np-journal-state role=\"status\"></p><div class=\"np-table-wrap np-settings-log-table\"><table class=\"np-table\" aria-label=\"Server log entries\"><thead><tr><th scope=\"col\">Time</th><th scope=\"col\">Source</th><th scope=\"col\">Priority</th><th scope=\"col\">Message</th></tr></thead> <tbody data-np-journal-entries><tr><td colspan=\"4\">Loading entries…</td></tr></tbody></table></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "Tasks and audit history</a></div><section class=\"np-data-panel\" aria-label=\"Server journal\"><form class=\"np-settings-log-toolbar\" data-np-journal-filter><label>Source <select name=\"source\"><option value=\"panel\">Panel</option> <option value=\"agent\">Agent</option> <option value=\"web\">Web and PHP</option> <option value=\"dns\">DNS</option> <option value=\"mail\">Mail</option> <option value=\"database\">Databases</option> <option value=\"system\">System services</option></select></label> <label>Window<select name=\"hours\"><option value=\"1\">Last hour</option><option value=\"6\">Last 6 hours</option><option value=\"24\">Last 24 hours</option><option value=\"168\">Last 7 days</option></select></label> <label>Entries<select name=\"limit\"><option value=\"50\">50</option><option value=\"100\" selected>100</option><option value=\"200\">200</option><option value=\"500\">500</option></select></label> <button type=\"submit\" class=\"np-btn np-btn-secondary\">Refresh</button></form><p class=\"np-data-info\" data-np-journal-state role=\"status\"></p><div class=\"np-table-wrap np-settings-log-table\"><table class=\"np-table\" aria-label=\"Server log entries\"><thead><tr><th scope=\"col\">Time</th><th scope=\"col\">Source</th><th scope=\"col\">Priority</th><th scope=\"col\">Message</th></tr></thead> <tbody data-np-journal-entries><tr><td colspan=\"4\">Loading entries…</td></tr></tbody></table></div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -238,7 +239,8 @@ func mailQueueAndLogs() templ.Component {
 			templ_7745c5c3_Var5 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">Mail Queue &amp; Logs</h1><p>Inspect delivery metadata without opening message bodies.</p></div><a class=\"np-secondary-link\" href=\"/tools-settings/mail-server\">")
+		useScripts(ctx, "server-mail.js")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Mail Queue &amp; Logs</h1><p>Inspect delivery metadata without opening message bodies.</p></div><a class=\"np-btn np-btn-secondary\" href=\"/tools-settings/mail-server\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -246,7 +248,7 @@ func mailQueueAndLogs() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "Mail server settings</a></div><nav class=\"np-data-nav\" aria-label=\"Mail delivery\" data-np-delivery-nav><a href=\"#queue\" aria-current=\"page\">Queue</a> <a href=\"#delivery-logs\">Delivery logs</a></nav><section id=\"queue\" class=\"np-data-panel\" aria-label=\"Queue\"><form class=\"np-settings-log-toolbar\" data-np-mail-queue-filter><label>State<select name=\"state\"><option value=\"\">All</option><option value=\"queued\">Queued</option><option value=\"deferred\">Deferred</option></select></label> <label>Older than<select name=\"older_than_minutes\"><option value=\"\">Any age</option><option value=\"15\">15 minutes</option><option value=\"60\">1 hour</option><option value=\"1440\">1 day</option></select></label> <label>Limit<select name=\"limit\"><option value=\"25\">25</option><option value=\"50\" selected>50</option><option value=\"100\">100</option><option value=\"200\">200</option></select></label> <button type=\"submit\" class=\"np-secondary-button\">Refresh queue</button></form><p class=\"np-data-info\" data-np-mail-queue-state role=\"status\"></p><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Mail queue\"><thead><tr><th scope=\"col\">ID</th><th scope=\"col\">Sender</th><th scope=\"col\">State</th><th scope=\"col\">Recipients</th><th scope=\"col\">Created</th><th scope=\"col\">Size</th></tr></thead> <tbody data-np-mail-queue-rows><tr><td colspan=\"6\">Loading queue metadata...</td></tr></tbody></table></div></section><section id=\"delivery-logs\" hidden class=\"np-data-panel\" aria-label=\"Delivery logs\"><form class=\"np-settings-log-toolbar\" data-np-mail-log-filter><label>Window<select name=\"since_minutes\"><option value=\"60\">Last hour</option><option value=\"360\">Last 6 hours</option><option value=\"1440\">Last day</option><option value=\"10080\">Last 7 days</option></select></label> <label>Entries<select name=\"limit\"><option value=\"50\">50</option><option value=\"100\" selected>100</option><option value=\"200\">200</option><option value=\"500\">500</option></select></label> <button type=\"submit\" class=\"np-secondary-button\">Refresh logs</button></form><p class=\"np-data-info\" data-np-mail-log-state role=\"status\"></p><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Mail delivery logs\"><thead><tr><th scope=\"col\">Time</th><th scope=\"col\">Priority</th><th scope=\"col\">Message</th></tr></thead> <tbody data-np-mail-log-rows><tr><td colspan=\"3\">Loading delivery logs…</td></tr></tbody></table></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "Mail server settings</a></div><nav class=\"np-data-nav\" aria-label=\"Mail delivery\" data-np-delivery-nav><a href=\"#queue\" aria-current=\"page\">Queue</a> <a href=\"#delivery-logs\">Delivery logs</a></nav><section id=\"queue\" class=\"np-data-panel\" aria-label=\"Queue\"><form class=\"np-settings-log-toolbar\" data-np-mail-queue-filter><label>State<select name=\"state\"><option value=\"\">All</option><option value=\"queued\">Queued</option><option value=\"deferred\">Deferred</option></select></label> <label>Older than<select name=\"older_than_minutes\"><option value=\"\">Any age</option><option value=\"15\">15 minutes</option><option value=\"60\">1 hour</option><option value=\"1440\">1 day</option></select></label> <label>Limit<select name=\"limit\"><option value=\"25\">25</option><option value=\"50\" selected>50</option><option value=\"100\">100</option><option value=\"200\">200</option></select></label> <button type=\"submit\" class=\"np-btn np-btn-secondary\">Refresh queue</button></form><p class=\"np-data-info\" data-np-mail-queue-state role=\"status\"></p><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Mail queue\"><thead><tr><th scope=\"col\">ID</th><th scope=\"col\">Sender</th><th scope=\"col\">State</th><th scope=\"col\">Recipients</th><th scope=\"col\">Created</th><th scope=\"col\">Size</th></tr></thead> <tbody data-np-mail-queue-rows><tr><td colspan=\"6\">Loading queue metadata...</td></tr></tbody></table></div></section><section id=\"delivery-logs\" hidden class=\"np-data-panel\" aria-label=\"Delivery logs\"><form class=\"np-settings-log-toolbar\" data-np-mail-log-filter><label>Window<select name=\"since_minutes\"><option value=\"60\">Last hour</option><option value=\"360\">Last 6 hours</option><option value=\"1440\">Last day</option><option value=\"10080\">Last 7 days</option></select></label> <label>Entries<select name=\"limit\"><option value=\"50\">50</option><option value=\"100\" selected>100</option><option value=\"200\">200</option><option value=\"500\">500</option></select></label> <button type=\"submit\" class=\"np-btn np-btn-secondary\">Refresh logs</button></form><p class=\"np-data-info\" data-np-mail-log-state role=\"status\"></p><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"Mail delivery logs\"><thead><tr><th scope=\"col\">Time</th><th scope=\"col\">Priority</th><th scope=\"col\">Message</th></tr></thead> <tbody data-np-mail-log-rows><tr><td colspan=\"3\">Loading delivery logs…</td></tr></tbody></table></div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -275,6 +277,7 @@ func settingsAuthorization(view WorkspaceView) templ.Component {
 			templ_7745c5c3_Var6 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
+		useScripts(ctx, "reauth.js")
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<details class=\"np-data-auth\"><summary>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -299,7 +302,7 @@ func settingsAuthorization(view WorkspaceView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<label><span>Administrator password</span><input type=\"password\" name=\"password\" autocomplete=\"current-password\" required></label> <button type=\"submit\" class=\"np-secondary-button\">Authorize for 10 minutes</button><p class=\"np-notice\" data-np-reauth-status role=\"status\" hidden></p></form></details>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<label><span>Administrator password</span><input type=\"password\" name=\"password\" autocomplete=\"current-password\" required></label> <button type=\"submit\" class=\"np-btn np-btn-secondary\">Authorize for 10 minutes</button><p class=\"np-notice\" data-np-reauth-status role=\"status\" hidden></p></form></details>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -328,7 +331,8 @@ func mailServerSettings(view WorkspaceView) templ.Component {
 			templ_7745c5c3_Var7 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">Mail server settings</h1><p>Configure outbound delivery and queue alerts for this server.</p></div><a class=\"np-secondary-link\" href=\"/tools-settings/mail\">")
+		useScripts(ctx, "server-mail.js")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Mail server settings</h1><p>Configure outbound delivery and queue alerts for this server.</p></div><a class=\"np-btn np-btn-secondary\" href=\"/tools-settings/mail\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -341,14 +345,14 @@ func mailServerSettings(view WorkspaceView) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if view.MailSettingsError != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<p role=\"alert\" class=\"np-notice\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<p role=\"alert\" class=\"np-notice np-notice-fail\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailSettingsError)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 246, Col: 60}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 250, Col: 75}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
@@ -374,20 +378,20 @@ func mailServerSettings(view WorkspaceView) templ.Component {
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailSettings.MailHostname)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 253, Col: 91}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 257, Col: 91}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "\" placeholder=\"mail.example.com\" required></label></fieldset><fieldset><legend>Outbound relay</legend><p>Use a smarthost to relay outgoing mail. Authorize relay changes in Service controls.</p><div class=\"np-data-fields\"><label>Smarthost<input name=\"smarthost_host\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "\" placeholder=\"mail.example.com\" required></label></fieldset><fieldset><legend>Outbound relay</legend><p>Use a smarthost to relay outgoing mail.</p><div class=\"np-data-fields\"><label>Smarthost<input name=\"smarthost_host\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailSettings.SmarthostHost)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 259, Col: 90}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 263, Col: 90}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
@@ -405,7 +409,7 @@ func mailServerSettings(view WorkspaceView) templ.Component {
 				var templ_7745c5c3_Var11 string
 				templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(formatPlanLimit(view.MailSettings.SmarthostPort))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 265, Col: 65}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 269, Col: 65}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 				if templ_7745c5c3_Err != nil {
@@ -423,39 +427,49 @@ func mailServerSettings(view WorkspaceView) templ.Component {
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailSettings.SmarthostUsername)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 269, Col: 116}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 273, Col: 116}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "\"></label> <label>Relay password<input type=\"password\" name=\"smarthost_password\" autocomplete=\"new-password\" placeholder=\"Leave blank to keep current\"></label></div></fieldset><fieldset><legend>Delivery limits</legend><div class=\"np-data-fields\"><label>Outbound rate limit<input name=\"outbound_rate_limit\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "\"></label> <label>Relay password<input type=\"password\" name=\"smarthost_password\" autocomplete=\"new-password\" placeholder=\"Leave blank to keep current\"></label> ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if !view.PasswordConfirmed {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<label class=\"np-password-confirm\">Your panel password<input type=\"password\" name=\"current_password\" autocomplete=\"current-password\"><small class=\"np-form-help\">Needed only when you change the relay.</small></label>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "</div></fieldset><fieldset><legend>Delivery limits</legend><div class=\"np-data-fields\"><label>Outbound rate limit<input name=\"outbound_rate_limit\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var13 string
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailSettings.OutboundRateLimit)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 276, Col: 109}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 283, Col: 109}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "\" placeholder=\"100/1h\" required></label> <label>Queue alert threshold<input type=\"number\" min=\"0\" name=\"queue_alert_threshold\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "\" placeholder=\"100/1h\" required></label> <label>Queue alert threshold<input type=\"number\" min=\"0\" name=\"queue_alert_threshold\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var14 string
 			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(formatPlanLimit(view.MailSettings.QueueAlertThreshold))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 277, Col: 154}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 284, Col: 154}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "\" required></label></div></fieldset><div class=\"np-data-actions\"><button type=\"reset\" class=\"np-secondary-button\" data-np-dirty-reset>Discard changes</button><button type=\"submit\" class=\"np-btn np-btn-primary\" data-np-dirty-submit>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "\" required></label></div></fieldset><div class=\"np-data-actions\"><button type=\"reset\" class=\"np-btn np-btn-secondary\" data-np-dirty-reset>Discard changes</button><button type=\"submit\" class=\"np-btn np-btn-primary\" data-np-dirty-submit>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -463,28 +477,20 @@ func mailServerSettings(view WorkspaceView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "Save mail settings</button></div></form><aside aria-label=\"Mail service\"><section class=\"np-data-panel\" data-np-mail-status><header><h2>Stalwart Mail</h2><span class=\"np-pill np-pill-susp\" data-np-mail-state>Checking</span></header><dl><div><dt>Version</dt><dd data-np-mail-version>—</dd></div><div><dt>Listeners</dt><dd data-np-mail-listeners>—</dd></div><div><dt>Queued</dt><dd data-np-mail-queue>—</dd></div><div><dt>Relay</dt><dd>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "Save mail settings</button></div></form><aside aria-label=\"Mail service\"><section class=\"np-data-panel\" data-np-mail-status><header><h2>Stalwart Mail</h2><span class=\"np-pill np-pill-susp\" data-np-mail-state>Checking</span></header><dl><div><dt>Version</dt><dd data-np-mail-version>—</dd></div><div><dt>Listeners</dt><dd data-np-mail-listeners>—</dd></div><div><dt>Queued</dt><dd data-np-mail-queue>—</dd></div><div><dt>Relay</dt><dd>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var15 string
 			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(mailRelayStatus(view.MailSettings))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 289, Col: 65}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 296, Col: 65}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "</dd></div></dl><p class=\"np-inline-error\" role=\"alert\" data-np-mail-status-error hidden></p></section><section class=\"np-data-panel\"><h2>Service controls</h2><p>Confirm your identity before changing the relay or running service actions.</p>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = settingsAuthorization(view).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<div class=\"np-data-actions\"><form method=\"post\" action=\"/settings/mail/reconfigure\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "</dd></div></dl><p class=\"np-notice np-notice-fail\" role=\"alert\" data-np-mail-status-error hidden></p></section><section class=\"np-data-panel\"><h2>Service controls</h2><form class=\"np-form\" method=\"post\" action=\"/settings/mail/reconfigure\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -492,72 +498,64 @@ func mailServerSettings(view WorkspaceView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<button type=\"submit\" class=\"np-secondary-button\">Reconfigure Stalwart</button></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<input type=\"hidden\" name=\"mail_hostname\" value=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var16 string
+			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailSettings.MailHostname)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 304, Col: 86}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "\"> <input type=\"hidden\" name=\"outbound_rate_limit\" value=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var17 string
+			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailSettings.OutboundRateLimit)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 305, Col: 97}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "\"> <input type=\"hidden\" name=\"queue_alert_threshold\" value=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var18 string
+			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(formatPlanLimit(view.MailSettings.QueueAlertThreshold))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 306, Col: 118}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = passwordConfirmField(view).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<div class=\"np-data-actions\"><button type=\"submit\" class=\"np-btn np-btn-secondary\">Rebuild mail configuration</button> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if view.MailSettings.SmarthostHost != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<form method=\"post\" action=\"/settings/mail\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = csrfInput(view).Render(ctx, templ_7745c5c3_Buffer)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<input type=\"hidden\" name=\"mail_hostname\" value=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var16 string
-				templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailSettings.MailHostname)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 305, Col: 88}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "\"> <input type=\"hidden\" name=\"outbound_rate_limit\" value=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var17 string
-				templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailSettings.OutboundRateLimit)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 306, Col: 99}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "\"> <input type=\"hidden\" name=\"queue_alert_threshold\" value=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var18 string
-				templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(formatPlanLimit(view.MailSettings.QueueAlertThreshold))
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 307, Col: 120}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "\"> <input type=\"hidden\" name=\"clear_smarthost\" value=\"true\"> <button type=\"submit\" class=\"np-danger-button\" data-np-confirm=\"Clear the outbound relay and its stored credential?\">Clear relay</button></form>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<button type=\"submit\" class=\"np-btn np-btn-danger\" formaction=\"/settings/mail\" name=\"clear_smarthost\" value=\"true\" data-np-confirm=\"Clear the outbound relay and its stored password? Mail is then sent directly from this server.\">Clear relay</button> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<form method=\"post\" action=\"/settings/mail/restart\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = csrfInput(view).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<button type=\"submit\" class=\"np-danger-button\" data-np-confirm=\"Restart Stalwart Mail now? Active connections may be interrupted.\">Restart mail service</button></form></div></section></aside></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<button type=\"submit\" class=\"np-btn np-btn-danger\" formaction=\"/settings/mail/restart\" data-np-confirm=\"Restart the mail service now? Open mail connections are interrupted for a moment.\">Restart mail service</button></div></form></section></aside></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -587,7 +585,7 @@ func databaseAdministration(view WorkspaceView) templ.Component {
 			templ_7745c5c3_Var19 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">MariaDB Administration</h1><p data-np-database-summary>Checking server health…</p></div><span class=\"np-pill np-pill-susp\" data-np-database-state>Checking</span></div><p class=\"np-notice\" data-np-database-operation role=\"status\" hidden></p><section class=\"np-data-panel\" aria-label=\"Tracked databases\"><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"MariaDB databases\"><thead><tr><th scope=\"col\">Database</th><th scope=\"col\">Principal</th><th scope=\"col\">Tracked state</th><th scope=\"col\">Live state</th><th scope=\"col\">Actions</th></tr></thead> <tbody data-np-database-rows><tr><td colspan=\"5\">Loading tracked databases…</td></tr></tbody></table></div></section><template id=\"database-actions\"><div class=\"np-db-actions\"><form method=\"post\" data-np-database-form data-np-full-nav>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">MariaDB Administration</h1><p data-np-database-summary>Checking server health…</p></div><span class=\"np-pill np-pill-susp\" data-np-database-state>Checking</span></div><p class=\"np-notice\" data-np-database-operation role=\"status\" hidden></p><section class=\"np-data-panel\" aria-label=\"Tracked databases\"><div class=\"np-table-wrap\"><table class=\"np-table\" aria-label=\"MariaDB databases\"><thead><tr><th scope=\"col\">Database</th><th scope=\"col\">Principal</th><th scope=\"col\">Tracked state</th><th scope=\"col\">Live state</th><th scope=\"col\">Actions</th></tr></thead> <tbody data-np-database-rows><tr><td colspan=\"5\">Loading tracked databases…</td></tr></tbody></table></div></section><template id=\"database-actions\"><div class=\"np-db-actions\"><form method=\"post\" data-np-database-form data-np-full-nav>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -595,7 +593,7 @@ func databaseAdministration(view WorkspaceView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<button class=\"np-secondary-button\" type=\"submit\">Check</button></form><button type=\"button\" class=\"np-secondary-button\" data-np-db-trigger><span>Actions</span>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<button class=\"np-btn np-btn-secondary\" type=\"submit\">Check</button></form><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-db-trigger><span>Actions</span>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -663,7 +661,7 @@ func databaseEditDialog(view WorkspaceView, action, title string) templ.Componen
 		var templ_7745c5c3_Var21 string
 		templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs("db-edit-" + action)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 355, Col: 62}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 354, Col: 62}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
 		if templ_7745c5c3_Err != nil {
@@ -676,7 +674,7 @@ func databaseEditDialog(view WorkspaceView, action, title string) templ.Componen
 		var templ_7745c5c3_Var22 string
 		templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs("db-title-" + action)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 355, Col: 118}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 354, Col: 118}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
 		if templ_7745c5c3_Err != nil {
@@ -689,7 +687,7 @@ func databaseEditDialog(view WorkspaceView, action, title string) templ.Componen
 		var templ_7745c5c3_Var23 string
 		templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs("db-target-" + action)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 355, Col: 161}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 354, Col: 161}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 		if templ_7745c5c3_Err != nil {
@@ -702,7 +700,7 @@ func databaseEditDialog(view WorkspaceView, action, title string) templ.Componen
 		var templ_7745c5c3_Var24 string
 		templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs("db-title-" + action)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 357, Col: 32}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 356, Col: 32}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 		if templ_7745c5c3_Err != nil {
@@ -715,7 +713,7 @@ func databaseEditDialog(view WorkspaceView, action, title string) templ.Componen
 		var templ_7745c5c3_Var25 string
 		templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 357, Col: 42}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 356, Col: 42}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 		if templ_7745c5c3_Err != nil {
@@ -728,13 +726,13 @@ func databaseEditDialog(view WorkspaceView, action, title string) templ.Componen
 		var templ_7745c5c3_Var26 string
 		templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs("db-target-" + action)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 358, Col: 32}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 357, Col: 32}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "\" data-np-db-target></p><button type=\"button\" class=\"np-secondary-button\" aria-label=\"Close dialog\" data-np-dialog-close>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "\" data-np-db-target></p><button type=\"button\" class=\"np-btn np-btn-secondary\" aria-label=\"Close dialog\" data-np-dialog-close>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -769,14 +767,14 @@ func databaseEditDialog(view WorkspaceView, action, title string) templ.Componen
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<p class=\"np-notice\" role=\"alert\" data-np-operation-error hidden></p><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-secondary-button\" data-np-dialog-close autofocus>Cancel</button> <button type=\"submit\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<p class=\"np-notice np-notice-fail\" role=\"alert\" data-np-operation-error hidden></p><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-dialog-close autofocus>Cancel</button> <button class=\"np-btn np-btn-primary\" type=\"submit\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var27 string
 		templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 382, Col: 33}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_data.templ`, Line: 381, Col: 63}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 		if templ_7745c5c3_Err != nil {

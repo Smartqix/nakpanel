@@ -59,7 +59,7 @@ func (s *Server) currentFileRequest(w http.ResponseWriter, r *http.Request) (fil
 		return fileRequest{}, false
 	}
 	if s.files == nil {
-		http.Error(w, "File Manager is unavailable", http.StatusServiceUnavailable)
+		http.Error(w, "Files are unavailable", http.StatusServiceUnavailable)
 		return fileRequest{}, false
 	}
 	siteID, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("id")), 10, 64)
@@ -122,7 +122,7 @@ func (s *Server) handleFileList(w http.ResponseWriter, r *http.Request) {
 	}
 	view.FileManager = viewData
 	w.Header().Set("Cache-Control", "no-store")
-	s.renderRoutedPage(w, r, "File Manager · "+request.site.Domain, request.user, data, s.dashboardActions(request.user), view)
+	s.renderRoutedPage(w, r, "Files · "+request.site.Domain, request.user, data, s.dashboardActions(request.user), view)
 }
 
 func (s *Server) handleFileEdit(w http.ResponseWriter, r *http.Request) {
@@ -441,7 +441,7 @@ func (s *Server) fileWorkspaceData(w http.ResponseWriter, r *http.Request, reque
 		sectionsForRoute(route, "", request.supportID, !keepShell),
 	)
 	if err != nil {
-		http.Error(w, "Could not load File Manager", http.StatusInternalServerError)
+		http.Error(w, "Could not load Files", http.StatusInternalServerError)
 		return dashboard.Data{}, web.WorkspaceView{}, false
 	}
 	view := web.WorkspaceView{FileDelivery: request.site.Delivery, Route: route, Title: dashboardTitle(request.user.Role), DetailID: request.siteID, CSRFToken: csrfToken(r)}
@@ -552,7 +552,7 @@ func writeFileManagerError(w http.ResponseWriter, r *http.Request, err error) {
 func publicFileManagerError(err error) string {
 	switch {
 	case errors.Is(err, controlfiles.ErrNotFound):
-		return "File Manager site was not found."
+		return "This website was not found."
 	case errors.Is(err, controlfiles.ErrForbidden):
 		return "You do not have permission to perform this file operation."
 	case errors.Is(err, types.ErrSiteFilesBusy):
@@ -564,7 +564,7 @@ func publicFileManagerError(err error) string {
 	case errors.Is(err, controlfiles.ErrValidation):
 		return "The requested file operation is not valid."
 	case errors.Is(err, controlfiles.ErrUnavailable):
-		return "File Manager is temporarily unavailable because the server agent is not ready."
+		return "Files are temporarily unavailable because the server is not ready."
 	default:
 		return "The file operation could not be completed."
 	}

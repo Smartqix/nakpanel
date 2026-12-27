@@ -16,15 +16,15 @@ func TestOperationsCenterSeparatesReadAcknowledgementAndRecovery(t *testing.T) {
 	if err := operationsCenter(auth.SessionUser{Role: auth.RoleAdmin}, v).Render(context.Background(), &b); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Issues", "Tasks", "History", "Notifications", "Backup is overdue", "studio.example", "Acknowledging an issue does not resolve it", "data-np-operations"} {
+	for _, want := range []string{"Issues", "Tasks", "History", "Notifications", "Backup is overdue", "studio.example", "An issue closes by itself once the problem is fixed", "data-np-operations"} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatal("missing", want)
 		}
 	}
 	v.OperationsError = "Current status is unavailable"
 	b.Reset()
-	_ = operationsSummary(v).Render(context.Background(), &b)
-	if strings.Contains(b.String(), "Nothing needs attention") {
+	_ = operationsCenter(auth.SessionUser{Role: auth.RoleAdmin}, v).Render(context.Background(), &b)
+	if strings.Contains(b.String(), "currently have no open issues") {
 		t.Fatal("query failure fabricated healthy state")
 	}
 }

@@ -48,27 +48,24 @@
     if (!workspace || mounted.has(workspace)) return; mounted.add(workspace);
     mountDomainPreviews(scope, window.NakpanelUI);
     workspace.querySelectorAll('form[method="post"]').forEach(function (form) {
-      if (form.matches('[data-np-reauth-form]')) return;
       var signal = window.NakpanelUI.lifecycle ? window.NakpanelUI.lifecycle.signal(form) : new AbortController().signal;
       form.addEventListener('submit', async function (event) {
         event.preventDefault(); event.stopPropagation();
         if (form.dataset.pending === 'true') return;
         var body = formBody(new FormData(form)), buttons = Array.from(form.querySelectorAll('[type=submit]'));
-        var error = form.querySelector('[data-np-dns-error]');
-        if (!error) { error = document.createElement('p'); error.className = 'np-gate is-blocked'; error.setAttribute('role','alert'); error.dataset.npDnsError = ''; form.prepend(error); }
-        error.hidden = true; form.dataset.pending = 'true'; buttons.forEach(function (button) { button.disabled = true; });
+        form.dataset.pending = 'true'; buttons.forEach(function (button) { button.disabled = true; });
         try {
           var response = await window.NakpanelUI.fetch(form.action, {method:'POST', body:body, credentials:'same-origin', allowPageResponse:true, headers:{'X-Nakpanel-SPA':'true',Accept:'text/html'},signal:signal});
           if (!response.ok) {
-            if (response.status === 428) throw new Error('Confirm your administrator password with Authorize, then retry. Your entries are preserved.');
-            var data = (response.headers.get('Content-Type') || '').includes('application/json') ? await response.json() : null;
-            throw new Error(data && data.error || 'The request was not accepted. Check authorization and try again.');
+            var refusal = await window.NakpanelUI.forms.readFailure(response);
+            if (!signal.aborted) window.NakpanelUI.forms.showError(form, refusal);
+            return;
           }
           if (signal.aborted || form.isConnected === false) return;
           var target = targetURL(response.url || window.location.href, window.location.href);
           if (target.origin !== window.location.origin) throw new Error('Unexpected redirect.');
           window.location.assign(target.href);
-        } catch (failure) { if (signal.aborted) return; error.textContent = failure.message; error.hidden = false; error.tabIndex=-1; error.focus(); }
+        } catch (failure) { if (!signal.aborted) window.NakpanelUI.forms.showError(form, {message: failure.message}); }
         finally { form.dataset.pending = 'false'; buttons.forEach(function (button) { button.disabled = false; }); }
       });
     });
@@ -87,7 +84,7 @@
           var data = await response.json();
           if (stopped) return;
           if (!pending(data.run.status)) { if (window.NakpanelUI.refresh) window.NakpanelUI.refresh(); else window.location.reload(); return; }
-        } catch (_) { if (stopped) return; error.hidden=false;error.textContent='Status could not be refreshed. Reload this page to check DNS convergence.';return; }
+        } catch (_) { if (stopped) return; error.hidden=false;error.textContent='Status could not be refreshed. Reload this page to check whether DNS was applied.';return; }
         timer = window.setTimeout(refresh, 2000);
       }
       window.addEventListener('pagehide',function(){stopped=true;},{once:true,signal:signal});

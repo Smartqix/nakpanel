@@ -29,7 +29,7 @@ func TestPlanPHPFullTransactionContentionPostgreSQL(t *testing.T) {
 	for _, kind := range []string{"plan", "addon"} {
 		for _, first := range []string{"full", "php"} {
 			t.Run(kind+"_"+first+"_first", func(t *testing.T) {
-				db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+				db := planPHPPostgres(t)
 				cmd := planPHPCommand(t, db)
 				store := NewSQLStore(db)
 				addon := planPHPAddon(t, db)
@@ -107,7 +107,7 @@ func TestPlanPHPFullTransactionContentionPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPLaterSharedLockIsBoundedPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	gate, err := db.Begin()
 	if err != nil {
@@ -133,7 +133,7 @@ func TestPlanPHPLaterSharedLockIsBoundedPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPConcurrentExpectedRevisionPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	store := NewSQLStore(db)
 	type outcome struct {

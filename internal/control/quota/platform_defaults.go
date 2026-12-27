@@ -41,7 +41,7 @@ func ResolveReadyPHPVersion(limits Limits, requested string, ready []string) (st
 	requested = strings.TrimSpace(requested)
 	if requested != "" {
 		if !permitted[requested] {
-			return "", fmt.Errorf("PHP %s is not allowed by the subscription", requested)
+			return "", fmt.Errorf("PHP %s is not allowed by this subscription", requested)
 		}
 		if !available[requested] {
 			return "", fmt.Errorf("PHP %s is not ready on the server", requested)

@@ -50,7 +50,7 @@ func TestCertificateRecoveryScopeAndBlockers(t *testing.T) {
 		return out.String()
 	}
 	body := render()
-	for _, want := range []string{"/support/customers/88/sites/7?tab=dns&amp;verify=public", "/support/customers/88/sites/7?tab=hosting", "Last certificate error", "data-np-no-prefetch", "value=\"fixture\""} {
+	for _, want := range []string{"/support/customers/88/sites/7?tab=dns&amp;verify=public", "/support/customers/88/sites/7?tab=hosting", "Technical details", "data-np-no-prefetch", "value=\"fixture\""} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s", want)
 		}

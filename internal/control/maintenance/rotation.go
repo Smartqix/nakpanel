@@ -22,7 +22,7 @@ func (s *Service) rotateBackups(ctx context.Context, subscription, requestSite i
 	rows, err := s.db.QueryContext(ctx, `SELECT b.id,b.site_id,b.subscription_id FROM backups b
  JOIN subscription_entitlements e ON e.subscription_id=b.subscription_id
  WHERE EXISTS(`+rotationEnabled+`) AND b.status='active' AND b.scheduled_for IS NOT NULL AND b.completed_at IS NOT NULL AND b.site_id IS NOT NULL
- AND e.allow_backups AND e.backup_retention_days>0
+ AND e.allow_backups AND e.backup_retention_days>0 AND NOT nakpanel_subscription_ending(b.subscription_id)
  AND (($1::bigint=0 AND EXTRACT(EPOCH FROM (now()-b.completed_at))>=86400::bigint*e.backup_retention_days)
  OR ($1<>0 AND b.subscription_id=$1))
  AND EXISTS(SELECT 1 FROM backups newer WHERE newer.site_id=b.site_id AND newer.subscription_id=b.subscription_id AND newer.scheduled_for IS NOT NULL AND newer.status='active' AND newer.completed_at>b.completed_at)

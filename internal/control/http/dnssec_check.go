@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/display"
 	"github.com/nakroteck/nakpanel/internal/control/web"
 	"github.com/nakroteck/nakpanel/internal/site"
 	"golang.org/x/net/dns/dnsmessage"
@@ -173,7 +174,7 @@ func loadServedCertificate(r *http.Request, data dashboard.Data, v *web.Workspac
 			if err == nil {
 				chain := conn.(*tls.Conn).ConnectionState().VerifiedChains
 				if len(chain) > 0 && len(chain[0]) > 0 {
-					result = "Trusted here until " + chain[0][0].NotAfter.UTC().Format("2 Jan 2006, 15:04 UTC")
+					result = "Trusted here until " + display.Time(chain[0][0].NotAfter)
 				}
 				_ = conn.Close()
 			}

@@ -29,8 +29,8 @@ func TestMailSettingsDedicatedPageProtectsRelay(t *testing.T) {
 	body := renderDataSettings(t, mailServerSettings(view))
 	for _, marker := range []string{
 		"Mail server settings", "mail.example.test", "relay.example.test", `value="587"`, "data-np-dirty-guard",
-		`action="/tools-settings/reauthenticate"`, `action="/settings/mail"`, `name="clear_smarthost"`,
-		`action="/settings/mail/reconfigure"`, `action="/settings/mail/restart"`,
+		`name="current_password"`, `action="/settings/mail"`, `name="clear_smarthost"`,
+		`action="/settings/mail/reconfigure"`, `formaction="/settings/mail/restart"`,
 		`name="smarthost_password"`, "data-np-mail-status",
 	} {
 		if !strings.Contains(body, marker) {

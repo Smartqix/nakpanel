@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const installLifecycle = require('./lifecycle_harness.cjs');
-const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
+const {source, code} = require('./script_source.cjs');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 function backupHarness() {
@@ -23,8 +23,7 @@ function backupHarness() {
     fetch:async(_url, config)=>{options=config;return pending;},
     loadServerBackups:()=>{refreshes++;}});
   const lifecycle = installLifecycle(context);
-  const start = source.indexOf('  function backupAction(');
-  vm.runInContext(source.slice(start, source.indexOf('\n  function ', start+1)), context);
+  vm.runInContext(code('backupAction'), context);
   return {first, next, get options(){return options;}, get refreshes(){return refreshes;},
     start:()=>context.backupAction('/tools-settings/backups/key/init',{},'Key ready'),
     leave:()=>{lifecycle.unmount(first.root);current=next;},
@@ -52,8 +51,7 @@ for (const failure of [false,true]) test('old Mail server status cannot replace 
   const document={querySelector:selector=>selector==='[data-np-mail-status]'?current.status:selector==='[data-np-mail-state]'?current.state:null};
   const context=vm.createContext({document,AbortController,window:{fetch(){},setTimeout,clearTimeout},fetch:async()=>pending});
   const lifecycle=installLifecycle(context);
-  const start=source.indexOf('  function loadMailStatus(');
-  vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),context);
+  vm.runInContext(code('loadMailStatus'),context);
   context.loadMailStatus();lifecycle.unmount(first.root);current=next;
   if(failure)reject(new Error('late failure'));else resolve({ok:true,json:async()=>({ok:true,status:{state:'old'}})});
   await tick();await tick();
@@ -79,11 +77,9 @@ for (const [name,payload] of [
     window:{fetch(){},setTimeout,clearTimeout},csrfToken:()=> 'csrf',fetch:async(_url,config)=>{options=config;return pending;}});
   const lifecycle=installLifecycle(context);
   for(const helper of ['each','replaceTableWithMessage']) {
-    const start=source.indexOf('  function '+helper+'(');
-    vm.runInContext(source.slice(start,source.indexOf('\n  }',start)+4),context);
+    vm.runInContext(code(helper),context);
   }
-  const start=source.indexOf('  function '+name+'(');
-  vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),context);
+  vm.runInContext(code(name),context);
   context[name]();lifecycle.unmount(root);left=true;
   finish({ok:true,status:200,json:async()=>payload});await tick();await tick();
   assert.equal(lateWrites,0,'old request reached DOM after leaving');
@@ -98,8 +94,7 @@ test('security actions cannot start polling a later page after navigation',async
     window:{setTimeout,clearTimeout},csrfToken:()=> 'csrf',trackSecurityOperation:()=>polling++,loadSecurityBans:()=>polling++,
     fetch:async(_url,config)=>{options=config;return pending;}});
   const lifecycle=installLifecycle(context);
-  const start=source.indexOf('  async function securityAction(');
-  vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),context);
+  vm.runInContext(code('securityAction'),context);
   await context.securityAction('/security/action',{});
   lifecycle.unmount(root);
   finish({ok:true,status:200,json:async()=>({ok:true,operation_id:'old-operation'})});await tick();await tick();
@@ -117,8 +112,7 @@ test('a completed database action cannot refresh or notify a different domain',a
     window:{crypto:{randomUUID:()=> 'request-id'},setTimeout,clearTimeout},csrfToken:()=> 'csrf',setFormBusy(){},clearSensitiveInputs(){},
     reloadDatabasePanel:async()=>{refreshes++;},fetch:async()=>pending});
   const lifecycle=installLifecycle(context);
-  const start=source.indexOf('  async function submitDomainDatabase(');
-  vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),context);
+  vm.runInContext(code('submitDomainDatabase'),context);
   const submission=context.submitDomainDatabase(form);lifecycle.unmount(root);
   finish({ok:true,json:async()=>({ok:true,notice:'Prior domain database queued'})});await submission;
   assert.equal(refreshes,0);assert.equal(feedback.hidden,true);assert.equal(feedback.textContent,'');
@@ -132,8 +126,7 @@ test('archive key generation waits for confirmation and ignores cancelled or det
     askConfirmation:()=>new Promise(resolve=>{answer=resolve}),
     backupAction:()=>calls++});
   const lifecycle=installLifecycle(context);
-  const start=source.indexOf('  function bindBackupControls(');
-  vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),context);
+  vm.runInContext(code('bindBackupControls'),context);
   context.bindBackupControls(root);
   let pending=listener();
   assert.equal(calls,0);
@@ -152,8 +145,7 @@ test('server backup actions cannot submit twice while waiting for the server',as
     document:{querySelector:()=>status},csrfToken:()=>'',loadServerBackups(){},
     fetch:()=>{calls++;return new Promise(resolve=>{complete=resolve})}});
   installLifecycle(context);
-  const start=source.indexOf('  function backupAction(');
-  vm.runInContext(source.slice(start,source.indexOf('\n  function ',start+1)),context);
+  vm.runInContext(code('backupAction'),context);
   const send=()=>context.backupAction('/tools-settings/backups/run',{destination:'test'},'Queued',trigger);
   const pending=send();
   send();
@@ -174,8 +166,7 @@ test('expired backup authorization opens the password prompt without replaying t
     document:{querySelector:s=>s==='[data-np-backup-auth]'?auth:status},csrfToken:()=>'',
     fetch:async()=>{calls++;throw Object.assign(new Error('Authentication required'),{status:428})}});
   installLifecycle(context);
-  const start=source.indexOf('  function requestBackupAuthorization(');
-  vm.runInContext(source.slice(start,source.indexOf('  function bindBackupControls(',start)),context);
+  vm.runInContext(code('requestBackupAuthorization','backupAction'),context);
   await context.backupAction('/tools-settings/backups/key/init',{},'Generated',trigger);
   assert.equal(calls,1);
   assert.equal(auth.open,true);

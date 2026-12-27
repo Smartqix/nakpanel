@@ -237,7 +237,7 @@ func (s *Server) handlePhase26OperationStatus(w http.ResponseWriter, r *http.Req
 	}
 	errorMessage := ""
 	if operation.Status == serveradmin.OperationFailed {
-		errorMessage = "The operation failed. Review the bounded server logs for details."
+		errorMessage = "The operation failed. Review the server logs for details."
 	}
 	writeSPAJSON(w, http.StatusOK, map[string]any{
 		"ok": true,

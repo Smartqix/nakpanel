@@ -6,7 +6,7 @@ import (
 )
 
 templ migrationWizard(data dashboard.Data, view WorkspaceView) {
- <div class="np-settings-focus-head">
+ <div class="np-routed-page-head">
   <div>
    <h1 id="settings-focus-title">Website migration</h1>
    <p>Check a Plesk or cPanel inventory against this server before creating destinations. Source servers and public DNS stay unchanged.</p>
@@ -33,7 +33,7 @@ templ migrationWizard(data dashboard.Data, view WorkspaceView) {
     }
     if !view.Migration.Imported {
      <label>Metadata export (optional)<input type="file" name="metadata" accept=".xml,.json,application/xml,text/xml,application/json" aria-describedby="np-migrate-file"/></label>
-     <p id="np-migrate-file">Use a Plesk site/get or webspace/get XML packet, or a cPanel WHM php_get_vhost_versions JSON response. Maximum 4 MiB and 100 sites. Remove credentials and customer details first.</p>
+     <p id="np-migrate-file">Use a Plesk site/get or webspace/get XML packet, or a cPanel WHM php_get_vhost_versions JSON response. Maximum 4 MB and 100 sites. Remove credentials and customer details first.</p>
     } else {
      <a href="/tools-settings/migration" data-np-full-nav>Start with another export</a>
     }
@@ -67,7 +67,7 @@ templ migrationWizard(data dashboard.Data, view WorkspaceView) {
     </select></label>
     <label>Confirm destination domain<input name="domain" type="text" required autocomplete="off" spellcheck="false"/></label>
     <label>Website ZIP<input type="file" name="archive" accept=".zip,application/zip" required aria-describedby="migration-archive-help"/></label>
-    <p id="migration-archive-help">Up to 32 MiB compressed, 128 MiB extracted and 4,096 entries. Exclude secrets, links, database dumps and email.</p>
+    <p id="migration-archive-help">Up to 32 MB compressed, 128 MB extracted and 4,096 entries. Exclude secrets, links, database dumps and email.</p>
     <label>Source SHA-256<input name="sha256" type="text" required minlength="64" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="migration-checksum-help"/></label>
     <p id="migration-checksum-help">Run <code>shasum -a 256 website.zip</code> on the source computer. Paste only the 64-character checksum.</p>
     <button class="np-btn np-btn-secondary" type="submit">Verify and stage ZIP</button>

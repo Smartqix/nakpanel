@@ -69,166 +69,25 @@ test('matching full subdomain input is shortened without accepting nested labels
   assert.equal(normalizeSubdomainLabel('blog_dev','example.test'),'blog_dev');
 });
 
-test('resolveDomainView defaults to cards for <= 50 rows and table for > 50 rows unless stored', () => {
-  assert.equal(resolveDomainView(null, 0), 'cards');
-  assert.equal(resolveDomainView(null, 50), 'cards');
-  assert.equal(resolveDomainView(null, 51), 'table');
-  assert.equal(resolveDomainView('table', 5), 'table');
-  assert.equal(resolveDomainView('cards', 120), 'cards');
-});
-
-test('syncDomainCards mirrors row visibility and sorted order without double-counting', () => {
-  const rowA = { dataset: { siteId: '1' }, hidden: true };
-  const rowB = { dataset: { siteId: '2' }, hidden: false };
-  const rowC = { dataset: { siteId: '3' }, hidden: false };
-  const cardA = { dataset: { siteId: '1' }, hidden: false };
-  const cardB = { dataset: { siteId: '2' }, hidden: true };
-  const cardC = { dataset: { siteId: '3' }, hidden: false };
-  const cardExtra = { dataset: { siteId: '99' }, hidden: false };
-  const cardsPanel = {
-    children: [cardA, cardB, cardC, cardExtra],
-    querySelectorAll(sel) { return sel === '[data-np-domain-card]' ? this.children : []; },
-    appendChild(node) {
-      const idx = this.children.indexOf(node);
-      if (idx >= 0) this.children.splice(idx, 1);
-      this.children.push(node);
-    }
-  };
-  const inventory = {
-    querySelector(sel) { return sel === '[data-np-domain-cards-panel]' ? cardsPanel : null; },
-    querySelectorAll(sel) { return sel === '[data-np-list-row]' ? [rowC, rowA, rowB] : []; }
-  };
-
-  assert.equal(domainEntryKey(rowB), 'id:2');
-  syncDomainCards(inventory);
-  assert.deepEqual(cardsPanel.children.map((c) => c.dataset.siteId), ['3', '1', '2', '99']);
-  assert.equal(cardC.hidden, false);
-  assert.equal(cardA.hidden, true);
-  assert.equal(cardB.hidden, false);
-  assert.equal(cardExtra.hidden, true);
-});
-
-test('domains controller switches views, lazy-loads card tools with retry, and runs quick-switcher', async () => {
-  const vm = require('node:vm');
-  const docListeners = {};
-  const storage = new Map();
-  const navigated = [];
-  const fetchCalls = [];
-  let shouldFail = true;
-
-  function makeBtn(view) {
-    const attrs = new Map([['data-np-domain-view', view]]);
-    return {
-      attributes: attrs,
-      matches: (s) => s === '[data-np-domain-view]',
-      getAttribute: (k) => attrs.get(k) ?? null,
-      setAttribute: (k, v) => attrs.set(k, String(v)),
-      closest: (s) => (s.includes('data-np-domain-view-root') ? inventory : null)
-    };
-  }
-  const btnCards = makeBtn('cards');
-  const btnTable = makeBtn('table');
-  const cardsPanel = { hidden: false, querySelectorAll: () => [card] };
-  const tablePanel = { hidden: true };
-  const cardBody = {
-    children: [],
-    replaceChildren(...nodes) { this.children = nodes; }
-  };
-  const card = {
-    open: true,
-    isConnected: true,
-    dataset: { siteId: '7', siteUrl: '/sites/7' },
-    matches: (s) => s === 'details[data-np-domain-card]',
-    querySelector: (s) => (s === '[data-np-domain-card-body]' ? cardBody : null)
-  };
-  const inventory = {
-    dataset: {},
-    matches: (s) => s.includes('np-domain-inventory'),
-    closest: (s) => (s.includes('np-domain-inventory') ? inventory : null),
-    querySelector(s) {
-      if (s === '[data-np-domain-cards-panel]') return cardsPanel;
-      if (s === '.np-table-scroll') return tablePanel;
-      return null;
-    },
-    querySelectorAll(s) {
-      if (s.includes('data-np-domain-view-root')) return [inventory];
-      if (s === '[data-np-domain-view]') return [btnCards, btnTable];
-      if (s === '[data-np-list-row]') return [{ dataset: { siteId: '7' }, hidden: false }];
-      return [];
-    }
-  };
-  const switcherSelect = {
-    value: '/sites/9',
-    matches: (s) => s === 'select[data-np-domain-switcher]',
-    closest: () => null
-  };
+test('domains controller opens the chosen website and keeps Add website in the filtered subscription', () => {
+  const vm = require('node:vm'), listeners = {}, navigated = [];
+  const add = { href: 'https://panel.test/sites/new?type=php' };
   const document = {
-    documentElement: {},
-    createElement: (tag) => ({ tagName: tag, className: '', textContent: '', attributes: new Map(), setAttribute(k, v) { this.attributes.set(k, v); }, append(...n) { this.children = n; } }),
-    importNode: (node) => node,
-    querySelector: () => null,
-    querySelectorAll: (s) => (s.includes('np-domain-inventory') ? [inventory] : []),
-    addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); }
+    querySelector: (s) => (s === '[data-np-add-domain]' ? add : null), querySelectorAll: () => [],
+    addEventListener(type, fn) { (listeners[type] ||= []).push(fn); }
   };
-  const toolsFragment = { id: 'tools' };
-  const window = {
-    document,
-    addEventListener() {},
-    localStorage: {
-      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
-      setItem: (k, v) => storage.set(k, String(v))
-    },
-    NakpanelUI: {
-      navigate: (url) => navigated.push(url),
-      fetch: async (url, init) => {
-        fetchCalls.push({ url, init });
-        if (shouldFail) throw new Error('Network error');
-        return { text: async () => '<div data-np-fragment="domain-card-tools">Tools</div>' };
-      }
-    }
-  };
-  class DOMParser {
-    parseFromString() {
-      return { querySelector: (s) => (s === '[data-np-fragment="domain-card-tools"]' ? toolsFragment : null) };
-    }
-  }
-
-  vm.runInNewContext(fs.readFileSync(require.resolve('./static/domains.js'), 'utf8'), {
-    window,
-    document,
-    DOMParser
-  });
-
-  // Default for 1 row is 'cards'
-  assert.equal(inventory.dataset.npActiveView, 'cards');
-  assert.equal(cardsPanel.hidden, false);
-  assert.equal(tablePanel.hidden, true);
-
-  // Switch to table
-  docListeners.click.forEach((fn) => fn({ target: { closest: (s) => (s === '[data-np-domain-view]' ? btnTable : null) } }));
-  assert.equal(inventory.dataset.npActiveView, 'table');
-  assert.equal(cardsPanel.hidden, true);
-  assert.equal(tablePanel.hidden, false);
-  assert.equal(storage.get('nakpanel:sites-view'), 'table');
-
-  // Open card -> fails -> renders retry -> retry succeeds
-  docListeners.toggle.forEach((fn) => fn({ target: card }));
-  await new Promise((r) => setImmediate(r));
-  assert.equal(fetchCalls[0].url, '/sites/7');
-  assert.equal(fetchCalls[0].init.headers['X-Nakpanel-Target'], 'domain-card-tools');
-  assert.equal(fetchCalls[0].init.headers['X-Nakpanel-Keep-Shell'], 'true');
-  assert.equal(cardBody.children[0].className, 'np-domain-card-error');
-
-  shouldFail = false;
-  const retryBtn = { closest: (s) => (s === '[data-np-domain-card-retry]' ? retryBtn : (s === 'details[data-np-domain-card]' ? card : null)) };
-  docListeners.click.forEach((fn) => fn({ target: retryBtn }));
-  await new Promise((r) => setImmediate(r));
-  assert.equal(card.dataset.npCardLoaded, 'true');
-  assert.equal(cardBody.children[0], toolsFragment);
-
-  // Quick-switcher select change
-  docListeners.change.forEach((fn) => fn({ target: switcherSelect }));
+  const window = { document, addEventListener() {}, NakpanelUI: { navigate: (url) => navigated.push(url) } };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./static/domains.js'), 'utf8'), { window, document, URL });
+  const change = (target) => listeners.change.forEach((fn) => fn({ target }));
+  change({ value: '/sites/9', matches: (s) => s === 'select[data-np-domain-switcher]', closest: () => null });
   assert.deepEqual(navigated, ['/sites/9']);
+  const filter = { value: '7' }, list = { querySelector: (s) => (s === '[data-np-list-filter="subscription_id"]' ? filter : null) };
+  const listUpdated = () => listeners['nakpanel:list-updated'].forEach((fn) => fn({ target: list }));
+  listUpdated(); // Also runs when a shared address or the browser sets the filter.
+  assert.equal(new URL(add.href).searchParams.get('subscription_id'), '7');
+  filter.value = '';
+  listUpdated();
+  assert.equal(new URL(add.href).searchParams.has('subscription_id'), false);
 });
 
 test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles, and cockpit pulse', async () => {
@@ -355,7 +214,7 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
     body: { classList: makeClassList() },
     createElement: (tag) => ({ tagName: tag, className: '', textContent: '', setAttribute() {} }),
     getElementById: () => null,
-    querySelector: (s) => (s === 'meta[name="color-scheme"]' ? metaScheme : null),
+    querySelector: (s) => ({'meta[name="color-scheme"]': metaScheme, '[data-np-sidebar-toggle]': sidebarBtn}[s] || null),
     querySelectorAll(s) {
       if (s === '[data-np-dirty-guard]') return [dirtyForm];
       if (s === '[data-np-sidebar-toggle]') return [sidebarBtn];
@@ -421,6 +280,7 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
     addEventListener(type, fn) { (winListeners[type] ||= []).push(fn); },
     NakpanelToasts: { show: (msg, tone) => toastMessages.push({ msg, tone }) },
     NakpanelUI: {
+      format: require('./static/format.js'),
       lifecycle: createLifecycle(),
       createDialogController: () => ({ prepare() {}, unmount() {}, open() {}, close() {}, prefill() {}, top: () => null }),
       fetch: fetchImpl,
@@ -428,7 +288,7 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
     }
   };
 
-  vm.runInNewContext(fs.readFileSync(require.resolve('./static/app.js'), 'utf8'), {
+  vm.runInNewContext(require('./script_source.cjs').source, {
     window,
     document,
     URL,
@@ -523,10 +383,10 @@ test('app.js supports sticky dirty bar reset, inline AJAX toggles, shell toggles
   assert.equal(pulseCPU.textContent, '1.00 (4 CPU)');
   assert.equal(pulseCPUMeter.style.width, '25%');
   assert.equal(pulseRAM.textContent, '50%');
-  assert.equal(pulseRAMDetail.textContent, '4.0 GB / 8.0 GB');
+  assert.equal(pulseRAMDetail.textContent, '4 GB of 8 GB');
   assert.equal(pulseRAMMeter.style.width, '50%');
   assert.equal(pulseDisk.textContent, '40%');
-  assert.equal(pulseDiskDetail.textContent, '40 GB / 100 GB');
+  assert.equal(pulseDiskDetail.textContent, '40 GB of 100 GB');
   assert.equal(pulseDiskMeter.style.width, '40%');
   assert.equal(pulseUptime.textContent, '1d 1h');
   assert.equal(pulseServices.children.length, 4);
@@ -598,14 +458,15 @@ test('mobile drawer manages scrim, inert main area, Escape close, and focus rest
     }),
     addEventListener() {},
     NakpanelUI: {
-      lifecycle: { onMount() {}, signal: () => new AbortController().signal },
+      format: require('./static/format.js'),
+      lifecycle: { onMount() {}, onUnmount() {}, signal: () => new AbortController().signal },
       createDialogController: () => ({ prepare() {}, unmount() {}, open() {}, close() {}, prefill() {}, top: () => null }),
       fetch: async () => ({ ok: true, json: async () => ({}) }),
       setBusy() {}
     }
   };
 
-  vm.runInNewContext(fs.readFileSync(require.resolve('./static/app.js'), 'utf8'), {
+  vm.runInNewContext(require('./script_source.cjs').source, {
     window,
     document,
     URL,
@@ -651,73 +512,6 @@ test('mobile drawer manages scrim, inert main area, Escape close, and focus rest
   if (desktopCrossFn) desktopCrossFn({ matches: true });
   assert.equal(bodyClasses.has('np-sidebar-open'), false);
   assert.equal(routedMain.inert, false);
-});
-
-test('domains.js stops propagation on .np-domain-card-head a[href] clicks including Cmd/Ctrl+click', () => {
-  const vm = require('node:vm');
-  const docListeners = {};
-  const linkListeners = {};
-  const navigated = [];
-  let propagated = 0;
-
-  const link = {
-    href: 'https://panel.test/sites/7/files',
-    dataset: {},
-    addEventListener(type, fn) { (linkListeners[type] ||= []).push(fn); },
-    closest: (s) => (s === '.np-domain-card-head a[href]' ? link : null)
-  };
-  const document = {
-    documentElement: {},
-    querySelector: () => null,
-    querySelectorAll: (s) => (s === '.np-domain-card-head a[href]' ? [link] : []),
-    addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); }
-  };
-  const window = {
-    document,
-    addEventListener() {},
-    NakpanelUI: { navigate: (url) => navigated.push(url) }
-  };
-
-  vm.runInNewContext(fs.readFileSync(require.resolve('./static/domains.js'), 'utf8'), {
-    window,
-    document,
-    DOMParser: class {}
-  });
-
-  // Plain click stops propagation and triggers SPA navigate
-  let stopped = false, prevented = false;
-  linkListeners.click.forEach((fn) => fn({
-    target: link,
-    button: 0,
-    stopPropagation() { stopped = true; },
-    preventDefault() { prevented = true; }
-  }));
-  assert.equal(stopped, true);
-  assert.equal(prevented, true);
-  assert.deepEqual(navigated, ['https://panel.test/sites/7/files']);
-
-  // Cmd/Ctrl+click stops propagation (no <details> toggle) without preventing default browser tab open
-  let modStopped = false, modPrevented = false;
-  linkListeners.click.forEach((fn) => fn({
-    target: link,
-    metaKey: true,
-    stopPropagation() { modStopped = true; },
-    preventDefault() { modPrevented = true; }
-  }));
-  assert.equal(modStopped, true);
-  assert.equal(modPrevented, false);
-  assert.equal(navigated.length, 1);
-
-  // Document-level click fallback also calls stopPropagation
-  let docStopped = false;
-  docListeners.click.forEach((fn) => fn({
-    target: link,
-    ctrlKey: true,
-    stopPropagation() { docStopped = true; },
-    preventDefault() { propagated++; }
-  }));
-  assert.equal(docStopped, true);
-  assert.equal(propagated, 0);
 });
 
 test('app.js file editor drawer, dirty confirmation, multi-button dirty bar, and inline toggle submit work cleanly', async () => {
@@ -914,6 +708,7 @@ test('app.js file editor drawer, dirty confirmation, multi-button dirty bar, and
     location: { href: 'https://panel.test/sites/7/files', pathname: '/sites/7/files', search: '' },
     addEventListener() {},
     NakpanelUI: {
+      format: require('./static/format.js'),
       lifecycle,
       createDialogController: (opts) => ({
         prepare() {},
@@ -928,7 +723,7 @@ test('app.js file editor drawer, dirty confirmation, multi-button dirty bar, and
     }
   };
 
-  vm.runInNewContext(fs.readFileSync(require.resolve('./static/app.js'), 'utf8'), {
+  vm.runInNewContext(require('./script_source.cjs').source, {
     window,
     document,
     URL,
@@ -1071,7 +866,7 @@ test('app.js subscription onboarding handles domain normalization, name sync, pa
     value: '10',
     textContent: 'Starter',
     dataset: {
-      planName: 'Starter', price: '$19.00 / mo', disk: '10 GB', sites: '3', databases: '5',
+      planName: 'Starter', price: '$19.00 a month', disk: '10 GB', sites: '3', databases: '5',
       mailboxes: '10', backups: '7', bandwidth: '100 GB', allowTls: 'true', allowDns: 'true',
       allowSsh: 'false', allowBackups: 'true', defaultPhp: '8.4', phpVersions: '8.4,8.3'
     }
@@ -1080,7 +875,7 @@ test('app.js subscription onboarding handles domain normalization, name sync, pa
     value: '11',
     textContent: 'Basic',
     dataset: {
-      planName: 'Basic', price: '$5.00 / mo', disk: '2 GB', sites: '1', databases: '1',
+      planName: 'Basic', price: '$5.00 a month', disk: '2 GB', sites: '1', databases: '1',
       mailboxes: '0', backups: '1', bandwidth: '20 GB', allowTls: 'false', allowDns: 'false',
       allowSsh: 'false', allowBackups: 'false', defaultPhp: '8.3', phpVersions: '8.3'
     }
@@ -1211,7 +1006,7 @@ test('app.js subscription onboarding handles domain normalization, name sync, pa
     body: { classList: makeClassList() },
     createElement: (tag) => ({ tagName: tag, className: '', textContent: '', value: '' }),
     getElementById: () => null,
-    querySelector: (s) => (s === 'form[data-np-onboarding]' ? form : null),
+    querySelector: (s) => (s.startsWith('form[data-np-onboarding]') ? form : null),
     querySelectorAll: (s) => (s === 'form[data-np-onboarding]' ? [form] : []),
     contains: () => true,
     addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); }
@@ -1243,6 +1038,7 @@ test('app.js subscription onboarding handles domain normalization, name sync, pa
     addEventListener() {},
     NakpanelToasts: { show: (msg, tone) => toastMessages.push({ msg, tone }) },
     NakpanelUI: {
+      format: require('./static/format.js'),
       lifecycle: createLifecycle(),
       createDialogController: () => ({ prepare() {}, unmount() {}, open() {}, close(d) { d.close(); }, prefill() {}, top: () => null }),
       fetch: fetchImpl,
@@ -1251,7 +1047,7 @@ test('app.js subscription onboarding handles domain normalization, name sync, pa
     }
   };
 
-  vm.runInNewContext(fs.readFileSync(require.resolve('./static/app.js'), 'utf8'), {
+  vm.runInNewContext(require('./script_source.cjs').source, {
     window,
     document,
     URL,
@@ -1265,7 +1061,7 @@ test('app.js subscription onboarding handles domain normalization, name sync, pa
 
   // 1. Initial mount populates summary & PHP default (8.4)
   assert.equal(summaryFields['[data-np-summary-plan]'].textContent, 'Starter');
-  assert.equal(summaryFields['[data-np-summary-price]'].textContent, '$19.00 / mo');
+  assert.equal(summaryFields['[data-np-summary-price]'].textContent, '$19.00 a month');
   assert.equal(summaryFields['[data-np-summary-owner]'].textContent, 'Alice Owner · alice@acme.test');
   assert.equal(phpSelect.value, '8.4');
   phpSelect.value = '';
@@ -1477,7 +1273,7 @@ test('app.js subscription onboarding handles zero active plans, zero customers, 
       body: { dataset: { npRole: 'admin' }, classList: makeClassList() },
       createElement: (tag) => ({ tagName: tag, value: '', textContent: '' }),
       getElementById: () => null,
-      querySelector: () => null,
+      querySelector: (s) => (s.startsWith('form[data-np-onboarding]') ? form : null),
       querySelectorAll: (s) => (s === 'form[data-np-onboarding]' ? [form] : []),
       contains: () => true,
       addEventListener() {}
@@ -1489,7 +1285,7 @@ test('app.js subscription onboarding handles zero active plans, zero customers, 
       addEventListener() {},
       NakpanelUI: { lifecycle: createLifecycle(), createDialogController: () => ({ prepare() {}, unmount() {}, open() {}, close() {}, prefill() {}, top: () => null }), setBusy() {} }
     };
-    vm.runInNewContext(fs.readFileSync(require.resolve('./static/app.js'), 'utf8'), {
+    vm.runInNewContext(require('./script_source.cjs').source, {
       window, document, URL, URLSearchParams, FormData: class { *[Symbol.iterator]() {} }, AbortController, WeakMap, Set, Event: class { constructor(t) { this.type = t; } }
     });
     assert.equal(submitBtn.disabled, true);
@@ -1615,7 +1411,7 @@ test('app.js subscription onboarding handles zero active plans, zero customers, 
     body: { dataset: { npRole: 'admin' }, classList: makeClassList() },
     createElement: (tag) => ({ tagName: tag, value: '', textContent: '' }),
     getElementById: (id) => (id === 'subscription-onboarding-dialog' ? dialog : null),
-    querySelector: (s) => (s === 'form[data-np-onboarding]' ? form : null),
+    querySelector: (s) => (s.startsWith('form[data-np-onboarding]') ? form : null),
     querySelectorAll: (s) => (s === 'form[data-np-onboarding]' ? [form] : []),
     contains: () => true,
     addEventListener(t, fn) { (docListeners[t] ||= []).push(fn); }
@@ -1636,6 +1432,7 @@ test('app.js subscription onboarding handles zero active plans, zero customers, 
     addEventListener() {},
     NakpanelToasts: { show: (msg, tone) => toastMessages.push({ msg, tone }) },
     NakpanelUI: {
+      format: require('./static/format.js'),
       lifecycle: createLifecycle(),
       createDialogController: () => ({ prepare() {}, unmount() {}, open() { dialog.showModal(); }, close() { dialog.close(); }, prefill() {}, top: () => null }),
       fetch: fetchImpl,
@@ -1643,7 +1440,7 @@ test('app.js subscription onboarding handles zero active plans, zero customers, 
     }
   };
 
-  vm.runInNewContext(fs.readFileSync(require.resolve('./static/app.js'), 'utf8'), {
+  vm.runInNewContext(require('./script_source.cjs').source, {
     window, document, URL, URLSearchParams, FormData: class { *[Symbol.iterator]() {} }, AbortController, WeakMap, Set, Event: class { constructor(t) { this.type = t; } }
   });
 
@@ -1742,6 +1539,7 @@ test('navigation.js intent skips prefetching [data-np-dialog-open] triggers', as
     clearTimeout,
     addEventListener() {},
     NakpanelUI: {
+      format: require('./static/format.js'),
       fetch: async () => {
         prefetchCount++;
         return {
@@ -1772,35 +1570,4 @@ test('navigation.js intent skips prefetching [data-np-dialog-open] triggers', as
   docListeners.pointerenter.forEach((fn) => fn({ target: normalLink }));
   await new Promise((r) => setTimeout(r, 90));
   assert.equal(prefetchCount, 1);
-});
-
-test('collapsed domain filters reflect selections and clear a stale Add domain subscription', () => {
-  const add = { href: 'https://panel.test/sites/new?type=php' };
-  const subscription = { value: '7' }, health = { value: 'attention' };
-  const clear = {}, count = {}, search = { value: '' };
-  const elements = {
-    '[data-np-domain-cards-panel]': { querySelectorAll: () => [] },
-    '[data-np-domain-clear]': clear,
-    '[data-np-domain-filter-count]': count,
-    '[data-np-list-search]': search,
-    '[data-np-list-filter="subscription"]': subscription
-  };
-  const inventory = {
-    ownerDocument: { querySelector: () => add },
-    querySelector: selector => elements[selector],
-    querySelectorAll: selector => selector === '[data-np-list-filter]' ? [subscription, health] : []
-  };
-  syncDomainCards(inventory);
-  assert.equal(count.textContent, '(2)');
-  assert.equal(clear.hidden, false);
-  assert.equal(new URL(add.href).searchParams.get('subscription_id'), '7');
-  subscription.value = health.value = '';
-  search.value = 'example';
-  syncDomainCards(inventory);
-  assert.equal(count.textContent, '');
-  assert.equal(clear.hidden, false);
-  assert.equal(add.href, 'https://panel.test/sites/new?type=php');
-  search.value = '';
-  syncDomainCards(inventory);
-  assert.equal(clear.hidden, true);
 });

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/display"
 	"github.com/nakroteck/nakpanel/internal/control/operations"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"github.com/riverqueue/river"
@@ -353,7 +354,7 @@ func upsertUsageAlertTx(ctx context.Context, tx *sql.Tx, subscriptionID, custome
 	}
 	key := "usage:" + strconv.FormatInt(subscriptionID, 10) + ":" + resource + ":" + kind + ":" + period
 	resourceLabel := usageResourceLabel(resource)
-	body := fmt.Sprintf("%s usage is %s: %d MB used of %d MB.", resourceLabel, label, usedBytes/(1024*1024), limitMB)
+	body := fmt.Sprintf("%s usage is %s: %s used of %s.", resourceLabel, label, display.Bytes(usedBytes), display.Megabytes(limitMB))
 	id, err := upsertNotificationDetailedTx(ctx, tx, subscriptionID, customerID, userID, resellerID, kind, severity, resourceLabel+" usage alert", body, key)
 	if err != nil {
 		return 0, err

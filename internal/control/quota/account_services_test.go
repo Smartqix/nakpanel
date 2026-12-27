@@ -15,8 +15,14 @@ import (
 func expectSubscriptionMutationLock(mock sqlmock.Sqlmock, subscriptionID int64) {
 	mock.ExpectExec(`SELECT pg_advisory_xact_lock`).WithArgs(subscriptionID).
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	expectSubscriptionNotDeleting(mock, subscriptionID)
 	mock.ExpectQuery(`SELECT provisioning_state`).WithArgs(subscriptionID).
 		WillReturnError(sql.ErrNoRows)
+}
+
+func expectSubscriptionNotDeleting(mock sqlmock.Sqlmock, subscriptionID int64) {
+	mock.ExpectQuery(`deletion_requested_at IS NOT NULL`).WithArgs(subscriptionID).
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 }
 
 func TestMergeAndResetSitePolicyScopes(t *testing.T) {

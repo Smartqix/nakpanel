@@ -23,7 +23,7 @@
     border-bottom: 1px solid var(--np-border);
   }
   .np-data-panel .np-settings-log-toolbar :is(label, select, button) { width: 100%; min-width: 0; }
-  .np-data-panel .np-settings-log-toolbar :is(select, button) { min-height: 36px; }
+  .np-data-panel .np-settings-log-toolbar :is(select, button) { min-height: var(--np-control-h); }
   .np-data-info { color: var(--np-muted); font-size: var(--np-text-secondary); padding: 12px 16px; }
   .np-data-info:empty { display: none; }
   .np-data-nav { display: flex; gap: 20px; border-bottom: 1px solid var(--np-border); margin-bottom: 18px; }
@@ -48,7 +48,6 @@
   .np-mail-config legend { margin-bottom: 10px; }
   .np-mail-config fieldset { min-width: 0; border-bottom: 1px solid var(--np-border-soft); margin-bottom: 18px; padding: 0 0 18px; }
   .np-mail-config p:not(.np-notice) { margin: 6px 0 14px; color: var(--np-muted); font-size: var(--np-text-secondary); }
-  .np-mail-config p.np-inline-error { color: var(--np-fail-ink); }
   .np-mail-config header, .np-mail-config dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .np-mail-config dl > div { border-top: 1px solid var(--np-border-soft); padding-top: 10px; margin-top: 10px; font-size: var(--np-text-secondary); }
   .np-mail-config dt { color: var(--np-muted); }
@@ -73,7 +72,7 @@
   }
   .np-data-panel :is(label, fieldset), .np-data-auth label { min-width: 0; }
   .np-data-panel :is(input:not([type="checkbox"]), select), .np-data-auth input { min-width: 0; width: 100%; }
-  .np-data-auth summary { display: flex; align-items: center; gap: 8px; color: var(--np-primary-ink); font-weight: 600; min-height: 36px; cursor: pointer; }
+  .np-data-auth summary { display: flex; align-items: center; gap: 8px; color: var(--np-primary-ink); font-weight: 600; min-height: var(--np-control-h); cursor: pointer; }
   .np-data-auth summary svg:last-child { margin-left: auto; }
   .np-data-auth[open] summary svg:last-child { transform: rotate(180deg); }
   .np-data-auth .np-settings-reauth { grid-template-columns: minmax(0,1fr); border-radius: var(--np-radius-md); margin-top: 4px; }
@@ -104,9 +103,17 @@
   }
   .np-db-popover button { width: 100%; display: flex; gap: 8px; justify-content: flex-start; color: var(--np-ink-soft); background: transparent; border: 0; }
   .np-db-popover button:hover { background: var(--np-hover); color: var(--np-primary-ink); }
-  .np-data-panel.np-recovery-section { gap: 0; grid-template-columns: minmax(0, 1fr) auto; }
+  .np-data-panel.np-recovery-section { gap: 0; }
+  .np-data-panel.np-recovery-section > :is(p:not(.np-notice), form, .np-row-actions, .np-disclosure) { margin: 0; padding: 0 16px 14px; }
+  .np-data-panel.np-recovery-section > .np-row-actions { flex-wrap: wrap; justify-content: flex-start; }
+  .np-data-panel.np-recovery-section > form { display: grid; gap: 12px; justify-items: start; }
+  .np-data-panel.np-recovery-section > .np-panel-title h2 { padding: 0; }
+  .np-data-panel.np-recovery-section > .np-panel-title + p { padding-top: 14px; }
+  .np-data-panel.np-recovery-section > .np-disclosure { padding-top: 12px; width: 100%; }
+  .np-data-panel.np-recovery-section .np-permission-row { border-bottom: 0; min-height: var(--np-control-h); }
+  .np-recovery-summary + .np-notice { margin-top: 12px; }
   .np-data-panel.np-recovery-section h2 { padding: 16px; }
-  .np-data-panel .np-storage-setup { margin: 0 16px; }
+  .np-data-panel .np-storage-setup { margin: 0 16px 16px; }
   .np-data-panel .np-storage-setup[open] { margin-bottom: 16px; background: var(--np-surface-2); }
   .np-storage-fields { margin-top: 16px; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .np-storage-fields > :is(fieldset,p,.np-check) { grid-column: 1/-1; }
@@ -123,9 +130,8 @@
   @media (max-width: 760px) {
     .np-mail-config .np-data-panel, .np-data-panel .np-settings-log-toolbar { padding: 14px; }
     .np-data-panel .np-settings-log-toolbar { grid-template-columns: repeat(2, minmax(0,1fr)); }
-    .np-data-panel .np-settings-log-toolbar :is(select,button), .np-data-auth summary { min-height: 44px; }
     .np-data-panel .np-settings-log-toolbar button:last-child:nth-child(odd) { grid-column: 1/-1; }
-    .np-data-fields, .np-data-panel.np-recovery-section, .np-storage-fields { grid-template-columns: minmax(0,1fr); }
+    .np-data-fields, .np-storage-fields { grid-template-columns: minmax(0,1fr); }
     .np-data-panel .np-storage-setup { margin: 0 10px 10px; padding: 0 6px; }
     .np-data-panel .np-storage-setup[open] { padding: 10px; }
     .np-data-panel .np-destination-actions button { flex: 1 0 auto; }

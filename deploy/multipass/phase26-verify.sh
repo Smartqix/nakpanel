@@ -576,17 +576,6 @@ reseller_dry_run_status="$(curl -sk -o /dev/null -w '%{http_code}' \
 [[ "${reseller_dry_run_status}" == "403" ]] \
   || fail "reseller update dry-run returned ${reseller_dry_run_status}, want 403"
 
-utilities_status="$(curl -sk -o "${tmpdir}/tools-utilities.html" -w '%{http_code}' \
-  -b "${tmpdir}/reseller.cookies" "${BASE_URL}/tools-utilities")"
-case "${utilities_status}" in
-  200)
-    assert_contains "${tmpdir}/tools-utilities.html" 'Tools &amp; Utilities'
-    assert_no_privileged_editor "${tmpdir}/tools-utilities.html"
-    ;;
-  404) ;;
-  *) fail "reseller Tools & Utilities returned ${utilities_status}" ;;
-esac
-
 curl -sk --fail -c "${tmpdir}/client.cookies" -L \
   -d 'email=client@nakpanel.test' \
   -d 'password=NakpanelClient!2026' \

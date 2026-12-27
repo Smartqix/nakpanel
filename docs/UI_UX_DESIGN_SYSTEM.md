@@ -9,16 +9,18 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
 ## 1. Non-Negotiable Architecture Rules
 
 1. **One Authenticated Shell**: Every authenticated page—including `/account/2fa` (with inline reauthentication)—renders inside `RoutedDashboardPage` (`internal/control/web/workspace.templ`). Never create alternative shells or reintroduce `/?legacy=1`; the legacy `DashboardPage` and standalone `AdminerPage` have been retired.
-2. **One Auth/System Shell**: Pre-auth pages (`/login`, `/login/2fa`) and HTTP error pages (`internal/control/http/error_ui.go`) share the Nakroteck dark-plum backdrop (`.np-auth`) and elevated card surface, and MUST include `<meta name="color-scheme" content="light dark">` and `/assets/shell-init.js`.
-3. **Strict CSS Cascade Layers**: `internal/control/web/assets/input.css` declares:
+2. **One Auth/System Shell**: Pre-auth pages (`/login`, `/login/2fa`) and HTTP error pages (`internal/control/http/error_ui.go`) share the Nakroteck dark-plum backdrop (`.np-auth`) and elevated card surface. They load only `signin.css` and `signin.js`, never the panel bundle, and MUST include `<meta name="color-scheme" content="light dark">` and `shell-init.js`.
+3. **Strict CSS Cascade Layers**: `internal/control/web/assets/tokens.css` declares the order for both stylesheets:
    ```css
-   @layer theme, base, components, features, utilities;
+   @layer theme, base, components, features, touch, utilities;
    ```
+   - No rule sits outside a layer. `shared.css` holds what the panel and the sign-in page share: the button and the message.
+   - `touch` holds the 44px phone targets, in one place. Do not repeat them in a component.
    - Feature stylesheets (`domains.css`, `mail.css`, `git.css`, `backups.css`, `operations.css`) MUST wrap all rules in `@layer features { ... }`.
    - Feature stylesheets MUST **NEVER** target global shell selectors (`.np-routed-side`, `.np-routed-top`, `.np-routed-layout`, `.np-routed-content`, `.np-sidebar-toggle`, `.np-theme-toggle`, `.np-top-primary`, `.np-top-secondary`, `.np-icon`, `.np-icon-button`, or bare `body`).
    - Do **NOT** use route-level body classes to alter sidebar width, topbar height, global font size, or button dimensions.
 4. **Zero Hardcoded Colors Outside `:root`**: All component and feature CSS MUST reference `--np-*` tokens. Never introduce raw hex colors (and never reintroduce retired cobalt/amber colors `#2563eb`, `#1d4ed8`, `#3b82f6`, `#4f8cff`, `#172033`, `#e09a27`, `#d99322`).
-5. **Unified Icon Sprite**: All UI icons come from `internal/control/web/static/icons.svg` (`57` Lucide symbols, including `lock`, `panel-left-close`, `panel-left-open`, `briefcase`, `log-out`) via `@icon("...")` using `stroke="currentColor"`, `viewBox="0 0 24 24"`, `stroke-width="1.5"`. Do not embed standalone fixed-color `<img src="...svg">` icons.
+5. **Unified Icon Sprite**: All UI icons come from `internal/control/web/static/icons.svg` (`60` Lucide symbols, including `lock`, `panel-left-close`, `panel-left-open`, `briefcase`, `log-out`) via `@icon("...")` using `stroke="currentColor"`, `viewBox="0 0 24 24"`, `stroke-width="1.5"`. Do not embed standalone fixed-color `<img src="...svg">` icons.
 
 ---
 
@@ -94,10 +96,18 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
 
 ## 3. Shell, Sidebar & Topbar Contract
 
+### 3.0 Files, Scripts & Assets
+
+- **Templates by area**: `workspace.templ` holds the shell and the route switch. Each area has its own file, such as `website.templ`, `website_php.templ`, `customer.templ`, `subscription.templ`, `plans.templ` and `files.templ`.
+- **Scripts by area**: `shellScripts` in `page_scripts.go` run on every page. Every other script loads only where it is used. A template names its scripts on its first line with `{{ useScripts(ctx, "lists.js") }}`, dependencies first. The router loads missing scripts before it swaps the page, because `<script>` tags in a swapped page do not run.
+- **Shared script helpers**: area scripts take dialogs, busy states, refusals and mounting from `window.NakpanelUI.kit`, and dates and sizes from `window.NakpanelUI.format`. Start each one with `kit.start(mount)`.
+- **Asset addresses**: always use `AssetURL("name")`. It adds a content hash, so browsers keep files until they change. After an update, an open tab reloads in full on its next click.
+- **Size budgets** (compressed, checked by `TestFilesStayWithinTheirSizeBudget`): 76 KB for the shell scripts together, 19 KB for any one script, 60 KB for the panel styles, and 1,100 lines for a template.
+
 ### 3.1 Layout Geometry
 - **Desktop (`> 760px`)**: CSS grid `grid-template-columns: var(--np-side-current-w, var(--np-sidebar-w)) minmax(0, 1fr)`, where `--np-sidebar-w: 248px` and `--np-sidebar-rail-w: 64px`.
 - **Content Area (`.np-routed-content`)**: `max-width: 1420px; padding: 24px 32px 48px;` on desktop, `padding: 16px 16px 32px;` on mobile (`<= 760px`).
-- **Topbar (`.np-routed-top`)**: Consistent `min-height: 56px` across **every route**, sticky at top. On mobile (`<= 760px`), menu toggle, search, Tasks, Notifications, and Theme toggle remain accessible on every route (never hidden by feature CSS).
+- **Topbar (`.np-routed-top`)**: `min-height: 56px` across **every route**, sticky at top. It holds the one search, Tasks, Notifications and the theme button. On mobile (`<= 760px`) it stays on one row: menu, search, Tasks and Notifications. The theme button moves into the drawer.
 
 ### 3.2 Sidebar Scope, Rail & Drawer Contract
 - **4-Zone Pinned Flex Layout**: `.np-routed-side` uses a `flex-direction: column` layout with pinned header (`.np-side-brand`), scope/support strip, independently scrollable navigation (`<nav class="np-routed-nav">`), and pinned footer (`.np-side-footer`).
@@ -106,12 +116,12 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
   - Normal sessions render `.np-side-scope` with a role scope pill (`Provider`, `Reseller`, or `Customer`) paired with a clickable live server health pill (`.np-side-health` linking to `/activity`).
   - When an Admin enters **Support View** (`SupportCustomerID > 0`), `.np-side-support` displays an inline impersonation banner + Exit button in expanded/mobile views, and a compact `.np-side-support-rail-btn` pill with tooltip in collapsed `64px` rail mode so impersonation status is never hidden.
 - **Collapsed Rail (`64px`, `> 760px`)**: Displays live health overlay dot on `.np-brand-mark`, `1px` section dividers between `.np-nav-group` blocks, screen-reader-accessible `.np-nav-label` text, and instant `[data-np-tooltip]` labels on `:hover` and `:focus-visible`.
-- **Mobile Drawer (`<= 760px`)**: Includes quick command-palette trigger (`.np-side-search-btn`), `44×44px` close/nav/footer touch targets, `Escape` & scrim dismissal, background `inert` locking on `.np-routed-main`, and focus transfer/restoration to `[data-np-menu]`.
+- **Mobile Drawer (`<= 760px`)**: Includes the search button, the theme button, `44×44px` close/nav/footer touch targets, `Escape` & scrim dismissal, background `inert` locking on `.np-routed-main`, and focus transfer/restoration to `[data-np-menu]`.
 - **Role Menus & Active Indicator**:
   - Active links use `--np-side-active` tint, `--np-side-accent` icon tint, and a rounded `::before` `3px` left bar.
-  - **Admin** (`RoleAdmin`, `SupportCustomerID == 0`): `Home` | *Hosting services*: `Customers` (`users`), `Resellers` (`briefcase`), `Websites` (`globe`), `Subscriptions` (`card`), `Service Plans` (`layers`) | *Server management*: `Activity` (`activity`), `Tools & Settings` (`settings`)
-  - **Reseller** (`RoleReseller`, `SupportCustomerID == 0`): `Home` | *Hosting services*: `Customers` (`users`), `Websites` (`globe`), `Subscriptions` (`card`), `Service Plans` (`layers`) | *Account*: `Activity` (`activity`), `Tools & Utilities` (`settings`), `My Resources` (`chart`)
-  - **Client or Support View** (`RoleClient` or `SupportCustomerID > 0`): `Home` | *Hosting services*: `Websites & Domains` (`globe`), `Mail` (`mail`), `Backups` (`archive`), `Activity` (`activity`) | *Account*: `Account & Usage` (`card`)
+  - **Admin** (`RoleAdmin`, `SupportCustomerID == 0`): `Home` | *Hosting services*: `Customers` (`users`), `Resellers` (`briefcase`), `Websites` (`globe`), `Subscriptions` (`card`), `Service plans` (`layers`) | *Server management*: `Activity` (`activity`), `Tools & Settings` (`settings`)
+  - **Reseller** (`RoleReseller`, `SupportCustomerID == 0`): `Home` | *Hosting services*: `Customers` (`users`), `Websites` (`globe`), `Databases` (`database`), `Backups` (`archive`), `Subscriptions` (`card`), `Service plans` (`layers`) | *Account*: `Activity` (`activity`), `My resources` (`chart`)
+  - **Client or Support View** (`RoleClient` or `SupportCustomerID > 0`): `Home` | *Hosting services*: `Websites` (`globe`), `Databases` (`database`), `Mail` (`mail`), `Backups` (`archive`), `Activity` (`activity`) | *Account*: `Account & usage` (`card`)
   - Footer uses `@icon("lock")` for `/account/2fa` and `@icon("log-out")` for Sign out.
 
 ---
@@ -126,36 +136,78 @@ For the underlying brand extraction, contrast proof, and divergence audit, see [
   - `<h2>` section/panel title (`--np-text-section`): `16px`, `font-weight: 600`.
   - `<h3>` sub-heading / card title (`--np-text-card`): `14px`, `font-weight: 600`.
   - Dense table cells, back links & helper copy (`--np-text-secondary`): `13px` (`--np-ink-soft` / `--np-muted`).
-  - Kickers, table headers (`<th>`), tags & badges (`--np-text-label`): `12px` (`--np-faint` / `--np-muted`).
+  - Kickers, table headers (`<th>`), tags & badges (`--np-text-label`): `12px` (`--np-faint` / `--np-muted`). Nothing is smaller.
+  - A `font-size` always uses one of these tokens (`TestTextSizesComeFromTheScale`).
 - **Control Sizing & Radii**:
-  - Desktop controls (inputs, selects, `.np-btn` / buttons): `min-height: 36px` (`--np-btn-sm` / `.np-back-link`: `32px`).
+  - Desktop controls (inputs, selects, `.np-btn`): `min-height: var(--np-control-h)`, `36px`. Back links use `--np-control-h-sm`, `32px`.
   - Mobile (`<= 760px`) interactive targets: `min-height: 44px; min-width: 44px;` for buttons, `.np-back-link`, nav items, icon buttons, and close triggers.
   - Radii: `--np-radius-sm: 6px` (inputs, buttons, back links, tags, nav items), `--np-radius-md: 8px` (cards, panels, tables), `--np-radius-lg: 12px` (dialogs, auth panels), `9999px` (pills).
 - **Shared Templ UI Primitives (`internal/control/web/ui_primitives.templ`)**:
   - `@backLink(href, label)` & `@subpageBar(href, label, trail)`: Canonical inline-flex back navigation pill (`@icon("arrow-left")`) paired with a single subpage `<h1>` (never stack `Tools & Settings` `<h1>` above a focus subpage `<h1>`).
   - `@tagDisclosure(summary, tags)`: Collapsible disclosure (`<details class="np-tag-disclosure">`) for dense capability/extension lists rendered as `.np-tag` monospace chips.
-  - Unified `.np-btn` (`-primary`, `-secondary`, `-ghost`, `-danger`, `-sm`, `-lg`, `-icon`) and `.np-card-head` / `.np-card-body` / `.np-card-foot` classes live at the end of `@layer components`. All static `class="np-*"` tokens in `*.templ` must have a matching CSS definition (`TestAllTemplateNPClassesHaveCSSDefinitions`).
-- **Canonical Page Header (`pageHead`)**:
-  - Left column: optional breadcrumb trail (`Domains > example.com`) or `.np-kicker`, `<h1>` (with optional inline switcher such as Domain Switcher), and concise 1-line `<p>` description.
-  - Right column: primary/secondary action controls.
-- **Status Pills**: Never rely on color alone—pair a semantic indicator (dot or icon) with clear status text (`Active`, `Pending`, `Failed`, `Suspended`, etc.) and explicit borders for Forced Colors Mode.
-- **Tabs**: Single-row horizontally scrollable tab bars (no wrapping onto multiple rows) with a `3px` bottom border indicator on `::after` / `border-bottom` for the active item (`aria-current="page"` or `aria-selected="true"`).
-- **Tables**: Semantic `<table>`, `<thead>`, `<th scope="col">`, `<td>` with `data-label="..."` for `@container` / `<= 760px` stacked mobile cards.
-- **Dialogs**: Native `<dialog>` opened with `showModal()`, `overscroll-behavior: contain` on `dialog:modal` and `overflow: hidden; overscroll-behavior: contain` on `dialog::backdrop`, `aria-labelledby`, sticky header/footer for long forms, and `autofocus` on the safe Cancel button for destructive confirmations.
+  - `@pageHead(kicker, title, description)`: the one page header, with the page's actions as children on the right. Add `@subpageBar` above it on an inner page.
+  - `@emptyState(icon, title, detail)`: the one empty state. Say what belongs here and give the button that adds the first one. A short line inside a panel uses `.np-empty`.
+  - `@statusPill(state)` and `@tonePill(label, tone)`: the one status pill. `stateLabel` turns stored words into sentence-case ones.
+  - `@passwordConfirmField(view)`, `@technicalDetails(output, open)`, `@failureNote(kind, raw, view)`: see 4.2 and 4.3.
+  - `@exactTime(value)` and `@timeAgo(value)`: see 4.4.
+- **Buttons**: every button carries `.np-btn` and one tone: `-primary`, `-secondary` or `-danger`. An icon alone uses `.np-icon-button` with an `aria-label`. One primary button per view. A plain `<button>` has no look of its own.
+- **Messages**: `.np-notice` is the one message block. It is neutral until it opts in to a tone: `-ok`, `-pend` or `-fail`.
+- **Class checks**: every static `np-*` class in a template needs a style (`TestAllTemplateNPClassesHaveCSSDefinitions`), and every styled class needs a use (`TestStylesDefineNoUnusedClasses`).
+- **Status Pills**: Never rely on color alone. Pair a dot or icon with clear status text (`Active`, `Pending`, `Failed`, `Suspended`) and an explicit border for Forced Colors Mode. A list shows a pill only for what is unusual or being waited for.
+- **Tabs**: `.np-tabs` is the one tab row. It scrolls sideways and never wraps, with a `3px` bottom border on the active item (`aria-current="page"` or `aria-selected="true"`). Tabs are links with real addresses.
+- **Tables**: Semantic `<table>`, `<thead>`, `<th scope="col">`, `<td>` with `data-label="..."` for `@container` / `<= 760px` stacked mobile cards. A message inside a cell spans the card.
+- **Dialogs**: Native `<dialog>` opened with `showModal()`, centred, with `.np-dialog-head`, `.np-dialog-body` and `.np-dialog-foot`. Long forms use `.np-drawer`. Set `aria-labelledby`, keep the head and foot in view, and put `autofocus` on the safe Cancel button of a destructive confirmation.
 
----
+- **Allowances**: `usageTone` colours every meter the same way: `is-near`, `is-full`, `is-over`. Write counts as "3 of 5".
 
-### 4.1 Tools & Settings
+### 4.1 Lists
+
+`lists.templ` and `static/lists.js` are the one list kit. `@listToolbar` has search, filters, the count and CSV export. `@listSort` makes a heading sortable, `@listFoot` ends the list and `@bulkBar` appears once a row is chosen. Search, filters, sort and page live in the address. Names link to the record, and the row menu holds the rest. A customer's Mail page is the list of their domains with mail, and mailboxes open from the domain. Providers open mail from the website.
+
+### 4.2 Forms & Errors
+
+- Return `*types.InputError{Field, Message}` when a person can correct the form, or use `fieldFailure`. `formError` shows its message beside the field and keeps what was typed. Other causes are logged and never shown.
+- With `X-Nakpanel-Fragment: main` a refusal is JSON `{error, field}` with status 400 or above. Without it, it is a redirect back. Scripts read it with `ui.forms.readFailure` and show it with `ui.forms.showError`.
+- Ask for the password with `@passwordConfirmField` only before a sensitive action. Show a generated password once and give a copy button.
+- Forms that change what a subscription holds name what will be removed before they are sent.
+
+### 4.3 Failures, Restore & Deletion
+
+- `@failureNote(kind, raw, view)` says what failed, what was left unchanged and what to do next. The raw output sits under `@technicalDetails`. Offer **Try again** only for work that is safe to repeat.
+- There is one restore dialog, `@restoreAction`. It names the source and the target, and it takes a safety backup first by default. Progress and results stay on the page through `@restoreRuns`.
+- Deleting a subscription or a customer lists what goes with it, needs the name typed, and shows its progress. A record that is being deleted accepts no other change.
+
+### 4.4 Dates, Sizes & Prices
+
+The Go package `internal/control/display` and `static/format.js` hold the one format for each. A shared list of cases tests both, and `TestDatesAndSizesUseTheSharedFormats` refuses others.
+
+| What | Format | Use |
+| :--- | :--- | :--- |
+| A moment | `24 Dec 2026, 03:28 UTC` | `formatTime`, `@exactTime`, `format.time` |
+| A day | `24 Dec 2026` | `formatDateLabel`, `format.day` |
+| How long ago | `5 minutes ago`, then `yesterday`, then the day | `@timeAgo`, `format.ago`. The exact time is the title. |
+| A size | `46 MB`, `1.5 GB`. One KB is 1,024 bytes. | `formatBytes`, `formatPlanLimitMB`, `format.size`, `format.megabytes` |
+| A price | `$19.00`, `GH₵1,250.50`, `XOF 9,000` | `planPrice`. The currency comes from **Tools & Settings > Currency**. |
+
+Forms take a price as people write it (`19.50`). Storage keeps hundredths. Changing the currency does not convert saved prices.
+
+### 4.5 One Website, One Home
+
+- `domainToolGroups` in `domain_tools.go` is the one list of website tools. Every website and role gets the same bar in the same order. Phones open it as a full-screen menu.
+- Home shows, in order: the setup steps that remain, what needs attention, server health for the administrator, allowances for others, running work and the newest websites.
+- Global search finds pages, settings, websites, customers and subscriptions. The sidebar and top-bar buttons open the same one.
+
+### 4.6 Tools & Settings
 
 The administrator directory at `/tools-settings` groups destinations by task. Keep the label, description, search terms and destination together in `settings_directory.go`. Gate entries with the same capabilities as their pages. The `#find=` fragment restores the filter when navigating back. Subscription and website tools link to the appropriate chooser.
 
-Each inner route renders only its own panel inside the shared subpage bar. Use `/tools-settings/components` for dependency checks, `/tools-settings/capacity` for the single allocation policy form and plan defaults, and `/tools-settings/mail-server` for delivery configuration. The queue and delivery logs stay under `/tools-settings/mail`. Keep protected actions scoped to a named target and preserve authorization, confirmation and error feedback.
+Each inner route renders only its own panel inside the shared subpage bar. Use `/tools-settings/components` for dependency checks, `/tools-settings/capacity` for the single allocation policy form and plan defaults, `/tools-settings/currency` for the currency of plan prices, and `/tools-settings/mail-server` for delivery configuration. The queue and delivery logs stay under `/tools-settings/mail`. Keep protected actions scoped to a named target and preserve authorization, confirmation and error feedback.
 
 The named `settings` container stacks service rows and tables when the sidebar leaves 740px or less for content. Check keyboard focus, dismissals and touch controls in both themes, including the tablet width immediately above the mobile shell breakpoint.
 
 ## 5. Theme Persistence & FOUC Contract
 
-- Every HTML document includes `<meta name="color-scheme" content="light dark">` followed immediately by `<script src="/assets/shell-init.js"></script>`.
+- Every HTML document includes `<meta name="color-scheme" content="light dark">` followed immediately by `shell-init.js`.
 - `localStorage['np-theme']` accepts `'system'` (or unset), `'light'`, or `'dark'`.
 - When `'system'` (or unset), `shell-init.js` and `app.js` resolve against `window.matchMedia('(prefers-color-scheme: dark)')` and react to OS changes and cross-tab `storage` events.
 - `localStorage['np-sidebar-collapsed']` (`'true'` / `'false'`) drives `document.documentElement.dataset.npSidebarCollapsed`.
@@ -165,6 +217,6 @@ The named `settings` container stacks service rows and tables when the sidebar l
 ## 6. Verification Checklist (Required Before Merging Any UI Change)
 
 1. Run `make generate` (`templ` + Tailwind `v4.3.5` CSS build) so embedded assets are up to date.
-2. Run `go test ./...` (includes `internal/control/web/design_system_test.go` guard checks).
+2. Run `go test ./...`. It includes the guard checks in `design_system_test.go` and `page_scripts_test.go`.
 3. Run all Node `.cjs` unit tests (`internal/control/web/*_test.cjs` and `internal/control/web/static/*.test.cjs`).
-4. Visually verify Light + Dark modes and Desktop (`1440×900`) + Mobile (`390×844`) across Admin, Reseller, Client, and Support View—confirming identical sidebar/topbar geometry, zero horizontal overflow, and readable focus rings.
+4. Visually verify Light + Dark modes and Desktop (`1440×900`) + Mobile (`390×844`) across Admin, Reseller, Client, and Support View—confirming identical sidebar/topbar geometry, zero horizontal overflow, and readable focus rings. Use the page by keyboard alone once.

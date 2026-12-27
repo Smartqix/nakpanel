@@ -78,10 +78,6 @@
       input.addEventListener("input", update);
       update();
     });
-    scope.querySelectorAll(".np-plan-editor-tabs").forEach(function (tabs) {
-      var active = tabs.querySelector('[aria-current="page"]');
-      if (active) tabs.scrollLeft = active.offsetLeft - tabs.offsetLeft - 12;
-    });
     scope.querySelectorAll('[data-np-plan-editor][action="/plans"]').forEach(function (form) {
       if (mounted.has(form)) return; mounted.add(form);
       var field = form.querySelector('[name="max_wordpress_sites"]');
@@ -119,7 +115,7 @@
         field.setAttribute("aria-invalid", message ? "true" : "false");
         if (hint) {
           hint.textContent = message || "Installation allowance applies separately to each subscription.";
-          hint.classList.toggle("is-blocked", !!message);
+          hint.classList.toggle("np-notice-fail", !!message);
           hint.setAttribute("role", message ? "alert" : "note");
         }
       }
@@ -141,7 +137,7 @@
       signal.addEventListener('abort', stop, {once:true});
       function render(value) {
         status.textContent = "Revision " + value.revision + ": " + summary(value);
-        status.classList.toggle("is-blocked", value.state === "failed");
+        status.classList.toggle("np-notice-fail", value.state === "failed");
         rows.replaceChildren();
         (value.subscriptions || []).forEach(function (item) {
           var row = document.createElement("div"), link = document.createElement("a"), state = document.createElement("span");
@@ -152,9 +148,14 @@
           row.append(link, state);
           rows.appendChild(row);
           if (item.error) {
-            var error = document.createElement("p");
-            error.className = "np-gate is-blocked";
-            error.textContent = item.error;
+            var error = document.createElement("div"), next = document.createElement("p"), raw = document.createElement("details"), caption = document.createElement("summary"), output = document.createElement("pre");
+            error.className = "np-notice np-notice-fail";
+            next.textContent = "The new limits were not applied, and the current ones still are. Open the subscription to choose another plan or correct it.";
+            caption.textContent = "Technical details";
+            output.textContent = item.error;
+            raw.className = "np-technical";
+            raw.append(caption, output);
+            error.append(next, raw);
             rows.appendChild(error);
           }
         });

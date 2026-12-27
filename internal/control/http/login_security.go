@@ -14,6 +14,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -437,8 +438,7 @@ func (s *Server) readLoginChallenge(w http.ResponseWriter, r *http.Request, incr
 	}
 	err = s.securityDB.QueryRowContext(r.Context(), query, challenge.TokenHash).Scan(&challenge.UserID, &challenge.Attempts, &challenge.IPAddress, &challenge.UserAgent)
 	if errors.Is(err, sql.ErrNoRows) {
-		clearChallengeCookie(w)
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		restartSignIn(w, r, "Your verification step expired. Sign in again.")
 		return challenge, false
 	}
 	if err != nil {
@@ -532,7 +532,29 @@ func (s *Server) loginFailure(w http.ResponseWriter, r *http.Request, email, ip,
 	s.recordLoginAttempt(r.Context(), email, ip, stage, false)
 	logAuthFailure(email, ip)
 	s.auditAuth(r.Context(), "auth.login_failed", 0, email, map[string]any{"ip": ip, "stage": stage})
-	http.Error(w, "Invalid email or password", http.StatusUnauthorized)
+	s.renderSignInError(w, r, http.StatusUnauthorized, email, signInFailedMessage)
+}
+
+// The same words cover an unknown address, a wrong password and a suspended
+// account, so the page never reveals which accounts exist.
+const signInFailedMessage = "That email and password do not match an active account. Check both and try again."
+
+// renderSignInError answers a failed sign-in with the form itself, keeping the
+// email address so only the password has to be typed again.
+func (s *Server) renderSignInError(w http.ResponseWriter, r *http.Request, status int, email, message string) {
+	if wantsJSONError(r) {
+		writeSPAError(w, status, message)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	renderErrorPage(w, r, status, web.LoginPage(web.SignInView{PasskeyToken: s.loginPasskeyToken(w, r), Email: email, Error: message}))
+}
+
+// restartSignIn returns to the sign-in page and says why the second step ended.
+func restartSignIn(w http.ResponseWriter, r *http.Request, message string) {
+	clearChallengeCookie(w)
+	setFormError(w, message)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -554,7 +576,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		logAuthFailure(email, ip)
 		s.auditAuth(r.Context(), "auth.login_locked", 0, email, map[string]any{"ip": ip})
 		s.alertFailedBurst(r.Context(), email, ip)
-		http.Error(w, "Too many login attempts; try again later", http.StatusTooManyRequests)
+		minutes := int(loginFailWindow / time.Minute)
+		w.Header().Set("Retry-After", strconv.Itoa(int(loginFailWindow/time.Second)))
+		s.renderSignInError(w, r, http.StatusTooManyRequests, email,
+			fmt.Sprintf("Too many failed sign-ins. Wait %d minutes, then try again. The wait applies even with the right password.", minutes))
 		return
 	}
 
@@ -678,11 +703,10 @@ func (s *Server) handleTOTPChallenge(w http.ResponseWriter, r *http.Request) {
 
 	if challenge.Attempts > loginChallengeMaxAttempts {
 		_, _ = s.securityDB.ExecContext(r.Context(), `DELETE FROM login_challenges WHERE token_hash=$1`, challenge.TokenHash)
-		clearChallengeCookie(w)
 		s.recordLoginAttempt(r.Context(), email, ip, "totp", false)
 		logAuthFailure(email, ip)
 		s.auditAuth(r.Context(), "auth.totp_challenge_failed", challenge.UserID, email, map[string]any{"ip": ip, "reason": "attempts"})
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		restartSignIn(w, r, "Too many wrong verification codes. Sign in again to get another try.")
 		return
 	}
 
@@ -785,8 +809,7 @@ func (s *Server) requireRecentAuth(w http.ResponseWriter, r *http.Request) (auth
 	if !ok {
 		return auth.SessionUser{}, false
 	}
-	if !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required; confirm your account password on this page first.", http.StatusPreconditionRequired)
+	if !s.confirmPassword(w, r, user) {
 		return auth.SessionUser{}, false
 	}
 	return user, true

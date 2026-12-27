@@ -136,7 +136,7 @@ func TestEvaluateSubscriptionComplianceIsNonDestructiveAndHonorsUnlimited(t *tes
 		t.Fatalf("status = %q, want over_limit", status)
 	}
 	joined := strings.Join(violations, " | ")
-	for _, want := range []string{"domains 3/2", "subdomains 2/1", "backups 2/1", "mailboxes 1/0", "disk 101/100 MB", "backup storage 21/20 MB"} {
+	for _, want := range []string{"domains 3 of 2", "subdomains 2 of 1", "backups 2 of 1", "mailboxes 1 of 0", "disk 101 MB of 100 MB", "backup storage 21 MB of 20 MB"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("violations %q missing %q", joined, want)
 		}
@@ -153,7 +153,7 @@ func TestEvaluateSubscriptionComplianceSeparatesDomainsAndSubdomains(t *testing.
 		t.Fatalf("within separate limits = %q %v", status, violations)
 	}
 	status, violations = EvaluateSubscriptionCompliance(entitlements, SubscriptionComplianceUsage{Domains: 1, Subdomains: 3, MeasurementComplete: true})
-	if status != types.SubscriptionComplianceOverLimit || len(violations) != 1 || violations[0] != "subdomains 3/2" {
+	if status != types.SubscriptionComplianceOverLimit || len(violations) != 1 || violations[0] != "subdomains 3 of 2" {
 		t.Fatalf("subdomain overflow = %q %v", status, violations)
 	}
 }
@@ -178,7 +178,7 @@ func TestEvaluateSubscriptionComplianceCountsAuthoritativeBackupBytesWithoutAgen
 	}, SubscriptionComplianceUsage{
 		BackupBytes: 21 * 1024 * 1024, MeasurementComplete: false,
 	})
-	if status != types.SubscriptionComplianceOverLimit || len(violations) != 1 || violations[0] != "backup storage 21/20 MB" {
+	if status != types.SubscriptionComplianceOverLimit || len(violations) != 1 || violations[0] != "backup storage 21 MB of 20 MB" {
 		t.Fatalf("incomplete agent measurement with authoritative backup usage = %q %v", status, violations)
 	}
 }
@@ -306,7 +306,7 @@ func TestRefreshSubscriptionComplianceUsesFreshMeasuredUsage(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"domains", "subdomains", "databases", "backups", "mailboxes", "disk_bytes", "traffic_bytes", "backup_bytes", "is_complete"}).
 			AddRow(1, 0, 0, 0, 0, int64(2*1024*1024), int64(0), int64(0), true))
 	mock.ExpectExec(`UPDATE subscriptions SET compliance_status`).
-		WithArgs(int64(42), types.SubscriptionComplianceOverLimit, "disk 2/1 MB").
+		WithArgs(int64(42), types.SubscriptionComplianceOverLimit, "disk 2 MB of 1 MB").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectRollback()
 
@@ -350,8 +350,8 @@ func TestUpdateSettingsRejectsValkeyCapacityBelowEnabledAllocations(t *testing.T
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`SELECT oversell_policy, server_disk_capacity_mb, valkey_capacity_mb`).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"oversell_policy", "server_disk_capacity_mb", "valkey_capacity_mb", "created_at", "updated_at",
-		}).AddRow(OversellPolicyWarn, 1024, 64, now, now))
+			"oversell_policy", "server_disk_capacity_mb", "valkey_capacity_mb", "currency", "created_at", "updated_at",
+		}).AddRow(OversellPolicyWarn, 1024, 64, "USD", now, now))
 	mock.ExpectQuery(`SELECT COALESCE\(SUM\(memory_mb\), 0\)`).
 		WillReturnRows(sqlmock.NewRows([]string{"committed_mb"}).AddRow(96))
 	mock.ExpectRollback()

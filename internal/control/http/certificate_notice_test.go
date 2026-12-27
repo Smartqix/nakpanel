@@ -13,11 +13,11 @@ import (
 )
 
 func certificateNoticeBanner(body string) string {
-	_, banner, found := strings.Cut(body, `<p class="np-notice `)
-	if !found {
+	at := strings.Index(body, "data-np-result")
+	if at < 0 {
 		return ""
 	}
-	banner, _, _ = strings.Cut(banner, "</p>")
+	banner, _, _ := strings.Cut(body[strings.LastIndex(body[:at], "<p"):], "</p>")
 	return banner
 }
 

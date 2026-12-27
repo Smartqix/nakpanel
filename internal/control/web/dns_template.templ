@@ -3,10 +3,8 @@ package web
 import "github.com/nakroteck/nakpanel/internal/types"
 
 templ dnsSettingsFocus(view WorkspaceView) {
-	if !view.Fragment {
-		<script defer src="/assets/dns-template.js"></script>
-	}
-	<div class="np-settings-focus-head">
+	{{ useScripts(ctx, "dns.js", "dns-template.js") }}
+	<div class="np-routed-page-head">
 		<div><h1 id="settings-focus-title">DNS Settings</h1><p>Set defaults for new zones and review changes to existing zones.</p></div>
 		if view.DNSSettings.Template.ID > 0 {
 			<span class="np-pill np-pill-ok">Revision { formatJobID(view.DNSSettings.Template.Revision) }</span>
@@ -15,10 +13,10 @@ templ dnsSettingsFocus(view WorkspaceView) {
 		}
 	</div>
 	if view.DNSSettingsError != "" {
-		<p class="np-gate is-blocked">{ view.DNSSettingsError }</p>
+		<p class="np-notice np-notice-fail">{ view.DNSSettingsError }</p>
 	} else if template := view.DNSSettings.Template; template.ID > 0 {
 		<div class="np-dns-settings-workspace" data-np-dns-settings-workspace data-default-tab={ dnsSettingsDefaultTab(view) }>
-			<nav class="np-settings-tabs np-dns-settings-tabs" role="tablist" aria-label="DNS settings sections">
+			<nav class="np-tabs" role="tablist" aria-label="DNS settings sections">
 				<a id="dns-tab-records" href="#dns-record-template" role="tab" data-np-dns-settings-tab="records" aria-controls="dns-record-template">@icon("layers")<span>Records</span></a>
 				<a id="dns-tab-policy" href="#dns-policy" role="tab" data-np-dns-settings-tab="policy" aria-controls="dns-policy">@icon("settings")<span>SOA &amp; Nameservers</span></a>
 				<a id="dns-tab-sync" href="#dns-sync" role="tab" data-np-dns-settings-tab="sync" aria-controls="dns-sync">@icon("activity")<span>Apply &amp; History</span></a>
@@ -29,15 +27,14 @@ templ dnsSettingsFocus(view WorkspaceView) {
 					<span class="np-dns-result-count" data-np-dns-result-count role="status" aria-live="polite">{ dnsRecordCountLabel(dnsTemplateRowCount(template)) }</span>
 				</header>
 				<div class="np-dns-commandbar">
-					<button type="button" data-np-dialog-open="dns-template-record-dialog">@icon("plus")<span>Add record</span></button>
-					<a class="np-secondary-button" href="/tools-settings/dns?drawer=dns-domain-preview-dialog" data-np-dialog-open="dns-domain-preview-dialog">@icon("search")<span>Preview domain</span></a>
+					<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="dns-template-record-dialog">@icon("plus")<span>Add record</span></button>
+					<a class="np-btn np-btn-secondary" href="/tools-settings/dns?drawer=dns-domain-preview-dialog" data-np-dialog-open="dns-domain-preview-dialog">@icon("search")<span>Preview domain</span></a>
 					<label class="np-dns-command-search">@icon("search")<input type="search" placeholder="Find records" title="Search host, value, or key" aria-label="Search template records" data-np-dns-search/></label>
 					<select aria-label="Template record type" data-np-dns-type><option value="">All types</option><option>A</option><option>AAAA</option><option>CNAME</option><option>MX</option><option>TXT</option><option>NS</option><option>SRV</option><option>CAA</option><option>DS</option></select>
 					<details class="np-dns-action-menu">
 						<summary class="np-icon-button" title="More DNS template actions" aria-label="More DNS template actions">@icon("ellipsis")<span class="np-sr-only">More actions</span></summary>
 						<div>
 							<a href="#dns-sync" data-np-dns-settings-jump="sync">@icon("activity")<span>Preview synchronization</span></a>
-							<button type="button" data-np-dialog-open="dns-authorization-dialog">@icon("shield-check")<span>Authorize protected changes</span></button>
 							<button type="button" class="is-danger" data-np-dialog-open="dns-template-reset-dialog">@icon("corner-up-left")<span>Reset defaults</span></button>
 						</div>
 					</details>
@@ -73,7 +70,7 @@ templ dnsSettingsFocus(view WorkspaceView) {
 						}
 					</table>
 				</div>
-				<p class="np-dns-filter-empty" data-np-dns-filter-empty role="status" aria-live="polite" hidden>No template records match this search.</p>
+				<p class="np-empty" data-np-dns-filter-empty role="status" aria-live="polite" hidden>No template records match this search.</p>
 				for _, record := range template.Records {
 					@dnsTemplateEditDialog(view,template,record)
 				}
@@ -82,18 +79,17 @@ templ dnsSettingsFocus(view WorkspaceView) {
 				<section class="np-dns-policy-block">
 					<header class="np-dns-template-head"><div><h2>Provider nameservers</h2><p>Set the nameservers assigned to new zones.</p></div></header>
 					for _, warning := range view.DNSSettings.ProviderWarnings {
-						<p class="np-callout">{ warning }</p>
+						<p class="np-notice">{ warning }</p>
 					}
 					<form class="np-form np-dns-settings-form" method="post" action="/tools-settings/dns/template/provider" data-np-dns-async>
 						@csrfInput(view)<input type="hidden" name="expected_revision" value={ formatJobID(template.OptimisticRevision) }/>
 						<div class="np-dns-settings-fields"><label>Primary nameserver<input name="primary_nameserver" value={ view.DNSSettings.ProviderDefaults.PrimaryNameserver } placeholder="ns1.example.com" required/></label><label>Secondary nameserver<input name="secondary_nameserver" value={ view.DNSSettings.ProviderDefaults.SecondaryNameserver } placeholder="ns2.example.com" required/></label></div>
 						<p class="np-muted">The primary nameserver also sets the SOA. Configure delegation and any required glue records at the registrar before applying changes to live zones.</p>
-						<p class="np-gate is-blocked" data-np-dns-error role="alert" hidden></p>
-						<div class="np-dns-policy-actions"><span>Future zones only</span><button type="submit">Save provider defaults</button></div>
+						<div class="np-dns-policy-actions"><span>Future zones only</span><button class="np-btn np-btn-primary" type="submit">Save provider defaults</button></div>
 					</form>
 				</section>
 				<section class="np-dns-policy-block">
-					<header class="np-dns-template-head"><div><h2>SOA Template &amp; Transfer Restrictions</h2><p>Changing these defaults creates a revision. Existing zones require a separate synchronization.</p></div><button type="button" class="np-secondary-button" data-np-dialog-open="dns-authorization-dialog">@icon("shield-check")<span>Authorize</span></button></header>
+					<header class="np-dns-template-head"><div><h2>SOA Template &amp; Transfer Restrictions</h2><p>Changing these defaults creates a revision. Existing zones require a separate synchronization.</p></div></header>
 					<dl class="np-dns-policy-summary">
 						<div><dt>Primary nameserver</dt><dd>{ template.SOA.PrimaryNameserver }</dd></div>
 						<div><dt>Default TTL</dt><dd>{ formatPlanLimit(template.SOA.DefaultTTL) } seconds</dd></div>
@@ -112,7 +108,7 @@ templ dnsSettingsFocus(view WorkspaceView) {
 								<label>Serial format<select name="serial_format"><option value="unix" selected?={ template.SOA.SerialFormat=="unix" }>Unix monotonic</option><option value="date-counter" selected?={ template.SOA.SerialFormat=="date-counter" }>Date and counter</option></select></label>
 								<label>Default TTL (seconds)<input type="number" name="default_ttl" min="60" max="86400" value={ formatPlanLimit(template.SOA.DefaultTTL) } required/></label>
 								<label>New-zone state<select name="zone_status"><option value="active" selected?={ template.ZoneStatus=="active" }>Active</option><option value="disabled" selected?={ template.ZoneStatus=="disabled" }>Disabled</option></select></label>
-								<label>Subdomain policy<select name="subdomain_policy"><option value="parent" selected?={ template.SubdomainPolicy=="parent" }>Use parent zone</option><option value="separate" selected?={ template.SubdomainPolicy=="separate" }>Separate authoritative zone</option></select></label>
+								<label>Subdomain policy<select name="subdomain_policy"><option value="parent" selected?={ template.SubdomainPolicy=="parent" }>Use parent zone</option><option value="separate" selected?={ template.SubdomainPolicy=="separate" }>Separate DNS zone</option></select></label>
 							</div>
 						</details>
 						<details class="np-dns-advanced-group" id="dns-transfer-policy">
@@ -125,7 +121,8 @@ templ dnsSettingsFocus(view WorkspaceView) {
 								<label class="np-dns-wide">Transfer CIDRs<textarea name="transfer_cidrs" rows="3" placeholder="192.0.2.0/24">{ joinLines(template.TransferCIDRs) }</textarea><small>Empty denies AXFR. One IPv4 or IPv6 CIDR per line.</small></label>
 							</div>
 						</details>
-						<div class="np-dns-policy-actions"><span>@icon("shield-check") Authorize before saving a new revision.</span><button type="submit">Create settings revision</button></div>
+						@passwordConfirmField(view)
+						<div class="np-dns-policy-actions"><span>Existing zones do not change until you synchronize them.</span><button class="np-btn np-btn-primary" type="submit">Save settings</button></div>
 					</form>
 				</section>
 			</section>
@@ -135,11 +132,11 @@ templ dnsSettingsFocus(view WorkspaceView) {
 					@csrfInput(view)
 					<label>Scope<select name="scope"><option value="unmodified">Unmodified zones only</option><option value="all" selected?={ view.DNSSettings.Preview != nil && view.DNSSettings.Preview.Scope == "all" }>All zones, preserve overrides</option></select></label>
 					<label class="np-check"><input type="checkbox" name="adopt_matching" value="true" checked?={ view.DNSSettings.Preview != nil && view.DNSSettings.Preview.AdoptMatching }/>Adopt matching records</label>
-					<button type="submit" class={ templ.KV("np-secondary-button", view.DNSSettings.Preview != nil) }>@icon("search")<span>Preview synchronization</span></button>
+					<button type="submit" class={ "np-btn", templ.KV("np-btn-secondary", view.DNSSettings.Preview != nil), templ.KV("np-btn-primary", view.DNSSettings.Preview == nil) }>@icon("search")<span>Preview synchronization</span></button>
 				</form>
 				if preview := view.DNSSettings.Preview; preview != nil {
 					<div class="np-dns-preview" data-np-dns-progress-url={ "/tools-settings/dns/sync/"+formatJobID(preview.ID) } data-state={ preview.Status }>
-						<p class="np-gate is-blocked" data-np-dns-progress-error role="status" hidden></p>
+						<p class="np-notice np-notice-fail" data-np-dns-progress-error role="status" hidden></p>
 						{{ stale := preview.Status == "stale" || (preview.Status == "preview" && ((preview.ExpectedStateRevision > 0 && preview.ExpectedStateRevision != template.OptimisticRevision) || preview.PreviewToken == "")) }}
 						<div class="np-dns-template-head">
 							<div>
@@ -167,7 +164,7 @@ templ dnsSettingsFocus(view WorkspaceView) {
 							}
 						</div>
 						if stale {
-							<p class="np-gate is-blocked" role="alert">This preview is out of date. Create a new preview before applying changes.</p>
+							<p class="np-notice np-notice-fail" role="alert">This preview is out of date. Create a new preview before applying changes.</p>
 						}
 						<dl class="np-dns-impact-summary" aria-label="Synchronization impact">
 							<div class="is-conflict"><dt>Conflicts</dt><dd>{ formatPlanLimit(dnsSyncCount(preview,"conflicts")) }</dd></div>
@@ -188,15 +185,17 @@ templ dnsSettingsFocus(view WorkspaceView) {
 								<div class="np-dns-apply-copy">
 									<strong>Apply preview #{ formatJobID(preview.ID) }</strong>
 									<small>Only the reviewed changes will be applied.</small>
-									<button type="button" class="np-secondary-button" data-np-dialog-open="dns-authorization-dialog">@icon("shield-check") Authorize</button>
 								</div>
 								@dnsApplyConfirmation()
-								<button type="submit">Apply preview</button>
+								@passwordConfirmField(view)
+								<button class="np-btn np-btn-primary" type="submit">Apply preview</button>
 							</form>
 						}
 					</div>
 				} else {
-					<div class="np-dns-sync-empty">@icon("activity")<div><strong>No preview open</strong><p>Choose a scope to calculate zone-by-zone impact before anything is applied.</p></div></div>
+
+@emptyState("activity", "No preview open", "Choose a scope to see what would change in each zone. Nothing is applied yet.")
+
 				}
 				<div id="dns-sync-history">
 					<header class="np-dns-template-head"><div><h2>Synchronization History</h2></div></header>
@@ -224,7 +223,7 @@ templ dnsSettingsFocus(view WorkspaceView) {
 			</section>
 		</div>
 		<dialog class="np-dialog np-dns-domain-preview-dialog" id="dns-domain-preview-dialog" data-np-dialog open?={ view.Drawer=="dns-domain-preview-dialog" } aria-labelledby="dns-domain-preview-title">
-			<form method="dialog" class="np-dialog-close"><button aria-label="Close">@icon("x")</button></form>
+			<form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close">@icon("x")</button></form>
 			<div class="np-dialog-head"><span class="np-kicker">Read-only preview</span><h2 id="dns-domain-preview-title">Preview domain DNS</h2><p>Review this template with the domain's configured services and protected records. Nothing is saved or applied.</p></div>
 			<form method="get" action="/tools-settings/dns" class="np-dns-domain-preview-form" data-np-dns-domain-preview-form data-preview-url="/tools-settings/dns/domain-preview">
 				<input type="hidden" name="drawer" value="dns-domain-preview-dialog"/>
@@ -233,9 +232,9 @@ templ dnsSettingsFocus(view WorkspaceView) {
 						<option value={ formatJobID(domain.SiteID) } selected?={ view.DNSDomainPreview!=nil && view.DNSDomainPreview.SiteID==domain.SiteID }>{ domain.Domain }</option>
 					}
 				</select></label>
-				<button type="submit">Preview domain</button>
+				<button class="np-btn np-btn-primary" type="submit">Preview domain</button>
 			</form>
-			<p class="np-gate is-blocked" data-np-dns-domain-preview-error role="alert" hidden?={ view.DNSDomainPreviewError=="" }>{ view.DNSDomainPreviewError }</p>
+			<p class="np-notice np-notice-fail" data-np-dns-domain-preview-error role="alert" hidden?={ view.DNSDomainPreviewError=="" }>{ view.DNSDomainPreviewError }</p>
 			<div data-np-dns-domain-preview-result aria-live="polite" aria-busy="false">
 				if view.DNSDomainPreview!=nil {
 					@DNSDomainPreviewPanel(*view.DNSDomainPreview)
@@ -243,11 +242,11 @@ templ dnsSettingsFocus(view WorkspaceView) {
 					<p class="np-empty">Choose a hosted domain to see its resolved records.</p>
 				}
 			</div>
-			<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Close preview</button></div>
+			<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Close preview</button></div>
 		</dialog>
 		<dialog class="np-dialog" id="dns-template-record-dialog" data-np-dialog aria-labelledby="dns-template-record-title">
-			<form method="dialog" class="np-dialog-close"><button aria-label="Close">@icon("x")</button></form>
-			<div class="np-dialog-head"><span class="np-kicker">DNS template</span><h2 id="dns-template-record-title">Add template record</h2><p>Use only supported placeholders and typed DNS fields.</p></div>
+			<form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close">@icon("x")</button></form>
+			<div class="np-dialog-head"><span class="np-kicker">DNS template</span><h2 id="dns-template-record-title">Add template record</h2><p>Use only the supported placeholders and DNS fields.</p></div>
 			<form class="np-form np-dialog-form" method="post" action="/tools-settings/dns/template/records" data-np-dns-record-form>
 				@csrfInput(view)<input type="hidden" name="expected_revision" value={ formatJobID(template.OptimisticRevision) }/>
 				<label>Host template<input name="host_template" value="@" required/></label>
@@ -258,36 +257,32 @@ templ dnsSettingsFocus(view WorkspaceView) {
 				<label data-np-dns-field="weight">Weight<input type="number" name="weight" min="0" max="65535" value="0"/></label>
 				<label data-np-dns-field="port">Port<input type="number" name="port" min="0" max="65535" value="0"/></label>
 				<label>TTL<input type="number" name="ttl" min="60" max="86400" value="3600" required/></label>
-				<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Create revision</button></div>
+				<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create revision</button></div>
 			</form>
 		</dialog>
-		<dialog class="np-dialog np-dns-authorization-dialog" id="dns-authorization-dialog" data-np-dialog aria-labelledby="dns-authorization-title">
-			<form method="dialog" class="np-dialog-close"><button aria-label="Close">@icon("x")</button></form>
-			<div class="np-dialog-head"><span class="np-kicker">Protected DNS controls</span><h2 id="dns-authorization-title">Authorize DNS changes</h2><p>Global synchronization, reset, SOA, and transfer-policy changes require a recent administrator password confirmation.</p></div>
-			<form class="np-settings-reauth np-dialog-form" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav><label><span>Administrator password</span><input type="password" name="password" autocomplete="current-password" required/></label><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Authorize for 10 minutes</button></div><p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p></form>
-		</dialog>
 		<dialog class="np-dialog" id="dns-template-reset-dialog" data-np-dialog aria-labelledby="dns-template-reset-title">
-			<form method="dialog" class="np-dialog-close"><button aria-label="Close">@icon("x")</button></form>
+			<form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close">@icon("x")</button></form>
 			<div class="np-dialog-head"><span class="np-kicker">Protected action</span><h2 id="dns-template-reset-title">Reset global DNS defaults</h2><p>This creates a new default revision. Existing zones are unchanged until synchronized.</p></div>
 			<form class="np-form np-dialog-form" method="post" action="/tools-settings/dns/template/reset">
 				@csrfInput(view)<input type="hidden" name="expected_revision" value={ formatJobID(template.OptimisticRevision) }/>
-				<label>Typed confirmation<input name="confirmation" placeholder="RESET DNS TEMPLATE" required autocomplete="off"/></label>
-				<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-danger-button">Reset template</button></div>
+				<label>Type RESET DNS TEMPLATE to confirm<input name="confirmation" placeholder="RESET DNS TEMPLATE" required autocomplete="off"/></label>
+				@passwordConfirmField(view)
+				<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-btn np-btn-danger">Reset template</button></div>
 			</form>
 		</dialog>
 	} else {
-		<p class="np-gate is-blocked" role="alert">The DNS template is unavailable.</p>
+		<p class="np-notice np-notice-fail" role="alert">The DNS template is unavailable.</p>
 	}
 }
 
 templ DNSDomainPreviewPanel(preview types.DNSDomainPreview) {
 	<div class="np-dns-domain-preview-summary"><strong>{ preview.Domain }</strong><span>Template revision { formatJobID(preview.TemplateRevision) }</span>
 		if preview.ZoneDomain!="" {
-			<span>Authoritative zone: { preview.ZoneDomain } · { preview.Mode }</span>
+			<span>DNS zone: { preview.ZoneDomain } · { preview.Mode }</span>
 		}
 	</div>
 	for _, warning := range preview.Warnings {
-		<p class="np-callout">{ warning }</p>
+		<p class="np-notice">{ warning }</p>
 	}
 	<p class="np-dns-preview-note">Safe synchronization result. Custom and external mail records are preserved. Service records reflect current configuration; this does not verify public DNS delegation.</p>
 	if len(preview.Records)==0 {
@@ -303,7 +298,7 @@ templ DNSDomainPreviewPanel(preview types.DNSDomainPreview) {
 
 templ dnsTemplateEditDialog(view WorkspaceView, template types.DNSTemplateRevision, record types.DNSTemplateRecord) {
 	<dialog class="np-dialog" id={ "dns-template-edit-"+formatJobID(record.ID) } data-np-dialog aria-labelledby={ "dns-template-edit-title-"+formatJobID(record.ID) }>
-		<form method="dialog" class="np-dialog-close"><button aria-label="Close">@icon("x")</button></form>
+		<form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close">@icon("x")</button></form>
 		<div class="np-dialog-head"><span class="np-kicker">DNS template</span><h2 id={ "dns-template-edit-title-"+formatJobID(record.ID) }>Edit template record</h2><p>The stable key remains <code>{ record.StableKey }</code>.</p></div>
 		<form class="np-form np-dialog-form" method="post" action="/tools-settings/dns/template/records" data-np-dns-record-form>
 			@csrfInput(view)<input type="hidden" name="record_id" value={ formatJobID(record.ID) }/><input type="hidden" name="stable_key" value={ record.StableKey }/><input type="hidden" name="expected_revision" value={ formatJobID(template.OptimisticRevision) }/>
@@ -312,7 +307,7 @@ templ dnsTemplateEditDialog(view WorkspaceView, template types.DNSTemplateRevisi
 			<label>Value template<input name="value_template" value={ record.ValueTemplate } required/></label>
 			<label>Scope<select name="scope"><option value="all" selected?={ record.Scope=="all" }>All zones</option><option value="root" selected?={ record.Scope=="root" }>Root zones</option><option value="subdomain" selected?={ record.Scope=="subdomain" }>Subdomain zones</option></select></label>
 			<label data-np-dns-field="priority">Priority<input type="number" name="priority" min="0" max="65535" value={ formatPlanLimit(record.Priority) }/></label><label data-np-dns-field="weight">Weight<input type="number" name="weight" min="0" max="65535" value={ formatPlanLimit(record.Weight) }/></label><label data-np-dns-field="port">Port<input type="number" name="port" min="0" max="65535" value={ formatPlanLimit(record.Port) }/></label><label>TTL<input type="number" name="ttl" min="60" max="86400" value={ formatPlanLimit(record.TTL) } required/></label>
-			<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Create revision</button></div>
+			<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create revision</button></div>
 		</form>
 	</dialog>
 }

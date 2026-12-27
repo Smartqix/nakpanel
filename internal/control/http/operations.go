@@ -391,7 +391,11 @@ func (s *Server) handleOperationDetail(w http.ResponseWriter, r *http.Request) {
 			result = web.DescribeOperationIssue(actor, issue)
 		}
 	} else if r.PathValue("type") == "tasks" {
-		result, err = s.operations.Operation(r.Context(), actor, id)
+		var detail operations.OperationDetail
+		detail, err = s.operations.Operation(r.Context(), actor, id)
+		if err == nil {
+			result = web.DescribeOperation(actor, detail)
+		}
 	} else {
 		operationsError(w, operations.ErrNotFound)
 		return
@@ -402,6 +406,35 @@ func (s *Server) handleOperationDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewEncoder(w).Encode(result)
 }
+
+// OperationsRetryService starts failed work again when that is safe.
+type OperationsRetryService interface {
+	RetryOperation(context.Context, auth.SessionUser, int64) error
+}
+
+func (s *Server) handleOperationRetry(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.operationsUser(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	service, available := s.operations.(OperationsRetryService)
+	switch {
+	case err != nil || id <= 0:
+		err = operations.ErrInvalid
+	case !available:
+		err = errors.New("unavailable")
+	default:
+		err = service.RetryOperation(r.Context(), actor, id)
+	}
+	if err != nil {
+		operationsError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+	_ = json.NewEncoder(w).Encode(map[string]bool{"queued": true})
+}
+
 func (s *Server) handleOperationReceipt(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.operationsUser(w, r)
 	if !ok {
@@ -558,6 +591,7 @@ func (s *Server) loadOperationsView(r *http.Request, actor auth.SessionUser, vie
 	}
 	if s.operations == nil {
 		view.OperationsError = "Current status is unavailable. Check again shortly."
+		view.StatusUnknown = true
 		return
 	}
 	f := operations.Filter{Limit: 25}
@@ -577,6 +611,7 @@ func (s *Server) loadOperationsView(r *http.Request, actor auth.SessionUser, vie
 	p, err := s.operations.Page(r.Context(), actor, tab, f)
 	if err != nil {
 		view.OperationsError = "Current status is unavailable. Check again shortly."
+		view.StatusUnknown = true
 		return
 	}
 	view.Operations = p

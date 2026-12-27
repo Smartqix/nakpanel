@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -249,17 +248,6 @@ func (s *Server) handleServerReauthenticate(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	cookie, err := r.Cookie(SessionCookieName)
-	if err != nil || strings.TrimSpace(cookie.Value) == "" {
-		replyError(http.StatusUnauthorized, "Session could not be reauthenticated")
-		return
-	}
-	sessionKey := auth.TokenHash(cookie.Value)
-	if retryAfter := s.reauthLimiter.allowed(sessionKey, time.Now()); retryAfter > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryAfter.Round(time.Second)/time.Second))))
-		replyError(http.StatusTooManyRequests, "Too many failed attempts; try again later")
-		return
-	}
 	if err := parseServerAdminForm(r); err != nil {
 		replyError(http.StatusBadRequest, "Invalid reauthentication request")
 		return
@@ -272,33 +260,15 @@ func (s *Server) handleServerReauthenticate(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	account, err := s.users.FindUserByEmail(r.Context(), user.Email)
-	if err != nil || account.ID != user.ID {
+	switch status, message := s.verifySessionPassword(w, r, user, r.Form.Get("password")); status {
+	case http.StatusOK:
+	case http.StatusForbidden:
 		replyError(http.StatusUnauthorized, "Password verification failed")
 		return
-	}
-	valid, err := auth.VerifyPassword(r.Form.Get("password"), account.PasswordHash)
-	if err != nil || !valid {
-		attempt, retryAfter := s.reauthLimiter.failed(sessionKey, time.Now())
-		locked := retryAfter > 0
-		s.recordAudit(r.Context(), user, 0, 0, "server.reauthentication_failed", "session", 0, map[string]any{
-			"attempt": attempt,
-			"locked":  locked,
-		})
-		if locked {
-			w.Header().Set("Retry-After", strconv.Itoa(int(reauthenticationLockout/time.Second)))
-			replyError(http.StatusTooManyRequests, "Too many failed attempts; try again later")
-			return
-		}
-		replyError(http.StatusUnauthorized, "Password verification failed")
+	default:
+		replyError(status, message)
 		return
 	}
-	if s.sessions.MarkReauthenticated(r.Context(), cookie.Value) != nil {
-		replyError(http.StatusUnauthorized, "Session could not be reauthenticated")
-		return
-	}
-	s.reauthLimiter.reset(sessionKey)
-	s.recordAudit(r.Context(), user, 0, 0, "server.reauthenticated", "session", 0, nil)
 	if htmlResponse {
 		http.Redirect(w, r, reauthRedirectTarget(r), http.StatusSeeOther)
 		return

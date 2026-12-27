@@ -1,8 +1,13 @@
 package web
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/nakroteck/nakpanel/internal/control/auth"
+)
 
 templ accountPasskeys(view WorkspaceView, tf TwoFactorView) {
+	{{ useScripts(ctx, "passkeys.js") }}
 	<section class="np-panel" id="passkeys" aria-labelledby="passkeys-title">
 		<div class="np-panel-title"><h2 id="passkeys-title">Passkeys</h2>
 			if tf.PasskeysLoaded && tf.PasskeyLimit > 0 {
@@ -11,26 +16,26 @@ templ accountPasskeys(view WorkspaceView, tf TwoFactorView) {
 		<div class="np-card-body">
 			<p>Sign in with your device PIN, biometrics or security key. Your password still works. If two-factor authentication is on, you’ll still need a code.</p>
 			if !tf.PasskeysLoaded {
-				<p class="np-notice" role="alert">Passkeys could not be loaded. Refresh this page to try again.</p>
+				<p class="np-notice np-notice-fail" role="alert">Passkeys could not be loaded. Refresh this page to try again.</p>
 			} else {
 				for _, key := range tf.Passkeys {
 					<div class="np-security-row">
 						<div><strong>{ key.Label }</strong><p class="np-muted">Added { key.Created } · { key.LastUsed }</p></div>
 						<div class="np-button-row">
-						<button type="button" class="np-secondary-button" disabled?={ !tf.PasswordConfirmed } data-np-dialog-open={ "rename-key-"+formatJobID(key.ID) } aria-label={ "Rename "+key.Label }>Rename</button>
+						<button type="button" class="np-btn np-btn-secondary" disabled?={ !tf.PasswordConfirmed } data-np-dialog-open={ "rename-key-"+formatJobID(key.ID) } aria-label={ "Rename "+key.Label }>Rename</button>
 						<dialog class="np-dialog" data-np-dialog id={ "rename-key-"+formatJobID(key.ID) } aria-labelledby={ "rename-key-title-"+formatJobID(key.ID) }>
 							<div class="np-dialog-head"><h2 id={ "rename-key-title-"+formatJobID(key.ID) }>Rename passkey</h2><p>This name helps you identify the device in Nakpanel.</p></div>
 							<form method="post" action="/account/passkeys/rename" class="np-dialog-form" data-np-full-nav>
 								@csrfInput(view)
 								<input type="hidden" name="id" value={ formatJobID(key.ID) }/>
 								<label>New passkey name<input type="text" name="label" maxlength="64" value={ key.Label } pattern=".*\S.*" required autofocus autocomplete="off"/></label>
-								<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit" class="np-btn np-btn-primary">Save name</button></div>
+								<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button type="submit" class="np-btn np-btn-primary">Save name</button></div>
 							</form>
 						</dialog>
 						<form method="post" action="/account/passkeys/remove" data-np-full-nav>
 							@csrfInput(view)
 							<input type="hidden" name="id" value={ strconv.FormatInt(key.ID, 10) }/>
-							<button class="np-danger-button" type="submit" disabled?={ !tf.PasswordConfirmed } aria-label={ "Remove " + key.Label } data-np-confirm="Remove this passkey and sign out all other sessions? You can still sign in with your password.">Remove</button>
+							<button class="np-btn np-btn-danger" type="submit" disabled?={ !tf.PasswordConfirmed } aria-label={ "Remove " + key.Label } data-np-confirm="Remove this passkey and sign out all other sessions? You can still sign in with your password.">Remove</button>
 						</form>
 						</div>
 					</div>
@@ -42,7 +47,7 @@ templ accountPasskeys(view WorkspaceView, tf TwoFactorView) {
 				} else if tf.PasswordConfirmed {
 					<div class="np-security-row" data-np-passkey>
 						<label>Passkey name<input type="text" name="label" maxlength="64" placeholder="My laptop" required autocomplete="off"/></label>
-						<button type="button" class="np-secondary-button" data-np-create-passkey>Add passkey</button>
+						<button type="button" class="np-btn np-btn-secondary" data-np-create-passkey>Add passkey</button>
 						<p role="status" class="np-notice" hidden></p>
 					</div>
 				} else {
@@ -61,7 +66,7 @@ templ accountSessions(view WorkspaceView, tf TwoFactorView) {
 			}</div>
 		<div class="np-card-body">
 			if !tf.SessionsLoaded {
-				<p class="np-notice" role="alert">Could not load sessions. Refresh this page to try again.</p>
+				<p class="np-notice np-notice-fail" role="alert">Could not load sessions. Refresh this page to try again.</p>
 			} else {
 				if !tf.PasswordConfirmed && len(tf.Sessions)>1 {
 					<p class="np-muted"><a href="#security-access">Confirm your password</a> to end other sessions.</p>
@@ -78,7 +83,7 @@ templ accountSessions(view WorkspaceView, tf TwoFactorView) {
 							<form method="post" action="/account/sessions/revoke" data-np-full-nav>
 								@csrfInput(view)
 								<input type="hidden" name="id" value={ strconv.FormatInt(item.ID, 10) }/>
-								<button class="np-secondary-button" type="submit" disabled?={ !tf.PasswordConfirmed } data-np-confirm="End this session? The device will need to sign in again.">End session</button>
+								<button class="np-btn np-btn-secondary" type="submit" disabled?={ !tf.PasswordConfirmed } data-np-confirm="End this session? The device will need to sign in again.">End session</button>
 							</form>
 						}
 					</div>
@@ -87,10 +92,103 @@ templ accountSessions(view WorkspaceView, tf TwoFactorView) {
 					<form method="post" action="/account/sessions/revoke" data-np-full-nav>
 						@csrfInput(view)
 						<input type="hidden" name="id" value="others"/>
-						<button class="np-danger-button" type="submit" disabled?={ !tf.PasswordConfirmed } data-np-confirm="Sign out all other sessions and cancel pending verification codes? This session will stay signed in.">Sign out all other sessions</button>
+						<button class="np-btn np-btn-danger" type="submit" disabled?={ !tf.PasswordConfirmed } data-np-confirm="Sign out all other sessions and cancel pending verification codes? This session will stay signed in.">Sign out all other sessions</button>
 					</form>
 				}
 			}
 		</div>
+	</section>
+}
+
+templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
+	{{ useScripts(ctx, "reauth.js") }}
+	<section class="np-account-security" aria-labelledby="twofactor-title">
+		<div class="np-routed-page-head"><div><span class="np-kicker">My account</span><h1 id="twofactor-title">Account security</h1><p>Manage how you sign in and review your devices.</p></div></div>
+		<section class="np-panel" id="security-access"><div class="np-card-body">
+			if view.TwoFactor != nil {
+				{{ tf := *view.TwoFactor }}
+				<div class="np-security-identity">
+					<span>Signed in as <strong>{ user.Email }</strong></span>
+					if tf.PasswordConfirmed {
+						@tonePill("Password confirmed", "ok")
+					}
+				</div>
+				<nav class="np-security-links" aria-label="Account security sections">
+					<a href="#authenticator">Authenticator</a>
+					<a href="#passkeys">Passkeys</a>
+					<a href="#sessions">Active sessions</a>
+				</nav>
+				if tf.Error != "" {
+					<p class="np-notice np-notice-fail" role="alert">{ tf.Error }</p>
+				}
+				if !tf.PasswordConfirmed {
+					if !tf.RecentAuth {
+						<p class="np-muted">Confirm your account password to change your security settings.</p>
+					} else {
+					<p class="np-muted">Confirm your password to manage passkeys and sign out other devices for the next 10 minutes.</p>
+					}
+					<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
+						@csrfInput(view)
+						<label><span>Account password</span><input type="password" name="password" autocomplete="current-password" required/></label>
+						<button type="submit" class="np-btn np-btn-secondary">Authorize for 10 minutes</button>
+						<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
+					</form>
+				}
+			}
+		</div></section>
+		<section class="np-panel" id="authenticator" aria-labelledby="authenticator-title">
+			<div class="np-panel-title"><h2 id="authenticator-title">Two-factor authentication</h2></div>
+			<div class="np-card-body">
+			if view.TwoFactor != nil {
+				{{ tf := *view.TwoFactor }}
+				if len(tf.RecoveryCodes) > 0 {
+					<h2>Recovery codes</h2>
+					<p><strong>Store these now.</strong> Each code works once. You won’t see these codes again.</p>
+					<pre>
+						for _, code := range tf.RecoveryCodes {
+							{ code }
+							{ "\n" }
+						}
+					</pre>
+				}
+				if tf.Pending && tf.Secret != "" {
+					<h2>Finish enrollment</h2>
+					if tf.QRDataURI != "" {
+						<img src={ tf.QRDataURI } alt="TOTP enrollment QR code" width="220" height="220"/>
+					}
+					<p>You can also enter this secret manually.</p>
+					<pre>{ tf.Secret }</pre>
+					<form class="np-form np-login-form" method="post" action="/account/2fa/activate">
+						@csrfInput(view)
+						<label>Code from your app <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus?={ tf.RecentAuth }/></label>
+						<button class="np-btn np-btn-primary" type="submit" disabled?={ !tf.RecentAuth }>Activate two-factor authentication</button>
+					</form>
+				} else if tf.Enrolled {
+					<p>@statusPill("active")</p>
+					<p>{ strconv.Itoa(tf.RecoveryUnused) } unused recovery codes remain.</p>
+					<form class="np-form np-login-form" method="post" action="/account/2fa/recovery-codes">
+						@csrfInput(view)
+						<label>Current code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required/></label>
+						<button type="submit" class="np-btn np-btn-secondary" disabled?={ !tf.RecentAuth }>Regenerate recovery codes</button>
+					</form>
+					<form class="np-form np-login-form" method="post" action="/account/2fa/disable">
+						@csrfInput(view)
+						<label>Current code <input type="text" name="code" inputmode="numeric" maxlength="6"/></label>
+						<label>Or a recovery code <input type="text" name="recovery_code" placeholder="XXXXX-XXXXX"/></label>
+						<button type="submit" class="np-btn np-btn-danger" disabled?={ !tf.RecentAuth }>Disable two-factor authentication</button>
+					</form>
+				} else {
+					<p>Protect this account with an authenticator app (TOTP).</p>
+					<form class="np-form np-login-form" method="post" action="/account/2fa/setup">
+						@csrfInput(view)
+						<button class="np-btn np-btn-primary" type="submit" disabled?={ !tf.RecentAuth }>Start enrollment</button>
+					</form>
+				}
+			}
+		</div></section>
+		if view.TwoFactor != nil {
+			@accountPasskeys(view, *view.TwoFactor)
+			@accountSessions(view, *view.TwoFactor)
+		}
 	</section>
 }

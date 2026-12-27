@@ -17,7 +17,7 @@ templ usageTrend(view WorkspaceView) {
       <tbody>
        for _,point:=range view.UsageHistory {
         <tr>
-         <td data-label="Date">{ point.Recorded.UTC().Format("02 Jan 15:04") }</td>
+         <td data-label="Date">{ formatTime(point.Recorded) }</td>
          <td data-label="Disk usage"><span class="np-usage-sample"><meter aria-hidden="true" value={ formatJobID(point.Disk) } max={ peak }></meter>{ formatBytes(point.Disk) }</span></td>
          <td data-label="Period traffic"><span class="np-usage-sample"><meter aria-hidden="true" value={ formatJobID(point.Traffic) } max={ peak }></meter>{ formatBytes(point.Traffic) }</span></td>
         </tr>

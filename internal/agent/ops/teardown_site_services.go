@@ -96,6 +96,12 @@ func (p *SiteTeardownProvisioner) removeSharedArtifacts(ctx context.Context, req
 			}
 		}
 	}
+	return p.removeSharedFiles(ctx, artifacts)
+}
+
+// removeSharedFiles deletes the files, checks nginx and reloads it. If nginx
+// refuses the result, the configuration comes back.
+func (p *SiteTeardownProvisioner) removeSharedFiles(ctx context.Context, artifacts []removalArtifact) error {
 	siteConfigMutationMu.Lock()
 	defer siteConfigMutationMu.Unlock()
 	files := []string{}

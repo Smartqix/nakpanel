@@ -93,7 +93,7 @@
       title: meta['data-title'] || '',
       bodyClass: meta['data-body-class'] || '',
       route: meta['data-route'] || '',
-      fullDocument: meta['data-full-document'] === 'true',
+      build: meta['data-build'] || '',
       keepShell: meta['data-keep-shell'] === 'true',
       target: meta['data-target'] || '',
       scope: meta['data-scope'] || ''
@@ -101,9 +101,8 @@
   }
   function parseFragment(html) {
     var meta = parseFragmentMeta(html);
-    // site-dialog is an optional shell template for older fragment responses.
-    if (!meta.fullDocument && (!/<div\b[^>]*\bdata-np-fragment=["']main["']/i.test(html) || !meta.keepShell && !['sidebar', 'topbar', 'support'].every(function (part) { return meta.tags.some(function (tag) { return new RegExp('data-np-shell=["\']' + part + '["\']').test(tag); }); }))) throw new Error('Incomplete panel fragment.');
-    return {title:meta.title, bodyClass:meta.bodyClass, route:meta.route, fullDocument:meta.fullDocument, keepShell:meta.keepShell};
+    if (!/<div\b[^>]*\bdata-np-fragment=["']main["']/i.test(html) || !meta.keepShell && !['sidebar', 'topbar', 'support'].every(function (part) { return meta.tags.some(function (tag) { return new RegExp('data-np-shell=["\']' + part + '["\']').test(tag); }); })) throw new Error('Incomplete panel fragment.');
+    return {title:meta.title, bodyClass:meta.bodyClass, route:meta.route, build:meta.build, keepShell:meta.keepShell};
   }
   function optimisticActive(links, clicked) {
     var previous = Array.from(links).map(function (link) { return [link, link.classList.contains('is-active'), link.getAttribute('aria-current')]; });
@@ -121,7 +120,6 @@
   function formAction(form, submitter, current) { return new URL((submitter && submitter.getAttribute('formaction')) || form.getAttribute('action') || form.action || current, current).href; }
   function formEligible(form, event, current) {
     var submitter = event.submitter;
-    if (typeof document !== 'undefined' && document.body.hasAttribute('data-np-document-only')) return false;
     if (!form || event.defaultPrevented || !form.closest('#main-content, dialog[open], [role="dialog"][aria-modal="true"], [data-np-drawer][open]')) return false;
     if (!/^(get|post)$/.test(formMethod(form, submitter)) || form.hasAttribute('data-np-full-nav') || form.hasAttribute('target') || submitter && (submitter.hasAttribute('data-np-full-nav') || submitter.hasAttribute('formtarget'))) return false;
     if (formEnctype(form, submitter) === 'text/plain') return false;
@@ -228,7 +226,7 @@
     var response = await ui.fetch(url, {headers:headers, allowPageResponse:true, signal:signal});
     if (!(response.headers.get('Content-Type') || '').toLowerCase().includes('text/html') || response.headers.get('X-Nakpanel-Location')) throw new Error('Prefetch unavailable.');
     var meta = parseFragment(await response.clone().text());
-    if (meta.fullDocument || (meta.keepShell && !targeted)) throw new Error('Document requires navigation.');
+    if (outdated(meta) || (meta.keepShell && !targeted)) throw new Error('Document requires navigation.');
     return response;
   }});
   var sequence = 0, controller, currentURL = window.location.href, currentState, renderedIndex, suppressedIndex = null;
@@ -270,6 +268,11 @@
     var state = Object.assign({}, currentState, {scrollY:window.scrollY});
     if (writeHistory('replaceState', state, currentURL, optional)) currentState = state;
   }
+  // Lists keep their filters in the address without adding a history entry.
+  ui.replaceAddress = function (url) {
+    if (!renderedEntryIsCurrent()) return;
+    if (writeHistory('replaceState', currentState, url, true)) currentURL = window.location.href;
+  };
   function restoreRenderedEntry() {
     var targetIndex = entryIndex(history.state);
     if (renderedIndex !== null && targetIndex !== null) {
@@ -323,9 +326,9 @@
   }
   function showError(main, url, options) {
     var prior = main.querySelector('[data-np-navigation-error]'); if (prior) prior.remove();
-    var error = document.createElement('div'); error.dataset.npNavigationError = ''; error.className = 'np-notice'; error.setAttribute('role', 'alert');
+    var error = document.createElement('div'); error.dataset.npNavigationError = ''; error.className = 'np-notice np-notice-fail'; error.setAttribute('role', 'alert');
     var message = document.createElement('p'); message.textContent = "Couldn't load this page.";
-    var retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry';
+    var retry = document.createElement('button'); retry.type = 'button'; retry.className = 'np-btn np-btn-secondary'; retry.textContent = 'Retry';
     retry.addEventListener('click', function () { navigate(url, options); });
     var link = document.createElement('a'); link.href = url; link.dataset.npFullNav = ''; link.textContent = 'Open normally';
     error.append(message, retry, document.createTextNode(' '), link); main.prepend(error);
@@ -354,7 +357,7 @@
           /^\/(?:support\/customers\/\d+\/)?(?:customers|resellers|sites|subscriptions|service-plans|activity)\/?$/.test(path)) {
         return 'np-nav-skeleton--table';
       }
-      if (/^(hosting|web-server|php|ssl|access|git|redis|preferences)$/.test(segment) ||
+      if (/^(hosting|php|ssl|access|git|redis|preferences)$/.test(segment) ||
           /\/(?:tools-settings|tools-utilities|sites\/new)(?:\/|$)/.test(path)) {
         return 'np-nav-skeleton--form';
       }
@@ -654,8 +657,27 @@
     try { return /^(?:\/support\/customers\/\d+)?\/sites\/?$/.test(new URL(raw, currentURL).pathname); }
     catch (_) { return false; }
   }
+  // The panel was updated after this tab opened, so its scripts are out of date.
+  function outdated(meta) { return meta.build !== (document.body.dataset.npBuild || ''); }
+  var scripts = new Map();
+  document.querySelectorAll('script[src]').forEach(function (node) { scripts.set(node.src, Promise.resolve()); });
+  // Load what the next page needs before it shows, in the order given.
+  function loadScripts(parsed) {
+    var list = parsed.querySelector('template[data-np-shell="scripts"]'), sources = list && list.getAttribute('data-src');
+    return Promise.all((sources || '').split(' ').filter(Boolean).map(function (source) {
+      var url = new URL(source, window.location.href).href;
+      if (!scripts.has(url)) scripts.set(url, new Promise(function (resolve, reject) {
+        var node = document.createElement('script');
+        node.async = false; node.src = url; node.onload = resolve;
+        node.onerror = function () { scripts.delete(url); node.remove(); reject(new Error('This page could not load completely. Try again.')); };
+        document.head.append(node);
+      }));
+      return scripts.get(url);
+    }));
+  }
   async function commitFragment(html, meta, finalURL, options, main, current, finish) {
     var parsed = new DOMParser().parseFromString(html, 'text/html');
+    await loadScripts(parsed);
     // DOMParser disables scripting, so noscript fallback controls are real
     // elements here. Template contents are separate trees and need the same pass.
     stripFallbacks(parsed);
@@ -668,11 +690,9 @@
     var nextBody = content.querySelector ? content.querySelector('[data-np-nav-scope-body]') : null;
     var liveSiteScope = siteScopeOfContainer(main, currentURL), nextSiteScope = siteScopeOfContainer(content, finalURL);
     var sameSiteScope = Boolean(liveBody && nextBody && liveSiteScope && nextSiteScope && liveSiteScope === nextSiteScope);
-    // File Manager has a different heading. Delivery tabs also carry their
-    // own active state. Replace the main region when the chrome cannot sync.
+    // Replace the main region when only one side has the website header.
     var reuseDomainBody = sameSiteScope &&
-      Boolean(main.querySelector('[data-np-domain-context]')) === Boolean(content.querySelector('[data-np-domain-context]')) &&
-      !main.querySelector('.np-delivery-tabs') && !content.querySelector('.np-delivery-tabs');
+      Boolean(main.querySelector('[data-np-domain-context]')) === Boolean(content.querySelector('[data-np-domain-context]'));
     var samePathRefresh = false;
     try { samePathRefresh = Boolean(options.refresh && ui.morph && new URL(finalURL, currentURL).pathname === new URL(currentURL).pathname); } catch (_) {}
 
@@ -686,6 +706,16 @@
       if (!current()) return;
       finish(true);
       document.querySelectorAll('dialog[open]').forEach(function (dialog) { if (ui.dialogs) ui.dialogs.close(dialog); });
+      // Write the address first: what starts on the new page reads it.
+      var scrollY = options.pop ? options.scrollY || 0 : options.refresh || (options.post && meta.keepShell) ? window.scrollY : 0;
+      if ((!meta.keepShell || !options.post || options.redirected) && (!options.post || options.redirected)) {
+        currentURL = finalURL;
+        var key = options.pop ? (options.state && options.state.npKey) || newEntryKey() : options.replace || options.refresh ? currentState.npKey : newEntryKey();
+        renderedIndex = options.pop ? entryIndex(options.state) : nextHistoryIndex(options.replace || options.refresh);
+        currentState = Object.assign({}, options.pop ? options.state : {}, {npNav:true, npKey:key, scrollY:scrollY});
+        if (renderedIndex !== null) currentState.npIndex = renderedIndex;
+        writeHistory(options.replace || options.pop || options.refresh ? 'replaceState' : 'pushState', currentState, finalURL);
+      }
       var incomingNotice = null;
       if (reuseDomainBody) {
         Array.from(main.childNodes || []).forEach(function (child) {
@@ -736,7 +766,6 @@
         } else {
           regions = [swapRegion('.np-routed-side', sidebar), swapRegion('.np-routed-top', topbar), swapRegion('.np-support-banner', support)].concat(dialogs.map(replaceShellDialog));
         }
-        document.body.removeAttribute('data-np-document-only');
       }
       if (sameSiteScope || !meta.keepShell) {
         document.body.className = meta.bodyClass;
@@ -747,21 +776,12 @@
       if (document.body && document.body.classList && typeof document.body.classList.remove === 'function') document.body.classList.remove('np-sidebar-open');
       var routedMain = document.querySelector('.np-routed-main'); if (routedMain) routedMain.inert = false;
       var menuBtn = document.querySelector('[data-np-menu]'); if (menuBtn && menuBtn.setAttribute) menuBtn.setAttribute('aria-expanded', 'false');
-      var scrollY = options.pop ? options.scrollY || 0 : options.refresh || (options.post && meta.keepShell) ? window.scrollY : 0;
-      if ((!meta.keepShell || !options.post || options.redirected) && (!options.post || options.redirected)) {
-        currentURL = finalURL;
-        var key = options.pop ? (options.state && options.state.npKey) || newEntryKey() : options.replace || options.refresh ? currentState.npKey : newEntryKey();
-        renderedIndex = options.pop ? entryIndex(options.state) : nextHistoryIndex(options.replace || options.refresh);
-        currentState = Object.assign({}, options.pop ? options.state : {}, {npNav:true, npKey:key, scrollY:scrollY});
-        if (renderedIndex !== null) currentState.npIndex = renderedIndex;
-        writeHistory(options.replace || options.pop || options.refresh ? 'replaceState' : 'pushState', currentState, finalURL);
-      }
       if (!reuseDomainBody) { scopeDomainBody(); lifecycle.mount(main); }
       regions.forEach(function (region) { if (region) lifecycle.mount(region); });
       currentURL = window.location.href; currentState = history.state || currentState;
       var reopened = options.drawer && ui.dialogs && ui.dialogs.restore(options.drawer, main);
       var focusRoot = reuseDomainBody ? liveBody : main;
-      var target = options.post && ((reuseDomainBody && incomingNotice) || focusRoot.querySelector('.np-notice, [role="alert"], [role="status"]') || focusRoot.querySelector('[aria-invalid="true"]')) || focusRoot.querySelector('h1') || (reuseDomainBody ? focusRoot.querySelector('h2') || main.querySelector('h1') : null) || focusRoot;
+      var target = options.post && ((reuseDomainBody && incomingNotice) || focusRoot.querySelector('[data-np-result]') || focusRoot.querySelector('.np-notice, [role="alert"], [role="status"]') || focusRoot.querySelector('[aria-invalid="true"]')) || focusRoot.querySelector('h1') || (reuseDomainBody ? focusRoot.querySelector('h2') || main.querySelector('h1') : null) || focusRoot;
       if (!reopened && !options.preserveFocus) {
         if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1'); target.focus({preventScroll:true});
       }
@@ -772,15 +792,10 @@
       if (transitionTitle && transitionTitle.style) transitionTitle.style.viewTransitionName = '';
     });
   }
-  function formError(form, message, normalURL) {
-    var prior = form.parentElement && form.parentElement.querySelector('[data-np-form-error]'); if (prior) prior.remove();
-    var panel = document.createElement('div'); panel.className = 'np-notice'; panel.setAttribute('role', 'alert'); panel.setAttribute('tabindex', '-1'); panel.dataset.npFormError = '';
-    var text = document.createElement('p'); text.textContent = message; panel.appendChild(text);
-    if (normalURL) {
-      var link = document.createElement('a'); link.href = normalURL; link.dataset.npFullNav = ''; link.textContent = 'Open the form and repeat this action normally'; panel.appendChild(link);
-    }
+  function formError(form, failure, normalURL) {
+    // Nothing was saved, so leaving the page must still warn.
     if (form.hasAttribute('data-np-dirty-guard')) form.dataset.npDirty = 'true';
-    form.before(panel); panel.focus();
+    ui.forms.showError(form, typeof failure === 'string' ? {message: failure, link: normalURL} : failure);
   }
   function resetSubmittedDialog(form) {
     if (!form.closest('dialog, [role="dialog"], [data-np-drawer]')) return;
@@ -788,16 +803,13 @@
     // reset() restores defaults; even a default password must never persist.
     form.querySelectorAll('input[type="password"]').forEach(function (field) { field.value = ''; });
   }
-  async function extractErrorMessage(response, current) {
-    var message = '';
-    if ((response.headers.get('Content-Type') || '').toLowerCase().includes('text/html')) {
-      var failure = new DOMParser().parseFromString(await response.text(), 'text/html');
-      if (!current()) return null;
-      var details = failure.querySelector('#main-content, [data-np-fragment="main"], main') || failure.body;
-      message = Array.from(details.querySelectorAll('h1, h2, p')).map(function (node) { return node.textContent; }).join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
-    }
-    return message;
+  // An error page carries its explanation in the main region.
+  function errorPageMessage(html) {
+    var failure = new DOMParser().parseFromString(html, 'text/html');
+    var details = failure.querySelector('#main-content, [data-np-fragment="main"], main') || failure.body;
+    return Array.from(details.querySelectorAll('h1, h2, p')).map(function (node) { return node.textContent; }).join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
   }
+
   function resolveTargetElement(root, target) {
     if (!root || !target) return null;
     if (/^[#.\[]/.test(target)) return root.querySelector ? root.querySelector(target) : null;
@@ -830,9 +842,9 @@
       if (!current()) return;
       var location = response.headers.get('X-Nakpanel-Location'); if (location) { assign(location); return; }
       if (!response.ok) {
-        var errMsg = await extractErrorMessage(response, current);
+        var refusal = await ui.forms.readFailure(response, errorPageMessage);
         if (!current()) return;
-        formError(form, errMsg || 'The action failed (HTTP ' + response.status + ')');
+        formError(form, refusal);
         return;
       }
       if (!(response.headers.get('Content-Type') || '').toLowerCase().includes('text/html') || /attachment/i.test(response.headers.get('Content-Disposition') || '')) {
@@ -843,8 +855,8 @@
       if (!current()) return;
       var meta;
       try { meta = parseFragment(html); } catch (_) {}
-      if (meta && meta.fullDocument && response.redirected) { assign(response.url); return; }
-      if (meta && !meta.fullDocument) {
+      if (meta && outdated(meta) && response.redirected) { assign(response.url); return; }
+      if (meta) {
         var parsed = new DOMParser().parseFromString(html, 'text/html');
         stripFallbacks(parsed);
         var liveTarget = liveTargetBefore;
@@ -915,9 +927,9 @@
       if (!current()) return;
       var location = response.headers.get('X-Nakpanel-Location'); if (location) { leavingDocument = true; assign(location); return; }
       if (!response.ok) {
-        var message = await extractErrorMessage(response, current);
+        var failure = await ui.forms.readFailure(response, errorPageMessage);
         if (!current()) return;
-        finish(false); formError(form, message || 'The action failed (HTTP ' + response.status + ')'); return;
+        finish(false); formError(form, failure); return;
       }
       if (!(response.headers.get('Content-Type') || '').toLowerCase().includes('text/html') || /attachment/i.test(response.headers.get('Content-Disposition') || '')) {
         finish(false); formError(form, 'The action returned a download or another response that cannot be displayed here. Check its status before repeating it.', currentURL); return;
@@ -926,10 +938,9 @@
       var meta;
       try { meta = parseFragment(html); } catch (_) { /* An HTML action may return a standalone document response. */ }
       resetSubmittedDialog(form);
-      // The action has completed; a destination that needs its own document is
-      // loaded with a plain GET rather than shown as an empty panel.
-      if (meta && meta.fullDocument && response.redirected) { finish(true); assign(response.url); return; }
-      if (meta && !meta.fullDocument) {
+      // The action has completed; its destination loads with a plain GET.
+      if (meta && outdated(meta) && response.redirected) { finish(true); assign(response.url); return; }
+      if (meta) {
         await commitFragment(html, meta, response.url || action, {post:true, redirected:response.redirected, drawer:drawer}, main, current, finish);
       } else {
         var parsed = new DOMParser().parseFromString(html, 'text/html');
@@ -974,7 +985,7 @@
     if (!options.pop) rememberScroll();
     var finish = feedback(main, url, signal), committed = false, leavingDocument = false;
     function leaveDocument(target) { assign(target); leavingDocument = true; }
-    var bar = options.anchor && options.anchor.closest && options.anchor.closest('.np-domain-tabs, .np-subscription-tabs, .np-routed-nav');
+    var bar = options.anchor && options.anchor.closest && options.anchor.closest('.np-domain-primary-nav, .np-tabs, .np-routed-nav');
     var restore = bar ? optimisticActive(bar.querySelectorAll('a[href], summary'), options.anchor) : function () {};
     // A newer traversal or click now owns the address bar. Only its eventual
     // failure may recover the rendered entry; aborting must not move history.
@@ -1018,7 +1029,7 @@
       // route so its mounted tab controller can select the requested panel.
       if (!final.hash && final.pathname === requested.pathname && final.search === requested.search) final.hash = requested.hash;
       var finalURL = final.href;
-      if (meta.fullDocument) { await openDocument(finalURL); return; }
+      if (outdated(meta)) { await openDocument(finalURL); return; }
       if (!await canLeave() || !current()) return;
       if (!options.pop) rememberScroll();
       await commitFragment(html, meta, finalURL, options, main, current, function (success) { committed = success; finish(success); });
@@ -1036,17 +1047,15 @@
   }
   ui.navigate = navigate;
   ui.refresh = async function () { prefetch.clear(); cancelIntents(); try { return await navigate(window.location.href, {replace:true, refresh:true}); } finally { prefetch.clear(); cancelIntents(); } };
-  // Defer handling until other document delegates have had their chance to claim
-  // an interaction (dialogs, tabs and action links).
-  window.addEventListener('DOMContentLoaded', function () {
-    scopeDomainBody();
-    document.addEventListener('click', function (event) {
-      var anchor = event.target.closest && event.target.closest('a[href]');
-      if (!anchor || !anchor.closest('.np-routed-side, .np-routed-top, #main-content')) return;
-      if (!linkEligible(anchor, event, window.location.href)) return;
-      event.preventDefault(); navigate(anchor.href, {anchor:anchor});
-    });
-  }, {once:true});
+  // On the window, so document delegates claim an interaction first (dialogs,
+  // tabs and action links), whenever their script was loaded.
+  window.addEventListener('DOMContentLoaded', function () { scopeDomainBody(); }, {once:true});
+  window.addEventListener('click', function (event) {
+    var anchor = event.target.closest && event.target.closest('a[href]');
+    if (!anchor || !anchor.closest('.np-routed-side, .np-routed-top, #main-content')) return;
+    if (!linkEligible(anchor, event, window.location.href)) return;
+    event.preventDefault(); navigate(anchor.href, {anchor:anchor});
+  });
   var intents = new Map();
   function cancelIntents() { intents.forEach(function (timer) { window.clearTimeout(timer); }); intents.clear(); }
   function intent(event) {

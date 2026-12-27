@@ -24,7 +24,7 @@ func dnsTemplateGroups(template types.DNSTemplateRevision) []dnsTemplateGroup {
 		{Name: "Website", Description: "Base website addresses; IPv6 is included only when configured."},
 		{Name: "Nameservers", Description: "Authority records and addresses for nameservers inside the zone."},
 		{Name: "Local mail", Description: "Service-managed records. External mail routing and local overrides take precedence."},
-		{Name: "FTPS", Description: "The address is generated after an enabled FTPS account converges."},
+		{Name: "FTPS", Description: "The address is generated once an FTPS account is active."},
 		{Name: "Webmail", Description: "The address follows the configured, active webmail hostname."},
 		{Name: "Additional records", Description: "Provider-defined template records."},
 	}
@@ -37,7 +37,7 @@ func dnsTemplateGroups(template types.DNSTemplateRevision) []dnsTemplateGroup {
 		} else if record.Type == "MX" || strings.Contains(record.HostTemplate, "_domainkey") || record.HostTemplate == "_dmarc" || record.Type == "TXT" && strings.HasPrefix(record.ValueTemplate, "v=spf1") {
 			index = 2
 		}
-		condition, detail := "Always", "All authoritative zones"
+		condition, detail := "Always", "All DNS zones"
 		if record.Scope == "root" {
 			detail = "Root zones only"
 		}

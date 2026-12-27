@@ -4,18 +4,16 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 
 function run(enctype='application/x-www-form-urlencoded', failure=null, busy=false) {
- const source=fs.readFileSync(__dirname+'/static/app.js','utf8');
- const start=source.indexOf('  async function submitDialogForm(');
- const end=source.indexOf('\n  function ',start+1);
+ const {source, code} = require('./script_source.cjs');
  const requests=[], errors=[], states=[], navigation=[];
  const form={action:'https://panel.test/sites/1/dns-records',enctype,dataset:{},getAttribute:()=>busy?'true':null};
  class Fields extends FormData {constructor(){super();this.append('host','test');this.append('value','192.0.2.1');}}
- const context=vm.createContext({FormData:Fields,URLSearchParams,clearSitePolicyError:()=>{},
-  showSitePolicyError:(form,error)=>errors.push(error),
-  window:{NakpanelUI:{setBusy:(form,value)=>states.push(value)},location:{assign:url=>navigation.push(url),reload:()=>navigation.push('reload')}},
+ const ui={setBusy:(form,value)=>states.push(value),forms:{clearErrors(){},showError:(form,failure)=>errors.push(failure)}};
+ const context=vm.createContext({FormData:Fields,URLSearchParams,ui,lifetime:()=>new AbortController().signal,refreshPage:()=>navigation.push('reload'),
+  window:{location:{assign:url=>navigation.push(url)}},
   fetch:async(url,options)=>{requests.push(options);if(failure)throw failure;return {redirected:true,url:'https://panel.test/sites/1?tab=dns'};}
  });
- vm.runInContext(source.slice(start,end),context);
+ vm.runInContext(code('showRefusal','submitDialogForm'),context);
  return {requests,errors,states,navigation,result:context.submitDialogForm(form,{name:'confirm',value:'yes'})};
 }
 

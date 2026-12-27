@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -1045,12 +1046,12 @@ func (s *SQLStore) CreateReseller(ctx context.Context, req types.CreateCustomerR
 	if resellerPlanID <= 0 {
 		return types.Reseller{}, errors.New("reseller plan id is required")
 	}
-	if strings.TrimSpace(req.Password) == "" {
-		return types.Reseller{}, errors.New("reseller password is required")
+	if err := accountPassword(req.Password); err != nil {
+		return types.Reseller{}, err
 	}
-	email := normalizeEmail(req.Email)
-	if email == "" {
-		return types.Reseller{}, errors.New("reseller email is required")
+	email, err := accountEmail(req.Email)
+	if err != nil {
+		return types.Reseller{}, err
 	}
 	hash, err := auth.HashPassword(req.Password, auth.DefaultPasswordParams)
 	if err != nil {
@@ -1486,7 +1487,7 @@ func preflightAddonSyncTx(ctx context.Context, tx *sql.Tx, addonID int64) error 
 	if _, err := tx.ExecContext(ctx, `SAVEPOINT addon_sync_preflight`); err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT s.id FROM subscriptions s JOIN subscription_addons sa ON sa.subscription_id=s.id WHERE sa.addon_plan_id=$1 AND s.sync_mode='synced' ORDER BY s.id`, addonID)
+	rows, err := tx.QueryContext(ctx, `SELECT s.id FROM subscriptions s JOIN subscription_addons sa ON sa.subscription_id=s.id WHERE sa.addon_plan_id=$1 AND s.sync_mode='synced' AND NOT nakpanel_subscription_ending(s.id) ORDER BY s.id`, addonID)
 	var ids []int64
 	if err == nil {
 		for rows.Next() {
@@ -1565,6 +1566,14 @@ func (s *SQLStore) SetSubscriptionAddons(ctx context.Context, subscriptionID int
 	if err != nil {
 		return err
 	}
+	var attachedJSON []byte
+	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(jsonb_agg(addon_plan_id),'[]'::jsonb) FROM subscription_addons WHERE subscription_id=$1`, subscriptionID).Scan(&attachedJSON); err != nil {
+		return err
+	}
+	var attached []int64
+	if err = json.Unmarshal(attachedJSON, &attached); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM subscription_addons WHERE subscription_id=$1`, subscriptionID); err != nil {
 		return err
 	}
@@ -1577,7 +1586,7 @@ func (s *SQLStore) SetSubscriptionAddons(ctx context.Context, subscriptionID int
 			continue
 		}
 		seen[id] = struct{}{}
-		result, insertErr := tx.ExecContext(ctx, `INSERT INTO subscription_addons (subscription_id,addon_plan_id) SELECT $1,a.id FROM addon_plans a WHERE a.id=$2 AND a.is_active AND COALESCE(a.reseller_id,0)=$3`, subscriptionID, id, resellerID)
+		result, insertErr := tx.ExecContext(ctx, `INSERT INTO subscription_addons (subscription_id,addon_plan_id) SELECT $1,a.id FROM addon_plans a WHERE a.id=$2 AND ($4 OR (a.is_active AND COALESCE(a.reseller_id,0)=$3))`, subscriptionID, id, resellerID, slices.Contains(attached, id)) // An add-on already in use survives being retired.
 		if insertErr != nil {
 			return insertErr
 		}
@@ -1657,7 +1666,7 @@ func loadSubscriptionAddonsTx(ctx context.Context, tx *sql.Tx, subscriptionID in
 }
 
 func (s *SQLStore) SyncPlan(ctx context.Context, planID int64) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM subscriptions WHERE plan_id=$1 AND sync_mode='synced' ORDER BY id`, planID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM subscriptions WHERE plan_id=$1 AND sync_mode='synced' AND NOT nakpanel_subscription_ending(id) ORDER BY id`, planID)
 	if err != nil {
 		return err
 	}
@@ -1696,7 +1705,7 @@ SELECT u.id,s.customer_id,s.id,'plan.sync_failed','subscription',s.id,jsonb_buil
 }
 
 func (s *SQLStore) SyncAddon(ctx context.Context, addonID int64) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.id FROM subscriptions s JOIN subscription_addons sa ON sa.subscription_id=s.id WHERE sa.addon_plan_id=$1 AND s.sync_mode='synced' ORDER BY s.id`, addonID)
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id FROM subscriptions s JOIN subscription_addons sa ON sa.subscription_id=s.id WHERE sa.addon_plan_id=$1 AND s.sync_mode='synced' AND NOT nakpanel_subscription_ending(s.id) ORDER BY s.id`, addonID)
 	if err != nil {
 		return err
 	}
@@ -1834,7 +1843,7 @@ func (s *SQLStore) SetSubscriptionMode(ctx context.Context, subscriptionID int64
 }
 
 func syncPlanSubscriptionsTx(ctx context.Context, tx *sql.Tx, planID int64) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM subscriptions WHERE plan_id=$1 AND sync_mode='synced' ORDER BY id`, planID)
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM subscriptions WHERE plan_id=$1 AND sync_mode='synced' AND NOT nakpanel_subscription_ending(id) ORDER BY id`, planID)
 	if err != nil {
 		return err
 	}
@@ -1870,7 +1879,7 @@ func syncPlanSubscriptionsTx(ctx context.Context, tx *sql.Tx, planID int64) erro
 }
 
 func syncAddonSubscriptionsTx(ctx context.Context, tx *sql.Tx, addonID int64) error {
-	rows, err := tx.QueryContext(ctx, `SELECT s.id FROM subscriptions s JOIN subscription_addons sa ON sa.subscription_id=s.id WHERE sa.addon_plan_id=$1 AND s.sync_mode='synced' ORDER BY s.id`, addonID)
+	rows, err := tx.QueryContext(ctx, `SELECT s.id FROM subscriptions s JOIN subscription_addons sa ON sa.subscription_id=s.id WHERE sa.addon_plan_id=$1 AND s.sync_mode='synced' AND NOT nakpanel_subscription_ending(s.id) ORDER BY s.id`, addonID)
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,110 @@
+package web
+
+import "github.com/nakroteck/nakpanel/internal/control/dashboard"
+
+// restoreAction is the only way to restore a website backup. The dialog names
+// what is replaced and offers a safety copy before anything changes.
+templ restoreAction(offer restoreOffer, view WorkspaceView) {
+	<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open={ offer.DialogID }>
+		if offer.Missing {
+			@icon("help-circle")
+			<span>Restore info</span>
+		} else {
+			@icon("corner-up-left")
+			<span>{ offer.Label }</span>
+		}
+	</button>
+	<dialog class="np-dialog np-restore-dialog" id={ offer.DialogID } data-np-dialog aria-labelledby={ offer.DialogID + "-title" }>
+		<header class="np-dialog-head">
+			<div>
+				<h2 id={ offer.DialogID + "-title" }>Restore { offer.Domain }</h2>
+				<p>{ restoreSource(offer) }</p>
+			</div>
+			<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">
+				@icon("x")
+			</button>
+		</header>
+		if offer.Missing {
+			<div class="np-dialog-body">
+				<p>This website was removed. The subscription kept its backup, and you can still download it.</p>
+				<p>To restore it, first add <strong>{ offer.Domain }</strong> again in the same subscription.</p>
+			</div>
+			<footer class="np-dialog-foot"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Close</button></footer>
+		} else {
+			<form method="post" action="/restores">
+				@csrfInput(view)
+				<input type="hidden" name="backup_id" value={ formatJobID(offer.BackupID) }/>
+				<input type="hidden" name="target_site_id" value={ formatJobID(offer.TargetSiteID) }/>
+				{{ name, value := restoreReturn(view) }}
+				if name != "" {
+					<input type="hidden" name={ name } value={ value }/>
+				}
+				<div class="np-dialog-body">
+					<div>
+						<strong>This replaces</strong>
+						<ul class="np-restore-list">
+							<li>All website files of { offer.Domain }</li>
+							if len(offer.Databases) > 0 {
+								<li>{ restoreDatabases(offer.Databases) }</li>
+							}
+						</ul>
+						if len(offer.Databases) > 0 {
+							<p class="np-form-help">These are all the databases in the backup. If another website uses one of them, that website changes too.</p>
+						}
+						<p class="np-form-help">Mail, DNS, SSL and settings stay as they are.</p>
+					</div>
+					<label class="np-restore-safety">
+						<input type="checkbox" name="backup_first" value="true" checked/>
+						<span>
+							<strong>Back up the current site first</strong>
+							<small>If that backup fails, nothing is replaced. It counts towards the backup limit.</small>
+						</span>
+					</label>
+				</div>
+				<footer class="np-dialog-foot">
+					<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close autofocus>Cancel</button>
+					<button type="submit" class="np-btn np-btn-danger">Restore backup</button>
+				</footer>
+			</form>
+		}
+	</dialog>
+}
+
+// restoreRuns keeps the progress, result and retry of each restore together,
+// above the backups it came from.
+templ restoreRuns(runs []dashboard.RestoreRun, view WorkspaceView) {
+	{{ useScripts(ctx, "backups.js") }}
+	<div class="np-restore-runs" data-np-restores data-np-restores-pending?={ restoresPending(runs) } aria-live="polite">
+		for _, run := range runs {
+			<div class="np-restore-run">
+				switch run.Status {
+					case "pending":
+						@icon("refresh-cw")
+						<div>
+							<strong>Restoring { run.TargetName }</strong>
+							<p>{ restoreStep(run) } This page updates by itself.</p>
+						</div>
+					case "active":
+						@icon("check")
+						<div>
+							<strong>{ run.TargetName } was restored</strong>
+							<p>
+								Finished { formatTime(run.RestoredAt.Time) }.
+								if run.SafetyStatus == "active" {
+									{ "The site as it was before is kept as the backup from " + formatTime(run.SafetyCreatedAt.Time) + "." }
+								}
+							</p>
+						</div>
+					default:
+						<div>
+							<strong>{ run.TargetName } was not restored</strong>
+							@failureNote("restore_backup", displayFallback(run.LastError, "stopped"), view)
+							if run.Restorable {
+								@restoreAction(restoreOfferForRun(run), view)
+							}
+						</div>
+				}
+			</div>
+		}
+	</div>
+}

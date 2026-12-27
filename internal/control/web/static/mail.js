@@ -19,7 +19,7 @@
     dialog.replaceChildren();
     var head=document.createElement('div');head.className='np-dialog-head';
     var title=document.createElement('h2');title.id='np-mail-connect-title';title.textContent='Connect a mail app';head.appendChild(title);
-    var close=document.createElement('button');close.type='button';close.className='np-secondary-button';close.setAttribute('data-np-dialog-close','');close.textContent='Close';head.appendChild(close);
+    var close=document.createElement('button');close.type='button';close.className='np-btn np-btn-secondary';close.setAttribute('data-np-dialog-close','');close.textContent='Close';head.appendChild(close);
     var body=document.createElement('p');body.className='np-mail-client-body';body.setAttribute('role','status');body.textContent=text;
     dialog.append(head,body);
   }

@@ -2,12 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
+const {source, code} = require('./script_source.cjs');
 
 function install(name, context) {
-  const start = source.indexOf('  function ' + name + '(');
-  assert.notEqual(start, -1);
-  vm.runInContext(source.slice(start, source.indexOf('\n  }', start) + 4), context);
+  vm.runInContext(code(name), context);
 }
 
 test('queue summary describes the displayed subset and log counts omit duplicate empty notices', () => {

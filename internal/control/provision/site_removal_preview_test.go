@@ -322,3 +322,32 @@ func TestSiteRemovalProtectsSignedDNS(t *testing.T) {
 	}
 	t.Fatal("missing DS removal guidance")
 }
+
+type brokenDependenciesFixture struct{}
+
+func (brokenDependenciesFixture) SiteServiceDependencies(context.Context) ([]string, error) {
+	return nil, errors.New("agent is away")
+}
+
+// Deleting a subscription removes its websites without their own preview, so it
+// has to ask the same question first.
+func TestSubscriptionDeletionKeepsWebsitesTheServerNeeds(t *testing.T) {
+	db := removaldb.New(t, "")
+	service := NewSiteRemovalService(db, nil, workspace.NewStore(db), SiteRemovalOptions{PanelHostname: "panel.host.test", Dependencies: removalDependenciesFixture{}})
+	ctx := context.Background()
+	if blocked := service.serverBlockers(ctx, []string{"shop.test", "nothost.test"}); len(blocked) != 0 {
+		t.Errorf("ordinary websites are blocked: %v", blocked)
+	}
+	for domain, hostname := range map[string]string{"host.test": "panel.host.test", "ftp.test": "ftp.test"} {
+		if blocked := service.serverBlockers(ctx, []string{"shop.test", domain}); len(blocked) != 1 || !strings.Contains(blocked[0], hostname) {
+			t.Errorf("%s: blocked = %v, want one reason that names %s", domain, blocked, hostname)
+		}
+	}
+	unsure := NewSiteRemovalService(db, nil, workspace.NewStore(db), SiteRemovalOptions{Dependencies: brokenDependenciesFixture{}})
+	if blocked := unsure.serverBlockers(ctx, []string{"shop.test"}); len(blocked) != 1 {
+		t.Errorf("without an answer from the server the deletion must wait, got %v", blocked)
+	}
+	if blocked := unsure.serverBlockers(ctx, nil); len(blocked) != 0 {
+		t.Errorf("a subscription without websites needs no answer, got %v", blocked)
+	}
+}

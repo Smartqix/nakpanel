@@ -1,0 +1,270 @@
+package web
+
+import (
+	"strings"
+
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+)
+
+templ routedSubscriptionOnboarding(data dashboard.Data, view WorkspaceView) {
+	@subpageBar("/subscriptions", "All subscriptions", "Add subscription")
+	@pageHead("Account management", "Add subscription", "Choose the customer, the plan and the first website.")
+	<div class="np-onboarding-layout">
+		@subscriptionOnboardingForm(data, view, false)
+		@subscriptionOnboardingSummary(data, view)
+	</div>
+}
+
+templ subscriptionOnboardingDialog(data dashboard.Data, view WorkspaceView) {
+	<dialog class="np-dialog np-drawer np-dialog-wide np-onboarding-drawer" id="subscription-onboarding-dialog" data-np-dialog aria-labelledby="subscription-onboarding-dialog-title" aria-label="Add subscription">
+		<div class="np-dialog-head">
+			<div>
+				<span class="np-kicker">Account management</span>
+				<h2 id="subscription-onboarding-dialog-title">Add subscription</h2>
+				<p>Choose a customer and plan, then add a first website or application.</p>
+			</div>
+			<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog" title="Close">@icon("x")</button>
+		</div>
+		@subscriptionOnboardingForm(data, view, true)
+	</dialog>
+}
+
+templ subscriptionOnboardingForm(data dashboard.Data, view WorkspaceView, inDrawer bool) {
+	{{ useScripts(ctx, "site-setup.js", "site-create.js") }}
+	{{ _, hasInitialPlan := firstActivePlan(data.Plans) }}
+	if inDrawer {
+		<form class="np-onboarding-form np-dialog-form" method="post" action="/subscriptions/onboard" data-np-onboarding>
+			@csrfInput(view)
+			<div class="np-drawer-body">
+				<div class="np-onboarding-layout np-onboarding-layout--drawer">
+					<div class="np-onboarding-main">
+						@subscriptionOnboardingFormBody(data, view)
+					</div>
+					@subscriptionOnboardingSummary(data, view)
+				</div>
+			</div>
+			<div class="np-dialog-actions">
+				<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button>
+				<button class="np-btn np-btn-primary" type="submit" disabled?={ !hasInitialPlan }>Create subscription</button>
+			</div>
+		</form>
+	} else {
+		<form class="np-onboarding-form" method="post" action="/subscriptions/onboard" data-np-onboarding>
+			@csrfInput(view)
+			<div class="np-onboarding-main">
+				@subscriptionOnboardingFormBody(data, view)
+			</div>
+			<div class="np-onboarding-actions">
+				<a class="np-btn np-btn-secondary" href="/subscriptions">Cancel</a>
+				<button class="np-btn np-btn-primary" type="submit" disabled?={ !hasInitialPlan }>Create subscription</button>
+			</div>
+		</form>
+	}
+}
+
+templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
+	{{ initialPlan, hasInitialPlan := firstActivePlan(data.Plans) }}
+	{{ hasCustomers := len(data.Customers) > 0 }}
+	<p class="np-notice np-notice-fail" data-np-onboarding-error role="alert" hidden></p>
+	<section class="np-panel np-onboarding-section">
+		<div class="np-onboarding-section-head">
+			<h2>Customer</h2>
+			<p>Assign this subscription to an existing customer or create a new account.</p>
+		</div>
+		<div class="np-segmented">
+			<label><input type="radio" name="customer_mode" value="existing" checked?={ hasCustomers && !view.NewCustomer }/>Existing customer</label>
+			<label><input type="radio" name="customer_mode" value="new" checked?={ !hasCustomers || view.NewCustomer }/>New customer</label>
+		</div>
+		<div class="np-onboarding-fields" data-np-customer-mode="existing" hidden?={ !hasCustomers || view.NewCustomer }>
+			<input type="search" class="np-customer-filter" placeholder="Filter customers by ID, name, company, or email..." autocomplete="off" aria-label="Filter customers" data-np-customer-filter/>
+			<label>Customer
+				<select name="customer_id" data-np-customer-select>
+					<option value="">Select customer</option>
+					for _, customer := range data.Customers {
+						<option value={ formatJobID(customer.ID) } selected?={ customer.ID == view.DetailID } data-reseller-id={ formatJobID(customer.ResellerID) } data-search={ strings.ToLower("#"+formatJobID(customer.ID)+" "+displayCustomer(customer) + " " + customer.Company + " " + customer.Email) }>#{ formatJobID(customer.ID) } · { displayCustomer(customer) } · { customer.Email }</option>
+					}
+				</select>
+			</label>
+		</div>
+		<div class="np-onboarding-fields" data-np-customer-mode="new">
+			<label>Email<input type="email" name="customer_email"/></label>
+			<label>Name<input name="customer_name"/></label>
+			<label>Company<input name="company"/></label>
+			<label class="np-check"><input type="checkbox" name="enable_login" value="true" data-np-onboarding-login-toggle/>Enable panel login</label>
+			<label data-np-onboarding-password-wrap>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Show password" aria-label="Show password" aria-pressed="false" data-np-toggle-password>@icon("eye")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label>
+		</div>
+	</section>
+ <section class="np-panel np-onboarding-section">
+		<div class="np-onboarding-section-head">
+			<h2>Service plan</h2>
+			<p>Choose the hosting package that defines quotas, PHP runtimes, and permissions.</p>
+		</div>
+		<div class="np-onboarding-fields">
+			if !hasInitialPlan {
+				<p class="np-notice np-notice-fail" data-np-onboarding-no-plans>No active service plans are available. <a href="/service-plans/new">Create a service plan</a>.</p>
+			}
+			<label>Service plan
+				<select name="plan_id" data-np-onboarding-plan required>
+					for _, plan := range data.Plans {
+						if plan.IsActive {
+							<option
+								value={ formatPlanID(plan.ID) }
+								data-reseller-id={ formatJobID(plan.ResellerID) }
+								data-plan-name={ plan.Name } data-website-blocks={ websiteBlocks(&plan.HostingPolicy,data.Capabilities,view.ShowHostingControls) }
+								data-price={ planPrice(plan, data) }
+								data-disk={ formatPlanLimitMB(plan.DiskMB) }
+								data-sites={ formatPlanLimit(plan.MaxSites) }
+								data-databases={ formatPlanLimit(plan.MaxDatabases) }
+								data-mailboxes={ formatPlanLimit(plan.MaxMailboxes) }
+								data-backups={ formatPlanLimit(plan.MaxBackups) }
+								data-bandwidth={ formatPlanLimitMB(plan.BandwidthMB) }
+								data-allow-tls={ formatBool(plan.AllowTLS) }
+								data-allow-dns={ formatBool(plan.AllowDNS) }
+								data-allow-ssh={ formatBool(plan.AllowSSH) }
+								data-allow-backups={ formatBool(plan.AllowBackups) }
+								data-default-php={ planDefaultPHPVersion(plan, data.Capabilities) }
+								data-php-versions={ joinStrings(planPHPVersions(plan, data.Capabilities)) }
+							>
+								if plan.ResellerID > 0 {
+									{ plan.Name + " (" + planProvider(plan, data.Resellers) + ")" }
+								} else {
+									{ plan.Name }
+								}
+							</option>
+						}
+					}
+				</select>
+			</label>
+			<p class="np-notice np-notice-fail" data-np-onboarding-plan-gate hidden>No active service plans belong to this customer's provider.</p>
+			<p class="np-notice np-notice-fail" data-np-onboarding-php-gate hidden>No installed PHP-FPM version is allowed by this plan.</p>
+			<details class="np-onboarding-advanced" data-np-php-options>
+				<summary>Hosting options (PHP version)</summary>
+				<label>PHP version
+					<select name="php_version" data-np-onboarding-php>
+						<option value="">Plan default</option>
+						if hasInitialPlan {
+							for _, version := range planPHPVersions(initialPlan, data.Capabilities) {
+								<option value={ version }>{ version }</option>
+							}
+						}
+					</select>
+				</label>
+			</details>
+		</div>
+	</section>
+	<section class="np-panel np-onboarding-section">
+		<div class="np-onboarding-section-head">
+			<h2>Primary website</h2>
+			<p>Choose what to host. Public DNS must point here before SSL can finish.</p>
+		</div>
+		<label class="np-check"><input type="checkbox" name="create_site" value="true" checked data-np-create-first-site/>Create primary website now</label>
+		<div class="np-onboarding-fields" data-np-first-site>
+			<label>Website or application<select name="website_type" data-np-onboarding-type>
+ for _, choice:=range websiteChoices(view.ShowHostingControls,true) {
+ <option value={choice.Kind}>{siteCreateTitle(choice.Kind)}</option>
+ }
+ </select></label>
+ <p data-np-kind-block class="np-notice np-notice-fail" role="status" hidden></p>
+			@applicationHelp(view)
+ <div data-np-kind="wordpress" hidden>
+ <label>Site title<input name="site_title" placeholder="Use domain name"/></label>
+ <label>WordPress administrator email<input type="email" name="admin_email" autocomplete="email" disabled/></label>
+ <small class="np-form-help">Save the generated siteadmin password after submitting.</small>
+ </div>
+ <label data-np-kind="php">Website source<select name="source"><option value="blank">Blank website</option><option value="zip">Upload a ZIP in Files</option><option value="git">Git repository</option></select></label>
+ <label data-np-kind="static" class="np-check" hidden><input type="checkbox" name="spa" value="true"/>Send unmatched routes to index.html</label>
+ <p data-np-kind="laravel" class="np-form-help" hidden>Connect Git after setup and serve only the public directory using managed PHP releases.</p>
+ <p data-np-kind="node python" class="np-form-help" hidden>Prepare hosting first. Review your source or ZIP and check application health before switching traffic.</p>
+ <label>Domain name<input name="domain" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" data-np-onboarding-domain/></label>
+			<label class="np-check"><input type="checkbox" name="include_www" value="true"/>Redirect www to this domain</label>
+ <label class="np-check"><input type="checkbox" name="secure_with_ssl" value="true" checked?={ hasInitialPlan && initialPlan.AllowTLS && data.Capabilities.ACMEAvailable } disabled?={ !hasInitialPlan || !initialPlan.AllowTLS || !data.Capabilities.ACMEAvailable } data-np-onboarding-ssl data-np-ssl-available={ formatBool(data.Capabilities.ACMEAvailable) }/>Secure with Let's Encrypt SSL</label>
+			<small class="np-form-help" data-np-onboarding-ssl-note hidden?={ !hasInitialPlan || (initialPlan.AllowTLS && data.Capabilities.ACMEAvailable) }>{ onboardingSSLNote(initialPlan.AllowTLS) }</small>
+		</div>
+		<div class="np-onboarding-fields">
+			<label>Subscription name<input name="subscription_name" placeholder="Auto-filled from domain" data-np-onboarding-name/></label>
+		</div>
+	</section>
+}
+
+templ subscriptionOnboardingSummary(data dashboard.Data, view WorkspaceView) {
+	{{ useScripts(ctx, "site-setup.js", "site-create.js") }}
+	{{ initialPlan, hasInitialPlan := firstActivePlan(data.Plans) }}
+	<aside class="np-panel np-onboarding-summary" aria-label="Subscription summary" data-np-onboarding-summary>
+		<div class="np-onboarding-summary-head">
+			<span class="np-kicker">Summary</span>
+			<h2 data-np-summary-plan>{ displayFallback(initialPlan.Name, "Select a plan") }</h2>
+			<p class="np-onboarding-summary-price" data-np-summary-price>
+				if hasInitialPlan {
+					{ planPrice(initialPlan, data) }
+				} else {
+					—
+				}
+			</p>
+		</div>
+		<dl class="np-onboarding-summary-facts">
+			<div><dt>Primary website</dt><dd data-np-summary-domain>Enter a domain</dd></div>
+			<div><dt>Application</dt><dd data-np-summary-application>PHP website</dd></div>
+			<div><dt>SSL/TLS</dt><dd data-np-summary-ssl>{ onboardingInitialSSLLabel(initialPlan, hasInitialPlan, data.Capabilities.ACMEAvailable) }</dd></div>
+			<div><dt>Subscription name</dt><dd data-np-summary-name>Auto-filled from domain</dd></div>
+			<div><dt>Customer</dt><dd data-np-summary-owner>{ onboardingInitialOwnerLabel(data.Customers, view.DetailID) }</dd></div>
+		</dl>
+		<div class="np-onboarding-summary-section">
+			<h3>Included services</h3>
+			<dl class="np-onboarding-summary-grid">
+				<div><dt>Disk space</dt><dd data-np-summary-disk>
+					if hasInitialPlan {
+						{ formatPlanLimitMB(initialPlan.DiskMB) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Websites</dt><dd data-np-summary-sites>
+					if hasInitialPlan {
+						{ formatPlanLimit(initialPlan.MaxSites) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Databases</dt><dd data-np-summary-databases>
+					if hasInitialPlan {
+						{ formatPlanLimit(initialPlan.MaxDatabases) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Mailboxes</dt><dd data-np-summary-mailboxes>
+					if hasInitialPlan {
+						{ formatPlanLimit(initialPlan.MaxMailboxes) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Backups</dt><dd data-np-summary-backups>
+					if hasInitialPlan {
+						{ formatPlanLimit(initialPlan.MaxBackups) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>Bandwidth</dt><dd data-np-summary-bandwidth>
+					if hasInitialPlan {
+						{ formatPlanLimitMB(initialPlan.BandwidthMB) }
+					} else {
+						—
+					}
+				</dd></div>
+				<div><dt>PHP runtime</dt><dd data-np-summary-php>{ onboardingInitialPHPLabel(initialPlan, hasInitialPlan, data.Capabilities) }</dd></div>
+			</dl>
+		</div>
+		<div class="np-onboarding-summary-section">
+			<h3>Included features</h3>
+			<div class="np-onboarding-caps" data-np-summary-caps>
+				<span class={ "np-pill " + pulsePillClass(map[bool]string{true: "ok", false: "susp"}[hasInitialPlan && initialPlan.AllowTLS]) }>SSL/TLS: { yesNoLabel(hasInitialPlan && initialPlan.AllowTLS) }</span>
+				<span class={ "np-pill " + pulsePillClass(map[bool]string{true: "ok", false: "susp"}[hasInitialPlan && initialPlan.AllowDNS]) }>DNS: { yesNoLabel(hasInitialPlan && initialPlan.AllowDNS) }</span>
+				<span class={ "np-pill " + pulsePillClass(map[bool]string{true: "ok", false: "susp"}[hasInitialPlan && initialPlan.AllowSSH]) }>SSH: { yesNoLabel(hasInitialPlan && initialPlan.AllowSSH) }</span>
+				<span class={ "np-pill " + pulsePillClass(map[bool]string{true: "ok", false: "susp"}[hasInitialPlan && initialPlan.AllowBackups]) }>Backups: { yesNoLabel(hasInitialPlan && initialPlan.AllowBackups) }</span>
+			</div>
+		</div>
+		<p class="np-onboarding-summary-note">System account: Auto-assigned isolated Linux user</p>
+	</aside>
+}

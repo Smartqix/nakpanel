@@ -26,11 +26,11 @@ test('late responses from aborted or superseded navigations are ignored', () => 
  assert.equal(nav.isCurrent(1, 2, controller.signal), false);
  controller.abort(); assert.equal(nav.isCurrent(1, 1, controller.signal), false);
 });
-test('fragment metadata and full-document requirements are parsed without a DOM', () => {
+test('fragment metadata is parsed without a DOM', () => {
  const html = '<template data-np-shell="meta" data-title="Mail &amp; DNS" data-body-class="np-domain" data-route="site-detail"></template><template data-np-shell="sidebar"><aside>Side</aside></template><template data-np-shell="topbar"><header>Top</header></template><template data-np-shell="support"></template><div data-np-fragment="main"><h1>Mail</h1><div>Nested</div></div>';
- assert.deepEqual(nav.parseFragment(html), {title:'Mail & DNS', bodyClass:'np-domain', route:'site-detail', fullDocument:false, keepShell:false});
- for(const dialog of ['', '<dialog id="site-dialog"></dialog>'])assert.deepEqual(nav.parseFragment(html+'<template data-np-shell="site-dialog">'+dialog+'</template>'),nav.parseFragment(html));
- assert.equal(nav.parseFragment('<template data-np-shell="meta" data-full-document="true" data-title="Editor"></template>').fullDocument, true);
+ assert.deepEqual(nav.parseFragment(html), {title:'Mail & DNS', bodyClass:'np-domain', route:'site-detail', build:'', keepShell:false});
+ for(const dialog of ['', '<dialog id="customer-dialog"></dialog>'])assert.deepEqual(nav.parseFragment(html+'<template data-np-shell="customer-dialog">'+dialog+'</template>'),nav.parseFragment(html));
+ assert.equal(nav.parseFragment(html.replace('data-title=','data-build="4f1c" data-title=')).build,'4f1c');
  assert.throws(() => nav.parseFragment('<html><title>Login</title></html>'), /fragment/i);
  assert.throws(() => nav.parseFragment('<template data-np-shell="meta"></template>'), /fragment/i);
 });
@@ -50,14 +50,14 @@ test('relative requests resolve against the current page after pushState', async
 });
 const vm = require('node:vm');
 const fs = require('node:fs');
-function appHarness(withLifecycle = true, bulkForm = null) {
- const lifecycle = withLifecycle ? nav.createLifecycle() : undefined;
+function appHarness() {
+ const lifecycle = nav.createLifecycle();
  const bindings = new Map(), intervals = new Map(), documentEvents={}, windowEvents={}, dialogs=new Map(), opened=[];let nextTimer=0;
  const form = {dataset:{}, hasAttribute:()=>false, querySelector:()=>null, closest:()=>form,
+  querySelectorAll:()=>[],
   addEventListener(type, listener) {if(!bindings.has(type))bindings.set(type,[]);bindings.get(type).push(listener);}};
  const progress = {};
  function scope() {return {querySelector:()=>null,querySelectorAll(selector) {
-  if(selector==='[data-np-bulk-form]' && bulkForm)return [bulkForm];
   if(selector==='[data-np-dirty-guard]')return [form];
   if(selector==='[data-np-wordpress-progress]')return [progress];
   return [];
@@ -66,7 +66,7 @@ function appHarness(withLifecycle = true, bulkForm = null) {
  const ui={lifecycle,createDialogController:()=>({prepare(){},unmount(){},prefill(dialog,trigger){opened.push(['prefill',dialog,trigger]);},open(dialog,trigger){opened.push(['open',dialog,trigger]);},top:()=>null}),fetch:async()=>{},setBusy(){}};
  const window={document,NakpanelUI:ui,fetch:async()=>{},addEventListener(type,listener){(windowEvents[type] ||= []).push(listener);},location:{href:current,search:''},
   setTimeout:()=>++nextTimer,clearTimeout(){},setInterval:fn=>{const id=++nextTimer;intervals.set(id,fn);return id;},clearInterval:id=>intervals.delete(id)};
- vm.runInNewContext(fs.readFileSync(require.resolve('./app.js'),'utf8'), {window,document,URL,URLSearchParams,AbortController,WeakMap,Set});
+ vm.runInNewContext(require('../script_source.cjs').source, {window,document,URL,URLSearchParams,AbortController,WeakMap,Set});
  return {lifecycle,bindings,form,progress,root:scope(),intervals,documentEvents,windowEvents,dialogs,opened};
 }
 test('app mounts are idempotent and retain dirty state on repeated mounts', () => {
@@ -79,17 +79,13 @@ test('app mounts are idempotent and retain dirty state on repeated mounts', () =
  app.lifecycle.unmount(app.root);assert.equal(app.intervals.size,0);
 });
 test('generic dialog submits leave Backup Manager forms to their dedicated handler',()=>{
- const h=appHarness(false);
+ const h=appHarness();
  const form={action:'https://panel.test/backups',matches:selector=>selector.includes('data-np-backup-create-form'),getAttribute:()=> 'true'};
  const target={closest:selector=>selector==='dialog form[method="post"]'?form:null};
  const event={target,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};
  h.documentEvents.submit.forEach(listener=>listener(event));
  assert.equal(event.defaultPrevented,false,'shared dialog handler claimed the dedicated backup form');
 });
-test('legacy documents without navigation still initialise once', () => {
- const app=appHarness(false);assert.equal(app.bindings.get('input').length,1);assert.equal(app.intervals.size,1);
-});
-
 test('preview and enhanced submissions retain unsaved state until a real save succeeds', async () => {
  const app=appHarness();
  app.bindings.get('input')[0]();
@@ -108,12 +104,12 @@ test('preview and enhanced submissions retain unsaved state until a real save su
 });
 
 test('dialog triggers prefill and open without instant navigation, preserving missing-dialog fallback and modified clicks',()=>{
- const h=appHarness(false), dialog={showModal(){},querySelector:()=>null,querySelectorAll:()=>[]};
- const trigger={dataset:{},disabled:false,getAttribute:()=> 'site-dialog',hasAttribute:()=>false,closest:selector=>selector==='[data-np-dialog-open]'?trigger:null,matches:()=>false};
+ const h=appHarness(), dialog={showModal(){},querySelector:()=>null,querySelectorAll:()=>[]};
+ const trigger={dataset:{},disabled:false,getAttribute:()=> 'customer-dialog',hasAttribute:()=>false,closest:selector=>selector==='[data-np-dialog-open]'?trigger:null,matches:()=>false};
  let prevented=false;
  const click=extra=>{h.documentEvents.click.forEach(listener=>listener({target:trigger,preventDefault(){prevented=true;},...extra}));};
  click({});assert.equal(prevented,false);assert.equal(h.opened.length,0);
- h.dialogs.set('site-dialog',dialog);
+ h.dialogs.set('customer-dialog',dialog);
  click({ctrlKey:true});assert.equal(prevented,false);assert.equal(h.opened.length,0);
  click({});assert.equal(prevented,true);assert.deepEqual(h.opened.map(entry=>entry[0]),['prefill','open']);
  assert.equal(h.opened[0][1],dialog);assert.equal(h.opened[0][2],trigger);
@@ -208,25 +204,6 @@ test('form bodies are encoded like a native submission', () => {
   assert.equal(nav.formEnctype(form('TEXT/PLAIN'), null), 'text/plain');
 });
 
-test('bulk selection does not disable a row action belonging to another form', () => {
- let selected=0;
- const ownButton={disabled:false},deleteButton={disabled:false,form:{}},selection={};
- const bulkForm={matches:()=>false,querySelector:()=>null,querySelectorAll(selector){
-  if(selector==='[data-np-bulk-check]')return [selection];
-  if(selector==='[data-np-bulk-check]:checked')return selected?[selection]:[];
-  if(selector==='button[type="submit"]')return [ownButton,deleteButton];
-  return [];
- }};
- ownButton.form=bulkForm;
- const harness=appHarness(true,bulkForm);
- assert.equal(ownButton.disabled,true);
- assert.equal(deleteButton.disabled,false,'unused plan deletion must work without bulk selection');
- selected=1;deleteButton.disabled=true;
- for(const listener of harness.documentEvents.change||[]) listener({target:{matches:s=>s==='[data-np-bulk-check]',closest:s=>s==='[data-np-bulk-form]'?bulkForm:null}});
- assert.equal(ownButton.disabled,false);
- assert.equal(deleteButton.disabled,true,'bulk selection must not enable an independently disabled row action');
-});
-
 test('siteScopeFromURL, shellScopeKey and parseFragmentMeta inspect scopes and targets without altering parseFragment', () => {
  assert.equal(nav.siteScopeFromURL('https://panel.test/sites/7?tab=dns'), '/sites/7');
  assert.equal(nav.siteScopeFromURL('https://panel.test/sites/7/php'), '/sites/7');
@@ -253,7 +230,7 @@ test('siteScopeFromURL, shellScopeKey and parseFragmentMeta inspect scopes and t
  assert.notEqual(nav.shellScopeKey(d.side, d.top, null), nav.shellScopeKey(e.side, e.top, null));
 
  const targetedHtml = '<template data-np-shell="meta" data-title="PHP" data-body-class="np-domain" data-route="site-detail" data-keep-shell="true" data-target="domain-body" data-scope="/sites/7"></template><div data-np-fragment="main"><h1>PHP</h1></div>';
- assert.deepEqual(nav.parseFragment(targetedHtml), {title:'PHP', bodyClass:'np-domain', route:'site-detail', fullDocument:false, keepShell:true});
+ assert.deepEqual(nav.parseFragment(targetedHtml), {title:'PHP', bodyClass:'np-domain', route:'site-detail', build:'', keepShell:true});
  const fullMeta = nav.parseFragmentMeta(targetedHtml);
  assert.equal(fullMeta.target, 'domain-body');
  assert.equal(fullMeta.scope, '/sites/7');

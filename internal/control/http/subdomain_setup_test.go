@@ -255,7 +255,7 @@ func TestPendingSiteSetupReturnsFragmentWithoutDocumentRefresh(t *testing.T) {
 	req.Header.Set("X-Nakpanel-Fragment", "main")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `data-np-fragment="main"`) || strings.Contains(rec.Body.String(), `data-full-document="true"`) || strings.Contains(rec.Body.String(), `http-equiv="refresh"`) {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `data-np-fragment="main"`) || strings.Contains(rec.Body.String(), `http-equiv="refresh"`) {
 		t.Fatalf("pending fragment: %d %s", rec.Code, rec.Body.String())
 	}
 }

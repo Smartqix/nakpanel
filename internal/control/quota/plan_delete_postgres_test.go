@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -14,8 +13,7 @@ type planDeleter interface {
 }
 
 func TestPlanDeletionProtectsSubscriptionsAndProviderOwnership(t *testing.T) {
-	files, _ := filepath.Glob("../../../migrations/*.sql")
-	db := planPHPPostgres(t, filepath.Base(files[len(files)-1]))
+	db := planPHPPostgres(t)
 	store, ok := any(NewSQLStore(db)).(planDeleter)
 	if !ok {
 		t.Fatal("store does not support deleting unused plans")
@@ -70,8 +68,7 @@ func TestPlanDeletionProtectsSubscriptionsAndProviderOwnership(t *testing.T) {
 }
 
 func TestPlanDeletionRejectsConcurrentSubscriptionAssignment(t *testing.T) {
-	files, _ := filepath.Glob("../../../migrations/*.sql")
-	db := planPHPPostgres(t, filepath.Base(files[len(files)-1]))
+	db := planPHPPostgres(t)
 	var id int64
 	if err := db.QueryRow(`INSERT INTO plans(name) VALUES('Concurrent assignment') RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -102,11 +99,7 @@ func TestPlanDeletionRejectsConcurrentSubscriptionAssignment(t *testing.T) {
 }
 
 func TestUnusedPlanDeletionCascadesOnlyItsOwnHistory(t *testing.T) {
-	files, err := filepath.Glob("../../../migrations/*.sql")
-	if err != nil || len(files) == 0 {
-		t.Fatal("migrations unavailable", err)
-	}
-	db := planPHPPostgres(t, filepath.Base(files[len(files)-1]))
+	db := planPHPPostgres(t)
 	var id int64
 	if err := db.QueryRow(`INSERT INTO plans(name) VALUES('Disposable plan') RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)

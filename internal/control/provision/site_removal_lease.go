@@ -37,7 +37,7 @@ func discardRemovalLeaseConnection(connection *sql.Conn) {
 
 func serverSnapshotSensitiveJob(kind string) bool {
 	switch kind {
-	case "server_backup", "converge_subscription", "reconcile_system", "migrate_subscription_account", "teardown_billing_account":
+	case "server_backup", "converge_subscription", "reconcile_system", "migrate_subscription_account", "teardown_billing_account", "delete_subscription":
 		return true
 	}
 	return removalJobClassification[kind] == "target"

@@ -19,9 +19,9 @@ templ domainAPI(item dashboard.Site, user auth.SessionUser, view WorkspaceView) 
 	{{ base := "/api/workspace/sites/" + formatJobID(item.ID) + "/" }}
 	<div class="np-site-api">
 		if view.SupportCustomerID > 0 {
-			<p class="np-callout">API requests use your own session permissions. Exit support view to inspect endpoints or manage webhooks.</p>
+			<p class="np-notice">API requests use your own session permissions. Exit support view to inspect endpoints or manage webhooks.</p>
 		} else if view.SiteAPI == nil {
-			<p class="np-gate" role="alert">The site API is unavailable. Check account access and refresh this page.</p>
+			<p class="np-notice" role="alert">The site API is unavailable. Check account access and refresh this page.</p>
 		} else {
 			<section class="np-panel">
 				<div class="np-panel-title"><h2>Site API</h2><span class="np-muted">Session access</span></div>
@@ -72,14 +72,14 @@ templ domainAPI(item dashboard.Site, user auth.SessionUser, view WorkspaceView) 
 					if user.Role!=auth.RoleAdmin {
 						<p>Ask the server administrator to approve a receiver for this site. Deliveries follow the client’s current permissions.</p>
 					} else if view.SiteWebhookError {
-						<p class="np-error" role="alert">Delivery settings are unavailable. Check the protected receiver file and panel service.</p>
+						<p class="np-notice np-notice-fail" role="alert">Delivery settings are unavailable. Check the protected receiver file and panel service.</p>
 					} else if hook:=view.SiteWebhook;hook!=nil {
 						<p>Send changes for <strong>{ item.Domain }</strong> to <strong>{ hook.Receiver }</strong> over HTTPS. Every snapshot includes the site identity and hosting state.</p>
 						if hook.Updated!=nil {
-							<p>Last attempt { formatTime(*hook.Updated) } UTC</p>
+							<p>Last attempt { formatTime(*hook.Updated) }</p>
 						}
 						if hook.Retry!=nil {
-							<p role="status">Failed attempts { formatJobID(int64(hook.Failures)) }. Next retry from { formatTime(*hook.Retry) } UTC.</p>
+							<p role="status">Failed attempts { formatJobID(int64(hook.Failures)) }. Next retry from { formatTime(*hook.Retry) }.</p>
 						}
 						<form class="np-form" method="post" action={ templ.SafeURL("/sites/" + formatJobID(item.ID) + "/api/webhook") }>
 							@csrfInput(view)

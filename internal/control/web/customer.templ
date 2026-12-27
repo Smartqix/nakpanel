@@ -1,0 +1,104 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ routedCustomerDetail(data dashboard.Data, user auth.SessionUser, actions DashboardActions, view WorkspaceView) {
+	if customer, ok := customerByID(data.Customers, view.DetailID); ok {
+		@subpageBar("/customers", "All customers", displayCustomer(customer))
+		@pageHead("Customer", displayCustomer(customer), customer.Email) {
+			<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open="customer-edit-dialog">Edit customer</button>
+		}
+		<div class="np-detail-grid">
+			<section class="np-panel"><div class="np-panel-title"><h2>Profile</h2>@statusPill(customer.Status)</div>
+				<dl class="np-facts"><div><dt>Company</dt><dd>{ customer.Company }</dd></div><div><dt>Provider</dt><dd>{ providerName(customer,data.Resellers) }</dd></div><div><dt>Login</dt><dd>{ customerLoginMode(customer) }</dd></div>
+					if customer.Notes != "" {
+						<div><dt>Notes</dt><dd>{ customer.Notes }</dd></div>
+					}
+				</dl>
+				<div class="np-panel-actions">
+					<form method="post" action="/customers/status">@csrfInput(view)<input type="hidden" name="customer_id" value={ formatJobID(customer.ID) }/>
+						if customer.Status == "active" {
+							<input type="hidden" name="status" value="suspended"/><button type="submit" class="np-btn np-btn-danger" data-np-confirm={ suspendCustomerWarning(displayCustomer(customer), len(sitesForCustomer(data.Sites, customer.ID))) }>Suspend</button>
+						} else {
+							<input type="hidden" name="status" value="active"/><button class="np-btn np-btn-primary" type="submit">Activate</button>
+						}
+					</form>
+					if user.Role == auth.RoleAdmin {
+						<form method="post" action={ templ.SafeURL("/support/customers/" + formatJobID(customer.ID) + "/enter") }>
+							@csrfInput(view)
+							<button type="submit" class="np-btn np-btn-secondary">Open support view</button>
+						</form>
+					}
+				</div>
+				if user.Role == auth.RoleAdmin {
+					<form class="np-form np-action-form" method="post" action="/customers/provider">
+						@csrfInput(view)
+						<input type="hidden" name="customer_id" value={ formatJobID(customer.ID) }/>
+						<label>Provider<select name="reseller_id">
+							<option value="">Administrator</option>
+							for _, reseller := range data.Resellers {
+								<option value={ formatJobID(reseller.ID) } selected?={ reseller.ID == customer.ResellerID }>{ reseller.DisplayName }</option>
+							}
+						</select></label>
+						<button class="np-btn np-btn-primary" type="submit">Move customer</button>
+					</form>
+				}
+			</section>
+			<section class="np-panel"><div class="np-panel-title"><h2>Subscriptions</h2>
+				if (user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller) && view.SupportCustomerID == 0 {
+					<a href={ templ.SafeURL("/subscriptions/new?customer_id=" + formatJobID(customer.ID)) } data-np-dialog-open="subscription-onboarding-dialog" data-np-dialog-prefill={ "{\"customer_id\":" + formatJobID(customer.ID) + "}" }>Add subscription</a>
+				}
+			</div>@subscriptionUsageRows(subscriptionsForCustomer(data.Subscriptions, customer.ID), true, view)</section>
+		</div>
+		<section class="np-panel">
+			<div class="np-panel-title"><h2>Websites</h2></div>
+			if owned := sitesForCustomer(data.Sites, customer.ID); len(owned) == 0 {
+				@emptyState("globe", "No websites yet", "Websites in this customer's subscriptions appear here.")
+			} else {
+				@websiteTable(owned, data.Sites, data.Subscriptions, dashboard.Data{}, actions, view, false)
+			}
+		</section>
+		<section class="np-panel"><div class="np-panel-title"><h2>Databases</h2></div>@databaseList(databasesForCustomer(data.Databases, customer.ID), data.Sites, DashboardActions{}, view)</section>
+		if customer.LoginUserID == 0 {
+			<section class="np-panel"><div class="np-panel-title"><h2>Panel login</h2></div><form class="np-form np-action-form" method="post" action="/customers/login">@csrfInput(view)<input type="hidden" name="customer_id" value={ formatJobID(customer.ID) }/><label>Email<input type="email" name="email" value={ customer.Email } required/></label><label>Temporary password<input type="password" name="password" autocomplete="new-password" required/></label><button class="np-btn np-btn-primary" type="submit">Enable login</button></form></section>
+		}
+		if view.SupportCustomerID == 0 {
+			@customerDeletePanel(customer, subscriptionsForCustomer(data.Subscriptions, customer.ID), view)
+			@customerEditDialog(customer, view)
+		}
+	} else {
+		<p class="np-empty">Customer not found.</p>
+	}
+}
+
+templ customerDialog(view WorkspaceView) {
+	<dialog class="np-dialog np-drawer" id="customer-dialog" data-np-dialog aria-labelledby="customer-dialog-title"><div class="np-dialog-head"><span class="np-kicker">Account management</span><h2 id="customer-dialog-title">Add customer</h2><p>Create a contact-only customer or enable panel access now.</p><a href="/subscriptions/new?customer_mode=new" data-np-full-nav>Create customer with hosting</a><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action="/customers"><div class="np-drawer-body">@csrfInput(view)<label>Email<input type="email" name="customer_email" required/></label><label>Name<input name="customer_name"/></label><label>Company<input name="company"/></label><label>Notes<input name="notes"/></label><label class="np-check"><input type="checkbox" name="enable_login" value="true"/>Enable panel login</label><label>Password<input type="password" name="password" autocomplete="new-password"/></label></div><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create customer</button></div></form></dialog>
+}
+
+templ subscriptionUsageRows(items []types.SubscriptionSummary, details bool, view WorkspaceView) {
+	if len(items) == 0 {
+		@emptyState("card", "No active subscriptions", "A subscription assigns a service plan to a customer and holds their websites, databases and mailboxes.") {
+			if view.SupportCustomerID == 0 {
+				if view.Route == "customer-detail" && view.DetailID > 0 {
+					<a class="np-btn np-btn-primary" href={ templ.SafeURL("/subscriptions/new?customer_id=" + formatJobID(view.DetailID)) } data-np-dialog-open="subscription-onboarding-dialog" data-np-dialog-prefill={ "{\"customer_id\":" + formatJobID(view.DetailID) + "}" }>Add subscription</a>
+				} else {
+					<a class="np-btn np-btn-primary" href="/subscriptions/new" data-np-dialog-open="subscription-onboarding-dialog">Add subscription</a>
+				}
+			}
+		}
+	} else {
+		<div class="np-usage-list">
+			for _, item := range items {
+				<a href={ templ.SafeURL(subscriptionPath(view, item.ID)) }>
+					<span><strong>{ item.SubscriptionName }</strong><small>{ item.PlanName }</small></span>
+					<span>{ formatQuotaCompactCount(item.DomainsUsed, item.MaxSites, true) } domains</span>
+					@tableMeter(item.DomainsUsed, item.MaxSites, true)
+				</a>
+			}
+		</div>
+	}
+}

@@ -190,7 +190,7 @@ func validateWorker(input WorkerInput, policy types.HostingPolicy, otherProcesse
 		argumentBytes += len(argument)
 	}
 	if argumentBytes > 32<<10 {
-		return input, errors.New("worker arguments exceed 32 KiB")
+		return input, errors.New("worker arguments exceed 32 KB")
 	}
 	if input.DesiredState == "running" && policy.Resources.MaxPHPWorkers >= 0 && otherProcesses+input.Processes > policy.Resources.MaxPHPWorkers {
 		return input, fmt.Errorf("%w: PHP worker processes %d / %d", controlquota.ErrExceeded, otherProcesses+input.Processes, policy.Resources.MaxPHPWorkers)

@@ -47,6 +47,8 @@ type Page struct {
 type OperationDetail struct {
 	Operation Operation `json:"operation"`
 	Attempts  []Attempt `json:"attempts"`
+	// Technical is the raw error of the last attempt, for administrators only.
+	Technical string `json:"technical,omitempty"`
 }
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -344,14 +346,14 @@ func (s *Store) Operation(ctx context.Context, actor auth.SessionUser, id int64)
 	}
 	o.Target = target
 	d.Operation = o
-	rows, err := s.db.QueryContext(ctx, `SELECT id,operation_id,number,state,error_code,started_at,finished_at FROM operation_attempts WHERE operation_id=$1 ORDER BY number DESC`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,operation_id,number,COALESCE(river_job_id,0),state,error_code,started_at,finished_at FROM operation_attempts WHERE operation_id=$1 ORDER BY number DESC`, id)
 	if err != nil {
 		return d, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var a Attempt
-		if err = rows.Scan(&a.ID, &a.OperationID, &a.Number, &a.State, &a.ErrorCode, &a.StartedAt, &a.FinishedAt); err != nil {
+		if err = rows.Scan(&a.ID, &a.OperationID, &a.Number, &a.RiverJobID, &a.State, &a.ErrorCode, &a.StartedAt, &a.FinishedAt); err != nil {
 			return d, err
 		}
 		d.Attempts = append(d.Attempts, a)

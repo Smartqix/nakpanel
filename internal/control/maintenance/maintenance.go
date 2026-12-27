@@ -323,7 +323,7 @@ func (w *PruneSiteWorker) Work(ctx context.Context, j *river.Job[PruneSiteArgs])
 func (s *Service) enqueuePrunes(ctx context.Context, siteID int64) error {
 	// Repair interrupted manual removals separately from scheduled rotation.
 	_, err := s.db.ExecContext(ctx, `UPDATE backups backup SET status='delete_failed',last_error='Removal did not complete. The recovery point is preserved; review it before retrying.',updated_at=now()
- WHERE backup.status='deleting' AND ($1::bigint=0 OR backup.site_id=$1)
+ WHERE backup.status='deleting' AND ($1::bigint=0 OR backup.site_id=$1) AND NOT nakpanel_subscription_ending(backup.subscription_id)
  AND NOT EXISTS(SELECT 1 FROM river_job job JOIN audit_events approval ON approval.id::text=job.args->>'approval_id'
  WHERE job.kind='maintenance_delete_backup' AND job.args->>'backup_id'=backup.id::text
  AND job.state IN('available','pending','running','retryable','scheduled')
@@ -596,7 +596,7 @@ site.desired_https_redirect AND site.tls_status='active',CASE WHEN site.tls_stat
 e.site_disk_quota_mb,e.php_fpm_max_children,e.php_memory_mb
 FROM sites site JOIN subscriptions sub ON sub.id=site.subscription_id JOIN customers c ON c.id=site.customer_id
 JOIN subscription_entitlements e ON e.subscription_id=sub.id LEFT JOIN dns_zones z ON z.site_id=site.id
-WHERE site.status<>'failed' ORDER BY site.domain`)
+WHERE site.status<>'failed' AND NOT nakpanel_subscription_ending(sub.id) ORDER BY site.domain`)
 	if err != nil {
 		return err
 	}

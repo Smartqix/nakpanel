@@ -54,7 +54,7 @@ func (s *Server) handleMailboxRules(w http.ResponseWriter, r *http.Request) {
 			JunkFrom: strings.ToLower(strings.TrimSpace(r.PostForm.Get("junk_from"))),
 		}
 		if settings.Empty() {
-			writeQuotaError(w, r, "Enter a rule or use Clear rules", mailrules.ErrInvalid)
+			formError(w, r, "Enter a rule or use Clear rules", mailrules.ErrInvalid)
 			return
 		}
 		if settings.Forward != "" && r.PostForm.Get("confirm_forward") != "yes" {
@@ -81,7 +81,7 @@ func (s *Server) handleMailboxRules(w http.ResponseWriter, r *http.Request) {
 		default:
 			err = mailrules.ErrService
 		}
-		writeQuotaError(w, r, "Could not change mail rules", err)
+		formError(w, r, "Could not change mail rules", err)
 		return
 	}
 	s.reauthLimiter.reset(key)

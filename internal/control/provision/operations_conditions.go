@@ -88,7 +88,7 @@ func (m *OperationsManager) detectSiteConditions(ctx context.Context, id int64) 
 	}
 	due, scheduleErr := backupDeadline(in.Policy.Backups.Schedule, anchor)
 	bad := required && (scheduleErr != nil || now.After(due))
-	severity, title, summary := "critical", "Backup protection is overdue", "No independently verified backup completed by the scheduled deadline and grace period."
+	severity, title, summary := "critical", "Backup protection is overdue", "No usable backup was finished on time. Check the backup schedule and the free space, then back up now."
 	var latestUnknown bool
 	if in.Archive.ID > 0 {
 		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backup_readiness_checks WHERE backup_id=$1 AND data_scope_hash=$2 AND last_check_status='unknown')`, in.Archive.ID, in.DataScopeHash).Scan(&latestUnknown); err != nil {
@@ -98,8 +98,8 @@ func (m *OperationsManager) detectSiteConditions(ctx context.Context, id int64) 
 	if required && latestUnknown && !bad {
 		bad = true
 		severity = "warning"
-		title = "Backup verification needs attention"
-		summary = "The latest archive could not be independently verified. Existing archives were preserved."
+		title = "The newest backup could not be checked"
+		summary = "It may still be usable, but Nakpanel could not read it back. Earlier backups are kept. Check again in a few minutes. If it stays like this, the administrator of this server should check the Nakpanel agent."
 	}
 	if scheduleErr != nil && required {
 		title = "Backup schedule needs attention"

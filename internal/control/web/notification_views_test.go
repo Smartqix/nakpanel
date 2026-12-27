@@ -17,9 +17,9 @@ func TestNotificationTimeLabels(t *testing.T) {
 		at   time.Time
 		want string
 	}{
-		{time.Time{}, "Unknown time"}, {now.Add(time.Hour), "Just now"}, {now.Add(-30 * time.Second), "Just now"},
-		{now.Add(-time.Minute), "1 min ago"}, {now.Add(-59 * time.Minute), "59 min ago"}, {now.Add(-time.Hour), "1 hr ago"},
-		{now.Add(-23 * time.Hour), "23 hr ago"}, {now.Add(-24 * time.Hour), "27 Oct 2026"},
+		{time.Time{}, "Unknown time"}, {now.Add(time.Hour), "just now"}, {now.Add(-30 * time.Second), "just now"},
+		{now.Add(-time.Minute), "1 minute ago"}, {now.Add(-59 * time.Minute), "59 minutes ago"}, {now.Add(-time.Hour), "1 hour ago"},
+		{now.Add(-23 * time.Hour), "23 hours ago"}, {now.Add(-24 * time.Hour), "yesterday"},
 	} {
 		if got := notificationTimeLabel(tc.at, now); got != tc.want {
 			t.Fatalf("%s: %q want %q", tc.at, got, tc.want)
@@ -53,7 +53,7 @@ func TestNotificationPreviewAndViews(t *testing.T) {
 				}
 			}
 			if count > 0 {
-				for _, v := range []string{"&lt;script&gt;bad&lt;/script&gt;", strings.Repeat("safe ", 400), strings.Repeat("a", 253), `datetime="2026-10-28T14:35:00Z"`, "5 min ago", "Actions for", `hidden`} {
+				for _, v := range []string{"&lt;script&gt;bad&lt;/script&gt;", strings.Repeat("safe ", 400), strings.Repeat("a", 253), `datetime="2026-10-28T14:35:00Z"`, "5 minutes ago", "Actions for", `hidden`} {
 					if !strings.Contains(html, v) {
 						t.Fatal("missing safe row content", v)
 					}

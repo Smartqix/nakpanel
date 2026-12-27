@@ -55,7 +55,7 @@ func guardSiteIntentTx(ctx context.Context, tx *sql.Tx, subscriptionID int64, do
 	err = tx.QueryRowContext(ctx, `SELECT subscription_id FROM sites WHERE domain=$1 FOR UPDATE`, domain).Scan(&existingSubscription)
 	if err == nil {
 		if existingSubscription != subscriptionID {
-			return ErrForbidden
+			return ErrDomainTaken
 		}
 		return nil
 	}
@@ -79,7 +79,7 @@ ORDER BY length(domain) DESC,id LIMIT 1`, domain).Scan(&parentID, &ancestorID, &
 		return enforceCountLimitTx(ctx, tx, "domains", subscriptionID, limits.MaxSites, limits.OverusePolicy)
 	}
 	if parentSubscriptionID != subscriptionID {
-		return ErrForbidden
+		return ErrDomainTaken
 	}
 	if parentSiteID == 0 {
 		return ErrSubdomainRequired
@@ -105,7 +105,7 @@ func guardDatabaseIntentTx(ctx context.Context, tx *sql.Tx, subscriptionID int64
 	err = tx.QueryRowContext(ctx, `SELECT subscription_id FROM databases WHERE db_name=$1 FOR UPDATE`, name).Scan(&existingSubscription)
 	if err == nil {
 		if existingSubscription != subscriptionID {
-			return ErrForbidden
+			return ErrDatabaseExists
 		}
 		return nil
 	}

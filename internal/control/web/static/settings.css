@@ -7,13 +7,13 @@
     gap: 12px;
     padding: 16px;
   }
+  .np-hosting-toolbar .np-row-actions { flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
   .np-hosting-toolbar label { min-width: 0; width: min(100%, 320px); }
   .np-hosting-controls [hidden], .np-hosting-toolbar [hidden], .np-plan-requirements[hidden] { display: none; }
   .np-hosting-controls td { vertical-align: top; }
   .np-hosting-identity { display: grid; justify-items: start; gap: 6px; overflow-wrap: anywhere; }
   .np-hosting-controls td a { color: var(--np-primary-ink); font-weight: 600; }
   .np-hosting-controls td a:hover { text-decoration: underline; }
-  .np-plan-editor [id^="plan-"] { scroll-margin-top: 84px; }
   .np-plan-editor .np-field-group { min-width: 0; }
   .np-plan-editor .np-field-group legend { color: var(--np-ink); font-weight: 600; font-size: var(--np-text-body); }
   .np-plan-editor .np-field-group .np-form-help { margin: 10px 0 0; }
@@ -26,10 +26,8 @@
     border-radius: var(--np-radius-md);
   }
   .np-plan-requirements ul { margin: 4px 0 0; padding-inline-start: 18px; list-style: disc; }
-  .np-plan-editor-tabs a { border-bottom-width: 3px; }
   @media (max-width: 760px) {
-    .np-plan-editor [id^="plan-"] { scroll-margin-top: 132px; }
-    .np-plan-editor-tabs a, .np-plan-type-tabs a, .np-hosting-controls td a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+    .np-hosting-controls td a { display: inline-flex; align-items: center; min-width: 44px; }
   }
   .np-hosting-grants { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
   .np-hosting-grant {
@@ -52,16 +50,10 @@
   .np-settings-page :is(section, article, div, label, fieldset, form) { min-width: 0; }
   .np-settings-page :is(input, select, textarea) { max-width: 100%; }
   .np-settings-page :is(h1,h2,h3,p,dd,td,code,summary) { overflow-wrap: anywhere; }
-  .np-settings-page :where([id]) { scroll-margin-top: 76px; }
-  .np-settings-page .np-settings-focus-head { gap: 12px; margin: 0 0 20px; }
-  .np-settings-focus .np-settings-focus-head h1 { margin-top: 0; }
-  .np-settings-page .np-settings-focus-head .np-secondary-link { gap: 8px; }
-  .np-settings-page .np-settings-focus-head p { max-width: 78ch; }
   .np-settings-page .np-subpage-bar { margin-bottom: 18px; }
   .np-settings-page :is(button,summary,a,input,select):focus-visible { outline: 2px solid var(--np-primary-ink); outline-offset: 2px; }
-  .np-settings-page .np-tool-heading { margin-bottom: 0; gap: 8px; }
   .np-tool-health, .np-tool-health a { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .np-tool-health a { min-height: 36px; font-size: var(--np-text-secondary); color: var(--np-ink-soft); text-decoration: none; font-weight: 500; }
+  .np-tool-health a { min-height: var(--np-control-h); font-size: var(--np-text-secondary); color: var(--np-ink-soft); text-decoration: none; font-weight: 500; }
   .np-tool-health a + a { margin-left: 6px; }
   .np-tool-health a:hover { color: var(--np-primary-ink); text-decoration: underline; }
   .np-tool-filter { display: flex; align-items: center; gap: 12px; }
@@ -85,7 +77,7 @@
   .np-tool-group small, .np-component-row p, .np-capacity-layout p { font-size: var(--np-text-secondary); color: var(--np-muted); line-height: 1.45; }
   .np-tool-group > a > svg { flex-shrink: 0; color: var(--np-faint); width: 15px; }
   .np-component-row { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) 140px 164px; gap: 4px 14px; border-bottom: 1px solid var(--np-border-soft); padding: 14px 18px; }
-  .np-component-row { scroll-margin-top: 104px; overflow-wrap: anywhere; }
+  .np-component-row { overflow-wrap: anywhere; }
   .np-component-row:target { background: var(--np-primary-soft); }
   .np-component-row:last-child { border: 0; }
   .np-component-row .np-pill { width: fit-content; justify-self: start; }
@@ -120,11 +112,9 @@
     .np-settings-page .np-dialog { margin-bottom: 0; }
     .np-settings-page .np-dialog-head { padding-right: 66px; min-height: 64px; }
     .np-settings-page { --np-control-h: 44px; gap: 12px; }
-    .np-settings-page :where([id]) { scroll-margin-top: 128px; }
-    .np-settings-page :is(button,summary,select,.np-back-link,input:not([type="radio"],[type="checkbox"],[type="hidden"])) { min-width: 44px; min-height: 44px; }
+    .np-settings-page :is(button,summary,select,.np-back-link,input:not([type="radio"],[type="checkbox"],[type="hidden"])) { min-width: 44px; }
     .np-settings-page :is(.np-subpage-bar, .np-subpage-bar-nav) { flex-wrap: wrap; }
     .np-settings-page .np-subpage-bar { margin-bottom: 12px; }
-    .np-settings-page .np-settings-focus-head { margin-bottom: 14px; gap: 10px; }
     .np-tool-health a, .np-component-row a, .np-capacity-form fieldset label { min-height: 44px; }
     .np-tool-filter { gap: 8px; }
     .np-tool-filter > span { font-size: var(--np-text-label); }
@@ -133,7 +123,7 @@
     .np-tool-group > a { padding: 12px 14px; margin: 0 -14px; }
     .np-component-row { grid-template-columns: minmax(0,1fr) auto; padding: 14px; }
     .np-component-row a { grid-column: 1/-1; justify-self: start; }
-    .np-component-row summary { min-height: 44px; padding: 12px 0; }
+    .np-component-row summary { padding: 12px 0; }
     .np-capacity-layout > * { padding: 16px; }
     .np-capacity-form footer button { width: 100%; }
   }

@@ -443,7 +443,7 @@ func (w *ConvergePendingSubscriptionsWorker) Work(ctx context.Context, _ *river.
 		return errors.New("pending subscription convergence is not configured")
 	}
 	rows, err := w.db.QueryContext(ctx, `SELECT subscription_id,desired_revision FROM subscription_system_accounts
-WHERE convergence_status='pending' AND migration_status IN('pending','complete') ORDER BY id LIMIT 100`)
+WHERE convergence_status='pending' AND migration_status IN('pending','complete') AND NOT nakpanel_subscription_ending(subscription_id) ORDER BY id LIMIT 100`)
 	if err != nil {
 		return err
 	}

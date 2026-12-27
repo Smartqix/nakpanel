@@ -21,7 +21,7 @@ import (
 	"github.com/riverqueue/river/rivermigrate"
 )
 
-func planPHPPostgres(t *testing.T, terminal string) *sql.DB {
+func planPHPPostgres(t *testing.T) *sql.DB {
 	t.Helper()
 	dsn := os.Getenv("NAKPANEL_PLAN_PHP_TEST_DSN")
 	if dsn == "" {
@@ -62,11 +62,7 @@ func planPHPPostgres(t *testing.T, terminal string) *sql.DB {
 	if err != nil || len(files) == 0 {
 		t.Fatal("migration files missing", err)
 	}
-	last := ""
 	for _, file := range files {
-		if filepath.Base(file) > terminal {
-			continue
-		}
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -74,10 +70,6 @@ func planPHPPostgres(t *testing.T, terminal string) *sql.DB {
 		if _, err = db.Exec(strings.SplitN(string(raw), "-- +goose Down", 2)[0]); err != nil {
 			t.Fatalf("migration %s: %v", filepath.Base(file), err)
 		}
-		last = filepath.Base(file)
-	}
-	if last != terminal {
-		t.Fatalf("terminal migration %s != %s", last, terminal)
 	}
 	connections := make([]*sql.Conn, 0, 2)
 	for range 2 {
@@ -94,7 +86,6 @@ func planPHPPostgres(t *testing.T, terminal string) *sql.DB {
 	for _, conn := range connections {
 		conn.Close()
 	}
-	t.Logf("real PostgreSQL terminal migration %s; independent pooled schema checks PASS", terminal)
 	return db
 }
 
@@ -119,7 +110,7 @@ func planPHPAddon(t *testing.T, db *sql.DB) types.AddonPlan {
 }
 
 func TestPlanPHPStatusComposedRevisionPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	planPHPAddon(t, db)
 	view, err := NewSQLStore(db).PlanSynchronization(context.Background(), cmd.PlanID)
@@ -129,7 +120,7 @@ func TestPlanPHPStatusComposedRevisionPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPStaleWorkersAndFullMutationPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	addon := planPHPAddon(t, db)
 	if _, err := db.Exec(`UPDATE subscription_entitlements SET disk_mb=3456,service_presets=service_presets||'{"future":{"keep":null}}' WHERE subscription_id=1`); err != nil {
@@ -205,55 +196,51 @@ FROM plans p LEFT JOIN plan_service_presets ps ON ps.plan_id=p.id JOIN subscript
 }
 
 func TestPlanPHPVersionsPreservesRawPostgreSQL(t *testing.T) {
-	for _, terminal := range []string{"20261015000055_dns_template_deletions.sql", "20261018000056_dns_managed_defaults.sql"} {
-		t.Run(terminal, func(t *testing.T) {
-			db := planPHPPostgres(t, terminal)
-			cmd := planPHPCommand(t, db)
-			for _, query := range []string{`UPDATE plans SET hosting_policy=hosting_policy || '{"future":{"keep":[null,"opaque"]}}'::jsonb WHERE id=$1`,
-				`UPDATE plan_service_presets SET mail='{"webmail_enabled":true,"future_mail":null}',hosting=hosting||'{"future_web":{"keep":true}}',php=php||'{"future_php":[1,null]}' WHERE plan_id=$1`,
-				`UPDATE subscription_entitlements SET disk_mb=3456,service_presets=service_presets||'{"future_snapshot":{"keep":null}}',hosting_policy=hosting_policy||'{"future_policy":[null,"kept"]}' WHERE subscription_id=1 AND $1>0`} {
-				if _, err := db.Exec(query, cmd.PlanID); err != nil {
-					t.Fatal(err)
-				}
-			}
-			before := planPHPNonPHPState(t, db, cmd.PlanID)
-			store := NewSQLStore(db)
-			preview, err := store.PreviewPlanPHPVersions(context.Background(), cmd)
-			if err != nil || !preview.Preview.Allowed || preview.NoChange {
-				t.Fatalf("preview: %+v %v", preview, err)
-			}
-			for _, change := range preview.Preview.Changes {
-				if change.Path != "php.allowed_versions" && change.Path != "php.default_version" {
-					t.Fatalf("PHP-only preview advertises non-PHP change: %s", change.Path)
-				}
-			}
-			if after := planPHPNonPHPState(t, db, cmd.PlanID); before != after {
-				t.Fatal("preview changed persistent state")
-			}
-			result, err := store.UpdatePlanPHPVersions(context.Background(), cmd)
-			if err != nil || !result.Changed || result.Revision != cmd.Input.ExpectedRevision+1 {
-				t.Fatalf("update: %+v %v", result, err)
-			}
-			if after := planPHPNonPHPState(t, db, cmd.PlanID); before != after {
-				t.Fatalf("non-PHP data changed\nbefore %s\nafter %s", before, after)
-			}
-			var php, marker string
-			var hashOK bool
-			if err := db.QueryRow(`SELECT e.php_allowlist||':'||e.default_php_version,r.definition#>>'{_operation,kind}',r.definition_hash=encode(sha256(convert_to(r.definition::text,'UTF8')),'hex') FROM subscription_entitlements e JOIN plan_revisions r ON r.plan_id=$1 AND r.revision=$2 WHERE e.subscription_id=1`, cmd.PlanID, result.Revision).Scan(&php, &marker, &hashOK); err != nil || php != "8.3,8.5:8.5" || marker != "php_versions_only" || !hashOK {
-				t.Fatalf("PHP/history: %q %q %t %v", php, marker, hashOK, err)
-			}
-			if err = store.SyncSubscription(context.Background(), 1); err != nil {
-				t.Fatal(err)
-			}
-			if after := planPHPNonPHPState(t, db, cmd.PlanID); before != after {
-				t.Fatal("same-revision sync erased preservation")
-			}
-		})
+	db := planPHPPostgres(t)
+	cmd := planPHPCommand(t, db)
+	for _, query := range []string{`UPDATE plans SET hosting_policy=hosting_policy || '{"future":{"keep":[null,"opaque"]}}'::jsonb WHERE id=$1`,
+		`UPDATE plan_service_presets SET mail='{"webmail_enabled":true,"future_mail":null}',hosting=hosting||'{"future_web":{"keep":true}}',php=php||'{"future_php":[1,null]}' WHERE plan_id=$1`,
+		`UPDATE subscription_entitlements SET disk_mb=3456,service_presets=service_presets||'{"future_snapshot":{"keep":null}}',hosting_policy=hosting_policy||'{"future_policy":[null,"kept"]}' WHERE subscription_id=1 AND $1>0`} {
+		if _, err := db.Exec(query, cmd.PlanID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := planPHPNonPHPState(t, db, cmd.PlanID)
+	store := NewSQLStore(db)
+	preview, err := store.PreviewPlanPHPVersions(context.Background(), cmd)
+	if err != nil || !preview.Preview.Allowed || preview.NoChange {
+		t.Fatalf("preview: %+v %v", preview, err)
+	}
+	for _, change := range preview.Preview.Changes {
+		if change.Path != "php.allowed_versions" && change.Path != "php.default_version" {
+			t.Fatalf("PHP-only preview advertises non-PHP change: %s", change.Path)
+		}
+	}
+	if after := planPHPNonPHPState(t, db, cmd.PlanID); before != after {
+		t.Fatal("preview changed persistent state")
+	}
+	result, err := store.UpdatePlanPHPVersions(context.Background(), cmd)
+	if err != nil || !result.Changed || result.Revision != cmd.Input.ExpectedRevision+1 {
+		t.Fatalf("update: %+v %v", result, err)
+	}
+	if after := planPHPNonPHPState(t, db, cmd.PlanID); before != after {
+		t.Fatalf("non-PHP data changed\nbefore %s\nafter %s", before, after)
+	}
+	var php, marker string
+	var hashOK bool
+	if err := db.QueryRow(`SELECT e.php_allowlist||':'||e.default_php_version,r.definition#>>'{_operation,kind}',r.definition_hash=encode(sha256(convert_to(r.definition::text,'UTF8')),'hex') FROM subscription_entitlements e JOIN plan_revisions r ON r.plan_id=$1 AND r.revision=$2 WHERE e.subscription_id=1`, cmd.PlanID, result.Revision).Scan(&php, &marker, &hashOK); err != nil || php != "8.3,8.5:8.5" || marker != "php_versions_only" || !hashOK {
+		t.Fatalf("PHP/history: %q %q %t %v", php, marker, hashOK, err)
+	}
+	if err = store.SyncSubscription(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if after := planPHPNonPHPState(t, db, cmd.PlanID); before != after {
+		t.Fatal("same-revision sync erased preservation")
 	}
 }
 
 func TestPlanPHPVersionsStaleNoopAndReadinessPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	if _, err := db.Exec("UPDATE plans SET revision=revision+1 WHERE id=$1", cmd.PlanID); err != nil {
 		t.Fatal(err)
@@ -319,7 +306,7 @@ func planPHPAllState(t *testing.T, db *sql.DB) string {
 func TestPlanPHPQueuedSyncAndFailureRollbackPostgreSQL(t *testing.T) {
 	for _, failQueue := range []bool{false, true} {
 		t.Run(map[bool]string{false: "queued snapshot", true: "queue refusal"}[failQueue], func(t *testing.T) {
-			db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+			db := planPHPPostgres(t)
 			cmd := planPHPCommand(t, db)
 			if _, err := db.Exec(`UPDATE subscription_entitlements SET disk_mb=3456,service_presets=service_presets||'{"future":{"keep":null}}' WHERE subscription_id=1`); err != nil {
 				t.Fatal(err)
@@ -368,7 +355,7 @@ func TestPlanPHPQueuedSyncAndFailureRollbackPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPEffectiveOverrideConflictIsReadOnlyPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	cmd.Input.PHPVersions = []string{"8.5"}
 	cmd.Input.DefaultPHPVersion = "8.5"
@@ -401,7 +388,7 @@ func TestPlanPHPVersionsRawShapesPostgreSQL(t *testing.T) {
 		{"contradictory hosting mirror", `UPDATE plan_service_presets SET hosting=hosting||'{"allowed_php_versions":["9.9"],"default_php_version":"9.9"}' WHERE plan_id=$1`, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+			db := planPHPPostgres(t)
 			cmd := planPHPCommand(t, db)
 			if _, err := db.Exec(tt.query, cmd.PlanID); err != nil {
 				t.Fatal(err)
@@ -429,7 +416,7 @@ func TestPlanPHPVersionsRawShapesPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPVersionsAtomicAuditRollbackPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	if _, err := db.Exec(`CREATE FUNCTION refuse_php_audit() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN IF NEW.action='plan.saved' THEN RAISE EXCEPTION 'injected audit refusal';END IF;RETURN NEW;END$$;CREATE TRIGGER refuse_php_audit BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION refuse_php_audit()`); err != nil {
 		t.Fatal(err)
@@ -444,7 +431,7 @@ func TestPlanPHPVersionsAtomicAuditRollbackPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPVersionsPendingAndExcludedPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	for _, query := range []string{`UPDATE subscription_system_accounts SET convergence_status='pending' WHERE subscription_id=1`, `UPDATE subscriptions SET sync_status='pending' WHERE id=1`, `UPDATE subscription_entitlements SET source_revision=source_revision+1 WHERE subscription_id=1`} {
 		tx, err := db.Begin()
@@ -485,7 +472,7 @@ func TestPlanPHPVersionsPendingAndExcludedPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPContiguousHistoryAndFullSavePostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	store := NewSQLStore(db)
 	if _, err := db.Exec(`UPDATE subscription_entitlements SET disk_mb=3456,service_presets=service_presets||'{"future":{"keep":null}}' WHERE subscription_id=1`); err != nil {
@@ -536,7 +523,7 @@ func TestPlanPHPContiguousHistoryAndFullSavePostgreSQL(t *testing.T) {
 func TestPlanPHPMarkedHistoryCorruptionRefusesWritesPostgreSQL(t *testing.T) {
 	for _, mutation := range []string{`definition=jsonb_set(definition,'{_operation,kind}','"forged"')`, `definition_hash=repeat('0',64)`, `definition=jsonb_set(definition,'{_operation,from_revision}','999')`} {
 		t.Run(mutation, func(t *testing.T) {
-			db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+			db := planPHPPostgres(t)
 			cmd := planPHPCommand(t, db)
 			store := NewSQLStore(db)
 			result, err := store.UpdatePlanPHPVersions(context.Background(), cmd)
@@ -568,7 +555,7 @@ func TestPlanPHPMarkedHistoryCorruptionRefusesWritesPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPMissingParticipantSnapshotPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	if _, err := db.Exec(`DELETE FROM subscription_entitlements WHERE subscription_id=1`); err != nil {
 		t.Fatal(err)
@@ -592,7 +579,7 @@ func TestPlanPHPMissingParticipantSnapshotPostgreSQL(t *testing.T) {
 func TestPlanPHPMalformedParticipantMarkerPostgreSQL(t *testing.T) {
 	for _, replacement := range []string{`'null'::jsonb`, `jsonb_build_array(jsonb_build_object('subscription_id',1,'addons_sha256',repeat('z',64)))`} {
 		t.Run(replacement, func(t *testing.T) {
-			db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+			db := planPHPPostgres(t)
 			cmd := planPHPCommand(t, db)
 			store := NewSQLStore(db)
 			result, err := store.UpdatePlanPHPVersions(context.Background(), cmd)
@@ -625,7 +612,7 @@ func TestPlanPHPMalformedParticipantMarkerPostgreSQL(t *testing.T) {
 func TestPlanPHPUnchangedModeAndAddonFormsPostgreSQL(t *testing.T) {
 	for _, operation := range []string{"mode", "addons"} {
 		t.Run(operation, func(t *testing.T) {
-			db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+			db := planPHPPostgres(t)
 			cmd := planPHPCommand(t, db)
 			addon := planPHPAddon(t, db)
 			store := NewSQLStore(db)
@@ -653,7 +640,7 @@ func TestPlanPHPUnchangedModeAndAddonFormsPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPActualAddonMutationUsesFullSnapshotPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	addon := planPHPAddon(t, db)
 	if _, err := db.Exec(`UPDATE subscription_entitlements SET disk_mb=3456 WHERE subscription_id=1`); err != nil {
@@ -674,7 +661,7 @@ func TestPlanPHPActualAddonMutationUsesFullSnapshotPostgreSQL(t *testing.T) {
 }
 
 func TestPlanPHPActualPlanReassignmentAndSamePlanRetryPostgreSQL(t *testing.T) {
-	db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+	db := planPHPPostgres(t)
 	cmd := planPHPCommand(t, db)
 	ctx := context.Background()
 	store := NewSQLStore(db)
@@ -735,7 +722,7 @@ func TestPlanPHPActualPlanReassignmentAndSamePlanRetryPostgreSQL(t *testing.T) {
 func TestPlanPHPMixedHistoryChecksEveryMarkedRevisionPostgreSQL(t *testing.T) {
 	for _, corrupt := range []bool{false, true} {
 		t.Run(map[bool]string{false: "valid full fallback", true: "corrupt later marker"}[corrupt], func(t *testing.T) {
-			db := planPHPPostgres(t, "20261018000056_dns_managed_defaults.sql")
+			db := planPHPPostgres(t)
 			cmd := planPHPCommand(t, db)
 			ctx := context.Background()
 			store := NewSQLStore(db)

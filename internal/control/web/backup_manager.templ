@@ -6,6 +6,7 @@ import (
 )
 
 templ BackupRemovalContent(view WorkspaceView, model BackupRemovalView) {
+	{{ useScripts(ctx, "backups.js") }}
 	<header class="np-dialog-head"><div><span class="np-kicker">Backup Manager</span><h2 id="np-backup-removal-title">Remove selected backups?</h2><p>Only the selected recovery points will be permanently removed.</p></div><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close confirmation">@icon("x")</button></header>
 	<form method="post" action={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(model.Preview.SubscriptionID)+"/backups/remove")) } data-np-backup-remove-form>
 		@csrfInput(view)
@@ -14,28 +15,29 @@ templ BackupRemovalContent(view WorkspaceView, model BackupRemovalView) {
 			<p><strong>{ backupCountLabel(len(model.Preview.Items)) } · { formatBytes(model.Preview.SizeBytes) }</strong></p>
 			<ul class="np-backup-impact">
 				for _,item:=range model.Preview.Items {
-					<li><input type="hidden" name="backup_id" value={ formatJobID(item.ID) }/><div><strong>{ item.Domain }</strong><span>{ formatStampLabel(item.CreatedAt) } · { formatBytes(item.SizeBytes) }</span>
+					<li><input type="hidden" name="backup_id" value={ formatJobID(item.ID) }/><div><strong>{ item.Domain }</strong><span>{ formatTime(item.CreatedAt) } · { formatBytes(item.SizeBytes) }</span>
 						if item.Retained {
 							<small>Retained after website removal</small>
 						}
 					</div></li>
 				}
 			</ul>
-			<p class="np-gate is-blocked">This cannot be undone. Live websites, databases and other backups are not changed.</p>
+			<p class="np-notice np-notice-fail">This cannot be undone. Live websites, databases and other backups are not changed.</p>
 			<label class="np-backup-ack"><input type="checkbox" name="acknowledge_permanent" value="true" required/><span>I understand that these selected backups will be permanently deleted.</span></label>
-			<p class="np-error" role="alert" data-np-backup-error hidden></p>
+			<p class="np-notice np-notice-fail" role="alert" data-np-backup-error hidden></p>
 		</div>
-		<footer class="np-dialog-foot"><a class="np-secondary-button" href={ subscriptionTabPath(view,model.Preview.SubscriptionID,"backups") } data-np-backup-cancel autofocus>Cancel</a><button type="submit" class="np-danger-button">@icon("trash")<span>Remove { backupCountLabel(len(model.Preview.Items)) }</span></button></footer>
+		<footer class="np-dialog-foot"><a class="np-btn np-btn-secondary" href={ subscriptionTabPath(view,model.Preview.SubscriptionID,"backups") } data-np-backup-cancel autofocus>Cancel</a><button type="submit" class="np-btn np-btn-danger">@icon("trash")<span>Remove { backupCountLabel(len(model.Preview.Items)) }</span></button></footer>
 	</form>
 }
 
 templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
+	{{ useScripts(ctx, "backups.js") }}
 	{{ backups:=subscriptionBackupsForID(data.Phase6.Backups,subscription.ID) }}
 	{{ sites:=sitesForSubscription(data.Sites,subscription.ID) }}
 	<section class="np-panel np-backup-manager" data-np-backup-manager data-np-backup-subscription={ formatJobID(subscription.ID) }>
-		<div class="np-panel-title"><div><h2>Backup Manager</h2><span class="np-muted">{ backupCountLabel(subscription.BackupsUsed) } · { formatBytes(subscription.BackupBytesUsed) } stored</span></div><button class="np-primary-link" type="button" data-np-dialog-open="np-backup-create-dialog">@icon("plus")<span>Back Up Now</span></button></div>
+		<div class="np-panel-title"><div><h2>Backup Manager</h2><span class="np-muted">{ backupCountLabel(subscription.BackupsUsed) } · { formatBytes(subscription.BackupBytesUsed) } stored</span></div><button class="np-btn np-btn-primary" type="button" data-np-dialog-open="np-backup-create-dialog">@icon("plus")<span>Back Up Now</span></button></div>
   if view.IncrementalAdmin && view.SupportCustomerID==0 {
-    <a class="np-secondary-button" href="/tools-settings/backups#incremental" data-np-full-nav>@icon("archive") Incremental backup schedules</a>
+    <a class="np-btn np-btn-secondary" href="/tools-settings/backups#incremental" data-np-full-nav>@icon("archive") Incremental backup schedules</a>
   }
 		<p class="np-backup-compliance"><span>Compliance:</span>
 			@compliancePill(subscription)
@@ -54,9 +56,10 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
  }
  </span></p>
 		if subscription.MaxBackups>=0 && subscription.BackupsUsed>subscription.MaxBackups {
-			<p class="np-gate is-blocked">This subscription holds more than its plan allows: backups { formatPlanLimit(subscription.BackupsUsed) } against a limit of { formatPlanLimit(subscription.MaxBackups) }. Review protected copies or increase the limit to resume backups.</p>
+			<p class="np-notice np-notice-fail">This subscription holds more than its plan allows. Backups { formatPlanLimit(subscription.BackupsUsed) } against a limit of { formatPlanLimit(subscription.MaxBackups) }. Remove some, or raise the limit, before you back up again.</p>
 		}
-		<p class="np-gate" role="status" aria-live="polite" data-np-backup-progress hidden></p>
+		@restoreRuns(restoresForSubscription(data.Phase6.Restores, subscription.ID), view)
+		<p class="np-notice" role="status" aria-live="polite" data-np-backup-progress hidden></p>
 		<noscript>
 			<details class="np-backup-native-create"><summary>Back Up Now</summary>
 				<form method="post" action="/backups">@csrfInput(view)<input type="hidden" name="subscription_id" value={ formatJobID(subscription.ID) }/><input type="hidden" name="return_to" value="subscription-backups"/><label>Website<select name="domain" required><option value="">Select a website</option>
@@ -65,7 +68,7 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 						<option value={ site.Domain }>{ site.Domain }</option>
 						}
 					}
-				</select></label><button type="submit" class="np-primary-link">Create backup</button></form>
+				</select></label><button type="submit" class="np-btn np-btn-primary">Create backup</button></form>
 			</details>
 		</noscript>
 		if len(backups) > 0 || subscription.BackupsUsed > 0 {
@@ -74,17 +77,18 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 					for _,domain:=range backupDomains(backups) {
 						<option value={ domain }>{ domain }</option>
 					}
-				</select></label><button type="submit" class="np-secondary-button" data-np-backup-remove-selected>@icon("trash")<span>Remove selected</span></button><span class="np-muted" data-np-backup-selection-count>0 selected</span></div>
+				</select></label><button type="submit" class="np-btn np-btn-secondary" data-np-backup-remove-selected>@icon("trash")<span>Remove selected</span></button><span class="np-muted" data-np-backup-selection-count>0 selected</span></div>
 			</form>
 		}
 		if len(backups)==0 {
-			<div class="np-empty-block"><span class="np-empty-icon">@icon("archive")</span><strong>No backups yet</strong><p>Create a recovery point before making changes to a website.</p><button class="np-primary-link" type="button" data-np-dialog-open="np-backup-create-dialog">@icon("plus")<span>Back Up Now</span></button></div>
+			@emptyState("archive", "No backups yet", "Create a recovery point before making changes to a website.")
+
 		} else {
 			<div class="np-table-wrap"><table class="np-table np-backup-table"><thead><tr><th scope="col"><label class="np-backup-check-target"><input type="checkbox" aria-label="Select visible backups" data-np-backup-select-all/></label></th><th scope="col">Recovery point</th><th scope="col">Size</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
 				for _,item:=range backups {
-					<tr data-np-backup-row data-backup-domain={ item.TargetName } data-backup-status={ item.Status } data-backup-id={ formatJobID(item.ID) }>
-						<td data-label="Select"><label class="np-backup-check-target"><input type="checkbox" name="backup_id" value={ formatJobID(item.ID) } form="np-backup-selection" aria-label={ "Select backup for "+item.TargetName+" from "+formatStampLabel(item.CreatedAt) } data-np-backup-check disabled?={ !backupRemovable(item.Status) }/></label></td>
-						<td data-label="Recovery point"><strong>{ item.TargetName }</strong><small>{ formatStampLabel(item.CreatedAt) }</small>
+					<tr data-np-backup-row data-backup-search={ backupSearchText(item) } data-backup-domain={ item.TargetName } data-backup-status={ item.Status } data-backup-id={ formatJobID(item.ID) }>
+						<td data-label="Select"><label class="np-backup-check-target"><input type="checkbox" name="backup_id" value={ formatJobID(item.ID) } form="np-backup-selection" aria-label={ "Select backup for "+item.TargetName+" from "+formatTime(item.CreatedAt) } data-np-backup-check disabled?={ !backupRemovable(item.Status) }/></label></td>
+						<td data-label="Recovery point"><strong>{ item.TargetName }</strong><small>{ formatTime(item.CreatedAt) }</small>
 							if item.Scheduled && item.SiteID>0 {
  <small>Scheduled</small>
  } else if item.SiteID>0 {
@@ -100,13 +104,13 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 						<td data-label="Size">{ formatBytes(item.SizeBytes) }</td>
 						<td data-label="Status">@statusPill(backupStatusLabel(item.Status))
 							if item.LastError!="" {
-								<details><summary>View error</summary><p class="np-form-help">{ item.LastError }</p></details>
+								@failureNote("backup", item.LastError, view)
 							}
 						</td>
 						<td data-label="Actions"><div class="np-backup-row-actions">
 							if canRestoreBackup(item) {
 								<a class="np-icon-button" href={ templ.SafeURL(workspacePath(view,"/backups/"+formatJobID(item.ID)+"/download")) } title="Download backup" aria-label="Download backup">@icon("download")</a>
-								@backupRestoreAction(item,data.Sites,view)
+								@restoreAction(restoreOfferForBackup(item, data.Sites), view)
 							}
 							if backupRemovable(item.Status) {
 								<a class="np-icon-button np-backup-remove" href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(subscription.ID)+"/backups/remove?backup_id="+formatJobID(item.ID))) } data-np-backup-remove title="Remove backup" aria-label="Remove backup">@icon("trash")</a>
@@ -119,19 +123,12 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 		if view.BackupPage>0 || view.BackupHasMore {
 			<nav class="np-backup-toolbar" aria-label="Backup pages"><span>Page { formatPlanLimit(view.BackupPage+1) } · up to 50 recovery points per page</span>
 				if view.BackupPage>0 {
-					<a class="np-secondary-button" href={ templ.SafeURL(string(subscriptionTabPath(view,subscription.ID,"backups"))+"&backup_page="+formatPlanLimit(view.BackupPage-1)) }>Newer backups</a>
+					<a class="np-btn np-btn-secondary" href={ templ.SafeURL(string(subscriptionTabPath(view,subscription.ID,"backups"))+"&backup_page="+formatPlanLimit(view.BackupPage-1)) }>Newer backups</a>
 				}
 				if view.BackupHasMore {
-					<a class="np-secondary-button" href={ templ.SafeURL(string(subscriptionTabPath(view,subscription.ID,"backups"))+"&backup_page="+formatPlanLimit(view.BackupPage+1)) }>Older backups</a>
+					<a class="np-btn np-btn-secondary" href={ templ.SafeURL(string(subscriptionTabPath(view,subscription.ID,"backups"))+"&backup_page="+formatPlanLimit(view.BackupPage+1)) }>Older backups</a>
 				}
 			</nav>
-		}
-		for _,run:=range backupRestores(data.Phase6.Restores,backups) {
-			<div class="np-backup-restore-state" data-backup-status={ run.Status }><strong>Restore · { run.TargetName }</strong><span>{ formatStampLabel(run.CreatedAt) }</span>@statusPill(run.Status)
-				if run.LastError!="" {
-					<p class="np-error">{ run.LastError }</p>
-				}
-			</div>
 		}
 	</section>
 	<dialog class="np-dialog np-backup-dialog" id="np-backup-create-dialog" aria-labelledby="np-backup-create-title" data-np-dialog>
@@ -142,31 +139,19 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 					<option value={ site.Domain }>{ site.Domain }</option>
 				}
 			}
-		</select></label><p class="np-form-help">Your plan's backup and storage limits apply. Existing backups are never replaced automatically.</p><p class="np-error" role="alert" data-np-backup-error hidden></p></div><footer class="np-dialog-foot"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit" class="np-primary-link">Create backup</button></footer></form>
+		</select></label><p class="np-form-help">Your plan's backup and storage limits apply. Manual backups stay until you remove them. Scheduled backups follow the rotation policy.</p><p class="np-notice np-notice-fail" role="alert" data-np-backup-error hidden></p></div><footer class="np-dialog-foot"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button type="submit" class="np-btn np-btn-primary">Create backup</button></footer></form>
 	</dialog>
 }
 
-templ backupRestoreAction(backup dashboard.Backup,sites []dashboard.Site,view WorkspaceView) {
-	if backup.SiteID>0 {
-		<form method="post" action="/restores" class="np-inline-form" data-np-backup-restore-form>@csrfInput(view)<input type="hidden" name="backup_id" value={ formatJobID(backup.ID) }/><input type="hidden" name="subscription_id" value={ formatJobID(backup.SubscriptionID) }/><input type="hidden" name="return_to" value="subscription-backups"/><button type="submit" class="np-secondary-button" data-np-confirm={ restoreConfirmation(backup) }>Restore</button></form>
-	} else {
-		<details class="np-backup-retained"><summary>Restore</summary><p class="np-form-help">The original website was removed. This recovery point is preserved.</p>
-			if target,ok:=retainedBackupTarget(backup,sites);ok {
-				<form method="post" action="/restores" data-np-backup-restore-form>@csrfInput(view)<input type="hidden" name="backup_id" value={ formatJobID(backup.ID) }/><input type="hidden" name="subscription_id" value={ formatJobID(backup.SubscriptionID) }/><input type="hidden" name="return_to" value="subscription-backups"/><input type="hidden" name="target_site_id" value={ formatJobID(target.ID) }/><button type="submit" class="np-secondary-button" data-np-confirm={ "Restore to "+target.Domain+"? Current website files and covered databases will be replaced." }>Restore to { target.Domain }</button></form>
-			} else {
-				<p class="np-form-help">Recreate { backup.TargetName } in this subscription before restoring.</p>
-			}
-		</details>
-	}
-}
-
 templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscriptions []types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
+	{{ useScripts(ctx, "lists.js") }}
 	@pageHead("Hosting services", "Backups", "Download a backup or restore an earlier version of a website.") {
 		if actions.CanUsePhase6 {
-			<button type="button" data-np-dialog-open="website-backup-create">@icon("plus")<span>Create backup</span></button>
+			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="website-backup-create">@icon("plus")<span>Create backup</span></button>
 		}
 	}
-	<section class="np-panel np-list np-backup-inventory" data-np-list data-np-list-noun="backups" data-np-list-noun-one="backup" aria-label="Website backups">
+	@restoreRuns(data.Restores, view)
+	<section class="np-panel np-backup-inventory" data-np-list data-np-list-address data-np-list-noun="backups" data-np-list-noun-one="backup" aria-label="Website backups">
 		if len(data.Backups) == 0 {
 			@emptyState("archive", "No backups yet", "Website backups will appear here once they are created.")
 		} else {
@@ -190,20 +175,20 @@ templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscript
 				<table class="np-table" aria-label="Website backups">
 					<thead><tr>
 						<th scope="col">Website</th>
-						<th scope="col">Created (UTC)</th>
+						<th scope="col">Created</th>
 						<th scope="col">Size</th>
 						<th scope="col">Status</th>
 						<th scope="col">Actions</th>
 					</tr></thead>
 					<tbody>
 						for _, backup := range data.Backups {
-							<tr data-np-list-row data-website={ backup.TargetName }>
+							<tr data-np-list-row data-np-list-text={ backup.TargetName + " " + formatTime(backup.CreatedAt) + " " + formatBytes(backup.SizeBytes) + " " + backupRecoveryLabel(backup) } data-website={ backup.TargetName }>
 								<td data-label="Website"><strong>{ backup.TargetName }</strong>
 									if canRestoreBackup(backup) {
 										@browseBackupLink(view,backup)
 									}
 								</td>
-								<td data-label="Created (UTC)">{ formatTime(backup.CreatedAt) }</td>
+								<td data-label="Created">{ formatTime(backup.CreatedAt) }</td>
 								<td data-label="Size">{ formatBytes(backup.SizeBytes) }</td>
 								<td data-label="Status">
 									@statusPill(backupRecoveryLabel(backup))
@@ -217,7 +202,7 @@ templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscript
 			<p class="np-empty" data-np-list-empty hidden>No backups match your search or website filter.</p>
 			<div class="np-list-foot" data-np-list-foot hidden>
 				<span data-np-list-status aria-live="polite"></span>
-				<button type="button" class="np-secondary-button" data-np-list-more>Show more</button>
+				<button type="button" class="np-btn np-btn-secondary" data-np-list-more>Show more</button>
 			</div>
 		}
 	</section>
@@ -230,12 +215,12 @@ templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscript
 			<form method="post" action="/backups">
 				@csrfInput(view)
 				<div class="np-dialog-body">
-					@subscriptionSelect(nil, subscriptions)
+					@subscriptionSelect(subscriptions)
 					<label>Domain<input name="domain" placeholder="example.com" required/></label>
 				</div>
 				<footer class="np-dialog-foot">
-					<button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button>
-					<button type="submit">Create backup</button>
+					<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button>
+					<button class="np-btn np-btn-primary" type="submit">Create backup</button>
 				</footer>
 			</form>
 		</dialog>
@@ -245,57 +230,11 @@ templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscript
 templ backupRecoveryActions(backup dashboard.Backup, sites []dashboard.Site, view WorkspaceView) {
 	if canRestoreBackup(backup) {
 		<div class="np-recovery-actions">
-			<a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view, "/backups/"+formatJobID(backup.ID)+"/download")) } data-np-full-nav>
-				@icon("download")<span>Download</span>
+			<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view, "/backups/"+formatJobID(backup.ID)+"/download")) } data-np-full-nav>
+				@icon("download")
+				<span>Download</span>
 			</a>
-			if backup.SiteID > 0 {
-				<form class="np-inline-form" method="post" action="/restores">
-					@csrfInput(view)
-					<input type="hidden" name="backup_id" value={ formatJobID(backup.ID) }/>
-					<button type="submit" class="np-secondary-button" data-np-confirm={ restoreConfirmation(backup) }>@icon("corner-up-left")<span>Restore</span></button>
-				</form>
-			} else {
-				{{ target, available := retainedBackupTarget(backup, sites) }}
-				<button type="button" class="np-secondary-button" data-np-dialog-open={ "retained-backup-"+formatJobID(backup.ID) }>
-					if available {
-						@icon("corner-up-left")<span>Restore</span>
-					} else {
-						@icon("help-circle")<span>Restore info</span>
-					}
-				</button>
-				<dialog class="np-dialog np-backup-dialog" id={ "retained-backup-"+formatJobID(backup.ID) } data-np-dialog aria-labelledby={ "retained-title-"+formatJobID(backup.ID) }>
-					<header class="np-dialog-head">
-						<div>
-							<h2 id={ "retained-title-"+formatJobID(backup.ID) }>Restore a retained backup</h2>
-							<p>{ backup.TargetName } · { formatTime(backup.CreatedAt) } UTC</p>
-						</div>
-						<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button>
-					</header>
-					if available {
-						<form method="post" action="/restores">
-							@csrfInput(view)
-							<input type="hidden" name="backup_id" value={ formatJobID(backup.ID) }/>
-							<div class="np-dialog-body">
-								<p>The original website was removed. Select its replacement in the same subscription.</p>
-								<label>Restore target<select name="target_site_id" required>
-									<option value="">Select the replacement website</option>
-									<option value={ formatJobID(target.ID) }>{ target.Domain }</option>
-								</select></label>
-							</div>
-							<footer class="np-dialog-foot">
-								<button type="button" class="np-secondary-button" data-np-dialog-close autofocus>Cancel</button>
-								<button type="submit" class="np-danger-button" data-np-confirm={ "Restore this recovery point onto "+target.Domain+"? Current website files and covered database contents will be replaced." }>Restore to replacement</button>
-							</footer>
-						</form>
-					} else {
-						<div class="np-dialog-body">
-							<p>The subscription kept this backup after the original website was removed. You can still download it.</p>
-							<p>To restore the files, recreate <strong>{ backup.TargetName }</strong> in the same subscription first.</p>
-						</div>
-						<footer class="np-dialog-foot"><button type="button" class="np-secondary-button" data-np-dialog-close>Close</button></footer>
-					}
-				</dialog>
-			}
+			@restoreAction(restoreOfferForBackup(backup, sites), view)
 		</div>
 	} else {
 		<span class="np-muted">{ restoreUnavailableLabel(backup) }</span>
@@ -303,22 +242,22 @@ templ backupRecoveryActions(backup dashboard.Backup, sites []dashboard.Site, vie
 }
 
 templ browseBackupLink(view WorkspaceView, backup dashboard.Backup) {
-	<a class="np-backup-browse" href={ templ.SafeURL(backupFilesPath(view,backup.ID)) } aria-label={ "Browse files for "+backup.TargetName+" from "+formatStampLabel(backup.CreatedAt) } data-np-full-nav>Browse files</a>
+	<a class="np-backup-browse" href={ templ.SafeURL(backupFilesPath(view,backup.ID)) } aria-label={ "Browse files for "+backup.TargetName+" from "+formatTime(backup.CreatedAt) } data-np-full-nav>Browse files</a>
 }
 
 templ backupFileBrowser(view WorkspaceView, model BackupFilesView) {
-	@backLink(string(subscriptionTabPath(view, view.DetailID, "backups")), "Back to backups")
-	@pageHead("Backup Manager", "Browse files", model.Domain+" · "+formatStampLabel(model.CreatedAt)) {
-		<a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/backups/"+formatJobID(model.ID)+"/download")) } data-np-full-nav>@icon("download") Download full backup</a>
+	@subpageBar(string(subscriptionTabPath(view, view.DetailID, "backups")), "All backups", model.Domain)
+	@pageHead("Backup Manager", "Browse files", model.Domain+" · "+formatTime(model.CreatedAt)) {
+		<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/backups/"+formatJobID(model.ID)+"/download")) } data-np-full-nav>@icon("download") Download full backup</a>
 	}
 	<section class="np-panel np-backup-manager" aria-label="Website files">
 		if model.Error!="" {
-			<p class="np-notice np-error" role="alert">{ model.Error }</p>
-			<div class="np-backup-toolbar"><a class="np-secondary-button" href={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>Refresh files</a></div>
+			<p class="np-notice np-notice-fail" role="alert">{ model.Error }</p>
+			<div class="np-backup-toolbar"><a class="np-btn np-btn-secondary" href={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>Refresh files</a></div>
 		} else {
 			<form class="np-backup-toolbar" method="get" action={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>
 				<label class="np-backup-search"><span class="np-sr-only">Search file paths</span><input type="search" name="q" value={ model.Query } placeholder="Search file paths" maxlength="200"/></label>
-				<button type="submit" class="np-secondary-button">@icon("search") Search</button>
+				<button type="submit" class="np-btn np-btn-secondary">@icon("search") Search</button>
 				if model.Query!="" {
 					<a href={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>Clear</a>
 				}
@@ -339,14 +278,14 @@ templ backupFileBrowser(view WorkspaceView, model BackupFilesView) {
 						<li>
 							<div><strong><bdi>{ file.Path }</bdi></strong><small>{ formatBytes(file.Size) }</small></div>
 							if file.Size<=model.DownloadLimit {
-								<a class="np-secondary-button" data-np-full-nav href={ templ.SafeURL(model.downloadURL(view,file.Path)) } aria-label={ "Download "+file.Path }>Download</a>
+								<a class="np-btn np-btn-secondary" data-np-full-nav href={ templ.SafeURL(model.downloadURL(view,file.Path)) } aria-label={ "Download "+file.Path }>Download</a>
 								if model.RestoreLimit>0 && file.Size<=model.RestoreLimit {
 									<form class="np-inline-form" method="post" action={ templ.SafeURL(model.pageURL(view,model.Page)) } data-np-full-nav>
 										@csrfInput(view)
 										<input type="hidden" name="version" value={ model.Version }/>
 										<input type="hidden" name="file" value={ file.Path }/>
 										<input type="hidden" name="confirm" value="true"/>
-										<button type="submit" class="np-secondary-button" aria-label={ "Restore "+file.Path } data-np-confirm={ "Restore "+file.Path+" on "+model.Domain+"? The folder must exist. Existing files will be kept." }>Restore</button>
+										<button type="submit" class="np-btn np-btn-secondary" aria-label={ "Restore "+file.Path } data-np-confirm={ "Restore "+file.Path+" on "+model.Domain+"? The folder must exist. Existing files will be kept." }>Restore</button>
 									</form>
 								}
 							} else {
@@ -359,11 +298,11 @@ templ backupFileBrowser(view WorkspaceView, model BackupFilesView) {
 			if model.Page>0 || model.More {
 				<nav class="np-backup-toolbar" aria-label="File pages">
 					if model.Page>0 {
-						<a class="np-secondary-button" href={ templ.SafeURL(model.pageURL(view,model.Page-1)) } data-np-full-nav>Previous</a>
+						<a class="np-btn np-btn-secondary" href={ templ.SafeURL(model.pageURL(view,model.Page-1)) } data-np-full-nav>Previous</a>
 					}
 					<span>Page { formatPlanLimit(model.Page+1) }</span>
 					if model.More {
-						<a class="np-secondary-button" href={ templ.SafeURL(model.pageURL(view,model.Page+1)) } data-np-full-nav>Next</a>
+						<a class="np-btn np-btn-secondary" href={ templ.SafeURL(model.pageURL(view,model.Page+1)) } data-np-full-nav>Next</a>
 					}
 				</nav>
 			}

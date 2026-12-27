@@ -85,6 +85,9 @@ type AccountTeardown interface {
 	EnsureFTPS(context.Context, types.EnsureFTPSReq) (types.EnsureFTPSResult, error)
 }
 
+// teardownTimeout covers a large home directory and many mailboxes.
+const teardownTimeout = time.Hour
+
 type TeardownAccountWorker struct {
 	river.WorkerDefaults[TeardownAccountArgs]
 	db    *sql.DB
@@ -98,6 +101,10 @@ func NewTeardownAccountWorker(db *sql.DB, agent AccountTeardown) *TeardownAccoun
 
 func (w *TeardownAccountWorker) SetRiverClient(client *river.Client[*sql.Tx]) {
 	w.river = client
+}
+
+func (*TeardownAccountWorker) Timeout(*river.Job[TeardownAccountArgs]) time.Duration {
+	return teardownTimeout
 }
 
 const accountChildJobPredicate = `(
@@ -174,10 +181,88 @@ func (w *TeardownAccountWorker) Work(ctx context.Context, job *river.Job[Teardow
 	if state != "terminating" {
 		return errors.New("billing account is not terminating")
 	}
+	teardown := subscriptionTeardown{db: w.db, agent: w.agent, river: w.river}
+	return teardown.run(ctx, subscriptionID, username, home, func(tx *sql.Tx) error {
+		// The cancelled subscription and its billing identity stay for reporting.
+		for _, query := range []string{
+			`UPDATE subscription_system_accounts SET desired_state='terminated',applied_state='terminated',convergence_status='in_sync',last_error='',updated_at=now() WHERE subscription_id=$1`,
+			`UPDATE subscriptions SET status='cancelled',updated_at=now() WHERE id=$1`,
+			`UPDATE billing_accounts SET provisioning_state='terminated',terminated_at=now(),last_error='',updated_at=now() WHERE subscription_id=$1`,
+		} {
+			if _, err := tx.ExecContext(ctx, query, subscriptionID); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO audit_events(actor_label,subscription_id,action,target_type,target_id,metadata) VALUES('system:billing-teardown',$1,'account.purged','billing_account',$2,jsonb_build_object('completed_at',$3::timestamptz))`, subscriptionID, job.Args.BillingAccountID, time.Now())
+		return err
+	})
+}
+
+// DeleteSubscriptionWorker removes a subscription that someone deleted in the
+// panel. It uses the same teardown as the billing API, then deletes the row.
+type DeleteSubscriptionWorker struct {
+	river.WorkerDefaults[controlquota.DeleteSubscriptionArgs]
+	db    *sql.DB
+	agent AccountTeardown
+	river *river.Client[*sql.Tx]
+}
+
+func NewDeleteSubscriptionWorker(db *sql.DB, agent AccountTeardown) *DeleteSubscriptionWorker {
+	return &DeleteSubscriptionWorker{db: db, agent: agent}
+}
+
+func (w *DeleteSubscriptionWorker) SetRiverClient(client *river.Client[*sql.Tx]) { w.river = client }
+
+func (*DeleteSubscriptionWorker) Timeout(*river.Job[controlquota.DeleteSubscriptionArgs]) time.Duration {
+	return teardownTimeout
+}
+
+func (w *DeleteSubscriptionWorker) Work(ctx context.Context, job *river.Job[controlquota.DeleteSubscriptionArgs]) error {
+	if w.db == nil || w.agent == nil {
+		return errors.New("subscription teardown is unavailable")
+	}
+	id := job.Args.SubscriptionID
+	var requested bool
+	var name, username, home string
+	err := w.db.QueryRowContext(ctx, `SELECT s.name,s.deletion_requested_at IS NOT NULL,COALESCE(a.username,''),COALESCE(a.home_path,'') FROM subscriptions s LEFT JOIN subscription_system_accounts a ON a.subscription_id=s.id WHERE s.id=$1`, id).Scan(&name, &requested, &username, &home)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !requested {
+		return river.JobCancel(errors.New("subscription deletion was not requested"))
+	}
+	if username == "" {
+		return errors.New("subscription has no system account, so its files cannot be found")
+	}
+	teardown := subscriptionTeardown{db: w.db, agent: w.agent, river: w.river}
+	return teardown.run(ctx, id, username, home, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO audit_events(actor_label,customer_id,action,target_type,target_id,metadata) SELECT 'system:subscription-deletion',customer_id,'subscription.deleted','subscription',id,jsonb_build_object('name',name) FROM subscriptions WHERE id=$1`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM site_removal_operations WHERE subscription_id=$1`, id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM subscriptions WHERE id=$1`, id)
+		return err
+	})
+}
+
+// subscriptionTeardown removes everything a subscription has on the server and
+// in the panel. finish decides what remains, in the same transaction.
+type subscriptionTeardown struct {
+	db    *sql.DB
+	agent AccountTeardown
+	river *river.Client[*sql.Tx]
+}
+
+func (w subscriptionTeardown) run(ctx context.Context, subscriptionID int64, username, home string, finish func(*sql.Tx) error) error {
 	var childRunning bool
 	runningQuery := fmt.Sprintf(`SELECT EXISTS(
 SELECT 1 FROM river_job j
-WHERE j.state='running' AND j.kind<>'teardown_billing_account' AND %s
+WHERE j.state='running' AND j.kind NOT IN ('teardown_billing_account','delete_subscription') AND %s
 )`, accountChildJobPredicate)
 	if err := w.db.QueryRowContext(ctx, runningQuery, subscriptionID).Scan(&childRunning); err != nil {
 		return err
@@ -187,7 +272,7 @@ WHERE j.state='running' AND j.kind<>'teardown_billing_account' AND %s
 	}
 	cancelQuery := fmt.Sprintf(`UPDATE river_job j SET state='cancelled',finalized_at=now()
 WHERE j.state IN ('available','pending','retryable','scheduled')
-  AND j.kind<>'teardown_billing_account'
+  AND j.kind NOT IN ('teardown_billing_account','delete_subscription')
   AND %s`, accountChildJobPredicate)
 	if _, err := w.db.ExecContext(ctx, cancelQuery, subscriptionID); err != nil {
 		return err
@@ -197,6 +282,9 @@ WHERE j.state IN ('available','pending','retryable','scheduled')
 	}
 	if childRunning {
 		return errors.New("account child provisioning was claimed during teardown")
+	}
+	if w.river == nil {
+		return errors.New("teardown River client is unavailable")
 	}
 	snapshot := types.TeardownSubscriptionReq{SubscriptionID: subscriptionID, Username: username, HomePath: home}
 	siteRows, err := w.db.QueryContext(ctx, `SELECT id,domain FROM sites WHERE subscription_id=$1 ORDER BY id`, subscriptionID)
@@ -235,9 +323,35 @@ WHERE j.state IN ('available','pending','retryable','scheduled')
 		return err
 	}
 	pgRows.Close()
-	snapshot.DatabaseNames, err = stringColumn(ctx, w.db, `SELECT db_name FROM databases WHERE subscription_id=$1 AND engine IN ('mariadb','mysql') ORDER BY id`, subscriptionID)
+	databaseRows, err := w.db.QueryContext(ctx, `SELECT id,db_name,db_user FROM databases WHERE subscription_id=$1 AND engine IN ('mariadb','mysql') ORDER BY id`, subscriptionID)
 	if err != nil {
 		return err
+	}
+	for databaseRows.Next() {
+		var database types.TeardownDatabase
+		if err := databaseRows.Scan(&database.ID, &database.Name, &database.Principal); err != nil {
+			databaseRows.Close()
+			return err
+		}
+		snapshot.Databases = append(snapshot.Databases, database)
+	}
+	if err := databaseRows.Err(); err != nil {
+		databaseRows.Close()
+		return err
+	}
+	databaseRows.Close()
+	for _, names := range []struct {
+		target *[]string
+		query  string
+	}{
+		{&snapshot.MailDomains, `SELECT domain FROM mail_domains WHERE subscription_id=$1 ORDER BY id`},
+		{&snapshot.Mailboxes, `SELECT lower(mailbox.local_part)||'@'||domain.domain FROM mailboxes mailbox JOIN mail_domains domain ON domain.id=mailbox.mail_domain_id WHERE domain.subscription_id=$1 ORDER BY mailbox.id`},
+		{&snapshot.WebmailHosts, `SELECT webmail.hostname FROM webmail_hosts webmail JOIN sites site ON site.id=webmail.site_id WHERE site.subscription_id=$1 ORDER BY webmail.id`},
+		{&snapshot.DNSZones, `SELECT zone.domain FROM dns_zones zone JOIN sites site ON site.id=zone.site_id WHERE site.subscription_id=$1 AND zone.mode IN ('primary','secondary') ORDER BY zone.id`},
+	} {
+		if *names.target, err = stringColumn(ctx, w.db, names.query, subscriptionID); err != nil {
+			return err
+		}
 	}
 	snapshot.TaskIDs, err = int64Column(ctx, w.db, `SELECT id FROM scheduled_tasks WHERE subscription_id=$1 ORDER BY id`, subscriptionID)
 	if err != nil {
@@ -280,18 +394,9 @@ WHERE deployment.subscription_id=$1 ORDER BY deployment.id`, subscriptionID)
 	if err = w.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM valkey_instances WHERE subscription_id=$1)`, subscriptionID).Scan(&snapshot.ValkeyPresent); err != nil {
 		return err
 	}
-	backupPaths, err := stringColumn(ctx, w.db, `SELECT archive_path FROM backups WHERE subscription_id=$1 AND archive_path<>'' ORDER BY id`, subscriptionID)
+	backupPaths, err := stringColumn(ctx, w.db, `SELECT DISTINCT archive_path FROM backups WHERE subscription_id=$1 AND archive_path<>'' ORDER BY archive_path`, subscriptionID)
 	if err != nil {
 		return err
-	}
-	for _, archivePath := range backupPaths {
-		response, deleteErr := w.agent.DeleteBackup(ctx, types.DeleteBackupReq{ArchivePath: archivePath})
-		if deleteErr != nil {
-			return deleteErr
-		}
-		if !response.OK {
-			return errors.New(response.Error)
-		}
 	}
 	if err := w.agent.TeardownSubscription(ctx, snapshot); err != nil {
 		return err
@@ -304,7 +409,7 @@ WHERE deployment.subscription_id=$1 ORDER BY deployment.id`, subscriptionID)
 	if err := controlquota.LockFTPSConvergenceTx(ctx, tx); err != nil {
 		return err
 	}
-	// Child tables cascade from sites/subscriptions where configured. Explicit deletes keep the tombstone subscription and billing identity.
+	// Child tables cascade from sites and subscriptions where configured. Explicit deletes work whether or not the subscription row stays.
 	if _, err = tx.ExecContext(ctx, `SELECT set_config('nakpanel.account_teardown','on',true)`); err != nil {
 		return err
 	}
@@ -326,9 +431,6 @@ WHERE deployment.subscription_id=$1 ORDER BY deployment.id`, subscriptionID)
 		if _, err = tx.ExecContext(ctx, query, subscriptionID); err != nil {
 			return err
 		}
-	}
-	if w.river == nil {
-		return errors.New("teardown River client is unavailable")
 	}
 	if _, err = w.river.InsertTx(ctx, tx, controlquota.NewConfigureMailArgs(), nil); err != nil {
 		return fmt.Errorf("enqueue mail convergence after account teardown: %w", err)
@@ -371,17 +473,33 @@ ORDER BY ftp.id`)
 			return fmt.Errorf("reconcile global FTPS after account teardown: %w", err)
 		}
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE subscription_system_accounts SET desired_state='terminated',applied_state='terminated',convergence_status='in_sync',last_error='',updated_at=now() WHERE subscription_id=$1`, subscriptionID); err != nil {
+	if err = finish(tx); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE subscriptions SET status='cancelled',updated_at=now() WHERE id=$1`, subscriptionID); err != nil {
+	// Keep recovery points until server cleanup and all record changes have
+	// succeeded. The transaction can now see any remaining owners of each
+	// file. Serialize with manual removal and rotation in stable path order.
+	if _, err = tx.ExecContext(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE billing_accounts SET provisioning_state='terminated',terminated_at=now(),last_error='',updated_at=now() WHERE id=$1`, job.Args.BillingAccountID); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO audit_events(actor_label,subscription_id,action,target_type,target_id,metadata) VALUES('system:billing-teardown',$1,'account.purged','billing_account',$2,jsonb_build_object('completed_at',$3::timestamptz))`, subscriptionID, job.Args.BillingAccountID, time.Now()); err != nil {
-		return err
+	for _, path := range backupPaths {
+		if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('backup-archive:'||$1,0))`, path); err != nil {
+			return err
+		}
+		var shared bool
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backups WHERE archive_path=$1)`, path).Scan(&shared); err != nil {
+			return err
+		}
+		if shared {
+			continue
+		}
+		response, err := w.agent.DeleteBackup(ctx, types.DeleteBackupReq{ArchivePath: path})
+		if err != nil {
+			return err
+		}
+		if !response.OK {
+			return fmt.Errorf("remove subscription archive: %s", response.Error)
+		}
 	}
 	return tx.Commit()
 }

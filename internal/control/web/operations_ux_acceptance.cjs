@@ -26,7 +26,7 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
    });
    await page.goto(new URL('/activity?tab='+kind+'s&'+kind+'='+(kind==='issue'?9:17),base).href);
    const dialog=page.locator('#np-operation-detail[open]');
-   await dialog.getByText('Explain failure',{exact:true}).click();
+   await dialog.getByText('More to check',{exact:true}).click();
    await dialog.locator('details[open] p').waitFor();
    await page.keyboard.press('Escape');
    await dialog.waitFor({state:'detached'});
@@ -126,7 +126,7 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
   await run('issue settings link preserves customer support context',async page=>{
    await fixture(page);await page.goto(new URL('/support/customers/10/activity',base).href);
    await page.getByRole('button',{name:'Scheduled backup failed',exact:true}).click();await page.getByRole('button',{name:'Acknowledge',exact:true}).waitFor();
-   await page.getByText('Explain failure',{exact:true}).click();
+   await page.getByText('More to check',{exact:true}).click();
    await page.getByText(/Check public A and AAAA/).waitFor();
    const link=page.getByRole('link',{name:'Open SSL/TLS settings',exact:true});assert.equal(await link.count(),1);assert.equal(await link.getAttribute('href'),'/support/customers/10/sites/51?tab=ssl');
   });

@@ -3,6 +3,7 @@ package provision
 import (
 	"context"
 	"database/sql"
+	"errors"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
 	"github.com/nakroteck/nakpanel/internal/types"
 	"slices"
@@ -56,6 +57,8 @@ func (s *SQLPhase6StatusStore) WebmailRequest(ctx context.Context, id int64) (ty
 	return req, nil
 }
 
+var errRestoreAlreadyHandled = errors.New("restore is already dispatched or closed")
+
 func (s *SQLPhase6StatusStore) RestoreJobRequest(ctx context.Context, args RestoreBackupArgs) (types.RestoreBackupReq, error) {
 	var req types.RestoreBackupReq
 	targetID := args.SiteID
@@ -94,6 +97,19 @@ func (s *SQLPhase6StatusStore) RestoreJobRequest(ctx context.Context, args Resto
 	req.HostingPG, err = hostedTargets(ctx, tx, backup.subscriptionID, backup.databases)
 	if err != nil {
 		return req, err
+	}
+	// Commit the claim with the target checks, before making the agent call.
+	// A crash after this point requires the operator to review the result.
+	var dispatched int64
+	err = tx.QueryRowContext(ctx, `UPDATE restore_runs SET dispatched_at=now(),updated_at=now()
+ WHERE id=$1 AND backup_id=$2 AND target_name=$3 AND status='pending' AND dispatched_at IS NULL
+ AND safety_backup_id IS NOT DISTINCT FROM NULLIF($4::bigint,0)
+ RETURNING id`, args.RestoreID, args.BackupID, backup.domain, args.SafetyBackupID).Scan(&dispatched)
+	if errors.Is(err, sql.ErrNoRows) {
+		return types.RestoreBackupReq{}, errRestoreAlreadyHandled
+	}
+	if err != nil {
+		return types.RestoreBackupReq{}, err
 	}
 	return req, tx.Commit()
 }

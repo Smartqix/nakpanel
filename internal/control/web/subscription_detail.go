@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/display"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -75,11 +76,11 @@ func countLimitRow(group, label, field string, used, allowed int, unitNoun strin
 	switch {
 	case allowed < 0:
 		row.Limit = "Unlimited"
-		row.Note = "No limit, so no bar"
+		row.Note = "No limit"
 	case allowed == 0:
 		row.Used = "—"
 		row.Limit = "0"
-		row.Note = "Not allowed by this plan"
+		row.Note = "Not included in this plan"
 		if used > 0 {
 			row.Used = strconv.Itoa(used)
 			row.Tone = limitToneOver
@@ -177,7 +178,11 @@ func subscriptionBreachSentence(rows []limitRow) string {
 	for _, row := range rows {
 		parts = append(parts, fmt.Sprintf("%s %s against a limit of %s", strings.ToLower(row.Label), row.Used, row.Limit))
 	}
-	return joinWithAnd(parts)
+	sentence := joinWithAnd(parts)
+	if sentence == "" {
+		return ""
+	}
+	return strings.ToUpper(sentence[:1]) + sentence[1:]
 }
 
 func joinWithAnd(parts []string) string {
@@ -224,27 +229,6 @@ func subscriptionBackupsForID(items []dashboard.Backup, subscriptionID int64) []
 	return rows
 }
 
-// subscriptionBackupBeyondPlan marks the oldest backups that exceed the limit,
-// so the table can say which rows are the ones over it.
-func subscriptionBackupBeyondPlan(items []dashboard.Backup, allowed int) map[int64]bool {
-	beyond := make(map[int64]bool)
-	if allowed < 0 || len(items) <= allowed {
-		return beyond
-	}
-	for _, item := range items[allowed:] {
-		beyond[item.ID] = true
-	}
-	return beyond
-}
-
-func subscriptionBackupBytes(items []dashboard.Backup) int64 {
-	var total int64
-	for _, item := range items {
-		total += item.SizeBytes
-	}
-	return total
-}
-
 func subscriptionAuditEvents(data dashboard.Data, subscriptionID int64, limit int) []types.AuditEvent {
 	rows := make([]types.AuditEvent, 0)
 	for _, item := range data.AuditEvents {
@@ -269,7 +253,7 @@ func auditActionLabel(action string) string {
 	case "subscription.synced":
 		return "Synchronized with the plan"
 	case "subscription.mode_changed":
-		return "Entitlement source changed"
+		return "Plan or limits changed"
 	case "subscription.policy_updated":
 		return "Hosting policy applied"
 	case "subscription.addons_saved":
@@ -573,72 +557,16 @@ func subscriptionTasksBlocked(accounts []types.SubscriptionSystemAccount, subscr
 }
 
 // formatDateLabel renders a calendar day an operator can read at a glance.
-func formatDateLabel(value time.Time) string {
-	if value.IsZero() {
-		return ""
-	}
-	return value.UTC().Format("2 Jan 2006")
-}
-
-// formatStampLabel renders a day and time without the year, for recent events.
-func formatStampLabel(value time.Time) string {
-	if value.IsZero() {
-		return ""
-	}
-	return value.UTC().Format("2 Jan, 15:04")
-}
+func formatDateLabel(value time.Time) string { return display.Day(value) }
 
 // formatRelativeLabel renders how long ago something happened. It is always
 // paired with an exact timestamp, never used on its own.
 func formatRelativeLabel(value time.Time) string {
-	return relativeTo(value, time.Now().UTC())
-}
-
-func relativeTo(value, now time.Time) string {
-	if value.IsZero() {
-		return ""
-	}
-	delta := now.Sub(value.UTC())
-	if delta < 0 {
-		delta = -delta
-		switch {
-		case delta < time.Minute:
-			return "in a moment"
-		case delta < time.Hour:
-			return fmt.Sprintf("in %dm", int(delta.Minutes()))
-		case delta < 24*time.Hour:
-			return fmt.Sprintf("in %dh %dm", int(delta.Hours()), int(delta.Minutes())%60)
-		default:
-			return fmt.Sprintf("in %d days", int(delta.Hours())/24)
-		}
-	}
-	switch {
-	case delta < time.Minute:
-		return "just now"
-	case delta < 2*time.Minute:
-		return "a minute ago"
-	case delta < time.Hour:
-		return fmt.Sprintf("%d minutes ago", int(delta.Minutes()))
-	case delta < 24*time.Hour:
-		if int(delta.Hours()) == 1 {
-			return "an hour ago"
-		}
-		return fmt.Sprintf("%d hours ago", int(delta.Hours()))
-	case delta < 48*time.Hour:
-		return "yesterday"
-	case delta < 30*24*time.Hour:
-		return fmt.Sprintf("%d days ago", int(delta.Hours())/24)
-	default:
-		return formatDateLabel(value)
-	}
+	return display.Ago(value, time.Now())
 }
 
 func subscriptionProviderLabel(subscription types.SubscriptionSummary) string {
 	return formatProviderID(subscription.ResellerID)
-}
-
-func siteBackupCount(items []dashboard.Backup, siteID int64) int {
-	return len(backupsForSite(items, siteID))
 }
 
 func siteDiskLabel(data dashboard.Data, siteID int64) string {
@@ -661,13 +589,6 @@ func subscriptionModeClass(mode, target string) string {
 
 func limitTableRowClass(row limitRow) string {
 	if row.Tone == limitToneOver {
-		return "np-limit-over"
-	}
-	return ""
-}
-
-func backupRowClass(beyond bool) string {
-	if beyond {
 		return "np-limit-over"
 	}
 	return ""
@@ -746,10 +667,10 @@ func byteLimitRow(group, label, field string, usedBytes int64, allowedMB int) li
 	switch {
 	case allowedMB < 0:
 		row.Limit = "Unlimited"
-		row.Note = "No limit, so no bar"
+		row.Note = "No limit"
 	case allowedMB == 0:
 		row.Limit = "0"
-		row.Note = "Not allowed by this plan"
+		row.Note = "Not included in this plan"
 	default:
 		allowedBytes := int64(allowedMB) * 1024 * 1024
 		row.Limit = formatPlanLimitMB(allowedMB)
@@ -826,4 +747,19 @@ func subscriptionAliasCount(subscription types.SubscriptionSummary, sites []dash
 		}
 	}
 	return aliasCount
+}
+
+// subscriptionHeadlineLimits are the figures people run out of, in one order
+// everywhere: Home, website and subscription pages.
+func subscriptionHeadlineLimits(subscription types.SubscriptionSummary, data dashboard.Data) []limitRow {
+	all := subscriptionLimitRows(subscription, data)
+	rows := make([]limitRow, 0, 5)
+	for _, label := range []string{"Disk", "Monthly traffic", "Domains", "Databases", "Mailboxes"} {
+		for _, row := range all {
+			if row.Label == label {
+				rows = append(rows, row)
+			}
+		}
+	}
+	return rows
 }

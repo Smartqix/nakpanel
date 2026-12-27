@@ -6,7 +6,7 @@ import (
 )
 
 templ extensionMarket(view WorkspaceView) {
- <div class="np-settings-focus-head">
+ <div class="np-routed-page-head">
   <div>
     <h1 id="settings-focus-title">Extensions &amp; API</h1>
     <p>Install these integrations on a billing or monitoring host. No code runs inside your panel.</p>
@@ -47,7 +47,7 @@ templ publisherExtensions(feed integrations.PublisherCatalog,view WorkspaceView)
    } else if len(feed.Packages) == 0 {
     <p>No external publisher is configured. The server administrator can add a signed catalog after reviewing each package.</p>
    } else {
-    <p>Signed by { feed.Publisher } · Expires { feed.Expires.UTC().Format("2 Jan 2006 at 15:04 UTC") } · Review the contents before installing on a separate host.</p>
+    <p>Signed by { feed.Publisher } · Expires { formatTime(feed.Expires) } · Review the contents before installing on a separate host.</p>
    }
    <details>
     <summary>Verify a catalog</summary>
@@ -119,7 +119,7 @@ templ releaseChannel(release integrations.ReleaseReview,view WorkspaceView) {
     <p>{ release.Version } · Sequence { strconv.FormatInt(release.Sequence,10) } · { strconv.Itoa(release.Rollout) }% rollout</p>
     <details>
      <summary>Verified release details</summary>
-     <p>Expires { release.Expires.UTC().Format("2 Jan 2006 at 15:04 UTC") }</p>
+     <p>Expires { formatTime(release.Expires) }</p>
      <p>Commit <code>{ release.Commit }</code></p>
      <p>Bundle SHA-256 <code>{ release.Digest }</code></p>
     </details>

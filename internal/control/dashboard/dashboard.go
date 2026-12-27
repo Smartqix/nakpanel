@@ -59,7 +59,8 @@ type ScopedReader interface {
 }
 
 type AuditReader interface {
-	ListAudit(ctx context.Context, actor auth.SessionUser, limit int) ([]types.AuditEvent, error)
+	// ListAudit narrows events to one subscription unless subscriptionID is 0.
+	ListAudit(ctx context.Context, actor auth.SessionUser, subscriptionID int64, limit int) ([]types.AuditEvent, error)
 }
 
 type UsageReader interface {
@@ -289,16 +290,28 @@ type Backup struct {
 	CreatedAt      time.Time
 	SiteID         int64
 	SubscriptionID int64
+	Databases      []string
 }
 
+// RestoreRun is the newest restore of one website.
 type RestoreRun struct {
-	ID         int64
-	BackupID   int64
-	TargetName string
-	Status     string
-	RestoredAt NullableTime
-	LastError  string
-	CreatedAt  time.Time
+	ID             int64
+	SubscriptionID int64
+	SiteID         int64
+	BackupID       int64
+	TargetName     string
+	Status         string
+	RestoredAt     NullableTime
+	LastError      string
+	CreatedAt      time.Time
+	// The backup being restored. Restorable is false once it has been removed.
+	BackupCreatedAt NullableTime
+	Databases       []string
+	Restorable      bool
+	// The copy of the website taken just before, when one was asked for.
+	SafetyBackupID  int64
+	SafetyStatus    string
+	SafetyCreatedAt NullableTime
 }
 
 type WebmailHost struct {
@@ -532,6 +545,12 @@ func (s *Store) getDashboardSections(ctx context.Context, user auth.SessionUser,
 					}
 					if sections&LoadPlansAndSettings != 0 {
 						run("plans", func() { data.Plans, _ = provider.ListPlansForUser(ctx, user.ID) })
+						// Prices need the server's currency. The other settings are not theirs.
+						run("settings", func() {
+							if settings, err := s.quotas.GetSettings(ctx); err == nil {
+								data.Settings.Currency = settings.Currency
+							}
+						})
 					}
 					if sections&LoadResellerPlans != 0 {
 						run("resellerplans", func() { data.ResellerPlans, _ = provider.ListResellerPlansForUser(ctx, user.ID) })
@@ -555,6 +574,9 @@ func (s *Store) getDashboardSections(ctx context.Context, user auth.SessionUser,
 				run("usage", func() { data.SubscriptionUsage, _ = usage.ListSubscriptionUsage(ctx, user) })
 				run("alerts", func() { data.UsageAlerts, _ = usage.ListUsageAlerts(ctx, user, 25) })
 			}
+		}
+		if sections&LoadAudit != 0 && s.audit != nil {
+			run("audit", func() { data.AuditEvents, _ = s.audit.ListAudit(ctx, user, scope.subscriptionID, 50) })
 		}
 		_ = group.Wait()
 		if siteErr != nil {
@@ -644,7 +666,7 @@ func (s *Store) getDashboardSections(ctx context.Context, user auth.SessionUser,
 		}
 	}
 	if sections&LoadAudit != 0 && s.audit != nil {
-		run("audit", func() { data.AuditEvents, _ = s.audit.ListAudit(ctx, user, 50) })
+		run("audit", func() { data.AuditEvents, _ = s.audit.ListAudit(ctx, user, scope.subscriptionID, 50) })
 	}
 	if provider, ok := s.quotas.(ProviderReader); ok {
 		if sections&LoadResellers != 0 {

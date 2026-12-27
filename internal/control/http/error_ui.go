@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/nakroteck/nakpanel/internal/control/web"
 )
 
 const maxUserFacingErrorBytes = 4 << 10
@@ -19,25 +21,26 @@ var userFacingErrorTemplate = template.Must(template.New("error-page").Parse(`<!
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <script src="/assets/shell-init.js"></script>
+  <script src="` + web.AssetURL("shell-init.js") + `"></script>
   <title>{{.Title}} · nakpanel</title>
-  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="icon" type="image/svg+xml" href="` + web.AssetURL("favicon.svg") + `">
+  <link rel="preload" as="font" type="font/woff2" href="` + web.AssetURL("fonts/inter-latin.woff2") + `" crossorigin>
+  <link rel="stylesheet" href="` + web.AssetURL("signin.css") + `">
 </head>
-<body class="np-app np-auth antialiased" data-np-error-page>
-  <main class="np-error-stage">
+<body class="np-auth" data-np-error-page>
+  <main>
     <section class="np-error-card" aria-labelledby="error-title">
       <div class="np-brand"><span class="np-brand-mark" aria-hidden="true">n</span><span>nakpanel</span></div>
       <span class="np-error-code">HTTP {{.Status}}</span>
       <h1 id="error-title">{{.Title}}</h1>
       <p>{{.Message}}</p>
       <div class="np-error-actions">
-        <button type="button" class="np-secondary-button" data-np-error-back>Go back</button>
-        <a class="np-primary-link" href="{{.ReturnPath}}">Return to {{.ReturnLabel}}</a>
+        <button type="button" class="np-btn np-btn-secondary" data-np-error-back>Go back</button>
+        <a class="np-btn np-btn-primary" href="{{.ReturnPath}}">Return to {{.ReturnLabel}}</a>
       </div>
     </section>
   </main>
-  <script defer src="/assets/interaction.js"></script>
-  <script defer src="/assets/app.js"></script>
+  <script defer src="` + web.AssetURL("signin.js") + `"></script>
 </body>
 </html>`))
 
@@ -266,11 +269,8 @@ func userFacingErrorCopy(status int, raw string) (string, string) {
 		}
 		return "Unable to complete request", message
 	case http.StatusUnauthorized:
-		switch message {
-		case "Password verification failed":
+		if message == "Password verification failed" {
 			return "Password verification failed", "Enter your account password and try again."
-		case "Invalid email or password":
-			return "Sign-in failed", "Check your email address and password and try again."
 		}
 		return "Sign in required", "Your session is missing or has expired. Sign in and try again."
 	case http.StatusForbidden:
@@ -288,6 +288,8 @@ func userFacingErrorCopy(status int, raw string) (string, string) {
 		return "Request too large", "The submitted data exceeds the allowed size."
 	case http.StatusTooManyRequests:
 		return "Too many requests", "Wait a moment before trying this action again."
+	case http.StatusPreconditionRequired:
+		return "Confirm your password to continue", "This change needs your password first. Go back, enter it with the form and try again."
 	default:
 		if status >= http.StatusInternalServerError {
 			return "Something went wrong", "Nakpanel could not complete this request. Try again, or check Activity if the problem continues."

@@ -16,7 +16,7 @@ func TestPhase27VerifierCoversSharedDomainWorkspace(t *testing.T) {
 	script := string(data)
 	for _, marker := range []string{
 		"common.sh", `VM_NAME="${NAKPANEL_MULTIPASS_VM}"`, `IMAGE="${NAKPANEL_MULTIPASS_IMAGE}"`,
-		"phase26-verify.sh", "np-domain-primary-nav", "Domain tools", "/web-server",
+		"phase26-verify.sh", "np-domain-primary-nav", "Website tools", "?tab=hosting",
 		"Performance &amp; cache", "Traffic controls", "Security &amp; access",
 		"/php-settings", "Process Manager", "Resource limits", "Error handling &amp; security",
 		"data-np-dns-workspace", "Connection security", "Database allocation summary",

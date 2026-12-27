@@ -143,7 +143,7 @@ func (s *Server) handleRetrySetupSSL(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if wantsSPAJSON(r) {
-			writeSPAError(w, http.StatusBadRequest, "Could not retry SSL: "+err.Error())
+			writeSPAFormError(w, "Could not retry SSL", err)
 		} else {
 			redirectFormError(w, r, progress, "Could not retry SSL: "+err.Error())
 		}

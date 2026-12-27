@@ -101,6 +101,10 @@ func TestMarkAccountTerminatingClosesSubscriptionMutationGate(t *testing.T) {
 	mock.ExpectQuery(`SELECT b\.provisioning_state`).
 		WithArgs(int64(7), int64(83)).
 		WillReturnRows(sqlmock.NewRows([]string{"provisioning_state"}).AddRow("active"))
+	// Mail stops first: afterwards the subscription refuses every other change.
+	mock.ExpectExec(`UPDATE mail_domains SET effective_enabled=false`).
+		WithArgs(int64(83)).
+		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(`UPDATE subscriptions SET status='cancelled'`).
 		WithArgs(int64(83)).
 		WillReturnResult(sqlmock.NewResult(0, 1))

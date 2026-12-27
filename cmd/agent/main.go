@@ -70,7 +70,6 @@ func main() {
 		DiskQuota:       ops.NewLinuxDiskQuotaManager(nil),
 		SiteProvisioner: siteProvisioner,
 	})
-	teardownProvisioner := ops.NewSubscriptionTeardownProvisioner(ops.SubscriptionTeardownOptions{HomeRoot: "/home", Paths: ops.DefaultSitePathConfig(), IdentityRegistry: identityRegistry})
 	mailProvisioner := ops.NewMailProvisioner(ops.MailProvisionerOptions{
 		ManagementURL: os.Getenv("NAKPANEL_STALWART_URL"),
 		Reloader:      reloader,
@@ -95,6 +94,7 @@ func main() {
 	})
 	databaseAdministration := ops.NewMariaDBAdministration(os.Getenv("NAKPANEL_MARIADB_DSN"))
 	siteTeardown := ops.NewSiteTeardownProvisioner(ops.SiteTeardownOptions{IdentityRegistry: identityRegistry, Dependencies: siteDependencies, Mail: mailProvisioner, DNS: dnsProvisioner, MariaDB: ops.NewLazyMariaDBEngine(os.Getenv("NAKPANEL_MARIADB_DSN"))})
+	teardownProvisioner := ops.NewSubscriptionTeardownProvisioner(ops.SubscriptionTeardownOptions{HomeRoot: "/home", Paths: ops.DefaultSitePathConfig(), IdentityRegistry: identityRegistry, Services: siteTeardown})
 	serverBackups := ops.NewServerBackupProvisioner(ops.ServerBackupProvisionerOptions{})
 	fail2banController := ops.NewFail2BanController(ops.Fail2BanControllerOptions{})
 	dispatcher := agentrpc.NewDispatcher(

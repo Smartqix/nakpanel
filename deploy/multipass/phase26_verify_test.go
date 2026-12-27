@@ -82,8 +82,6 @@ func TestPhase26VerifierCoversSettingsCatalogAndRoleIsolation(t *testing.T) {
 		"/tools-settings/mail/logs?since_minutes=60&limit=25",
 		"/tools-settings/databases/status",
 		"/mail/status",
-		"/tools-utilities",
-		"Tools &amp; Utilities",
 		"data-np-settings-search",
 		"data-np-settings-tool",
 		"data-np-settings-empty",

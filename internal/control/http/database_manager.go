@@ -18,6 +18,7 @@ import (
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/provision"
+	"github.com/nakroteck/nakpanel/internal/control/web"
 )
 
 type DatabaseManagerService interface {
@@ -156,7 +157,7 @@ func (s *Server) serveDatabaseManager(p *DatabaseManagerProxy, w http.ResponseWr
 	if relative == "logout" || r.URL.Query().Get("route") == "/logout" {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = io.WriteString(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>End database session</title><link rel="stylesheet" href="/assets/app.css"></head><body class="np-app"><main class="np-shell"><h1>End database session?</h1><p>Your Nakpanel session will remain signed in.</p><form method="post"><button type="submit">End database session</button></form><p><a href="/databases">Back to databases</a></p></main></body></html>`)
+			_, _ = io.WriteString(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>End database session</title><link rel="stylesheet" href="`+web.AssetURL("app.css")+`"></head><body class="np-app"><main class="np-shell"><h1>End database session?</h1><p>Your Nakpanel session will remain signed in.</p><form method="post"><button type="submit">End database session</button></form><p><a href="/databases">Back to databases</a></p></main></body></html>`)
 			return
 		}
 		if err := p.service.Logout(r.Context(), actor, cookie.Value, token); err != nil {

@@ -13,9 +13,9 @@ test('closing details restores a visible opener or the bell when preview is hidd
 
 test('notification timestamps stay compact and exact time includes a zone',()=>{
  const now=Date.parse('2026-10-28T14:40:00Z');
- for(const [value,label] of [['bad','Unknown time'],['2026-10-28T15:00:00Z','Just now'],['2026-10-28T14:39:30Z','Just now'],['2026-10-28T14:39:00Z','1 min ago'],['2026-10-28T13:40:00Z','1 hr ago'],['2026-10-27T15:40:00Z','23 hr ago']])assert.equal(notificationTime(value,now,'en-GB').label,label);
- assert.match(notificationTime('2026-10-27T14:40:00Z',now,'en-GB').label,/27.*Oct.*2026/);
- assert.match(notificationTime('2026-10-28T14:39:00Z',now,'en-GB').title,/2026/);
+ for(const [value,label] of [['bad','Unknown time'],['2026-10-28T15:00:00Z','just now'],['2026-10-28T14:39:30Z','just now'],['2026-10-28T14:39:00Z','1 minute ago'],['2026-10-28T13:40:00Z','1 hour ago'],['2026-10-27T15:40:00Z','23 hours ago']])assert.equal(notificationTime(value,now).label,label);
+ assert.equal(notificationTime('2026-10-27T14:40:00Z',now).label,'yesterday');
+ assert.equal(notificationTime('2026-10-28T14:39:00Z',now).title,'28 Oct 2026, 14:39 UTC');
  assert.equal(notificationTime('2026-10-28T14:39:00Z',now).datetime,'2026-10-28T14:39:00.000Z');
 });
 test('preview anchors to a wrapped topbar and stays inside narrow or short viewports',()=>{

@@ -66,6 +66,19 @@ func TestTargetSiteJobScopeClassifiesEveryKind(t *testing.T) {
 		}
 	}
 }
+
+// A server backup taken while an account is being erased would hold half of it.
+func TestErasingAnAccountWaitsForTheServerBackup(t *testing.T) {
+	for _, kind := range []string{"teardown_billing_account", "delete_subscription", "create_site"} {
+		if !serverSnapshotSensitiveJob(kind) {
+			t.Errorf("%s can run during a server backup", kind)
+		}
+	}
+	if serverSnapshotSensitiveJob("deliver_notifications") {
+		t.Error("notifications wait for a server backup")
+	}
+}
+
 func TestTargetSiteJobScopeIncludesDestinationStaging(t *testing.T) {
 	snapshot := types.SiteRemovalSnapshot{Sites: []types.SiteRemovalSite{{SiteID: 3, Domain: "target.test"}}, Resources: []types.SiteRemovalResource{{Kind: "staging", ID: 12, SiteID: 99, ParentID: 3}}}
 	predicate, args := TargetSiteJobScope(snapshot)

@@ -14,7 +14,7 @@ assert(['localhost','127.0.0.1','[::1]'].includes(base.hostname));
    return route.fulfill({json:{events:ready?events:[],cursor:ready?22:10,more:false}});
   });
   // Exercise the retained results fallback when live events and toasts are unavailable.
-  await page.route('**/assets/toast.js',r=>r.fulfill({contentType:'application/javascript',body:''}));
+  await page.route('**/assets/toast.*js',r=>r.fulfill({contentType:'application/javascript',body:''}));
   await page.addInitScript(()=>{window.EventSource=undefined});
   const first=page.waitForResponse(r=>r.url().includes('/operations/events?'));
   await page.goto(new URL('/activity?tab=tasks',base).href);await first;

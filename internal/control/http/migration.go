@@ -26,7 +26,7 @@ func migrationUpload(r *http.Request) bool {
 func migrationPreview(r *http.Request, d dashboard.Data) web.MigrationPreview {
 	if migrationUpload(r) {
 		if err := r.ParseMultipartForm(migrationFormLimit); err != nil || r.MultipartForm == nil {
-			return web.MigrationPreview{Error: "Upload a single metadata export up to 4 MiB."}
+			return web.MigrationPreview{Error: "Upload a single metadata export up to 4 MB."}
 		}
 		defer r.MultipartForm.RemoveAll()
 	} else if err := r.ParseForm(); err != nil {
@@ -40,7 +40,7 @@ func migrationPreview(r *http.Request, d dashboard.Data) web.MigrationPreview {
 	if r.MultipartForm == nil || len(r.MultipartForm.File) == 0 {
 		return web.PreviewMigration(source, input, d)
 	}
-	invalid := web.MigrationPreview{Source: source, Error: "Choose one Plesk XML or cPanel JSON export up to 4 MiB."}
+	invalid := web.MigrationPreview{Source: source, Error: "Choose one Plesk XML or cPanel JSON export up to 4 MB."}
 	if len(r.MultipartForm.File) != 1 || len(r.MultipartForm.File["metadata"]) != 1 {
 		return invalid
 	}

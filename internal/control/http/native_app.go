@@ -50,7 +50,7 @@ func (s *Server) handleNativeApp(w http.ResponseWriter, r *http.Request) {
 		if hasExtras {
 			deps, ok := readNativeZIP(extras)
 			if !ok {
-				http.Error(w, "Choose one dependency ZIP up to 512 KiB.", 400)
+				http.Error(w, "Choose one dependency ZIP up to 512 KB.", 400)
 				return
 			}
 			combined, mergeErr := nativeapp.PreparePackage(nativeapp.Runtime(command.Runtime), command.Archive, deps)
@@ -72,7 +72,7 @@ func (s *Server) handleNativeApp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil || command.Action == "status" || command.Validate() != nil {
-		http.Error(w, "Choose an application action and supply one source file of up to 64 KiB or one ZIP of up to 512 KiB for deployment.", http.StatusBadRequest)
+		http.Error(w, "Choose an application action and supply one source file of up to 64 KB or one ZIP of up to 512 KB for deployment.", http.StatusBadRequest)
 		return
 	}
 	result, err := s.nativeApps.Run(r.Context(), actor, id, command)

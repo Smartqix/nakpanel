@@ -71,13 +71,12 @@ post_expect_400() {
 
 curl -sk --fail -c "${tmpdir}/admin.cookies" -b "${tmpdir}/admin.cookies" -L \
   -d 'email=admin@nakpanel.test' \
-  -d 'legacy=1' \
   -d 'password=NakpanelAdmin!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/admin-dashboard.html"
 assert_contains "${tmpdir}/admin-dashboard.html" 'Customers'
-assert_contains "${tmpdir}/admin-dashboard.html" 'Add Subscription'
-assert_contains "${tmpdir}/admin-dashboard.html" 'name="subscription_id"'
-assert_contains "${tmpdir}/admin-dashboard.html" 'Create Customer + Subscription'
+curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/subscriptions/new" > "${tmpdir}/subscription-new.html"
+assert_contains "${tmpdir}/subscription-new.html" 'Add subscription'
+assert_contains "${tmpdir}/subscription-new.html" 'data-np-onboarding'
 
 phase10_state="$(multipass exec "${VM_NAME}" -- sudo -u postgres psql -d nakpanel -tAc "
 SELECT
@@ -216,7 +215,6 @@ fi
 
 curl -sk --fail -c "${tmpdir}/client.cookies" -b "${tmpdir}/client.cookies" -L \
   -d 'email=phase10-customer@nakpanel.test' \
-  -d 'legacy=1' \
   -d 'password=NakpanelPhase10!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/client-dashboard.html"
 assert_contains "${tmpdir}/client-dashboard.html" 'Phase10 One'

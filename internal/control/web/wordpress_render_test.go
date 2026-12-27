@@ -106,9 +106,9 @@ func TestWebsiteOverviewDistinguishesWordPressProgressAndFailure(t *testing.T) {
 		name, observed, desired, version, heading, description string
 	}{
 		{"pending", "pending", "present", "", "Installing WordPress", "installation is still running"},
-		{"healthy", "healthy", "present", "7.1", "np-domain-status-strip", "PHP settings"},
+		{"healthy", "healthy", "present", "7.1", "np-domain-status-strip", "WordPress Toolkit"},
 		{"failed", "failed", "present", "", "WordPress needs attention", "WordPress installation needs attention"},
-		{"removed", "removed", "absent", "", "np-domain-status-strip", "PHP settings"},
+		{"removed", "removed", "absent", "", "np-domain-status-strip", "Website settings"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			workspace := controlwordpress.Workspace{Instance: &controlwordpress.Instance{ObservedState: tc.observed, DesiredState: tc.desired, InstalledVersion: tc.version}}
@@ -211,15 +211,7 @@ func TestWordPressWorkspaceAssetsAreResponsiveAndProgressive(t *testing.T) {
 			t.Fatalf("compiled WordPress workspace CSS missing %q", want)
 		}
 	}
-	for _, want := range []string{
-		".np-wordpress-commandbar button",
-		".np-routed-page-head>a,.np-domain-commandbar>a{min-height:44px",
-	} {
-		if !strings.Contains(css, want) {
-			t.Fatalf("compiled mobile domain CSS missing %q", want)
-		}
-	}
-	javascript := string(appJS)
+	javascript := panelJS
 	for _, want := range []string{"data-np-generate-password", "data-np-copy-password", "crypto.getRandomValues", "data-np-wordpress-uninstall", "data-np-uninstall-backup", "data-np-uninstall-database"} {
 		if !strings.Contains(javascript, want) {
 			t.Fatalf("WordPress password workflow JavaScript missing %q", want)

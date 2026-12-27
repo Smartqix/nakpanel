@@ -71,7 +71,6 @@ post_expect_400() {
 
 curl -sk --fail -c "${tmpdir}/admin.cookies" -b "${tmpdir}/admin.cookies" -L \
   -d 'email=admin@nakpanel.test' \
-  -d 'legacy=1' \
   -d 'password=NakpanelAdmin!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/admin-dashboard.html"
 assert_contains "${tmpdir}/admin-dashboard.html" 'Admin dashboard'
@@ -79,7 +78,7 @@ assert_contains "${tmpdir}/admin-dashboard.html" 'Plans & subscriptions'
 assert_contains "${tmpdir}/admin-dashboard.html" 'action="/plans"'
 assert_contains "${tmpdir}/admin-dashboard.html" 'action="/subscriptions"'
 assert_contains "${tmpdir}/admin-dashboard.html" 'action="/settings/oversell"'
-assert_contains "${tmpdir}/admin-dashboard.html" '/assets/app.js'
+assert_contains "${tmpdir}/admin-dashboard.html" 'src="/assets/app.'
 assert_contains "${tmpdir}/admin-dashboard.html" 'np-layout'
 assert_contains "${tmpdir}/admin-dashboard.html" 'data-np-view="subscriptions"'
 assert_contains "${tmpdir}/admin-dashboard.html" 'create-site-modal'

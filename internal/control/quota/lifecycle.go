@@ -361,6 +361,7 @@ LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id
 WHERE domain.subscription_id=subscription.id AND customer.id=$1
 AND (subscription.status<>'active' OR customer.status<>'active' OR (customer.reseller_id IS NOT NULL AND
  (reseller.status<>'active' OR NOT EXISTS(SELECT 1 FROM reseller_subscriptions allocation WHERE allocation.reseller_id=customer.reseller_id AND allocation.status='active'))))
+AND NOT nakpanel_subscription_ending(subscription.id)
 AND NOT EXISTS(SELECT 1 FROM sites site WHERE site.id=domain.site_id AND site.removal_state<>'none')`, customerID); err != nil {
 		return err
 	}
@@ -369,7 +370,7 @@ AND NOT EXISTS(SELECT 1 FROM sites site WHERE site.id=domain.site_id AND site.re
 	accounts, err := tx.QueryContext(ctx, `SELECT account.subscription_id
 FROM subscription_system_accounts account JOIN subscriptions sub ON sub.id=account.subscription_id
 WHERE sub.customer_id=$1 AND account.desired_state IN ('active','suspended')
-AND NOT EXISTS (SELECT 1 FROM billing_accounts billing WHERE billing.subscription_id=sub.id AND billing.provisioning_state IN ('terminating','terminated'))
+AND NOT nakpanel_subscription_ending(sub.id)
 ORDER BY account.subscription_id`, customerID)
 	if err != nil {
 		return err
@@ -400,7 +401,7 @@ CASE WHEN c.status='active' AND sub.status='active' AND (c.reseller_id IS NULL O
 ,r.desired_php_version,r.desired_https_redirect
 FROM sites r JOIN subscriptions sub ON sub.id=r.subscription_id JOIN customers c ON c.id=sub.customer_id
 LEFT JOIN reseller_accounts ra ON ra.id=c.reseller_id LEFT JOIN reseller_subscriptions rs ON rs.reseller_id=ra.id AND rs.status='active'
-WHERE c.id=$1 ORDER BY r.id`, customerID)
+WHERE c.id=$1 AND NOT nakpanel_subscription_ending(sub.id) ORDER BY r.id`, customerID)
 	if err != nil {
 		return err
 	}

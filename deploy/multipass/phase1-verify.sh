@@ -156,18 +156,16 @@ assert_client_dashboard() {
   assert_not_contains "${file}" 'action="/certificates"'
 }
 
-curl -sk --fail "https://${VM_IP}:7443/login" | grep -q 'nakpanel login'
+curl -sk --fail "https://${VM_IP}:7443/login" | grep -q 'id="login-title"'
 
 curl -sk --fail -c "${tmpdir}/admin.cookies" -b "${tmpdir}/admin.cookies" -L \
   -d 'email=admin@nakpanel.test' \
-  -d 'legacy=1' \
   -d 'password=NakpanelAdmin!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/admin-dashboard.html"
 assert_contains "${tmpdir}/admin-dashboard.html" 'Admin dashboard'
 
 curl -sk --fail -c "${tmpdir}/client.cookies" -b "${tmpdir}/client.cookies" -L \
   -d 'email=client@nakpanel.test' \
-  -d 'legacy=1' \
   -d 'password=NakpanelClient!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/client-dashboard.html"
 assert_client_dashboard "${tmpdir}/client-dashboard.html"
@@ -175,7 +173,7 @@ assert_client_dashboard "${tmpdir}/client-dashboard.html"
 curl -sk --fail "https://${VM_IP}:7443/healthz" | grep -qx 'ok'
 
 plain_status="$(curl -sS --max-time 5 -o "${tmpdir}/plain.txt" -w '%{http_code}' "http://${VM_IP}:7443/login" || true)"
-if [[ "${plain_status}" == "200" ]] || grep -q 'nakpanel login' "${tmpdir}/plain.txt"; then
+if [[ "${plain_status}" == "200" ]] || grep -q 'id="login-title"' "${tmpdir}/plain.txt"; then
   echo "plain HTTP exposed a usable panel response" >&2
   exit 1
 fi

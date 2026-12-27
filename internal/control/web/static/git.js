@@ -125,7 +125,7 @@
       repository = state.repository;
       if (repository) {
         text('[data-git-remote]', repositoryName(repository.remote_url)); text('[data-git-status]', pending(repository) ? 'Working...' : repository.connection_status === 'connected' ? 'Connected' : repository.convergence_status === 'failed' ? 'Needs attention' : 'Not connected'); text('[data-git-branch]', repository.branch);
-        text('[data-git-fetched]', repository.fetched_revision || 'Not fetched'); text('[data-git-deployed]', repository.deployed_revision || repository.last_revision || 'Not deployed'); text('[data-git-error]', repository.last_error ? connectionError(repository.last_error) : '');
+        text('[data-git-fetched]', repository.fetched_revision || 'Not fetched'); text('[data-git-deployed]', repository.deployed_revision || repository.last_revision || 'Not deployed'); text('[data-git-error]', repository.last_error ? connectionError(repository.last_error) : ''); var failed = document.querySelector('[data-git-failure]'); if (failed) failed.hidden = !repository.last_error;
         text('[data-git-key]', repository.deploy_public_key || (repository.connection_status === 'disconnected' ? 'Repository disconnected. Save the repository to generate a new deploy key.' : 'Save the repository to generate a deploy key.'));
         text('[data-git-key-title]',state.key_title); text('[data-git-key-fingerprint]',state.key_fingerprint || 'Preparing fingerprint...');
         root.querySelectorAll('[data-git-copy], [data-git-download]').forEach(function (button) { button.disabled = !repository.deploy_public_key; });
@@ -258,7 +258,7 @@
           form.querySelector('[name="trust_host"]').checked = true;
           form.querySelector('[data-git-host-details] summary').textContent = 'GitHub SSH server verified';
         }
-        message('Add this key to your Git provider, then select Add Repository. Nothing has been connected yet.');
+        message('Add this key to your Git provider, then select Add repository. Nothing has been connected yet.');
       } catch(error) { form.querySelector('[data-git-prepare]').hidden = false; message(safeError(error.message)); }
       finally { keyBusy = false; controls(); }
     }

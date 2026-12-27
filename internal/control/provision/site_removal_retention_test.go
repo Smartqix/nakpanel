@@ -103,18 +103,18 @@ func TestSiteRemovalRetainedBackupRequiresExplicitCurrentTarget(t *testing.T) {
 	}
 	repository := NewSQLPhase6Repository(s.db, s.river)
 	backupID := op.Snapshot.Backups[0].ID
-	if _, err := repository.RestoreBackup(context.Background(), 1, backupID); err == nil || !strings.Contains(err.Error(), "select a website") {
+	if _, err := repository.RestoreBackup(context.Background(), 1, types.RestoreRequest{BackupID: backupID}); err == nil || !strings.Contains(err.Error(), "select a website") {
 		t.Fatal("detached backup recreated a website or unclear error", err)
 	}
 	target := removaldb.Site(t, s.db, op.SubscriptionID, op.Domain, nil)
-	if _, err := repository.RestoreBackupToSite(context.Background(), 1, backupID, target); err != nil {
+	if _, err := repository.RestoreBackup(context.Background(), 1, types.RestoreRequest{BackupID: backupID, TargetSiteID: target}); err != nil {
 		t.Fatal("explicit same-subscription domain restore", err)
 	}
 	var siteID int64
 	if err := s.db.QueryRow("SELECT (args->>'site_id')::bigint FROM river_job WHERE kind='restore_backup'").Scan(&siteID); err != nil || siteID != target {
 		t.Fatal("restore does not identify current target", siteID, err)
 	}
-	if _, err := repository.RestoreBackupToSite(context.Background(), 1, backupID, 1); err == nil {
+	if _, err := repository.RestoreBackup(context.Background(), 1, types.RestoreRequest{BackupID: backupID, TargetSiteID: 1}); err == nil {
 		t.Fatal("cross-domain restore accepted")
 	}
 }

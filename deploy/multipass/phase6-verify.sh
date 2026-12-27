@@ -90,14 +90,12 @@ REMOTE
 curl -sk --fail --retry 30 --retry-all-errors --retry-delay 1 \
   -c "${tmpdir}/admin.cookies" -b "${tmpdir}/admin.cookies" -L \
   -d 'email=admin@nakpanel.test' \
-  -d 'legacy=1' \
   -d 'password=NakpanelAdmin!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/admin-dashboard.html"
 assert_contains "${tmpdir}/admin-dashboard.html" 'Admin dashboard'
 assert_contains "${tmpdir}/admin-dashboard.html" 'Operations'
 assert_contains "${tmpdir}/admin-dashboard.html" 'action="/backups"'
 assert_contains "${tmpdir}/admin-dashboard.html" 'action="/webmail"'
-assert_contains "${tmpdir}/admin-dashboard.html" 'action="/dns"'
 assert_contains "${tmpdir}/admin-dashboard.html" 'action="/reconcile"'
 assert_contains "${tmpdir}/admin-dashboard.html" 'href="/db"'
 
@@ -188,7 +186,7 @@ assert_contains "${tmpdir}/phase6-dashboard.html" 'db.phase5-ui.test'
 assert_contains "${tmpdir}/phase6-dashboard.html" 'active'
 
 plain_http_status="$(curl -s -o "${tmpdir}/plain-http.out" -w '%{http_code}' "http://${VM_IP}:7443/login" || true)"
-if [[ "${plain_http_status}" == "200" ]] && grep -Fq 'nakpanel login' "${tmpdir}/plain-http.out"; then
+if [[ "${plain_http_status}" == "200" ]] && grep -Fq 'id="login-title"' "${tmpdir}/plain-http.out"; then
   echo "plain HTTP exposed the panel login on :7443" >&2
   cat "${tmpdir}/plain-http.out" >&2
   exit 1
@@ -196,11 +194,10 @@ fi
 
 multipass exec "${VM_NAME}" -- sudo systemctl stop nginx
 curl -sk --fail "https://${VM_IP}:7443/login" > "${tmpdir}/nginx-stopped-login.html"
-assert_contains "${tmpdir}/nginx-stopped-login.html" 'nakpanel login'
+assert_contains "${tmpdir}/nginx-stopped-login.html" 'id="login-title"'
 
 curl -sk --fail -c "${tmpdir}/client.cookies" -b "${tmpdir}/client.cookies" -L \
   -d 'email=client@nakpanel.test' \
-  -d 'legacy=1' \
   -d 'password=NakpanelClient!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/client-dashboard.html"
 assert_contains "${tmpdir}/client-dashboard.html" 'Client dashboard'

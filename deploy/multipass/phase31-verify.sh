@@ -141,8 +141,8 @@ curl --connect-timeout 5 --max-time 30 -skf -b "${tmpdir}/admin.cookies" \
 for marker in 'Plan contract' 'Resources' 'Services' 'Customer Permissions' 'Defaults' 'Advanced' 'data-np-enforcement' 'Runtime readiness'; do
   grep -Fq "${marker}" "${tmpdir}/editor.html" || fail "plan editor is missing ${marker}"
 done
-curl --connect-timeout 5 --max-time 30 -skf "https://${VM_IP}:7443/assets/app.js" -o "${tmpdir}/app.js"
-grep -Fq 'Plan preview failed' "${tmpdir}/app.js" || fail "plan preview enhancement is missing"
+curl --connect-timeout 5 --max-time 30 -skf "https://${VM_IP}:7443/assets/plans.js" -o "${tmpdir}/plans.js"
+grep -Fq 'Plan preview failed' "${tmpdir}/plans.js" || fail "plan preview enhancement is missing"
 
 run_id="$(date +%s)"
 draft_name="Phase31 Future ${run_id}"
@@ -200,14 +200,14 @@ preview = payload["preview"]
 assert payload["ok"] is True
 assert any(change["path"] == "resources.max_sites" and change["enforcement"] == "hard_limit" for change in preview["changes"]), preview
 impact = next(item for item in preview["subscription_impacts"] if item["subscription_id"] == int(sys.argv[2]))
-assert any(value.startswith("domains 1/0") for value in impact["violations"]), impact
+assert any(value.startswith("domains 1 of 0") for value in impact["violations"]), impact
 assert any("no resources will be deleted" in value for value in preview["warnings"]), preview
 assert preview["allowed"] is True, preview
 PY
 post_as phase31-lower-limit plans "${plan_form[@]}"
 wait_for 'over-limit synchronization' "SELECT sync_status||':'||compliance_status FROM subscriptions WHERE id=${subscription_id}" 'in_sync:over_limit'
 compliance_error="$(db "SELECT compliance_error FROM subscriptions WHERE id=${subscription_id}")"
-[[ "${compliance_error}" == *'domains 1/0'* ]] || fail "compliance error lacks the exceeded resource: ${compliance_error}"
+[[ "${compliance_error}" == *'domains 1 of 0'* ]] || fail "compliance error lacks the exceeded resource: ${compliance_error}"
 [[ "$(db "SELECT status FROM sites WHERE id=${site_id}")" == 'active' ]] || fail "plan synchronization deleted or suspended the existing site"
 
 echo "phase31: refresh measured usage and restore compliance"

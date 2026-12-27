@@ -231,7 +231,7 @@ func (s *Server) handleBackupFiles(w http.ResponseWriter, r *http.Request) {
 	view := web.WorkspaceView{Route: "backup-files", Title: "Browse backup", Tab: "backups", DetailID: b.SubscriptionID, SupportCustomerID: support, CSRFToken: csrfToken(r), BackupFiles: &model}
 	model.Version = b.SHA256
 	if b.Size > backupScanLimit {
-		model.Error = "This archive exceeds the 512 MiB browsing limit. Download the full backup to inspect it locally."
+		model.Error = "This archive exceeds the 512 MB browsing limit. Download the full backup to inspect it locally."
 		s.renderRemovalWorkspaceStatus(w, r, actor, view, 413)
 		return
 	}

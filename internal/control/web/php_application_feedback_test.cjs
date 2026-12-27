@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const {createClient} = require('./static/interaction.js');
 
-const app = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
-const handler = app.slice(app.indexOf('  async function submitPHPApplication('), app.indexOf('  function initializeWordPressUninstall('));
+const {source:app, code} = require('./script_source.cjs');
+const handler = code('submitPHPApplication');
 const tab = 'https://panel.test/support/customers/88/sites/7/applications?app_tab=environment';
 
 function workspaceWith(result, refreshFails = false) {
@@ -36,7 +36,7 @@ function workspaceWith(result, refreshFails = false) {
     DOMParser:class {parseFromString() {return {querySelector:() => next};}},
     fetch:ui.fetch, setFormBusy:ui.setBusy, clearSensitiveInputs:() => {},
     closeDialog:() => {dialog.open = false;}, lifetime:() => controller.signal,
-    lifecycle:{mount:() => {}, unmount:() => controller.abort()}
+    ui:{lifecycle:{mount:() => {}, unmount:() => controller.abort()}}
   });
   vm.runInContext(handler, context);
   return {submit:() => context.submitPHPApplication(form), form, workspace, next, dialog, requests, controller};

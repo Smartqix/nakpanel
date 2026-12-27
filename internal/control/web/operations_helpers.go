@@ -41,7 +41,7 @@ func operationsPath(v WorkspaceView, tab string) string {
 	return path + "?" + q.Encode()
 }
 func operationsStateLabel(s string) string {
-	if v := map[string]string{"queued": "Queued", "running": "Running", "waiting_retry": "Waiting to retry", "succeeded": "Succeeded", "failed": "Failed", "cancelled": "Cancelled", "open": "Open", "acknowledged": "Acknowledged", "checking": "Checking", "resolved": "Verified recovery"}[s]; v != "" {
+	if v := map[string]string{"queued": "Queued", "running": "Running", "waiting_retry": "Waiting to retry", "succeeded": "Succeeded", "failed": "Failed", "cancelled": "Cancelled", "open": "Open", "acknowledged": "Acknowledged", "checking": "Checking", "resolved": "Fixed"}[s]; v != "" {
 		return v
 	}
 	return s

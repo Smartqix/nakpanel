@@ -3,6 +3,7 @@
   try {
     var root = document.documentElement;
     if (root.classList) root.classList.add('nakpanel-js');
+    if (window.navigator && /Mac|iPhone|iPad/.test(window.navigator.platform || '')) root.dataset.npMac = 'true';
     var theme = 'system';
     var collapsed = false;
     try {

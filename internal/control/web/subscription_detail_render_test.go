@@ -15,9 +15,9 @@ import (
 var subscriptionTabs = []string{"overview", "resources", "access", "cache", "mail", "tasks", "backups", "activity"}
 
 var pinnedTabLabels = []string{
-	"Websites &amp; Domains",
+	"Websites",
 	"Resources",
-	"Account Access",
+	"FTP &amp; SFTP",
 	"Mail",
 	"Scheduled Tasks",
 	"Valkey cache",
@@ -90,17 +90,14 @@ func TestSubscriptionDetailKeepsPinnedTabVocabularyOnEveryTab(t *testing.T) {
 	}
 }
 
-// The six per-domain deep links are pinned by server_test.go and
+// The per-website links are pinned by server_test.go and
 // deploy/multipass/phase13-verify.sh.
 func TestSubscriptionDetailKeepsPerDomainDeepLinks(t *testing.T) {
 	html := renderSubscriptionDetail(t, auth.RoleAdmin, "overview")
-	for _, tab := range []string{"hosting", "php", "dns", "ssl", "databases", "backups"} {
+	for _, tab := range []string{"php", "dns", "ssl", "databases", "backups"} {
 		if !strings.Contains(html, "?tab="+tab) {
 			t.Fatalf("overview is missing the per-domain deep link ?tab=%s", tab)
 		}
-	}
-	if !strings.Contains(html, `href="/sites/7/applications"`) {
-		t.Fatal("overview is missing the managed PHP workspace")
 	}
 	if !strings.Contains(html, "pinned.test") {
 		t.Fatalf("overview does not list the hosted domain")
@@ -145,7 +142,7 @@ func TestSubscriptionDetailStatesBreachesOnEveryTab(t *testing.T) {
 		if !strings.Contains(html, "holds more than its plan allows") {
 			t.Fatalf("tab %q does not state the limit breach", tab)
 		}
-		if !strings.Contains(html, "backups 6 against a limit of 3") {
+		if !strings.Contains(html, "Backups 6 against a limit of 3") {
 			t.Fatalf("tab %q does not name the breached resource and its figures", tab)
 		}
 	}
@@ -164,7 +161,7 @@ func TestSubscriptionLimitRowsOnlyDrawBarsWithADenominator(t *testing.T) {
 			if row.HasBar {
 				t.Fatalf("a zero mailbox allowance must not draw a bar")
 			}
-			if row.Note != "Not allowed by this plan" {
+			if row.Note != "Not included in this plan" {
 				t.Fatalf("mailbox note = %q", row.Note)
 			}
 		case "Domain aliases":
@@ -214,7 +211,7 @@ func TestSubscriptionMailTabGatesOnTheMailboxAllowance(t *testing.T) {
 // list, so the tab claims a share of that window rather than a full history.
 func TestSubscriptionActivityTabRendersTheAuditTrail(t *testing.T) {
 	html := renderSubscriptionDetail(t, auth.RoleAdmin, "activity")
-	if !strings.Contains(html, "Entitlement source changed") {
+	if !strings.Contains(html, "Plan or limits changed") {
 		t.Fatalf("the activity tab must name the recorded action in words")
 	}
 	if !strings.Contains(html, "admin@nakpanel.test") {
@@ -225,27 +222,6 @@ func TestSubscriptionActivityTabRendersTheAuditTrail(t *testing.T) {
 	}
 	if strings.Contains(html, "Nothing from this subscription") {
 		t.Fatalf("the empty state must not render when there are events")
-	}
-}
-
-func TestRelativeLabelReadsAsProse(t *testing.T) {
-	now := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
-	cases := map[time.Time]string{
-		now.Add(-30 * time.Second):   "just now",
-		now.Add(-70 * time.Second):   "a minute ago",
-		now.Add(-5 * time.Minute):    "5 minutes ago",
-		now.Add(-1 * time.Hour):      "an hour ago",
-		now.Add(-5 * time.Hour):      "5 hours ago",
-		now.Add(-30 * time.Hour):     "yesterday",
-		now.Add(-3 * 24 * time.Hour): "3 days ago",
-	}
-	for value, want := range cases {
-		if got := relativeTo(value, now); got != want {
-			t.Fatalf("relativeTo(%s) = %q, want %q", value, got, want)
-		}
-	}
-	if got := relativeTo(time.Time{}, now); got != "" {
-		t.Fatalf("a zero time has no relative label, got %q", got)
 	}
 }
 

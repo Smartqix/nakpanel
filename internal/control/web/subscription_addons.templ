@@ -1,0 +1,38 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ subscriptionAddons(subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
+	{{ choices := addonChoices(data.AddonPlans, subscription) }}
+	if subscription.SyncMode == "custom" {
+		<p class="np-muted">Custom subscriptions use their own saved limits, so add-ons cannot be attached.</p>
+	} else if hasVisibleAddons(choices) {
+		<form class="np-form np-action-form np-addon-form" method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/addons") } data-np-addon-form>
+			@csrfInput(view)
+			<fieldset aria-describedby={ "addon-help-" + formatJobID(subscription.ID) }>
+				<legend>Add-on plans</legend>
+				<p class="np-form-help" id={ "addon-help-" + formatJobID(subscription.ID) }>Ticked add-ons are in use now. Untick one to remove it.</p>
+				for _, choice := range choices {
+					if choice.Hidden {
+						<input type="hidden" name="addon_id" value={ formatJobID(choice.Plan.ID) }/>
+					} else {
+						<label class="np-check">
+							<input type="checkbox" name="addon_id" value={ formatJobID(choice.Plan.ID) } checked?={ choice.Attached } data-np-addon-name={ choice.Plan.Name }/>
+							<span>
+								{ choice.Plan.Name }
+								if choice.Retired {
+									<small class="np-muted">Retired. If you remove it, it cannot be added again.</small>
+								}
+							</span>
+						</label>
+					}
+				}
+			</fieldset>
+			<p class="np-form-help" data-np-addon-changes role="status" hidden></p>
+			<button class="np-btn np-btn-primary" type="submit">Apply add-ons</button>
+		</form>
+	}
+}

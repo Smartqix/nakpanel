@@ -3,20 +3,23 @@ package web
 import "github.com/nakroteck/nakpanel/internal/control/dashboard"
 
 templ serverComponents(data dashboard.Data, view WorkspaceView) {
-	<div class="np-settings-focus-head">
+	<div class="np-routed-page-head">
 		<div>
 			<h1 id="settings-focus-title">Server components</h1>
 			if view.ComponentsChecked.IsZero() {
 				<p>Last check unavailable</p>
 			} else {
-				<p>Checked { formatTime(view.ComponentsChecked) } UTC · Items needing attention appear first.</p>
+				<p>Checked { formatTime(view.ComponentsChecked) } · Items needing attention appear first.</p>
 			}
 		</div>
-		<a class="np-back-link" href="/tools-settings/components" data-np-full-nav>@icon("refresh-cw") Check again</a>
+		<a class="np-btn np-btn-secondary" href="/tools-settings/components" data-np-full-nav>
+			@icon("refresh-cw")
+			<span>Check again</span>
+		</a>
 	</div>
 	@componentMaintenance(view.ComponentUpdates)
 	if !view.ServerPulseFresh {
-		<p class="np-notice" role="status">Live service status is unavailable. <a href="/tools-settings/services">Check managed services</a></p>
+		<p class="np-notice np-notice-pend" role="status">Live service status is unavailable. <a href="/tools-settings/services">Check managed services</a></p>
 	}
 	<section class="np-component-list" data-np-components aria-label="Component checks">
 		for _, row := range componentChecks(data,view) {

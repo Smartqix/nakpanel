@@ -1,0 +1,181 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/types"
+	"strings"
+)
+
+// customerEditDialog corrects a customer's contact details.
+templ customerEditDialog(customer types.Customer, view WorkspaceView) {
+	<dialog class="np-dialog np-drawer" id="customer-edit-dialog" data-np-dialog aria-labelledby="customer-edit-title">
+		<div class="np-dialog-head">
+			<h2 id="customer-edit-title">Edit customer</h2>
+			<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button>
+		</div>
+		<form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/customers/" + formatJobID(customer.ID)) }>
+			<div class="np-drawer-body">
+				@csrfInput(view)
+				<label>
+					Email
+					<input type="email" name="customer_email" value={ customer.Email } autocomplete="off" required/>
+				</label>
+				if customer.LoginUserID > 0 {
+					<p class="np-form-help">This is also the address the customer signs in with. Tell them if you change it.</p>
+				}
+				<label>Name<input name="customer_name" value={ customer.DisplayName }/></label>
+				<label>Company<input name="company" value={ customer.Company }/></label>
+				<label>Notes<textarea name="notes" rows="4">{ customer.Notes }</textarea></label>
+				<p class="np-form-help">Customers cannot see these notes.</p>
+			</div>
+			<div class="np-dialog-actions">
+				<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button>
+				<button class="np-btn np-btn-primary" type="submit">Save changes</button>
+			</div>
+		</form>
+	</dialog>
+}
+
+// customerDeletePanel removes a customer without hosting. A customer who still
+// has subscriptions gets a link to each one instead of one destructive button.
+templ customerDeletePanel(customer types.Customer, subscriptions []types.SubscriptionSummary, view WorkspaceView) {
+	<section class="np-panel" aria-labelledby="customer-delete-title">
+		<div class="np-panel-title"><h2 id="customer-delete-title">Delete customer</h2></div>
+		if len(subscriptions) > 0 {
+			<div class="np-card-body">
+				<p>Delete this customer's subscriptions first. Each one shows what goes with it before you confirm.</p>
+				<ul class="np-removal-list">
+					for _, subscription := range subscriptions {
+						<li>
+							if subscription.Deleting {
+								{ subscription.SubscriptionName }: being deleted
+							} else {
+								<a href={ subscriptionTabPath(view, subscription.ID, "delete") }>Delete { subscription.SubscriptionName }</a>
+							}
+						</li>
+					}
+				</ul>
+			</div>
+		} else {
+			<form class="np-form np-card-body" method="post" action={ templ.SafeURL("/customers/" + formatJobID(customer.ID) + "/delete") }>
+				@csrfInput(view)
+				<p>This removes the contact details and the panel sign-in. Administrators keep the activity history.</p>
+				<label>
+					{ "Type " + customer.Email + " to confirm" }
+					<input name="confirmation" autocomplete="off" autocapitalize="none" spellcheck="false" required/>
+				</label>
+				<div><button type="submit" class="np-btn np-btn-danger">Delete customer</button></div>
+			</form>
+		}
+	</section>
+}
+
+// subscriptionDeletePanel shows what goes and what stays before anything is removed.
+templ subscriptionDeletePanel(subscription types.SubscriptionSummary, view WorkspaceView) {
+	{{ contents := view.SubscriptionContents }}
+	<section class="np-removal-page" aria-labelledby="subscription-delete-title">
+		<div class="np-dialog-head"><h2 id="subscription-delete-title">{ "Delete " + subscription.SubscriptionName }</h2></div>
+		if subscription.Deleting {
+			<div class="np-removal-body">
+				@subscriptionDeletingNote(subscription, view)
+			</div>
+		} else if contents == nil {
+			<div class="np-removal-body"><p>What this subscription contains could not be read. Reload the page and try again.</p></div>
+		} else if contents.Ended {
+			<div class="np-removal-body"><p>Your billing system ended this subscription, and its contents are gone from the server. The record stays so that billing reports add up.</p></div>
+		} else if contents.Managed {
+			<div class="np-removal-body"><p>Your billing system manages this subscription. Cancel it there, and the billing system removes it here.</p></div>
+		} else if len(contents.Blocked) > 0 {
+			<div class="np-removal-body">
+				<p><strong>This subscription cannot be deleted yet.</strong></p>
+				<ul class="np-removal-list">
+					for _, reason := range contents.Blocked {
+						<li>{ reason }</li>
+					}
+				</ul>
+			</div>
+		} else {
+			<form class="np-form np-removal-form" method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/delete") }>
+				@csrfInput(view)
+				<input type="hidden" name="contents" value={ contents.Fingerprint() }/>
+				<div class="np-removal-body">
+					<p><strong>This cannot be undone.</strong> The websites and mailboxes stop working and everything below is erased from the server.</p>
+					<div class="np-removal-summary">
+						<div><strong>{ formatPlanLimit(len(contents.Websites)) }</strong><span>Websites</span></div>
+						<div><strong>{ formatPlanLimit(len(contents.Databases)) }</strong><span>Databases</span></div>
+						<div><strong>{ formatPlanLimit(len(contents.Mailboxes)) }</strong><span>Mailboxes</span></div>
+						<div><strong>{ formatPlanLimit(contents.Backups) }</strong><span>Backups</span></div>
+					</div>
+					<details class="np-removal-impact" open>
+						<summary>What goes</summary>
+						<ul>
+							@contentsLine("Websites and their files", contents.Websites)
+							@contentsLine("Databases", contents.Databases)
+							@contentsLine("Mailboxes and their messages", contents.Mailboxes)
+							if contents.Logins > 0 {
+								<li>{ countNoun(contents.Logins, "FTP or SFTP login", "FTP and SFTP logins") }</li>
+							}
+							if contents.Tasks > 0 {
+								<li>{ countNoun(contents.Tasks, "scheduled task", "scheduled tasks") }</li>
+							}
+							if contents.Backups > 0 {
+								<li>
+									{ countNoun(contents.Backups, "backup", "backups") }, { formatBytes(contents.BackupBytes) }.
+									<a href={ subscriptionTabPath(view, subscription.ID, "backups") }>Download the ones you want to keep first</a>
+								</li>
+							}
+							<li>The system account and its settings</li>
+						</ul>
+					</details>
+					<details class="np-removal-impact" open>
+						<summary>What stays</summary>
+						<ul>
+							<li>{ "The customer " + displayFallback(subscription.CustomerName, subscription.CustomerEmail) + " and their other subscriptions" }</li>
+							<li>The activity history, for administrators</li>
+							<li>Domain names at their registrar, and records at outside DNS providers</li>
+						</ul>
+					</details>
+					<label>
+						{ "Type " + subscription.SubscriptionName + " to confirm" }
+						<input name="confirmation" autocomplete="off" autocapitalize="none" spellcheck="false" required/>
+					</label>
+				</div>
+				<div class="np-dialog-actions">
+					<a class="np-btn np-btn-secondary" href={ templ.SafeURL(subscriptionPath(view, subscription.ID)) }>Keep subscription</a>
+					<button type="submit" class="np-btn np-btn-danger">Delete subscription</button>
+				</div>
+			</form>
+		}
+	</section>
+}
+
+templ contentsLine(label string, names []string) {
+	if len(names) > 0 {
+		<li><strong>{ label + ": " }</strong>{ strings.Join(names, ", ") }</li>
+	}
+}
+
+// subscriptionDeletingNote replaces every action once deletion has started.
+templ subscriptionDeletingNote(subscription types.SubscriptionSummary, view WorkspaceView) {
+	if view.SubscriptionContents != nil && view.SubscriptionContents.Stopped {
+		<section class="np-notice np-notice-fail" aria-labelledby="subscription-delete-stopped">
+			@icon("triangle-alert")
+			<div>
+				<h3 id="subscription-delete-stopped">Deleting this subscription stopped before it finished</h3>
+				<p>
+					<a href={ templ.SafeURL(workspacePath(view, "/activity?tab=tasks")) }>Activity</a>
+					{ " shows what went wrong. Fix that, then continue where it left off." }
+				</p>
+			</div>
+			<form method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/delete/retry") }>
+				@csrfInput(view)
+				<button type="submit" class="np-btn np-btn-danger">Continue deleting</button>
+			</form>
+		</section>
+	} else {
+		<p class="np-notice np-notice-pend" role="status">
+			<strong>This subscription is being deleted.</strong>
+			Its websites and mailboxes stop working and nothing in it can be changed. It leaves the list when everything is gone.
+			<a href={ templ.SafeURL(workspacePath(view, "/activity?tab=tasks")) }>Follow it in Activity</a>
+		</p>
+	}
+}

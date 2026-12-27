@@ -118,23 +118,17 @@ func (p *SiteTeardownProvisioner) TeardownSite(ctx context.Context, req types.Te
 		if err = p.verifyToolkitRecoveryBackups(ctx, req); err != nil {
 			return err
 		}
-		if p.options.Dependencies != nil {
-			dependencies, err := p.options.Dependencies.SiteServiceDependencies(ctx)
-			if err != nil {
-				return errors.New("server certificate dependencies cannot be verified")
+		var domains, webmailHosts []string
+		for _, id := range ids {
+			domains = append(domains, id.Domain)
+		}
+		for _, resource := range req.Snapshot.Resources {
+			if resource.Kind == "webmail" {
+				webmailHosts = append(webmailHosts, resource.Name)
 			}
-			for _, dependency := range dependencies {
-				for _, resource := range req.Snapshot.Resources {
-					if resource.Kind == "webmail" && resource.Name == dependency {
-						return errors.New("webmail is required by a server service")
-					}
-				}
-				for _, id := range ids {
-					if id.Domain == dependency || strings.HasSuffix(dependency, "."+id.Domain) {
-						return errors.New("website is required by a server service")
-					}
-				}
-			}
+		}
+		if err = p.refuseServerDependencies(ctx, domains, webmailHosts); err != nil {
+			return err
 		}
 		if err = registry.MarkRemoved(ctx, req.OperationID, req.Revision, ids); err != nil {
 			return err

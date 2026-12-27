@@ -37,8 +37,8 @@ func TestBackupInventoryRecoveryAvailability(t *testing.T) {
 				strings.Contains(html, `action="/restores"`) != tc.restore {
 				t.Error("unexpected recovery actions")
 			}
-			if tc.restore && (!strings.Contains(html, `name="support_customer_id" value="88"`) || !strings.Contains(html, "data-np-confirm")) {
-				t.Error("restore must preserve support scope and require confirmation")
+			if tc.restore && (!strings.Contains(html, `name="support_customer_id" value="88"`) || !strings.Contains(html, "All website files of example.test") || !strings.Contains(html, `name="backup_first" value="true" checked`)) {
+				t.Error("restore must preserve support scope, name what it replaces and offer a safety backup")
 			}
 		})
 	}
@@ -51,7 +51,7 @@ func TestSubscriptionBackupManagerHasFocusedActionsAndNoCrampedRail(t *testing.T
 			t.Errorf("missing backup workflow %q", marker)
 		}
 	}
-	if strings.Contains(html, `class="np-detail-rail"`) || strings.Contains(html, "<span>Add Domain</span>") {
+	if strings.Contains(html, `class="np-detail-rail"`) || strings.Contains(html, "<span>Add website</span>") {
 		t.Error("backup task is crowded by unrelated sidebar or primary action")
 	}
 }
@@ -61,5 +61,15 @@ func TestBackupManagerStatusTones(t *testing.T) {
 		if got := statusPillClass(backupStatusLabel(status)); got != want {
 			t.Errorf("%s: %s != %s", status, got, want)
 		}
+	}
+}
+
+func TestEmptyBackupManagerHasOneCreateAction(t *testing.T) {
+	html := renderSubscriptionDetail(t, auth.RoleAdmin, "backups")
+	if got := strings.Count(html, `data-np-dialog-open="np-backup-create-dialog"`); got != 1 {
+		t.Fatalf("got %d create actions", got)
+	}
+	if strings.Contains(html, "Existing backups are never replaced automatically") {
+		t.Fatal("the create dialog contradicts scheduled rotation")
 	}
 }

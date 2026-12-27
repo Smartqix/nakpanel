@@ -323,6 +323,8 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	river.AddWorker(workers, provisioningapi.NewFinalizeAccountWorker(db))
 	teardownAccountWorker := provisioningapi.NewTeardownAccountWorker(db, agent)
 	river.AddWorker(workers, teardownAccountWorker)
+	deleteSubscriptionWorker := provisioningapi.NewDeleteSubscriptionWorker(db, agent)
+	river.AddWorker(workers, deleteSubscriptionWorker)
 	webhookConfig := provisioningapi.WebhookConfig{URL: runtimeConfig.BillingWebhookURL, Secret: runtimeConfig.BillingWebhookSecret}
 	webhookSweepWorker := provisioningapi.NewSweepWebhookWorker(db, webhookConfig.URL != "")
 	river.AddWorker(workers, webhookSweepWorker)
@@ -453,6 +455,7 @@ func newRiverClient(db *sql.DB, queries *store.Queries, configs ...config.PanelR
 	serverAdminManager.SetRiverClient(client)
 	databaseAdminManager.SetRiverClient(client)
 	teardownAccountWorker.SetRiverClient(client)
+	deleteSubscriptionWorker.SetRiverClient(client)
 	dnsTemplateManager.SetRiverClient(client)
 	return client, serverAdminManager, databaseAdminManager, dnsTemplateManager, phpApplicationStore, wordpressStore, nil
 }

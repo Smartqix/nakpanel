@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
+const {source, code} = require('./script_source.cjs');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 function queuePage() {
@@ -17,7 +17,7 @@ function queuePage() {
   }
   const rows = node(), status = node();
   const context = vm.createContext({
-    window: {fetch() {}}, AbortController, URLSearchParams,
+    window: {fetch() {}}, ui: {format: require('./static/format.js')}, AbortController, URLSearchParams,
     document: {createElement: node, querySelector(selector) {
       return {'[data-np-mail-queue-rows]': rows, '[data-np-mail-queue-state]': status}[selector];
     }},
@@ -34,8 +34,7 @@ function queuePage() {
     })),
   });
   for (const name of ['replaceTableWithMessage', 'loadMailQueue', 'queueSummary']) {
-    const start = source.indexOf('  function '+name+'(');
-    vm.runInContext(source.slice(start,source.indexOf('\n  }',start)+4),context);
+    vm.runInContext(code(name),context);
   }
   return {status, first:()=>rows.children[0].children[0].textContent,
     refresh() { context.loadMailQueue(); return requests.at(-1); }};

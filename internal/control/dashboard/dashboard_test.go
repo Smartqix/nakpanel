@@ -385,7 +385,7 @@ func (r *trackingDashboardReaders) ListPlans(context.Context) ([]controlquota.Pl
 }
 func (r *trackingDashboardReaders) GetSettings(context.Context) (controlquota.Settings, error) {
 	r.mark(&r.settingsCalled)
-	return controlquota.Settings{ServerDiskCapacityMB: 100}, nil
+	return controlquota.Settings{ServerDiskCapacityMB: 100, Currency: "GHS"}, nil
 }
 func (r *trackingDashboardReaders) CommittedAllocationMB(context.Context) (int, error) {
 	r.mark(&r.committedCalled)
@@ -451,7 +451,7 @@ func (r *trackingDashboardReaders) ListUsageAlerts(context.Context, auth.Session
 	r.mark(&r.alertsCalled)
 	return []types.UsageAlert{{ID: 1}}, nil
 }
-func (r *trackingDashboardReaders) ListAudit(context.Context, auth.SessionUser, int) ([]types.AuditEvent, error) {
+func (r *trackingDashboardReaders) ListAudit(context.Context, auth.SessionUser, int64, int) ([]types.AuditEvent, error) {
 	r.mark(&r.auditCalled)
 	return []types.AuditEvent{{ID: 9}}, nil
 }
@@ -584,4 +584,17 @@ func TestGetDashboardSectionsSkipsUnrequestedReaders(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A reseller's plans are priced in the server's currency, and nothing else about
+// the server is theirs to see.
+func TestResellerGetsTheCurrencyAndNoOtherSetting(t *testing.T) {
+	readers := &trackingDashboardReaders{}
+	data, err := NewStore(readers, WithQuotaReader(readers)).GetDashboardSections(context.Background(), auth.SessionUser{ID: 5, Role: auth.RoleReseller}, LoadPlansAndSettings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (controlquota.Settings{Currency: "GHS"}); data.Settings != want {
+		t.Fatalf("reseller settings = %+v, want %+v", data.Settings, want)
+	}
 }

@@ -1,26 +1,26 @@
 (function () {
   'use strict';
 
+  // Same names and order as domainToolGroups in domain_tools.go.
   var DOMAIN_TOOLS = [
-    { key: 'hosting', aliases: ['hosting'], label: 'Hosting settings', suffix: '?tab=hosting' },
-    { key: 'web-server', aliases: ['web-server', 'webserver'], label: 'Hosting & nginx', suffix: '/web-server' },
-    { key: 'php', aliases: ['php'], label: 'PHP settings', suffix: '?tab=php' },
-    { key: 'ssl', aliases: ['ssl', 'tls', 'https'], label: 'SSL/TLS certificates', suffix: '?tab=ssl' },
-    { key: 'dns', aliases: ['dns'], label: 'DNS settings', suffix: '?tab=dns' },
-    { key: 'mail', aliases: ['mail'], label: 'Mail accounts', suffix: '?tab=mail' },
-    { key: 'files', aliases: ['files'], label: 'File Manager', suffix: '/files' },
-    { key: 'access', aliases: ['ftp', 'sftp', 'access'], label: 'FTP / SFTP access', suffix: '/access' },
-    { key: 'git', aliases: ['git'], label: 'Git deployment', suffix: '/git' },
+    { key: 'files', aliases: ['files', 'file'], label: 'Files', suffix: '/files' },
+    { key: 'databases', aliases: ['db', 'database', 'databases', 'mysql'], label: 'Databases', suffix: '?tab=databases' },
+    { key: 'mail', aliases: ['mail', 'email', 'mailbox'], label: 'Mail', suffix: '?tab=mail' },
+    { key: 'php', aliases: ['php'], label: 'PHP', suffix: '?tab=php' },
+    { key: 'dns', aliases: ['dns'], label: 'DNS', suffix: '?tab=dns' },
+    { key: 'ssl', aliases: ['ssl', 'tls', 'https'], label: 'SSL/TLS', suffix: '?tab=ssl' },
+    { key: 'backups', aliases: ['backup', 'backups', 'restore'], label: 'Backups', suffix: '?tab=backups' },
+    { key: 'logs', aliases: ['log', 'logs'], label: 'Logs', suffix: '/logs' },
+    { key: 'hosting', aliases: ['hosting', 'web-server', 'webserver', 'nginx'], label: 'Hosting settings', suffix: '?tab=hosting' },
+    { key: 'access', aliases: ['ftp', 'sftp', 'access'], label: 'FTP & SFTP', suffix: '/access' },
+    { key: 'scheduled-tasks', aliases: ['cron', 'tasks', 'scheduled-tasks'], label: 'Scheduled tasks', suffix: '/scheduled-tasks' },
+    { key: 'statistics', aliases: ['stats', 'statistics'], label: 'Statistics', suffix: '/statistics' },
     { key: 'wordpress', aliases: ['wp', 'wordpress'], label: 'WordPress Toolkit', suffix: '/wordpress' },
-    { key: 'databases', aliases: ['db', 'databases'], label: 'Databases', suffix: '?tab=databases' },
-    { key: 'backups', aliases: ['backups'], label: 'Backups & restore', suffix: '?tab=backups' },
-    { key: 'applications', aliases: ['apps', 'applications', 'laravel', 'composer'], label: 'PHP applications', suffix: '/applications' },
+    { key: 'applications', aliases: ['apps', 'applications', 'laravel', 'composer', 'node', 'python'], label: 'Applications', suffix: '/applications' },
+    { key: 'git', aliases: ['git'], label: 'Git', suffix: '/git' },
     { key: 'staging', aliases: ['staging'], label: 'Staging', suffix: '/staging' },
     { key: 'redis', aliases: ['redis', 'valkey', 'cache'], label: 'Valkey cache', suffix: '/redis' },
-    { key: 'logs', aliases: ['logs'], label: 'Logs', suffix: '/logs' },
-    { key: 'api', aliases: ['api', 'webhook', 'webhooks'], label: 'API & webhooks', suffix: '/api' },
-    { key: 'scheduled-tasks', aliases: ['cron', 'tasks', 'scheduled-tasks'], label: 'Scheduled tasks', suffix: '/scheduled-tasks' },
-    { key: 'statistics', aliases: ['stats', 'statistics'], label: 'Statistics', suffix: '/statistics' }
+    { key: 'api', aliases: ['api', 'webhook', 'webhooks'], label: 'API & webhooks', suffix: '/api' }
   ];
 
   var TOOL_BY_ALIAS = Object.create(null);
@@ -77,133 +77,65 @@
           label: (item.label || ('Site #' + item.id)) + ' -> ' + tool.label,
           url: base + tool.suffix,
           kind: 'tool',
-          detail: tool.label
+          group: 'Website tools',
+          detail: ''
         });
       });
     });
     return jumps;
   }
 
+  // Pages and actions, in the order and with the names of the sidebar.
   function buildQuickActions(role, pathname, supportPrefix, availableTools) {
     var normalizedRole = String(role || '').toLowerCase();
     var prefix = supportPrefix != null ? String(supportPrefix) : supportPrefixFromPath(pathname);
-    var actions = [
-      {
-        id: 'add-website',
-        label: 'Add website',
-        detail: 'Choose a website or domain service',
-        kind: 'action',
-        url: prefix ? prefix + '/site-new' : '/sites/new',
-        keywords: 'add website domain create new site'
-      }
-    ];
-    if (!prefix && pathname !== '/sites/new') {
-      actions.push({id:'quick-php', label:'Quick PHP setup', detail:'Create a PHP website', kind:'action',
-        dialogId:'site-dialog', url:'/sites/new?type=php', keywords:'quick php website'});
+    var admin = normalizedRole === 'admin';
+    var provider = !prefix && (admin || normalizedRole === 'reseller');
+    var actions = [];
+    function add(group, id, label, url, keywords, extra) {
+      actions.push(Object.assign({ id: id, label: label, detail: '', kind: 'action', group: group, url: url, keywords: keywords || '' }, extra || {}));
     }
-    if (!prefix && (normalizedRole === 'admin' || normalizedRole === 'reseller')) {
-      actions.push({
-        id: 'add-customer',
-        label: 'Add customer',
-        detail: 'Create a customer account',
-        kind: 'action',
-        dialogId: 'customer-dialog',
-        url: '/customers',
-        keywords: 'add customer client account new'
-      });
-    }
-    if (!prefix && normalizedRole === 'admin') {
-      actions.push({
-        id: 'server-components',
-        label: 'Server Components',
-        detail: 'Check hosting dependencies and repair services',
-        kind: 'action',
-        url: '/tools-settings/components',
-        keywords: 'components service health phpmyadmin composer valkey repair'
-      });
-      actions.push({
-        id: 'tools-settings',
-        label: 'Tools & Settings',
-        detail: 'Server administration and system settings',
-        kind: 'action',
-        url: '/tools-settings',
-        keywords: 'tools settings server admin'
-      });
-    } else if (normalizedRole === 'reseller') {
-      actions.push({
-        id: 'tools-utilities',
-        label: 'Tools & Utilities',
-        detail: 'Provider capacity and defaults',
-        kind: 'action',
-        url: '/tools-utilities',
-        keywords: 'tools utilities settings provider'
-      });
-    }
-    actions.push({
-      id: 'activity',
-      label: 'Activity',
-      detail: 'Issues, tasks, and notifications',
-      kind: 'action',
-      url: prefix + '/activity',
-      keywords: 'activity issues tasks logs notifications'
-    });
-    if (!prefix) {
-      actions.push({
-        id: 'account-2fa',
-        label: 'Account security',
-        detail: 'Passkeys, two-factor authentication and active sessions',
-        kind: 'action',
-        url: '/account/2fa',
-        keywords: '2fa totp security authenticator password recovery codes passkeys devices sessions'
-      });
-    }
-    actions.push(
-      {
-        id: 'toggle-theme',
-        label: 'Toggle theme',
-        detail: 'Switch between light and dark mode',
-        kind: 'action',
-        action: 'toggle-theme',
-        keywords: 'toggle theme dark light mode appearance'
-      },
-      {
-        id: 'toggle-sidebar',
-        label: 'Toggle sidebar',
-        detail: 'Collapse or expand navigation sidebar',
-        kind: 'action',
-        action: 'toggle-sidebar',
-        keywords: 'toggle sidebar collapse expand navigation menu'
-      }
-    );
 
     var siteID = currentSiteIDFromPath(pathname);
     if (siteID) {
-      var siteBase = prefix + '/sites/' + siteID;
-      var shortcuts = [
-        { key: 'overview', label: 'Current domain -> Overview', suffix: '?tab=overview' },
-        { key: 'hosting', label: 'Current domain -> Hosting settings', suffix: '?tab=hosting' },
-        { key: 'php', label: 'Current domain -> PHP settings', suffix: '?tab=php' },
-        { key: 'ssl', label: 'Current domain -> SSL/TLS certificates', suffix: '?tab=ssl' },
-        { key: 'dns', label: 'Current domain -> DNS settings', suffix: '?tab=dns' },
-        { key: 'mail', label: 'Current domain -> Mail accounts', suffix: '?tab=mail' },
-        { key: 'files', label: 'Current domain -> File Manager', suffix: '/files' },
-        { key: 'databases', label: 'Current domain -> Databases', suffix: '?tab=databases' },
-        { key: 'backups', label: 'Current domain -> Backups & restore', suffix: '?tab=backups' },
-        { key: 'git', label: 'Current domain -> Git deployment', suffix: '/git' },
-        { key: 'logs', label: 'Current domain -> Logs', suffix: '/logs' }
-      ];
-      shortcuts.forEach(function (shortcut) {
-        if (availableTools && !availableTools.includes(shortcut.key)) return;
-        actions.push({
-          id: 'site-' + shortcut.key,
-          label: shortcut.label,
-          detail: 'Current site #' + siteID,
-          kind: 'tool',
-          url: siteBase + shortcut.suffix,
-          keywords: 'current domain site ' + shortcut.label.toLowerCase()
-        });
+      [{ key: 'overview', label: 'Overview', suffix: '?tab=overview', aliases: [] }].concat(DOMAIN_TOOLS).forEach(function (tool) {
+        if (availableTools && !availableTools.includes(tool.key)) return;
+        add('This website', 'site-' + tool.key, tool.label, prefix + '/sites/' + siteID + tool.suffix,
+          'this current website domain ' + tool.aliases.join(' '), { kind: 'tool' });
       });
     }
+
+    add('Create', 'add-website', 'Add website', prefix ? prefix + '/site-new' : '/sites/new', 'new create domain site wordpress php laravel');
+    if (provider) {
+      add('Create', 'add-customer', 'Add customer', '/customers', 'new create client account', { dialogId: 'customer-dialog' });
+      add('Create', 'add-subscription', 'Add subscription', '/subscriptions/new', 'new create hosting plan customer');
+      add('Create', 'add-plan', 'Add service plan', '/service-plans/new', 'new create package limits');
+    }
+    if (admin && !prefix) add('Create', 'add-reseller', 'Add reseller', '/resellers?drawer=reseller-dialog', 'new create provider agency');
+
+    add('Go to', 'home', 'Home', prefix + '/dashboard', 'dashboard start');
+    if (provider) {
+      add('Go to', 'customers', 'Customers', '/customers', 'clients accounts');
+      if (admin) add('Go to', 'resellers', 'Resellers', '/resellers', 'providers agencies');
+    }
+    add('Go to', 'websites', 'Websites', prefix + '/sites', 'domains sites');
+    add('Go to', 'databases', 'Databases', prefix + '/databases', 'mysql mariadb postgresql');
+    add('Go to', 'mail', 'Mail', prefix + '/mail', 'email mailboxes');
+    add('Go to', 'backups', 'Backups', prefix + '/backups', 'restore recovery');
+    add('Go to', 'subscriptions', provider ? 'Subscriptions' : 'Account & usage', prefix + '/subscriptions', 'plans limits usage subscriptions account');
+    if (provider) add('Go to', 'service-plans', 'Service plans', '/service-plans', 'packages limits add-ons');
+    if (normalizedRole === 'reseller') add('Go to', 'my-resources', 'My resources', '/my-resources', 'capacity allocation limits');
+    add('Go to', 'activity', 'Activity', prefix + '/activity', 'issues tasks logs notifications history');
+    if (admin && !prefix) {
+      add('Go to', 'certificates', 'SSL certificates', '/certificates', 'tls https expiry');
+      add('Go to', 'server-components', 'Server components', '/tools-settings/components', 'service health phpmyadmin composer valkey repair');
+      add('Go to', 'tools-settings', 'Tools & Settings', '/tools-settings', 'server admin system');
+    }
+    if (!prefix) {
+      add('Go to', 'account-2fa', 'Account security', '/account/2fa', '2fa totp authenticator password recovery codes passkeys devices sessions');
+    }
+    add('Display', 'toggle-theme', 'Switch between light and dark', '', 'toggle theme appearance mode', { action: 'toggle-theme' });
+    add('Display', 'toggle-sidebar', 'Collapse or expand the sidebar', '', 'toggle sidebar navigation menu', { action: 'toggle-sidebar' });
     return actions;
   }
 
@@ -218,17 +150,22 @@
   if (typeof window === 'undefined' || !window.document) return;
 
   var document = window.document;
-  var KIND_LABELS = {
-    site: 'Website',
-    customer: 'Customer',
-    subscription: 'Subscription',
-    database: 'Database',
-    mail_domain: 'Mail domain',
-    mailbox: 'Mailbox',
-    tool: 'Domain tool',
-    action: 'Quick action',
+  var KIND_GROUPS = {
+    customer: 'Customers',
+    site: 'Websites',
+    subscription: 'Subscriptions',
+    reseller: 'Resellers',
+    plan: 'Service plans',
+    database: 'Databases',
+    mailbox: 'Mailboxes',
+    mail_domain: 'Mail domains',
+    setting: 'Server settings',
     recent: 'Recent'
   };
+
+  function groupOf(item) {
+    return item.group || KIND_GROUPS[item.kind] || 'Other results';
+  }
 
   function actorKey() {
     var body = document.body;
@@ -257,8 +194,8 @@
       var normalizedUrl = url.pathname + url.search;
       var label = String(entry.label || normalizedUrl).replace(/\s+·\s+nakpanel$/i, '').trim() || normalizedUrl;
       var list = readRecents().filter(function (item) { return item.url !== normalizedUrl; });
-      list.unshift({ url: normalizedUrl, label: label, detail: entry.detail || normalizedUrl, kind: 'recent' });
-      window.localStorage.setItem(actorKey(), JSON.stringify(list.slice(0, 8)));
+      list.unshift({ url: normalizedUrl, label: label, detail: '', kind: 'recent' });
+      window.localStorage.setItem(actorKey(), JSON.stringify(list.slice(0, 5)));
     } catch (_) {}
   }
 
@@ -334,7 +271,7 @@
   function matchesAction(action, rawQuery) {
     var tokens = String(rawQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!tokens.length) return true;
-    var haystack = [action.label, action.detail, action.keywords].filter(Boolean).join(' ').toLowerCase();
+    var haystack = [action.label, action.group, action.keywords].filter(Boolean).join(' ').toLowerCase();
     return tokens.every(function (token) { return haystack.indexOf(token) !== -1; });
   }
 
@@ -373,12 +310,21 @@
         emptyInput.removeAttribute('aria-activedescendant');
       }
       var empty = document.createElement('p');
-      empty.className = 'np-palette-empty';
-      empty.textContent = emptyMessage || 'No matching commands or resources.';
+      empty.className = 'np-empty';
+      empty.textContent = emptyMessage || 'Nothing matches. Try part of a name, email or domain.';
       list.appendChild(empty);
       return;
     }
+    var group = '';
     items.forEach(function (item, index) {
+      if (groupOf(item) !== group) {
+        group = groupOf(item);
+        var heading = document.createElement('p');
+        heading.className = 'np-palette-group';
+        heading.setAttribute('role', 'presentation');
+        heading.textContent = group;
+        list.appendChild(heading);
+      }
       var button = document.createElement('button');
       button.type = 'button';
       button.className = 'np-palette-item';
@@ -389,11 +335,13 @@
 
       var title = document.createElement('strong');
       title.textContent = item.label || item.url || '';
-      var meta = document.createElement('span');
-      meta.className = 'np-palette-item-meta';
-      var kindLabel = KIND_LABELS[item.kind] || 'Resource';
-      meta.textContent = item.detail ? kindLabel + ' · ' + item.detail : kindLabel;
-      button.append(title, meta);
+      button.append(title);
+      if (item.detail) {
+        var meta = document.createElement('span');
+        meta.className = 'np-palette-item-meta';
+        meta.textContent = item.detail;
+        button.append(meta);
+      }
       list.appendChild(button);
     });
     setActiveIndex(dialog, 0);
@@ -483,13 +431,13 @@
     var role = (document.body && document.body.dataset && document.body.dataset.npRole) || '';
     var pathname = window.location ? window.location.pathname : '/';
     var prefix = supportPrefixFromPath(pathname);
-    var domain = document.querySelector('[data-np-delivery-tools]');
-    var tools = domain && domain.dataset.npDeliveryTools;
+    var domain = document.querySelector('[data-np-domain-tools]');
+    var tools = domain && domain.dataset.npDomainTools;
     var quickActions = buildQuickActions(role, pathname, prefix, tools && tools.split(' '));
 
     if (!raw.trim()) {
       var recents = readRecents();
-      renderPaletteItems(dialog, recents.concat(quickActions), 'Start typing to search sites, customers, or commands.');
+      renderPaletteItems(dialog, recents.map(function (entry) { return Object.assign({}, entry, { kind: 'recent', group: '', detail: '' }); }).concat(quickActions));
       return;
     }
 

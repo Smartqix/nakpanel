@@ -3,24 +3,13 @@ package web
 import (
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 	"github.com/nakroteck/nakpanel/internal/site"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
-
-func mailWorkspaceSubscriptions(items []types.SubscriptionSummary, selected int64) []types.SubscriptionSummary {
-	if selected <= 0 {
-		return items
-	}
-	for _, item := range items {
-		if item.ID == selected {
-			return []types.SubscriptionSummary{item}
-		}
-	}
-	return []types.SubscriptionSummary{}
-}
 
 func subscriptionMailEnabled(subscription types.SubscriptionSummary, data dashboard.SubscriptionServicesData) bool {
 	if account, ok := accountForSubscription(data.Accounts, subscription.ID); ok {
@@ -34,16 +23,6 @@ func subscriptionWebmailEnabled(subscription types.SubscriptionSummary, data das
 		return account.EffectivePolicy.Permissions.Mail && account.EffectivePolicy.Mail.Enabled && account.EffectivePolicy.Mail.Webmail
 	}
 	return subscription.MaxMailboxes != 0 && subscription.ServicePresets.Mail.WebmailEnabled
-}
-
-func mailDomainsForWorkspace(items []dashboard.MailDomain, subscriptionID, selectedDomain int64) []dashboard.MailDomain {
-	var out []dashboard.MailDomain
-	for _, item := range items {
-		if item.SubscriptionID == subscriptionID && (selectedDomain == 0 || item.ID == selectedDomain) {
-			out = append(out, item)
-		}
-	}
-	return out
 }
 
 func mailboxesForWorkspace(items []dashboard.Mailbox, domains []dashboard.MailDomain) []dashboard.Mailbox {
@@ -72,25 +51,6 @@ func mailAliasesForWorkspace(items []dashboard.MailAlias, domains []dashboard.Ma
 		}
 	}
 	return out
-}
-
-func mailWorkspaceSummary(data dashboard.Data, subscriptions []types.SubscriptionSummary, selectedDomain int64) types.MailWorkspaceSummary {
-	var summary types.MailWorkspaceSummary
-	for _, subscription := range subscriptions {
-		domains := mailDomainsForWorkspace(data.SubscriptionServices.MailDomains, subscription.ID, selectedDomain)
-		summary.Domains += len(domains)
-		for _, domain := range domains {
-			if domain.Enabled && domain.Status == "in_sync" {
-				summary.ActiveDomains++
-			}
-			if domain.Status == "failed" || domain.LastError != "" {
-				summary.FailedResources++
-			}
-		}
-		summary.Mailboxes += len(mailboxesForWorkspace(data.SubscriptionServices.Mailboxes, domains))
-		summary.Aliases += len(mailAliasesForWorkspace(data.SubscriptionServices.MailAliases, domains))
-	}
-	return summary
 }
 
 func siteForMailDomain(sites []dashboard.Site, domain dashboard.MailDomain) (dashboard.Site, bool) {
@@ -225,12 +185,12 @@ func mailDNSReadiness(site dashboard.Site, domain dashboard.MailDomain, data das
 		return mailDNSFeedback{"DNS action required", "Review the domain’s DNS records. Existing custom records and delegation are preserved."}
 	}
 	if zone.Status != "active" || zone.AppliedRevision < zone.DesiredRevision || zone.AppliedRevision == 0 {
-		return mailDNSFeedback{"DNS pending", "Mail records are waiting for the authoritative DNS zone to apply."}
+		return mailDNSFeedback{"DNS pending", "Mail records are waiting for the DNS zone to be applied."}
 	}
 	if site.DNSZoneMode == "separate" && site.ParentSiteID > 0 {
 		parent, ok := dnsZoneForSite(data.Phase6.DNSZones, site.ParentSiteID)
 		if !ok || parent.Mode != "primary" {
-			return mailDNSFeedback{"External DNS action required", "Confirm the separate child zone's NS delegation with the authoritative parent DNS provider."}
+			return mailDNSFeedback{"External DNS action required", "Check that the parent domain's DNS provider points this subdomain to the right nameservers."}
 		}
 		if parent.Status == "failed" || parent.LastError != "" {
 			return mailDNSFeedback{"DNS update failed", parent.LastError}
@@ -278,7 +238,7 @@ func mailWebmailReadiness(hostedSite dashboard.Site, subscription types.Subscrip
 		return mailWebmailState{"Setup failed", "Review the webmail configuration and HTTPS certificate, then retry setup."}
 	}
 	if host.Status == "pending" || host.Status == "" {
-		return mailWebmailState{"Setting up", "Webmail setup is queued. Open Tasks to check its progress."}
+		return mailWebmailState{"Setting up", "Webmail is being set up. Activity shows its progress."}
 	}
 	if host.Status == "active" && data.VerifiedWebmail == "" {
 		return mailWebmailState{"Verification pending", "The shared webmail login will appear after HTTPS, IMAP and SMTP pass verification. You can still use a mail app."}
@@ -361,44 +321,14 @@ func mailLocalPart(address string) string {
 	return local
 }
 
-func mailDomainForMailbox(domains []dashboard.MailDomain, mailbox dashboard.Mailbox) string {
-	for _, domain := range domains {
-		if domain.ID == mailbox.MailDomainID {
-			return domain.Domain
-		}
-	}
-	return ""
-}
-
-func mailQuotaUsage(mailboxes []dashboard.Mailbox, limit int) string {
-	if limit < 0 {
-		return fmt.Sprintf("%d / unlimited", len(mailboxes))
-	}
-	return fmt.Sprintf("%d / %d", len(mailboxes), limit)
-}
-
-func mailDomainOptionLabel(domain dashboard.MailDomain) string {
-	if domain.Status == "failed" {
-		return domain.Domain + " (failed)"
-	}
-	return domain.Domain
-}
-
 func mailSubscriptionGate(subscription types.SubscriptionSummary) string {
 	if subscription.Status != "active" {
 		return "This subscription is " + subscription.Status + ". Activate it before managing mail."
 	}
 	if subscription.MaxMailboxes == 0 {
-		return "Mail is disabled by this subscription's entitlement snapshot (0 mailboxes)."
+		return "This subscription does not include mail (0 mailboxes)."
 	}
 	return "Mail is disabled by the subscription policy."
-}
-
-func mailFailureCardClass(failures int) string {
-	if failures > 0 {
-		return "np-mail-summary-alert"
-	}
-	return ""
 }
 
 func mailWebmailAction(found bool) string {
@@ -515,4 +445,69 @@ func mailAlerts(items []types.UsageAlert, subscriptions []types.SubscriptionSumm
 		}
 	}
 	return out
+}
+
+// mailDomainRow is one domain on the Mail page. Tone is empty for a quiet state.
+type mailDomainRow struct {
+	SiteID, SubscriptionID int64
+	Domain, Subscription   string
+	Mailboxes, Aliases     int
+	State, Tone            string
+}
+
+func mailDomainRows(data dashboard.Data) []mailDomainRow {
+	var rows []mailDomainRow
+	for _, site := range sitesInDomainOrder(data.Sites) {
+		subscription, found := subscriptionForSite(data.Subscriptions, site)
+		if !found || !siteHasTool(site, "mail") {
+			continue
+		}
+		domain, configured := mailDomainForSite(data.SubscriptionServices.MailDomains, site)
+		if !configured && site.ParentSiteID > 0 {
+			continue
+		}
+		row := mailDomainRow{SiteID: site.ID, SubscriptionID: subscription.ID, Domain: site.Domain, Subscription: subscription.SubscriptionName}
+		if configured {
+			for _, mailbox := range data.SubscriptionServices.Mailboxes {
+				if mailbox.MailDomainID == domain.ID {
+					row.Mailboxes++
+				}
+			}
+			for _, alias := range data.SubscriptionServices.MailAliases {
+				if alias.MailDomainID == domain.ID {
+					row.Aliases++
+				}
+			}
+		}
+		switch state := mailDomainState(domain); {
+		case !subscriptionMailEnabled(subscription, data.SubscriptionServices):
+			row.State = mailNotInPlan
+		case subscription.Status != "active":
+			row.State, row.Tone = "Subscription "+strings.ToLower(statusWord(subscription.Status)), "susp"
+		case !configured:
+			row.State = "Not set up"
+		case state == "active":
+			row.State = "Active"
+		case state == "disabled":
+			row.State = "Turned off"
+		default:
+			row.State, row.Tone = strings.ToUpper(state[:1])+state[1:], statusPillClass(state)
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func mailStateOptions(rows []mailDomainRow) []listOption {
+	values := make([]string, len(rows))
+	for i, row := range rows {
+		values[i] = row.State
+	}
+	return presentOptions(values, sameLabel)
+}
+
+const mailNotInPlan = "Not in the plan"
+
+func mailRowsAvailable(rows []mailDomainRow) bool {
+	return slices.ContainsFunc(rows, func(row mailDomainRow) bool { return row.State != mailNotInPlan })
 }

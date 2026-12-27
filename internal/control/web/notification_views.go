@@ -4,24 +4,15 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/nakroteck/nakpanel/internal/control/display"
 	"github.com/nakroteck/nakpanel/internal/control/operations"
 )
 
 func notificationTimeLabel(created, now time.Time) string {
-	if created.IsZero() {
-		return "Unknown time"
+	if created.After(now) {
+		created = now // The two clocks can differ a little.
 	}
-	age := now.Sub(created)
-	if age < time.Minute {
-		return "Just now"
-	}
-	if age < time.Hour {
-		return fmt.Sprintf("%d min ago", int(age/time.Minute))
-	}
-	if age < 24*time.Hour {
-		return fmt.Sprintf("%d hr ago", int(age/time.Hour))
-	}
-	return created.UTC().Format("2 Jan 2006")
+	return displayFallback(display.Ago(created, now), "Unknown time")
 }
 
 func notificationContext(n operations.Notification) string {

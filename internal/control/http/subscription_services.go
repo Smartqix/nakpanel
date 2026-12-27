@@ -54,7 +54,7 @@ func (s *Server) handleSubscriptionPolicy(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if err := services.SetSubscriptionPolicy(r.Context(), user, id, patch); err != nil {
-		writeQuotaError(w, r, "Could not update subscription policy", err)
+		formError(w, r, "Could not update subscription policy", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, id, "subscription.policy_updated", "subscription", id, nil)
@@ -175,7 +175,7 @@ func (s *Server) handleSitePolicy(w http.ResponseWriter, r *http.Request) {
 	resetScope := strings.ToLower(strings.TrimSpace(r.Form.Get("reset_scope")))
 	if resetScope != "" {
 		if err := services.ResetSitePolicy(r.Context(), user, id, resetScope); err != nil {
-			writeQuotaError(w, r, "Could not reset domain policy", err)
+			formError(w, r, "Could not reset domain policy", err)
 			return
 		}
 		s.recordAudit(r.Context(), user, 0, 0, "site.policy_reset", "site", id, map[string]any{"scope": resetScope})
@@ -191,7 +191,7 @@ func (s *Server) handleSitePolicy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := services.SetSitePolicy(r.Context(), user, id, patch); err != nil {
-		writeQuotaError(w, r, "Could not update domain policy", err)
+		formError(w, r, "Could not update domain policy", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, 0, "site.policy_updated", "site", id, nil)
@@ -201,8 +201,6 @@ func (s *Server) handleSitePolicy(w http.ResponseWriter, r *http.Request) {
 func redirectSitePolicy(w http.ResponseWriter, r *http.Request, user auth.SessionUser, id int64) {
 	target := "/sites/" + strconv.FormatInt(id, 10)
 	switch r.Form.Get("policy_return_tab") {
-	case "web-server":
-		target += "/web-server?notice=policy-saved"
 	case "php":
 		target += "?tab=php&notice=policy-saved"
 	default:
@@ -232,7 +230,7 @@ func (s *Server) handleSFTPIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := services.UpsertSFTPIdentity(r.Context(), user, subscriptionID, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not save SFTP identity", err)
+		formError(w, r, "Could not save SFTP identity", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "sftp_identity.saved", "sftp_identity", id, nil)
@@ -254,7 +252,7 @@ func (s *Server) handleScheduledTask(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := services.UpsertScheduledTask(r.Context(), user, subscriptionID, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not save scheduled task", err)
+		formError(w, r, "Could not save scheduled task", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "scheduled_task.saved", "scheduled_task", id, nil)
@@ -277,7 +275,7 @@ func (s *Server) handleFTPAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	id, password, err := services.UpsertFTPAccount(r.Context(), user, subscriptionID, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not save FTPS account", err)
+		formError(w, r, "Could not save FTPS account", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "ftp_account.saved", "ftp_account", id, map[string]any{"site_id": input.SiteID})
@@ -354,7 +352,7 @@ func (s *Server) handleValkey(w http.ResponseWriter, r *http.Request) {
 	}
 	credential, err := services.ConfigureValkey(r.Context(), user, subscriptionID, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not save cache settings", err)
+		formError(w, r, "Could not save cache settings", err)
 		return
 	}
 	notice := "cache-saved"
@@ -434,7 +432,7 @@ func (s *Server) handleGitRepository(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := services.UpsertGitRepository(r.Context(), user, subscriptionID, siteID, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not save Git repository", err)
+		formError(w, r, "Could not save Git repository", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "git_repository.saved", "git_repository", id, map[string]any{"site_id": siteID, "mode": input.Mode})
@@ -474,7 +472,7 @@ func (s *Server) handleGitDeploy(w http.ResponseWriter, r *http.Request) {
 	subscriptionID := parseFormInt64Default(r, "subscription_id", 0)
 	deploymentID, err := services.QueueGitDeployment(r.Context(), user, subscriptionID, siteID)
 	if err != nil {
-		writeQuotaError(w, r, "Could not queue Git deployment", err)
+		formError(w, r, "Could not queue Git deployment", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "git.deployment_queued", "git_deployment", deploymentID, map[string]any{"site_id": siteID})
@@ -498,7 +496,7 @@ func (s *Server) handleGitWebhookRotate(w http.ResponseWriter, r *http.Request) 
 	subscriptionID := site.SubscriptionID
 	token, err := services.RotateGitWebhook(r.Context(), user, subscriptionID, siteID)
 	if err != nil {
-		writeQuotaError(w, r, "Could not rotate Git webhook", err)
+		formError(w, r, "Could not rotate Git webhook", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "git.webhook_rotated", "site", siteID, nil)
@@ -593,7 +591,7 @@ func (s *Server) handleStagingOperation(w http.ResponseWriter, r *http.Request) 
 	}
 	_, err = services.QueueStagingOperation(r.Context(), user, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not queue staging operation", err)
+		formError(w, r, "Could not queue staging operation", err)
 		return
 	}
 	http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(sourceSiteID, 10)+"/staging?notice=staging-queued"), http.StatusSeeOther)
@@ -620,7 +618,7 @@ func (s *Server) handleSiteLogData(w http.ResponseWriter, r *http.Request) {
 		Severity: strings.TrimSpace(r.URL.Query().Get("severity")),
 	})
 	if err != nil {
-		writeQuotaError(w, r, "Could not read site log", err)
+		formError(w, r, "Could not read site log", err)
 		return
 	}
 	if result.Lines == nil {
@@ -648,7 +646,7 @@ func (s *Server) handleRunScheduledTask(w http.ResponseWriter, r *http.Request) 
 	}
 	run, err := services.RunScheduledTask(r.Context(), user, subscriptionID, taskID)
 	if err != nil {
-		writeQuotaError(w, r, "Could not run scheduled task", err)
+		formError(w, r, "Could not run scheduled task", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "scheduled_task.queued", "scheduled_task", taskID, map[string]any{"run_id": run.ID, "status": run.Status})
@@ -679,7 +677,7 @@ func (s *Server) handleMailDomain(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := services.UpsertMailDomain(r.Context(), user, subscriptionID, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not save mail domain", err)
+		formError(w, r, "Could not save mail domain", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "mail_domain.saved", "mail_domain", id, nil)
@@ -698,7 +696,7 @@ func (s *Server) handleMailbox(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := services.UpsertMailbox(r.Context(), user, subscriptionID, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not save mailbox", err)
+		formError(w, r, "Could not save mailbox", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "mailbox.saved", "mailbox", id, nil)
@@ -722,7 +720,7 @@ func (s *Server) handleMailAlias(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := services.UpsertMailAlias(r.Context(), user, subscriptionID, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not save mail alias", err)
+		formError(w, r, "Could not save mail alias", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "mail_alias.saved", "mail_alias", id, nil)
@@ -745,7 +743,7 @@ func (s *Server) handleProtectedDirectory(w http.ResponseWriter, r *http.Request
 	}
 	id, password, err := services.UpsertProtectedDirectory(r.Context(), user, subscriptionID, input)
 	if err != nil {
-		writeQuotaError(w, r, "Could not save protected directory", err)
+		formError(w, r, "Could not save protected directory", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "protected_directory.saved", "protected_directory", id, map[string]any{
@@ -785,7 +783,7 @@ func (s *Server) handleDeleteSubscriptionService(w http.ResponseWriter, r *http.
 	}
 	kind := strings.TrimSpace(r.PathValue("kind"))
 	if err := services.DeleteSubscriptionService(r.Context(), user, subscriptionID, kind, resourceID); err != nil {
-		writeQuotaError(w, r, "Could not delete subscription service", err)
+		formError(w, r, "Could not delete subscription service", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, kind+".deleted", kind, resourceID, nil)
@@ -825,10 +823,6 @@ func (s *Server) redirectSubscriptionService(w http.ResponseWriter, r *http.Requ
 	}
 	if r.Form.Get("return_to") == "site-mail" {
 		s.redirectSiteMail(w, r, user, parseFormInt64Default(r, "site_id", 0), subscriptionID, "", "service-saved")
-		return
-	}
-	if r.Form.Get("return_to") == "mail" {
-		http.Redirect(w, r, "/mail?subscription_id="+strconv.FormatInt(subscriptionID, 10)+"&notice=service-saved", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, supportRedirectPath(r, user, "/subscriptions/"+strconv.FormatInt(subscriptionID, 10)+"?tab="+tab+"&notice=service-saved"), http.StatusSeeOther)

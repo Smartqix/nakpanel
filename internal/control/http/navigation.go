@@ -39,7 +39,7 @@ func deploymentGuideRedirect(r *http.Request, user auth.SessionUser, target stri
 		return target
 	}
 	switch tool {
-	case "", "git", "applications", "wordpress", "access", "web-server", "redis":
+	case "", "git", "applications", "wordpress", "access", "redis":
 	default:
 		return target
 	}
@@ -194,6 +194,7 @@ func (s *Server) renderRoutedPage(w http.ResponseWriter, r *http.Request, title 
 		s.loadOperationsView(r, user, &view)
 	}
 	view.InstantNavDisabled = s.disableInstantNav
+	view.PasswordConfirmed = s.sessions != nil && s.sessions.RecentlyAuthenticated(user, passwordConfirmationWindow)
 	if wantsWorkspaceFragment(r) {
 		addFragmentVary(w)
 		w.Header().Set("Cache-Control", "no-store")

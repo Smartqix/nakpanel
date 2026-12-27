@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nakroteck/nakpanel/internal/control/display"
 	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -100,7 +101,7 @@ func DiffPlanDefinitions(current, candidate Plan) ([]types.PlanFieldChange, erro
 	}
 	appendChange("name", "Name", strings.TrimSpace(current.Name), strings.TrimSpace(candidate.Name), types.PlanEnforcementCreationDefault)
 	appendChange("description", "Description", strings.TrimSpace(current.Description), strings.TrimSpace(candidate.Description), types.PlanEnforcementCreationDefault)
-	appendChange("price_cents", "Reference price", formatNullablePrice(current.PriceCents), formatNullablePrice(candidate.PriceCents), types.PlanEnforcementCreationDefault)
+	appendChange("price_cents", "Monthly price", formatNullablePrice(current.PriceCents), formatNullablePrice(candidate.PriceCents), types.PlanEnforcementCreationDefault)
 	if current.LifecycleStatus != candidate.LifecycleStatus {
 		changes = append(changes, types.PlanFieldChange{
 			Path: "lifecycle_status", Label: "Lifecycle", OldValue: string(current.LifecycleStatus),
@@ -154,7 +155,7 @@ func formatNullablePrice(value sql.NullInt64) string {
 	if !value.Valid {
 		return "Not set"
 	}
-	return strconv.FormatInt(value.Int64, 10)
+	return display.Amount(value.Int64)
 }
 
 func flattenedHostingPolicy(policy types.HostingPolicy) (map[string]any, error) {
@@ -222,7 +223,7 @@ func EvaluateSubscriptionCompliance(entitlements types.SubscriptionEntitlements,
 	var violations []string
 	appendCountViolation := func(label string, used, limit int) {
 		if limit >= 0 && used > limit {
-			violations = append(violations, fmt.Sprintf("%s %d/%d", label, used, limit))
+			violations = append(violations, fmt.Sprintf("%s %d of %d", label, used, limit))
 		}
 	}
 	appendCountViolation("domains", usage.Domains, entitlements.MaxSites)
@@ -236,7 +237,11 @@ func EvaluateSubscriptionCompliance(entitlements types.SubscriptionEntitlements,
 		}
 		usedMB := bytesToCeilingMB(bytes)
 		if usedMB > int64(limit) {
-			violations = append(violations, fmt.Sprintf("%s %d/%d MB", label, usedMB, limit))
+			used, allowed := display.Megabytes(int(usedMB)), display.Megabytes(limit)
+			if used == allowed {
+				used = "just over " + allowed
+			}
+			violations = append(violations, fmt.Sprintf("%s %s of %s", label, used, allowed))
 		}
 	}
 	// Backup sizes come from PostgreSQL intent, not the agent usage scan, so

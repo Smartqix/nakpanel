@@ -1,0 +1,40 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/control/failure"
+	"github.com/nakroteck/nakpanel/internal/control/operations"
+)
+
+// failureNote is how every page reports work that failed: the likely cause, what
+// to do next, and the raw output one click below. Administrators see the raw
+// output straight away.
+templ failureNote(kind, raw string, view WorkspaceView) {
+	if raw != "" {
+		{{ cause := failure.Explain(kind, raw) }}
+		<div class="np-notice np-notice-fail" role="group" aria-label="Problem">
+			<strong>{ cause.Title }</strong>
+			<p>{ cause.Next }</p>
+			@technicalDetails(raw, view.ProviderView)
+		</div>
+	}
+}
+
+// taskOutcome is the line under a task: its cause and next step when it failed,
+// or the current stage while it runs.
+templ taskOutcome(task operations.Operation) {
+	if task.Cause != nil {
+		<small>{ task.Cause.Title }. { task.Cause.Next }</small>
+	} else if task.Stage != "" {
+		<small>{ task.Stage }</small>
+	}
+}
+
+// taskRetry starts safe work again at once. Other failed work opens its details,
+// which say what to do and link to the page where it is started again.
+templ taskRetry(task operations.Operation) {
+	if task.CanRetry {
+		<button type="button" class="np-btn np-btn-secondary" data-np-op-retry={ formatJobID(task.ID) }>Retry</button>
+	} else if task.Cause != nil {
+		<button type="button" class="np-btn np-btn-secondary" data-np-op-detail="tasks" data-np-op-id={ formatJobID(task.ID) }>What to do</button>
+	}
+}

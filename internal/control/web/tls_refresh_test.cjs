@@ -5,11 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 function tlsRefreshHarness(options = {}) {
-  const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
-  const start = source.indexOf('  function initTLSRefresh(root)');
-  assert(start >= 0, 'TLS refresh initializer exists');
-  const end = source.indexOf('\n  function databaseActionForm', start);
-  assert(end > start);
+  const {source, code} = require('./script_source.cjs');
   const timers = new Map();
   const feedback = { hidden: true, textContent: '' };
   const listeners = new Map();
@@ -50,7 +46,7 @@ function tlsRefreshHarness(options = {}) {
   });
   context.window.fetch = context.fetch;
   installLifecycle(context);
-  vm.runInContext(source.slice(start, end) + '\ninitTLSRefresh();', context);
+  vm.runInContext(code('initTLSRefresh') + '\ninitTLSRefresh();', context);
   return {
     feedback, document, timers,
     get calls() { return calls; },

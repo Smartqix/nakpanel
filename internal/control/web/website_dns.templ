@@ -1,0 +1,241 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ domainDNS(user auth.SessionUser, item dashboard.Site, policies []dashboard.SitePolicy, phase dashboard.Phase6Data, subscription types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
+	{{ useScripts(ctx, "dns.js") }}
+	@pageSectionHead("DNS", "Manage records, nameservers and delegation.")
+ if subscription.AllowDNS {
+ if view.DNSPreviewUnavailable {
+ <p class="np-notice np-notice-fail" role="alert">This preview is unavailable. Select Preview DNS changes to review the current records for { item.Domain }.</p>
+ }
+ <section class="np-panel">
+ <div class="np-panel-title np-public-dns-title"><div><h2>Public DNS</h2><p class="np-muted">Check public answers from Cloudflare and Google. Local changes can take time to appear.</p></div>
+ <a class="np-btn np-btn-secondary" data-np-no-prefetch href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID)+"?tab=dns&verify=public")) }>@icon("activity")<span>Check public DNS</span></a></div>
+ <div class="np-delivery-body">
+ if view.DNSReplication!="" {
+ <div class="np-replication-result">
+ if view.DNSInSync {
+ <span class="np-pill np-pill-ok">In sync</span>
+ } else {
+ <span class="np-pill np-pill-pend">Check replication</span>
+ }
+ <p><strong>DNS zone</strong> · { view.DNSReplication }</p>
+ </div>
+ }
+ for _,answer:=range view.DNSAnswers {
+ <div class="np-resolver-result">
+ <h3>{ answer.Name } · { answer.Resolver }</h3>
+ <p>{ answer.State }</p>
+ <dl class="np-facts"><div><dt>A / AAAA</dt><dd>{ answer.Addresses }</dd></div><div><dt>Zone nameservers</dt><dd>{ answer.Nameservers }</dd></div><div><dt>Mail exchange</dt><dd>{ answer.MX }</dd></div></dl>
+ if answer.DNSSEC!="" {
+ <p><strong>DNSSEC</strong> · { answer.DNSSEC }</p>
+ }
+ if answer.MailPolicy!="" {
+ <p><strong>Mail policies</strong> · { answer.MailPolicy }</p>
+ }
+ </div>
+ }
+ <p class="np-form-help">For managed DNS, delegate at the registrar and use a secondary on another network. For external DNS, keep your current mail records. Proxied addresses may differ.</p>
+ <details><summary>External DNS and DNSSEC</summary>
+ <p>At your DNS provider, point the website and any www name to this server. Keep mail hosts outside the web proxy and verify the MX, SPF, DKIM and DMARC records.</p>
+ <p>For signed zones, obtain the DS record from the provider signing the zone and publish it at the registrar. Coordinate key changes with both providers. This check reads the public delegation and never changes records.</p></details>
+ </div>
+ </section>
+ }
+	<section class="np-panel np-domain-settings np-domain-dns" data-np-dns-workspace>
+		if user.Role!=auth.RoleAdmin && !subscription.AllowDNS {
+			<p class="np-notice">DNS management is disabled by this subscription.</p>
+		} else if zone, ok := dnsZoneForSiteWorkspace(phase.DNSZones,phase.DNSRecords,item); ok {
+			<header class="np-domain-dns-head">
+				<div><span class="np-kicker">{ dnsZoneRelationship(zone,item.ID) }</span><h2>{ item.Domain }</h2><p>Records are served from <strong>{ zone.Domain }</strong>.</p></div>
+				<div class="np-domain-dns-actions">
+					<button class="np-btn np-btn-primary" type="button" data-np-dialog-open={ "dns-record-dialog-"+formatJobID(item.ID) }>@icon("plus")<span>Add Record</span></button>
+					<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open={ "dns-preview-options-"+formatJobID(item.ID) }>@icon("activity")<span>Preview DNS changes</span></button>
+					<details class="np-dns-action-menu">
+						<summary class="np-icon-button" title="More DNS zone actions" aria-label="More DNS zone actions">@icon("ellipsis")<span class="np-sr-only">More actions</span></summary>
+						<div>
+							<a href="#dns-zone-advanced">@icon("settings")<span>Advanced zone settings</span></a>
+							<button type="button" class="is-danger" data-np-dialog-open={ "dns-zone-reset-"+formatJobID(item.ID) }>@icon("corner-up-left")<span>Reset zone</span></button>
+						</div>
+					</details>
+				</div>
+			</header>
+			<div class="np-zone-summary">
+				<span><strong>{ zone.Mode }</strong><small>zone mode</small></span>
+				<span>@statusPill(zone.Status)<small>agent state</small></span>
+				<span><strong>{ dnsTemplateSyncLabel(zone) }</strong><small>Template r{ formatJobID(zone.TemplateRevision) } · { dnsLocalRecordLabel(dnsRecordsForSiteZone(phase.DNSRecords,zone,item.ID)) }</small></span>
+				<span><strong>{ formatJobID(zone.AppliedRevision) } / { formatJobID(zone.DesiredRevision) }</strong><small>applied / desired</small></span>
+				<span><strong>{ formatJobID(zone.Serial) }</strong><small>SOA serial</small></span>
+			</div>
+			if zone.LastError != "" {
+				@failureNote("dns", zone.LastError, view)
+			}
+			if preview := view.DNSPreview; preview != nil {
+				<section class="np-dns-preview np-domain-dns-preview">
+					<div class="np-settings-subhead"><div><h3>Template preview</h3><p>Review changes for { item.Domain }. Customer overrides and service records remain untouched.</p></div>@statusPill(preview.Status)</div>
+					<dl class="np-dns-impact-summary" aria-label="Template impact">
+						<div class="is-add"><dt>Add</dt><dd>{ formatPlanLimit(dnsSyncCount(preview,"added")) }</dd></div>
+						<div class="is-update"><dt>Update</dt><dd>{ formatPlanLimit(dnsSyncCount(preview,"updated")) }</dd></div>
+						<div class="is-update"><dt>Adopt</dt><dd>{ formatPlanLimit(dnsSyncCount(preview,"adopted")) }</dd></div>
+						<div class="is-remove"><dt>Remove</dt><dd>{ formatPlanLimit(dnsSyncCount(preview,"removed")) }</dd></div>
+						<div class="is-preserve"><dt>Preserve</dt><dd>{ formatPlanLimit(dnsSyncCount(preview,"preserved")) }</dd></div>
+						<div class="is-conflict"><dt>Conflict</dt><dd>{ formatPlanLimit(dnsSyncCount(preview,"conflicts")) }</dd></div>
+					</dl>
+					<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Zone</th><th scope="col">Outcome</th><th scope="col">Changes</th></tr></thead><tbody>
+						for _, result := range preview.Items {
+							<tr><td data-label="Zone">{ result.Domain }</td><td data-label="Outcome">@statusPill(result.Outcome)</td><td data-label="Changes">{ displayFallback(result.Detail,"No changes") }</td></tr>
+						}
+					</tbody></table></div>
+					if preview.Status=="preview" {
+						<form class="np-dns-apply-panel" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-template/"+formatJobID(preview.ID)+"/apply") }>
+							@csrfInput(view)<input type="hidden" name="preview_token" value={ preview.PreviewToken }/>
+							<span class="np-dns-apply-copy"><strong>Apply exactly this preview</strong><small>Newer DNS changes make it stale.</small></span>
+							@dnsApplyConfirmation()
+							@passwordConfirmField(view)
+							<button class="np-btn np-btn-primary" type="submit">Apply preview</button>
+						</form>
+					}
+				</section>
+			}
+			<div class="np-domain-filterbar">
+				<label>@icon("search")<input type="search" placeholder="Search records" aria-label="Search DNS records" data-np-dns-search/></label>
+				<select aria-label="Record type" data-np-dns-type><option value="">All record types</option><option>A</option><option>AAAA</option><option>CNAME</option><option>MX</option><option>TXT</option><option>NS</option><option>SRV</option><option>CAA</option><option>DS</option></select>
+				<span class="np-dns-result-count" data-np-dns-result-count role="status" aria-live="polite">{ dnsRecordCountLabel(len(dnsRecordsForSiteZone(phase.DNSRecords,zone,item.ID))) }</span>
+			</div>
+			<div class="np-table-wrap"><table class="np-table np-domain-dns-table"><thead><tr><th scope="col">Host</th><th scope="col">Type</th><th scope="col">Value</th><th scope="col">TTL</th><th scope="col">Origin</th><th scope="col">Actions</th></tr></thead><tbody data-np-dns-rows>
+				for _, record := range dnsRecordsForSiteZone(phase.DNSRecords,zone,item.ID) {
+					<tr data-np-dns-row data-type={ record.Type } data-search={ record.Host+" "+record.Value+" "+dnsRecordOrigin(record) }>
+						<td data-label="Host"><code>{ dnsDisplayHost(record,zone,item.Domain) }</code></td><td data-label="Type">{ record.Type }</td><td data-label="Value"><code>{ dnsRecordValue(record) }</code><span class="np-dns-record-mobile-meta"><span>TTL { formatPlanLimit(record.TTL) }</span><span class={ "np-dns-origin is-"+record.Origin }>{ dnsRecordOrigin(record) }</span></span></td><td class="np-dns-secondary-cell" data-label="TTL">{ formatPlanLimit(record.TTL) }</td><td class="np-dns-secondary-cell" data-label="Origin"><span class={ "np-dns-origin is-"+record.Origin }>{ dnsRecordOrigin(record) }</span></td>
+						<td data-label="Actions"><div class="np-row-actions">
+							if dnsRecordEditable(record) {
+								<button type="button" class="np-icon-button" title="Edit DNS record" aria-label="Edit DNS record" data-np-dialog-open={ "dns-record-edit-"+formatJobID(record.ID) }>@icon("settings")</button>
+								if record.Origin=="template" && record.LocallyModified {
+									<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-records/"+formatJobID(record.ID)+"/restore") }>@csrfInput(view)<button class="np-icon-button" type="submit" title="Restore inherited template value" aria-label="Restore inherited template value">@icon("corner-up-left")</button></form>
+								}
+								<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-records/"+formatJobID(record.ID)+"/delete") }>@csrfInput(view)<button class="np-icon-button" type="submit" title="Delete DNS record" aria-label="Delete DNS record" data-np-confirm="Delete this DNS record?">@icon("x")</button></form>
+							} else {
+								<span class="np-dns-managed" title="Service-managed record">@icon("shield-check")<span class="np-sr-only">System-managed record · Service-managed</span></span>
+							}
+						</div></td>
+					</tr>
+				}
+			</tbody></table></div>
+			<p class="np-empty" data-np-dns-filter-empty role="status" aria-live="polite" hidden>No DNS records match this search.</p>
+			<dialog class="np-dialog np-dns-preview-options" id={ "dns-preview-options-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "dns-preview-title-"+formatJobID(item.ID) }>
+				<form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")</button></form>
+				<div class="np-dialog-head"><span class="np-kicker">{ item.Domain }</span><h2 id={ "dns-preview-title-"+formatJobID(item.ID) }>Preview DNS changes</h2><p>Review template and service records before applying any changes. Custom values and external mail records are preserved.</p></div>
+				<form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-template/preview") }>
+					@csrfInput(view)
+					<label class="np-check"><input type="checkbox" name="adopt_matching" value="true"/>Adopt matching records</label>
+					<p class="np-muted">Only exact address and TTL matches become managed. Mail policies and different custom values stay unchanged. Adoption allows future managed updates.</p>
+					<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Preview changes</button></div>
+				</form>
+			</dialog>
+			for _, record := range dnsRecordsForSiteZone(phase.DNSRecords,zone,item.ID) {
+				if dnsRecordEditable(record) {
+					@dnsRecordDialog(view,item.ID,item.Domain,zone,"dns-record-edit-"+formatJobID(record.ID),"Edit DNS record",record)
+				}
+			}
+			<details class="np-dns-advanced-workspace" id="dns-zone-advanced">
+				<summary><span>@icon("settings")</span><span><strong>Advanced zone settings</strong><small>Where the zone lives, SOA values, transfers and reset.</small></span><span class="np-dns-advanced-state">{ zone.Mode } · { dnsTemplateSyncLabel(zone) }</span>@icon("chevron-right")</summary>
+				<div class="np-domain-dns-settings">
+				<section>
+					<header><div><h3>Zone placement</h3><p>Subdomains use the parent domain’s zone unless you give them their own.</p></div></header>
+						if (zone.SiteID!=item.ID || zone.ParentZoneID>0) && user.Role==auth.RoleAdmin {
+							<form class="np-form np-action-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-zone/subdomain-mode") }>
+								@csrfInput(view)<input type="hidden" name="expected_revision" value={ formatJobID(zone.DesiredRevision) }/>
+								<fieldset class="np-dns-segmented"><legend>Subdomain DNS</legend>
+									<label><input type="radio" name="subdomain_mode" value="parent" checked?={ zone.SiteID!=item.ID }/><span><strong>Use parent zone</strong><small>Manage records inside { zone.Domain }.</small></span></label>
+									<label><input type="radio" name="subdomain_mode" value="separate" checked?={ zone.SiteID==item.ID }/><span><strong>Use separate zone</strong><small>Give this subdomain its own DNS zone.</small></span></label>
+								</fieldset>
+								<p class="np-notice">@icon("activity")<span>Changing this moves the domain’s own records and updates DNS.</span></p>
+								@passwordConfirmField(view)
+								<button type="submit" class="np-btn np-btn-secondary">Save placement</button>
+							</form>
+					} else if zone.SiteID!=item.ID || zone.ParentZoneID>0 {
+						<p class="np-empty">Zone placement is controlled by the server administrator.</p>
+					} else {
+						<p class="np-empty">This domain has its own DNS zone.</p>
+					}
+				</section>
+				if zone.SiteID==item.ID {
+					<section>
+						<header><div><h3>Zone mode</h3><p>Primary zones are rendered locally. Secondary zones transfer from allowlisted upstream IP addresses.</p></div></header>
+						<form class="np-form np-action-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-zone/mode") }>
+							@csrfInput(view)<input type="hidden" name="expected_revision" value={ formatJobID(zone.DesiredRevision) }/>
+							<label>Mode<select name="mode"><option value="primary" selected?={ zone.Mode=="primary" }>Primary</option><option value="secondary" selected?={ zone.Mode=="secondary" }>Secondary</option><option value="disabled" selected?={ zone.Mode=="disabled" }>Disabled</option></select></label>
+							if zone.DNSSEC {
+ <p>DNSSEC signing requested. Verify DNSKEY and signatures on every nameserver before publishing the DS at your registrar.</p>
+ if user.Role==auth.RoleAdmin && view.SupportCustomerID==0 {
+ <label class="np-check"><input type="checkbox" name="signing" value="disable-after-ds-removal"/>Disable signing. I removed the parent DS and waited for cached records to expire.</label>
+ }
+ } else if user.Role==auth.RoleAdmin && view.SupportCustomerID==0 {
+ if policy,found:=policyForSite(policies,item.ID); found && policy.DNS.DNSSEC && policy.DNS.Enabled && policy.Permissions.DNS {
+ <label class="np-check"><input type="checkbox" name="signing" value="enable"/>Enable DNSSEC signing on this primary zone</label>
+ <p>Verify the signed zone on every nameserver before adding a DS record at the registrar.</p>
+ } else {
+ <p>To sign a primary zone, allow DNS and DNSSEC in the <a href="/tools-settings/hosting-controls">service plan</a>.</p>
+ }
+ }
+ <label>Upstream primary IPs<textarea name="upstream_primaries" rows="2">{ zone.UpstreamPrimaries }</textarea></label>
+							@passwordConfirmField(view)
+							<button type="submit" class="np-btn np-btn-secondary">Save mode</button>
+						</form>
+					</section>
+					<section>
+						<header><div><h3>SOA and transfers</h3><p>Override this zone or continue inheriting the global template.</p></div></header>
+						<form class="np-form np-dns-settings-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-zone/soa") }>
+							@csrfInput(view)<input type="hidden" name="expected_revision" value={ formatJobID(zone.DesiredRevision) }/>
+							<label class="np-check np-dns-wide"><input type="checkbox" name="inherit_soa" value="true"/>Reset SOA and transfer restrictions to the global template</label>
+							<label>Primary nameserver<input name="primary_nameserver" value={ zone.SOA.PrimaryNameserver } required/></label>
+							<label>Responsible mailbox<input name="responsible_mailbox" value={ zone.SOA.ResponsibleMailbox } required/></label>
+							<label>Serial format<select name="serial_format"><option value="unix" selected?={ zone.SOA.SerialFormat=="unix" }>Unix monotonic</option><option value="date-counter" selected?={ zone.SOA.SerialFormat=="date-counter" }>Date and counter</option></select></label>
+							<label>Default TTL<input type="number" name="default_ttl" min="60" max="86400" value={ formatPlanLimit(zone.SOA.DefaultTTL) } required/></label>
+							<label>Refresh<input type="number" name="refresh_seconds" min="300" max="86400" value={ formatPlanLimit(zone.SOA.RefreshSeconds) } required/></label>
+							<label>Retry<input type="number" name="retry_seconds" min="60" max="86400" value={ formatPlanLimit(zone.SOA.RetrySeconds) } required/></label>
+							<label>Expire<input type="number" name="expire_seconds" min="86400" max="2419200" value={ formatPlanLimit(zone.SOA.ExpireSeconds) } required/></label>
+							<label>Negative cache TTL<input type="number" name="minimum_ttl" min="60" max="86400" value={ formatPlanLimit(zone.SOA.MinimumTTL) } required/></label>
+							<label class="np-dns-wide">Transfer CIDRs<textarea name="transfer_cidrs" rows="2">{ zone.TransferCIDRs }</textarea></label>
+							@passwordConfirmField(view)
+							<div class="np-dns-wide"><button type="submit" class="np-btn np-btn-secondary">Save SOA policy</button></div>
+						</form>
+					</section>
+				}
+				</div>
+				<div class="np-domain-dns-reset"><div><strong>Reset this zone</strong><p>System-managed mail and security records remain. Custom records owned by this domain are removed after you type the name to confirm.</p></div><button type="button" class="np-btn np-btn-danger" data-np-dialog-open={ "dns-zone-reset-"+formatJobID(item.ID) }>Reset zone</button></div>
+			</details>
+			@dnsRecordDialog(view,item.ID,item.Domain,zone,"dns-record-dialog-"+formatJobID(item.ID),"Add DNS record",types.DNSRecord{Host:"@",TTL:3600})
+			<dialog class="np-dialog" id={ "dns-zone-reset-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "dns-zone-reset-title-"+formatJobID(item.ID) }><form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close">@icon("x")</button></form><div class="np-dialog-head"><span class="np-kicker">Protected DNS action</span><h2 id={ "dns-zone-reset-title-"+formatJobID(item.ID) }>Reset { item.Domain }</h2><p>Custom records owned by this domain are removed. Mail and security records managed by the panel stay. Type the zone name to confirm.</p></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-template/reset") }>@csrfInput(view)<label>Zone name<input name="confirmation" placeholder={ zone.Domain } required autocomplete="off"/></label>
+				@passwordConfirmField(view)
+				<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-btn np-btn-danger">Reset zone</button></div></form></dialog>
+		} else {
+
+@emptyState("network", "No DNS zone yet", "Create the standard DNS records for this domain.")
+
+			<form class="np-form np-action-form" method="post" action="/dns">@csrfInput(view)<input type="hidden" name="domain" value={ item.Domain }/><input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><label>Server IPv4 address<input name="address" required placeholder="192.0.2.10"/></label><button class="np-btn np-btn-primary" type="submit">Initialize DNS zone</button></form>
+		}
+	</section>
+}
+
+templ dnsRecordDialog(view WorkspaceView, siteID int64, siteDomain string, zone dashboard.DNSZone, id string, title string, record types.DNSRecord) {
+	<dialog class="np-dialog" id={ id } data-np-dialog aria-labelledby={ id+"-title" }>
+		<form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")</button></form>
+		<div class="np-dialog-head"><span class="np-kicker">DNS record</span><h2 id={ id+"-title" }>{ title }</h2><p>The record is stored in { zone.Domain }.</p></div>
+		<form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(siteID)+"/dns-records") } data-np-dns-record-form>
+			@csrfInput(view)<input type="hidden" name="record_id" value={ formatJobID(record.ID) }/>
+			<label>Host<input name="host" value={ dnsDisplayHost(record,zone,siteDomain) } required/></label>
+			<label>Type<select name="record_type"><option selected?={ record.Type=="A" }>A</option><option selected?={ record.Type=="AAAA" }>AAAA</option><option selected?={ record.Type=="CNAME" }>CNAME</option><option selected?={ record.Type=="MX" }>MX</option><option selected?={ record.Type=="TXT" }>TXT</option><option selected?={ record.Type=="NS" }>NS</option><option selected?={ record.Type=="SRV" }>SRV</option><option selected?={ record.Type=="CAA" }>CAA</option><option selected?={ record.Type=="DS" }>DS</option></select></label>
+			<label>Value<input name="value" value={ record.Value } required/></label>
+			<label data-np-dns-field="priority">Priority<input type="number" name="priority" min="0" max="65535" value={ formatPlanLimit(record.Priority) }/></label>
+			<label data-np-dns-field="weight">Weight<input type="number" name="weight" min="0" max="65535" value={ formatPlanLimit(record.Weight) }/></label>
+			<label data-np-dns-field="port">Port<input type="number" name="port" min="0" max="65535" value={ formatPlanLimit(record.Port) }/></label>
+			<label>TTL<input type="number" name="ttl" min="60" max="86400" value={ formatPlanLimit(record.TTL) } required/></label>
+			<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Save record</button></div>
+		</form>
+	</dialog>
+}

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dnstemplate"
@@ -335,8 +334,7 @@ func (s *Server) handleResetSiteDNS(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required", http.StatusPreconditionRequired)
+	if !s.confirmPassword(w, r, user) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -374,8 +372,7 @@ func (s *Server) handleDNSZoneMode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required", http.StatusPreconditionRequired)
+	if !s.confirmPassword(w, r, user) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -404,8 +401,7 @@ func (s *Server) handleDNSZoneSOA(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required", http.StatusPreconditionRequired)
+	if !s.confirmPassword(w, r, user) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -436,11 +432,10 @@ func (s *Server) handleDNSSubdomainMode(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if user.Role != auth.RoleAdmin {
-		http.Error(w, "Only administrators can create or remove authoritative subdomain zones", http.StatusForbidden)
+		http.Error(w, "Only administrators can give a subdomain its own DNS zone", http.StatusForbidden)
 		return
 	}
-	if !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required", http.StatusPreconditionRequired)
+	if !s.confirmPassword(w, r, user) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -466,8 +461,7 @@ func (s *Server) requireDNSAdmin(w http.ResponseWriter, r *http.Request, recent 
 		http.Error(w, "DNS template management is not configured", http.StatusServiceUnavailable)
 		return auth.SessionUser{}, false
 	}
-	if recent && !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required", http.StatusPreconditionRequired)
+	if recent && !s.confirmPassword(w, r, user) {
 		return auth.SessionUser{}, false
 	}
 	return user, true

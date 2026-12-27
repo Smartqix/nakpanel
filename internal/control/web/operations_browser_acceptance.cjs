@@ -12,7 +12,7 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
   await page.route('**/operations/events?*',route=>{const after=Number(new URL(route.request().url()).searchParams.get('after'));received.push(after);return route.fulfill({json:{events:resultsReady?results:[],cursor:resultsReady?22:10,more:false}})});
   // These cursor cases model the polling fallback without the toast asset.
   await page.addInitScript(()=>{window.EventSource=undefined});
-  await page.route('**/assets/toast.js',r=>r.fulfill({contentType:'application/javascript',body:''}));
+  await page.route('**/assets/toast.*js',r=>r.fulfill({contentType:'application/javascript',body:''}));
   const firstFeed=page.waitForResponse(r=>r.url().includes('/operations/events?'));
   await page.goto(new URL('/activity',base).href);
   await firstFeed;

@@ -17,6 +17,13 @@ test('supportPrefixFromPath extracts support customer prefix cleanly', () => {
   assert.equal(supportPrefixFromPath(''), '');
 });
 
+test('search results are listed under readable group names', async () => {
+  const source = fs.readFileSync(require.resolve('./command-palette.js'), 'utf8');
+  for (const kind of ['customer', 'site', 'subscription', 'reseller', 'plan', 'database', 'mailbox', 'mail_domain', 'setting']) {
+    assert.match(source, new RegExp('\\n    ' + kind + ": '[A-Z]"), kind + ' needs a group name');
+  }
+});
+
 test('parseCommandQuery splits query and matches deduplicated domain tool aliases', () => {
   assert.deepEqual(parseCommandQuery(''), { searchQuery: '', tools: [] });
   const parsed = parseCommandQuery('  example.test   php   tls  https  wp  cron  stats  ');
@@ -39,7 +46,7 @@ test('parseCommandQuery splits query and matches deduplicated domain tool aliase
   const webTools = parseCommandQuery('alpha hosting web-server dns mail');
   assert.deepEqual(
     webTools.tools.map((t) => t.key),
-    ['hosting', 'web-server', 'dns', 'mail']
+    ['hosting', 'dns', 'mail']
   );
 });
 
@@ -51,16 +58,18 @@ test('buildDomainToolJumps emits deep links for site results respecting support 
   const jumps = buildDomainToolJumps(results, 'owned php files', '/support/customers/88');
   assert.deepEqual(jumps, [
     {
-      label: 'owned.test -> PHP settings',
+      label: 'owned.test -> PHP',
       url: '/support/customers/88/sites/7?tab=php',
       kind: 'tool',
-      detail: 'PHP settings'
+      group: 'Website tools',
+      detail: ''
     },
     {
-      label: 'owned.test -> File Manager',
+      label: 'owned.test -> Files',
       url: '/support/customers/88/sites/7/files',
       kind: 'tool',
-      detail: 'File Manager'
+      group: 'Website tools',
+      detail: ''
     }
   ]);
 
@@ -90,7 +99,7 @@ test('buildQuickActions returns role-aware actions and current-domain shortcuts'
   const resellerActions = buildQuickActions('reseller', '/support/customers/3/sites/11/files', '/support/customers/3');
   assert.ok(!resellerActions.some((a) => a.id === 'add-customer'));
   assert.ok(!resellerActions.some((a) => a.id === 'account-2fa'));
-  assert.ok(resellerActions.some((a) => a.id === 'tools-utilities'));
+  assert.ok(!resellerActions.some((a) => a.url === '/tools-utilities'));
   assert.equal(resellerActions.find((a) => a.id === 'site-files').url, '/support/customers/3/sites/11/files');
 
   const adminSupportActions = buildQuickActions('admin', '/support/customers/42/sites/7', '/support/customers/42');
@@ -234,7 +243,7 @@ test('command palette browser controller handles Cmd+K, debounced search, keyboa
   assert.deepEqual(fetches, ['/search?q=example']);
   const items = resultsBox.querySelectorAll('[data-np-palette-item]');
   assert.ok(items.length >= 2);
-  assert.equal(items[0].children[0].textContent, 'example.test -> PHP settings');
+  assert.equal(items[0].children[0].textContent, 'example.test -> PHP');
 
   // ArrowUp wraps to last item, ArrowDown wraps back to first item
   docListeners.keydown.forEach((fn) => fn({ key: 'ArrowUp', preventDefault() {} }));
@@ -390,14 +399,14 @@ test('command palette scopes search in support view, preserves executed recent l
 
   assert.deepEqual(fetches, ['/search?q=example&support_customer_id=42']);
   const items = resultsBox.querySelectorAll('[data-np-palette-item]');
-  assert.equal(items[0].children[0].textContent, 'example.test -> PHP settings');
+  assert.equal(items[0].children[0].textContent, 'example.test -> PHP');
 
   // Execute tool item -> navigate triggers nakpanel:navigated with generic "Domain · nakpanel" title, but richer label is preserved
   docListeners.keydown.forEach((fn) => fn({ key: 'Enter', target: input, preventDefault() {} }));
   assert.equal(navigated.at(-1), '/support/customers/42/sites/7?tab=php');
   const recents = JSON.parse(storage.get('nakpanel:recent:1:admin:/support/customers/42'));
   assert.equal(recents[0].url, '/support/customers/42/sites/7?tab=php');
-  assert.equal(recents[0].label, 'example.test -> PHP settings');
+  assert.equal(recents[0].label, 'example.test -> PHP');
 
   // Reopen, search again, then Escape before timer fires -> closePalette clears searchTimer
   docListeners.keydown.forEach((fn) => fn({ metaKey: true, key: 'k', preventDefault() {} }));
@@ -521,7 +530,7 @@ test('domain jumps and current shortcuts honor the available services', () => {
   assert.deepEqual(buildDomainToolJumps(rows, 'records.test php dns ssl files mail', prefix).map(x => x.url),
     [prefix + '/sites/6?tab=dns']);
   const shortcuts = buildQuickActions('admin', '/sites/6', '', tools).filter(x => x.kind === 'tool');
-  assert.deepEqual(shortcuts.map(x => x.id), ['site-overview', 'site-hosting', 'site-dns']);
+  assert.deepEqual(shortcuts.map(x => x.id), ['site-overview', 'site-dns', 'site-hosting']);
 });
 
 test('site API and webhook searches open the domain tool', () => {

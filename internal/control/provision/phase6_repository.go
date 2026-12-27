@@ -395,8 +395,19 @@ func (r *SQLPhase6Repository) CreateBackup(ctx context.Context, ownerID int64, r
 		return 0, fmt.Errorf("begin backup transaction: %w", err)
 	}
 	defer tx.Rollback()
+	backupID, err := r.createBackupTx(ctx, tx, ownerID, req)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit backup transaction: %w", err)
+	}
+	return backupID, nil
+}
 
+func (r *SQLPhase6Repository) createBackupTx(ctx context.Context, tx *sql.Tx, ownerID int64, req types.CreateBackupReq) (int64, error) {
 	var site phase6Site
+	var err error
 	if req.SubscriptionID > 0 {
 		if err := guardBackupIntentTx(ctx, tx, req.SubscriptionID, req.Domain); err != nil {
 			return 0, fmt.Errorf("guard backup entitlement: %w", err)
@@ -451,9 +462,6 @@ RETURNING id`, ownerID, site.id, site.domain).Scan(&backupID)
 	if err != nil {
 		return 0, fmt.Errorf("enqueue create_backup job: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit backup transaction: %w", err)
-	}
 	return backupID, nil
 }
 
@@ -502,22 +510,8 @@ RETURNING id`, ownerID, site.id, hostname).Scan(&id); err != nil {
 	return id, nil
 }
 
-func (r *SQLPhase6Repository) RestoreBackup(ctx context.Context, ownerID int64, backupID int64) (int64, error) {
-	if r.db == nil {
-		return 0, errors.New("database is not configured")
-	}
-	var target sql.NullInt64
-	if err := r.db.QueryRowContext(ctx, "SELECT site_id FROM backups WHERE id=$1", backupID).Scan(&target); err != nil {
-		return 0, err
-	}
-	if !target.Valid {
-		return 0, errors.New("This retained backup has no website. Create the original domain in this subscription, then select a website to restore it.")
-	}
-	return r.RestoreBackupToSite(ctx, ownerID, backupID, target.Int64)
-}
-
-func (r *SQLPhase6Repository) RestoreBackupToSite(ctx context.Context, ownerID, backupID, targetSiteID int64) (int64, error) {
-	if backupID <= 0 {
+func (r *SQLPhase6Repository) RestoreBackup(ctx context.Context, ownerID int64, req types.RestoreRequest) (int64, error) {
+	if req.BackupID <= 0 {
 		return 0, errors.New("backup id is required")
 	}
 	if r.db == nil {
@@ -526,15 +520,25 @@ func (r *SQLPhase6Repository) RestoreBackupToSite(ctx context.Context, ownerID, 
 	if r.river == nil {
 		return 0, errors.New("river client is not configured")
 	}
+	if req.TargetSiteID == 0 {
+		var original sql.NullInt64
+		if err := r.db.QueryRowContext(ctx, "SELECT site_id FROM backups WHERE id=$1", req.BackupID).Scan(&original); err != nil {
+			return 0, err
+		}
+		if !original.Valid {
+			return 0, errors.New("This retained backup has no website. Create the original domain in this subscription, then select a website to restore it.")
+		}
+		req.TargetSiteID = original.Int64
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("begin restore transaction: %w", err)
 	}
 	defer tx.Rollback()
-	if err = controlquota.LockSiteMutationTx(ctx, tx, targetSiteID); err != nil {
+	if err = controlquota.LockSiteMutationTx(ctx, tx, req.TargetSiteID); err != nil {
 		return 0, err
 	}
-	backup, err := selectRestorableBackupTarget(ctx, tx, backupID, targetSiteID)
+	backup, err := selectRestorableBackupTarget(ctx, tx, req.BackupID, req.TargetSiteID)
 	if err != nil {
 		return 0, err
 	}
@@ -547,16 +551,35 @@ func (r *SQLPhase6Repository) RestoreBackupToSite(ctx context.Context, ownerID, 
 			return 0, errors.New("A covered database no longer belongs to this subscription; restore its ownership before restoring this backup.")
 		}
 	}
+	var running bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM restore_runs run JOIN backups b ON b.id=run.backup_id
+ JOIN river_job job ON job.kind='restore_backup' AND job.args->>'restore_id'=run.id::text AND job.state IN('available','pending','retryable','running','scheduled')
+ WHERE b.subscription_id=$1 AND run.target_name=$2 AND run.status='pending')`, backup.subscriptionID, backup.domain).Scan(&running); err != nil {
+		return 0, fmt.Errorf("check running restores: %w", err)
+	}
+	if running {
+		return 0, &types.InputError{Message: "A restore of " + backup.domain + " is already running. Wait for it to finish, then try again.", Err: ErrBackupBusy}
+	}
+	var safetyBackupID int64
+	if req.BackUpFirst {
+		safetyBackupID, err = r.createBackupTx(ctx, tx, ownerID, types.CreateBackupReq{SubscriptionID: backup.subscriptionID, SiteID: backup.siteID, Domain: backup.domain})
+		if errors.Is(err, controlquota.ErrExceeded) {
+			return 0, &types.InputError{Field: "backup_first", Message: "There is no room for a backup of the current site: this subscription's backup limit is used up. Remove an old backup, or untick this box to restore without one.", Err: err}
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
 	var restoreID int64
-	if err := tx.QueryRowContext(ctx, `INSERT INTO restore_runs (owner_user_id, backup_id, target_name, status)
-VALUES ($1, $2, $3, 'pending')
-RETURNING id`, ownerID, backupID, backup.domain).Scan(&restoreID); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO restore_runs (owner_user_id, backup_id, target_name, status, safety_backup_id)
+VALUES ($1, $2, $3, 'pending', NULLIF($4::bigint,0))
+RETURNING id`, ownerID, req.BackupID, backup.domain, safetyBackupID).Scan(&restoreID); err != nil {
 		return 0, fmt.Errorf("insert restore run: %w", err)
 	}
 	_, err = r.river.InsertTx(ctx, tx, RestoreBackupArgs{
-		RestoreID: restoreID,
-		SiteID:    backup.siteID, SubscriptionID: backup.subscriptionID, SHA256: backup.sha256,
-		BackupID:    backupID,
+		RestoreID: restoreID, SafetyBackupID: safetyBackupID,
+		SiteID: backup.siteID, SubscriptionID: backup.subscriptionID, SHA256: backup.sha256,
+		BackupID:    req.BackupID,
 		Domain:      backup.domain,
 		Username:    backup.username,
 		Docroot:     backup.documentRoot,
@@ -1323,13 +1346,25 @@ func (s *SQLPhase6StatusStore) MarkBackupFailed(ctx context.Context, id int64, m
 	return err
 }
 
+// BackupStatus reports how far a backup has got. A backup that no longer exists,
+// or that nothing works on any more, counts as failed.
+func (s *SQLPhase6StatusStore) BackupStatus(ctx context.Context, id int64) (string, error) {
+	var status string
+	err := s.db.QueryRowContext(ctx, `SELECT CASE WHEN status='pending' AND NOT EXISTS(SELECT 1 FROM river_job WHERE kind='create_backup' AND args->>'backup_id'=backups.id::text AND finalized_at IS NULL) THEN 'failed' ELSE status END
+ FROM backups WHERE id=$1`, id).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "failed", nil
+	}
+	return status, err
+}
+
 func (s *SQLPhase6StatusStore) MarkRestoreActive(ctx context.Context, id int64, result types.RestoreBackupResult) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE restore_runs SET status = 'active', restored_at = now(), last_error = '', updated_at = now() WHERE id = $1`, id)
+	_, err := s.db.ExecContext(ctx, `UPDATE restore_runs SET status = 'active', restored_at = now(), last_error = '', updated_at = now() WHERE id = $1 AND status='pending' AND dispatched_at IS NOT NULL`, id)
 	return err
 }
 
-func (s *SQLPhase6StatusStore) MarkRestoreFailed(ctx context.Context, id int64, message string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE restore_runs SET status = 'failed', last_error = $2, updated_at = now() WHERE id = $1`, id, message)
+func (s *SQLPhase6StatusStore) markRestoreFailed(ctx context.Context, id int64, dispatched bool, message string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE restore_runs SET status = 'failed', last_error = $2, updated_at = now() WHERE id = $1 AND status='pending' AND (dispatched_at IS NOT NULL)=$3`, id, message, dispatched)
 	return err
 }
 

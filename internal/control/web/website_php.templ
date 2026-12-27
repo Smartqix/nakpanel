@@ -1,0 +1,371 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	controlphpapp "github.com/nakroteck/nakpanel/internal/control/phpapp"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ domainPHPApplication(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
+	{{ useScripts(ctx, "php-app.js") }}
+	if view.PHPApplication == nil {
+		<p class="np-notice np-notice-fail">PHP application state is unavailable.</p>
+	} else {
+		{{ workspace := *view.PHPApplication }}
+		{{ activeTab := phpApplicationTab(view.ApplicationTab) }}
+		{{ mutationGate := phpApplicationMutationGate(workspace) }}
+		<section class="np-php-app" data-np-php-app data-np-php-mode={ string(workspace.Application.HostingMode) }>
+			<div class="np-section-heading np-php-app-heading"><div><span class="np-kicker">PHP Application</span><h2>{ phpHostingModeLabel(workspace.Application.HostingMode) }</h2><p>
+				if workspace.Application.HostingMode == types.PHPHostingModeManaged {
+					Deploy from Git with Composer. Each release must pass a health check before it goes live.
+				} else {
+					Upload PHP files to public_html or manage WordPress with the WordPress Toolkit.
+				}
+			</p></div><div class="np-php-app-head-actions">@tonePill(subscriptionSyncStatusWord(workspace.ConvergenceStatus),statusPillClass(workspace.ConvergenceStatus))
+				if mutationGate.CanReconcile {
+					<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/reconcile") }>@csrfInput(view)<button type="submit" class="np-btn np-btn-secondary" data-np-confirm="Check this application on the server and reapply its settings?">@icon("activity")<span>Reconcile</span></button></form>
+				}
+			</div></div>
+			<nav class="np-tabs" aria-label="PHP application workspace" data-np-php-app-tabs>
+				@phpApplicationTabLink(item.ID,"overview","Overview",view)
+				@phpApplicationTabLink(item.ID,"deployment","Deployment",view)
+				@phpApplicationTabLink(item.ID,"environment","Environment",view)
+				@phpApplicationTabLink(item.ID,"workers","Workers",view)
+				@phpApplicationTabLink(item.ID,"releases","Releases",view)
+				@phpApplicationTabLink(item.ID,"logs","Logs",view)
+				@phpApplicationTabLink(item.ID,"activity","Activity",view)
+			</nav>
+			if activeTab == "overview" {
+                if workspace.Application.HostingMode==types.PHPHostingModeManaged && workspace.Application.FrameworkProfile==types.PHPFrameworkLaravel {
+                    @laravelToolkit(item,workspace,mutationGate,view)
+                }
+				@phpApplicationOverview(item,subscription,data,workspace,mutationGate,view)
+			} else if activeTab == "deployment" {
+				@phpApplicationDeployment(item,data,workspace,mutationGate,view)
+			} else if activeTab == "environment" {
+				@phpApplicationEnvironment(item,workspace,mutationGate,view)
+			} else if activeTab == "workers" {
+				@phpApplicationWorkers(item,workspace,mutationGate,view)
+			} else if activeTab == "releases" {
+				@phpApplicationReleases(item,workspace,mutationGate,view)
+			} else if activeTab == "logs" {
+				@phpApplicationLogs(item,workspace,view)
+			} else if activeTab == "activity" {
+				@phpApplicationActivity(item,workspace,view)
+			}
+			@phpApplicationDialogs(item,data,workspace,mutationGate,view)
+		</section>
+	}
+}
+
+templ phpApplicationTabLink(siteID int64, tab string, label string, view WorkspaceView) {
+	<a href={ phpApplicationTabURL(view,siteID,tab) } class={ phpApplicationTabClass(view,tab) } aria-current={ phpApplicationAriaCurrent(view,tab) } data-np-php-app-tab={ tab }>{ label }</a>
+}
+
+templ phpRuntimeOptions(workspace controlphpapp.Workspace) {
+	for _, runtime := range phpApplicationReadyRuntimes(workspace) {
+		<option value={ runtime.Version } selected?={ runtime.Version==workspace.Application.PHPVersion }>PHP { runtime.Version } · { phpRuntimeRecommendation(runtime) }</option>
+	}
+}
+
+templ phpApplicationOverview(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, workspace controlphpapp.Workspace, mutationGate phpMutationGate, view WorkspaceView) {
+	<section class="np-panel">
+		<div class="np-panel-title"><div><h3>Runtime summary</h3><span class="np-muted">Desired, observed, and host capability state are reported separately.</span></div>@statusPill(workspace.ObservedState)</div>
+		<dl class="np-php-summary-band">
+			<div><dt>Mode</dt><dd>{ phpHostingModeLabel(workspace.Application.HostingMode) }</dd><small>{ workspace.Application.FrameworkProfile }</small></div>
+			<div><dt>PHP runtime</dt><dd>PHP { workspace.Application.PHPVersion }</dd><small>{ phpSupportLabel(workspace.Runtime.SupportStatus) }</small></div>
+			<div><dt>Observed</dt><dd>{ workspace.ObservedState }</dd><small>{ workspace.ObservedMessage }</small></div>
+			<div><dt>Revision</dt><dd>{ formatJobID(workspace.AppliedRevision) } / { formatJobID(workspace.Application.DesiredRevision) }</dd><small>applied / desired</small></div>
+			<div><dt>Release</dt><dd>
+				if workspace.ActiveDeploymentID > 0 {
+					<span>#{ formatJobID(workspace.ActiveDeploymentID) }</span>
+				} else {
+					<span>None</span>
+				}
+			</dd>
+				if workspace.PreviousDeploymentID > 0 {
+					<small>Previous release #{ formatJobID(workspace.PreviousDeploymentID) }</small>
+				}
+			</div>
+		</dl>
+		if workspace.LastError != "" {
+			@failureNote("php_application", workspace.LastError, view)
+		}
+	</section>
+	if workspace.Application.HostingMode == types.PHPHostingModeClassic {
+		<section class="np-panel">
+			<div class="np-panel-title"><div><h3>Classic hosting diagnostics</h3><span class="np-muted">The subscription account owns writable application content.</span></div>
+				if mutationGate.CanConfigure && gitRepositoryAvailable(data.SubscriptionServices.Git,item.ID) {
+					<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="php-managed-setup-dialog">Configure Managed Deployment</button>
+				}
+			</div>
+			<p class="np-notice">Classic hosting keeps <strong>mutable public_html</strong> available to WordPress and applications that update their own code or content. Panel-triggered Composer deployment is available only in Managed Deployment.</p>
+			<dl class="np-facts np-php-diagnostics"><div><dt>Document root</dt><dd><code>{ item.DocumentRoot }</code></dd></div><div><dt>CLI</dt><dd><code>{ workspace.Runtime.CLIPath }</code></dd></div><div><dt>PHP-FPM</dt><dd><code>{ workspace.Runtime.FPMPath }</code></dd></div><div><dt>FPM configuration</dt><dd>{ yesNo(workspace.Runtime.FPMConfigValid) }</dd></div><div><dt>OPcache</dt><dd>{ yesNo(workspace.Runtime.OPcacheAvailable) }</dd></div><div><dt>Composer</dt><dd>{ phpToolStatus(workspace.Capabilities.ComposerAvailable,workspace.Capabilities.ComposerVersion) }</dd></div><div><dt>WP-CLI</dt><dd>{ phpToolStatus(workspace.Capabilities.WPCLIAvailable,workspace.Capabilities.WPCLIVersion) }</dd></div><div><dt>FPM children</dt><dd>{ formatPlanLimit(subscription.PHPFPMMaxChildren) }</dd></div><div><dt>Memory</dt><dd>{ formatPlanLimitMB(subscription.PHPMemoryMB) }</dd></div></dl>
+			@phpExtensionSummary(workspace.Runtime)
+			<div class="np-php-tool-links"><a href={ templ.SafeURL(guideURL(item.ID,"files",view)) }>Files</a><a href={ templ.SafeURL(guideURL(item.ID,"access",view)) }>Access</a><a href={ templ.SafeURL(guideURL(item.ID,"php",view)) }>PHP</a><a href={ templ.SafeURL(guideURL(item.ID,"git",view)) }>Git</a><a href={ templ.SafeURL(guideURL(item.ID,"databases",view)) }>Databases</a><a href={ templ.SafeURL(guideURL(item.ID,"backups",view)) }>Backups</a><a href={ templ.SafeURL(guideURL(item.ID,"logs",view)) }>Logs</a><a href={ templ.SafeURL(guideURL(item.ID,"scheduled-tasks",view)) }>Tasks</a></div>
+			if mutationGate.Message != "" {
+				<p class="np-notice">{ mutationGate.Message }</p>
+			}
+		</section>
+	} else {
+		<section class="np-panel"><div class="np-panel-title"><div><h3>Managed application</h3><span class="np-muted">Git source, releases you can roll back, and PHP limits.</span></div><div class="np-row-actions">
+			if mutationGate.CanConfigure {
+				<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open="php-managed-setup-dialog">Application settings</button>
+			}
+			if mutationGate.CanDeploy {
+				<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="php-deploy-dialog">Deploy release</button>
+			}
+		</div></div>
+			<dl class="np-facts"><div><dt>Profile</dt><dd>{ workspace.Application.FrameworkProfile }</dd></div><div><dt>Repository</dt><dd>{ phpRepositoryLabel(data.SubscriptionServices.Git,workspace.Application.RepositoryID) }</dd></div><div><dt>Reference</dt><dd><code>{ workspace.Application.RepositoryRef }</code></dd></div><div><dt>Public directory</dt><dd><code>{ workspace.Application.PublicPath }</code></dd></div><div><dt>Shared paths</dt><dd>{ phpSharedPaths(workspace.Application.SharedPaths) }</dd></div><div><dt>Health path</dt><dd><code>{ workspace.Application.HealthPath }</code></dd></div><div><dt>Release retention</dt><dd>{ formatPlanLimit(workspace.Application.ReleaseRetention) } (plan limit { phpReleaseLimit(workspace) })</dd></div><div><dt>Composer</dt><dd>{ phpComposerLabel(workspace.Application.Composer) }</dd></div></dl>
+			if mutationGate.Message != "" {
+				<p class="np-notice">{ mutationGate.Message }</p>
+			}
+		</section>
+	}
+}
+
+templ phpApplicationDeployment(item dashboard.Site, data dashboard.Data, workspace controlphpapp.Workspace, mutationGate phpMutationGate, view WorkspaceView) {
+	if workspace.Application.HostingMode != types.PHPHostingModeManaged {
+		<section class="np-panel">
+			@emptyState("package-open", "Managed Deployment is not configured", "Classic Hosting stays live. Connect a Git repository to this website, then complete the guided setup to create the first release.")
+			if !mutationGate.CanConfigure {
+				<p class="np-notice">{ mutationGate.Message }</p>
+			} else if !gitRepositoryAvailable(data.SubscriptionServices.Git,item.ID) {
+				<p class="np-notice">Connect a Git repository to this website first.</p>
+			} else {
+				<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="php-managed-setup-dialog">Start managed setup</button>
+			}
+		</section>
+	} else {
+		<section class="np-panel"><div class="np-panel-title"><div><h3>Deploy from Git</h3><span class="np-muted">The current release remains active unless the candidate passes Composer, FPM, nginx, and live health checks.</span></div>
+			if mutationGate.CanDeploy {
+				<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="php-deploy-dialog">Queue deployment</button>
+			}
+		</div>
+			<dl class="np-facts"><div><dt>Source</dt><dd>{ phpRepositoryLabel(data.SubscriptionServices.Git,workspace.Application.RepositoryID) }</dd></div><div><dt>Default ref</dt><dd><code>{ workspace.Application.RepositoryRef }</code></dd></div><div><dt>Health gate</dt><dd>3 successful HTTP 200–399 probes</dd></div><div><dt>Composer audit</dt><dd>High and critical findings block activation</dd></div></dl>
+			if !mutationGate.CanDeploy {
+				<p class="np-notice">{ mutationGate.Message }</p>
+			}
+			if deployment, ok := latestPHPDeployment(workspace.Deployments); ok {
+				@phpDeploymentDetail(deployment,workspace, view)
+			} else {
+				<p class="np-empty">No deployments yet.</p>
+			}
+		</section>
+	}
+}
+
+templ phpApplicationEnvironment(item dashboard.Site, workspace controlphpapp.Workspace, mutationGate phpMutationGate, view WorkspaceView) {
+	<section class="np-panel"><div class="np-panel-title"><div><h3>Environment</h3><span class="np-muted">Plain values are visible. Secret values are encrypted and remain write-only.</span></div>
+		if mutationGate.CanEnvironment {
+			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="php-environment-dialog">Add variable</button>
+		}
+	</div>
+		if !mutationGate.CanEnvironment {
+			<p class="np-notice">{ mutationGate.Message }</p>
+		}
+		if workspace.Application.HostingMode == types.PHPHostingModeManaged && len(workspace.Environment) == 0 {
+			<p class="np-empty">No environment variables are configured.</p>
+		}
+		if workspace.Application.HostingMode == types.PHPHostingModeManaged && len(workspace.Environment) > 0 {
+			<div class="np-php-object-list">
+				for _, item := range workspace.Environment {
+					<article><div><strong>{ item.Name }</strong><small>{ phpEnvironmentKind(item) }</small></div><div>
+						if item.SecretID > 0 {
+							<span class="np-secret-mask">••••••••</span>
+						}
+						if item.SecretID == 0 {
+							<code>{ item.Value }</code>
+						}
+					</div>
+					if mutationGate.CanEnvironment {
+						<div class="np-row-actions"><button type="button" class="np-icon-button" data-np-dialog-open={ "php-environment-edit-"+item.Name } title={ "Edit "+item.Name } aria-label={ "Edit "+item.Name }>@icon("pencil")</button><button type="button" class="np-icon-button" data-np-dialog-open={ "php-environment-delete-"+item.Name } title={ "Delete "+item.Name } aria-label={ "Delete "+item.Name }>@icon("trash")</button></div>
+					}
+				</article>
+				}
+			</div>
+		}
+	</section>
+}
+
+templ phpApplicationWorkers(item dashboard.Site, workspace controlphpapp.Workspace, mutationGate phpMutationGate, view WorkspaceView) {
+	<section class="np-panel"><div class="np-panel-title"><div><h3>PHP workers</h3><span class="np-muted">Run background tasks with this site’s PHP version and environment.</span></div>
+		if mutationGate.CanWorkers {
+			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="php-worker-dialog">Add worker</button>
+		}
+	</div>
+		<div class="np-php-allocation"><span>Process allocation</span><strong>{ phpWorkerProcessCount(workspace.Workers) } / { phpWorkerLimit(workspace) }</strong></div>
+		if mutationGate.CanWorkers && workspace.Application.FrameworkProfile == types.PHPFrameworkLaravel {
+			if limit := workspace.Policy.Resources.MaxPHPWorkers; limit >= 0 && phpWorkerProcessCount(workspace.Workers) >= limit {
+				<p class="np-notice">All worker processes are allocated. Stop a running worker or increase the plan limit to start another.</p>
+			} else {
+				@laravelProcesses(item.ID,workspace.Workers,view)
+			}
+		}
+		if !mutationGate.CanWorkers {
+			if mutationGate.Message != "" {
+				<p class="np-notice">{ mutationGate.Message }</p>
+			} else {
+				<p class="np-notice">{ mutationGate.WorkerMessage }</p>
+			}
+		}
+		if workspace.Policy.Permissions.PHPWorkers && workspace.Application.HostingMode == types.PHPHostingModeManaged && workspace.ActiveDeploymentID > 0 && len(workspace.Workers) == 0 {
+			<p class="np-empty">No background workers are configured.</p>
+		}
+		if workspace.Policy.Permissions.PHPWorkers && workspace.Application.HostingMode == types.PHPHostingModeManaged && workspace.ActiveDeploymentID > 0 && len(workspace.Workers) > 0 {
+			<div class="np-php-worker-list">
+				for _, worker := range workspace.Workers {
+					<article><div class="np-php-worker-main"><div><strong>{ worker.Name }</strong><code>php { worker.Script } { phpWorkerArguments(worker.Arguments) }</code></div>@tonePill(subscriptionSyncStatusWord(worker.ConvergenceStatus),statusPillClass(worker.ConvergenceStatus))</div><dl><div><dt>Processes</dt><dd>{ formatPlanLimit(worker.Processes) }</dd></div><div><dt>Desired</dt><dd>{ worker.DesiredState }</dd></div><div><dt>Observed</dt><dd>{ worker.ObservedState }</dd></div></dl>
+						if worker.LastError != "" {
+							@failureNote("php_worker", worker.LastError, view)
+						}
+						if mutationGate.CanWorkers {
+							<div class="np-row-actions"><form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/workers/"+formatJobID(worker.ID)+"/state") }>@csrfInput(view)<input type="hidden" name="state" value={ phpWorkerOppositeState(worker.DesiredState) }/><button type="submit" class="np-btn np-btn-secondary">{ phpWorkerStateAction(worker.DesiredState) }</button></form><button type="button" class="np-icon-button" data-np-dialog-open={ "php-worker-edit-"+formatJobID(worker.ID) } title={ "Edit "+worker.Name } aria-label={ "Edit "+worker.Name }>@icon("pencil")</button><button type="button" class="np-icon-button" data-np-dialog-open={ "php-worker-delete-"+formatJobID(worker.ID) } title={ "Delete "+worker.Name } aria-label={ "Delete "+worker.Name }>@icon("trash")</button></div>
+						}
+					</article>
+				}
+			</div>
+		}
+	</section>
+}
+
+templ phpApplicationReleases(item dashboard.Site, workspace controlphpapp.Workspace, mutationGate phpMutationGate, view WorkspaceView) {
+	<section class="np-panel"><div class="np-panel-title"><div><h3>Release history</h3><span class="np-muted">Active and previous healthy releases are retained even when the plan limit is lower.</span></div><span class="np-pill np-pill-run">limit { phpReleaseLimit(workspace) }</span></div>
+		if workspace.Application.HostingMode != types.PHPHostingModeManaged {
+			<p class="np-notice">Release history begins after Managed Deployment is configured.</p>
+		}
+		if workspace.Application.HostingMode == types.PHPHostingModeManaged && len(workspace.Deployments) == 0 {
+			<p class="np-empty">No releases yet.</p>
+		}
+		if workspace.Application.HostingMode == types.PHPHostingModeManaged && len(workspace.Deployments) > 0 {
+			<div class="np-php-release-list">
+				for _, deployment := range workspace.Deployments {
+					@phpReleaseRow(item,deployment,workspace,mutationGate,view)
+				}
+			</div>
+		}
+	</section>
+}
+
+templ phpReleaseRow(item dashboard.Site, deployment types.PHPDeployment, workspace controlphpapp.Workspace, mutationGate phpMutationGate, view WorkspaceView) {
+	<article><div class="np-php-release-identity"><span class="np-object-icon">#{ formatJobID(deployment.ID) }</span><div><strong>{ deployment.RequestedRevision }</strong><code>{ deployment.ResolvedRevision }</code><small>{ formatTime(deployment.CreatedAt) }</small></div></div><div><span class="np-kicker">{ phpDeploymentMarker(deployment,workspace.ActiveDeploymentID,workspace.PreviousDeploymentID) }</span>@statusPill(deployment.Status)</div><div class="np-php-release-actions">
+		if mutationGate.CanDeploy && phpDeploymentRollbackEligible(deployment,workspace.ActiveDeploymentID) {
+			<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open={ "php-rollback-"+formatJobID(deployment.ID) }>Roll back</button>
+		}
+	</div></article>
+}
+
+templ phpApplicationLogs(item dashboard.Site, workspace controlphpapp.Workspace, view WorkspaceView) {
+	<section class="np-panel"><div class="np-panel-title"><div><h3>PHP application logs</h3><span class="np-muted">Deployment and worker output appears in Logs.</span></div><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID)+"/logs")) }>Open log browser</a></div>
+		<div class="np-php-log-sources"><a href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID)+"/logs?source=php_deployment")) }><strong>Deployment output</strong><span>Sanitized Composer and activation output</span></a><a href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID)+"/logs?source=php_worker")) }><strong>Worker logs</strong><span>Worker output and errors</span></a><a href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(item.ID)+"/logs?source=php_fpm")) }><strong>PHP-FPM errors</strong><span>PHP process log</span></a></div>
+		if deployment, ok := latestPHPDeployment(workspace.Deployments); ok {
+			@phpDeploymentDetail(deployment,workspace, view)
+		}
+	</section>
+}
+
+templ phpApplicationActivity(item dashboard.Site, workspace controlphpapp.Workspace, view WorkspaceView) {
+	<section class="np-panel"><div class="np-panel-title"><div><h3>Application activity</h3><span class="np-muted">Who changed this application, and when.</span></div><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/activity")) }>Open Activity</a></div><dl class="np-facts"><div><dt>Desired revision</dt><dd>{ formatJobID(workspace.Application.DesiredRevision) }</dd></div><div><dt>Applied revision</dt><dd>{ formatJobID(workspace.AppliedRevision) }</dd></div><div><dt>Last checked</dt><dd>{ formatTime(workspace.LoadedAt) }</dd></div><div><dt>Status</dt><dd>{ workspace.ConvergenceStatus }</dd></div></dl></section>
+}
+
+templ phpDeploymentDetail(deployment types.PHPDeployment, workspace controlphpapp.Workspace, view WorkspaceView) {
+	<div class="np-php-deployment-detail"><div class="np-panel-title"><div><h4>Deployment #{ formatJobID(deployment.ID) }</h4><span class="np-muted">{ deployment.RequestedRevision } → { deployment.ResolvedRevision }</span></div>@statusPill(deployment.Status)</div><dl class="np-facts"><div><dt>Started</dt><dd>{ formatTime(deployment.StartedAt) }</dd></div><div><dt>Finished</dt><dd>{ formatTime(deployment.FinishedAt) }</dd></div><div><dt>Health</dt><dd>{ deployment.HealthMessage }</dd></div><div><dt>Composer audit</dt><dd>{ deployment.ComposerAudit }</dd></div></dl>
+		if deployment.LastError != "" {
+			@failureNote("deploy_php_release", deployment.LastError, view)
+		}
+	</div>
+}
+
+templ phpExtensionSummary(runtime types.PHPRuntimeCapability) {
+	<div class="np-php-extension-summary">
+		<div class="np-php-extension-baseline">
+			<strong>Loaded CLI extensions</strong>
+			@tagDisclosure(phpExtensionCountLabel(runtime.Extensions), runtime.Extensions)
+		</div>
+		<div class="np-php-extension-missing">
+			if runtime.Ready && len(runtime.MissingExtensions)+len(runtime.MissingFPMExtensions)==0 {
+				<span class="np-pill np-pill-ok">@icon("shield-check")<span>0 missing required extensions</span></span>
+			} else {
+				<span class="np-pill np-pill-fail">@icon("triangle-alert")<span>{ phpExtensionIssue(runtime) }</span></span>
+			}
+		</div>
+	</div>
+}
+
+templ phpApplicationDialogs(item dashboard.Site, data dashboard.Data, workspace controlphpapp.Workspace, mutationGate phpMutationGate, view WorkspaceView) {
+	if mutationGate.CanConfigure {
+		<dialog class="np-dialog np-php-setup-dialog" id="php-managed-setup-dialog" data-np-dialog aria-labelledby="php-managed-setup-title"><div class="np-dialog-head"><div><span class="np-kicker">Managed Deployment</span><h2 id="php-managed-setup-title">Configure PHP application</h2><p>Classic Hosting stays live until the first managed release passes every health gate.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div>
+			<form class="np-form np-dialog-form np-php-setup" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application") } data-np-php-setup data-np-dirty-guard>@csrfInput(view)<input type="hidden" name="hosting_mode" value="managed"/>
+				<ol class="np-php-setup-steps" aria-label="Managed setup steps"><li><a href="#php-managed-step-source" class="is-active" data-np-php-step-target="0" aria-controls="php-managed-step-source" aria-current="step">1 Source</a></li><li><a href="#php-managed-step-runtime" data-np-php-step-target="1" aria-controls="php-managed-step-runtime">2 Runtime</a></li><li><a href="#php-managed-step-environment" data-np-php-step-target="2" aria-controls="php-managed-step-environment">3 Environment</a></li><li><a href="#php-managed-step-review" data-np-php-step-target="3" aria-controls="php-managed-step-review">4 Review</a></li></ol>
+				<fieldset class="np-php-setup-panel" id="php-managed-step-source" data-np-php-step-panel="0" tabindex="-1"><legend>Source</legend><p>Choose the repository and the branch, tag, or commit to deploy.</p><label>Git repository<select name="repository_id" required>
+					for _, repository := range data.SubscriptionServices.Git {
+						if repository.SiteID == item.ID {
+							<option value={ formatJobID(repository.ID) } selected?={ repository.ID==workspace.Application.RepositoryID }>{ phpGitOption(repository) }</option>
+						}
+					}
+				</select></label><label>Repository reference<input name="repository_ref" value={ phpDefaultString(workspace.Application.RepositoryRef,"main") } required/></label><div class="np-php-step-actions"><button class="np-btn np-btn-primary" type="button" data-np-php-step-next>Next: Runtime</button></div></fieldset>
+				<fieldset class="np-php-setup-panel" id="php-managed-step-runtime" data-np-php-step-panel="1" tabindex="-1"><legend>Runtime and paths</legend><p>Profile defaults remain editable and are validated as site-relative paths by the server.</p><label>Framework profile<select name="framework_profile" data-np-php-profile><option value="plain" selected?={ workspace.Application.FrameworkProfile==types.PHPFrameworkPlain }>Plain PHP</option><option value="laravel" selected?={ workspace.Application.FrameworkProfile==types.PHPFrameworkLaravel }>Laravel</option><option value="symfony" selected?={ workspace.Application.FrameworkProfile==types.PHPFrameworkSymfony }>Symfony</option><option value="custom" selected?={ workspace.Application.FrameworkProfile==types.PHPFrameworkCustom }>Custom</option></select></label><label>PHP runtime<select name="php_version" required>@phpRuntimeOptions(workspace)</select></label><label>Public directory<input name="public_path" value={ workspace.Application.PublicPath } data-np-php-public placeholder="public"/></label><label>Health path<input name="health_path" value={ phpDefaultString(workspace.Application.HealthPath,"/") } data-np-php-health required/></label><label class="np-wide-field">Shared writable paths<textarea name="shared_paths" rows="3" data-np-php-shared placeholder="storage&#10;bootstrap/cache">{ phpSharedPathsTextarea(workspace.Application.SharedPaths) }</textarea></label><div class="np-php-step-actions"><button type="button" class="np-btn np-btn-secondary" data-np-php-step-back>Back</button><button class="np-btn np-btn-primary" type="button" data-np-php-step-next>Next: Environment</button></div></fieldset>
+				<fieldset class="np-php-setup-panel" id="php-managed-step-environment" data-np-php-step-panel="2" tabindex="-1"><legend>Environment and Composer</legend><p>{ formatPlanLimit(len(workspace.Environment)) } environment bindings are configured. Secret values remain write-only and can be changed after setup.</p><label>Healthy releases to retain<input type="number" name="release_retention" min="1" max="100" value={ phpRetentionValue(workspace.Application.ReleaseRetention) } required/></label><div class="np-permission-list"><label class="np-permission-row"><input type="checkbox" name="composer_install" value="true" checked?={ workspace.Application.Composer.Install } disabled?={ !workspace.Policy.Permissions.Composer && !workspace.Application.Composer.Install }/><span>Install Composer dependencies</span></label><label class="np-permission-row"><input type="checkbox" name="composer_allow_scripts" value="true" checked?={ workspace.Application.Composer.AllowScripts } disabled?={ !workspace.Policy.Permissions.ComposerCodeExecution && !workspace.Application.Composer.AllowScripts }/><span>Allow Composer scripts</span></label><label class="np-permission-row"><input type="checkbox" name="composer_allow_plugins" value="true" checked?={ workspace.Application.Composer.AllowPlugins } disabled?={ !workspace.Policy.Permissions.ComposerCodeExecution && !workspace.Application.Composer.AllowPlugins }/><span>Allow Composer plugins</span></label></div>
+					if (workspace.Application.Composer.Install && !workspace.Policy.Permissions.Composer) || ((workspace.Application.Composer.AllowScripts || workspace.Application.Composer.AllowPlugins) && !workspace.Policy.Permissions.ComposerCodeExecution) {
+						<p class="np-notice np-notice-fail">This saved Composer setting is no longer allowed by the synchronized plan. Clear the checked option before saving other changes.</p>
+					}
+				<div class="np-php-step-actions"><button type="button" class="np-btn np-btn-secondary" data-np-php-step-back>Back</button><button class="np-btn np-btn-primary" type="button" data-np-php-step-next>Next: Review</button></div></fieldset>
+				<fieldset class="np-php-setup-panel" id="php-managed-step-review" data-np-php-step-panel="3" tabindex="-1"><legend>Review and save</legend><div class="np-php-review"><strong>Security boundary</strong><p>Paths are site-relative, secrets remain write-only, and activation is atomic after three successful probes. Plan limits: { phpReleaseLimit(workspace) } releases and { phpWorkerLimit(workspace) } worker processes.</p></div><dl class="np-facts"><div><dt>Repository</dt><dd data-np-php-review-repository>{ phpRepositoryLabel(data.SubscriptionServices.Git,workspace.Application.RepositoryID) }</dd></div><div><dt>Reference</dt><dd data-np-php-review-ref>{ workspace.Application.RepositoryRef }</dd></div><div><dt>PHP</dt><dd data-np-php-review-php>{ workspace.Application.PHPVersion }</dd></div><div><dt>Profile</dt><dd data-np-php-review-profile>{ workspace.Application.FrameworkProfile }</dd></div><div><dt>Composer</dt><dd data-np-php-review-composer>{ phpComposerLabel(workspace.Application.Composer) }</dd></div><div><dt>Public directory</dt><dd data-np-php-review-public>{ phpDefaultString(workspace.Application.PublicPath,"Document root") }</dd></div><div><dt>Health path</dt><dd data-np-php-review-health>{ phpDefaultString(workspace.Application.HealthPath,"/") }</dd></div><div><dt>Shared paths</dt><dd data-np-php-review-shared>{ phpSharedPaths(workspace.Application.SharedPaths) }</dd></div><div><dt>Release retention</dt><dd data-np-php-review-retention>{ phpRetentionValue(workspace.Application.ReleaseRetention) }</dd></div></dl><div class="np-php-step-actions"><button type="button" class="np-btn np-btn-secondary" data-np-php-step-back>Back</button><button class="np-btn np-btn-primary" type="submit">Save changes</button></div></fieldset>
+				<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button></div>
+			</form>
+		</dialog>
+	}
+	if mutationGate.CanDeploy {
+		<dialog class="np-dialog" id="php-deploy-dialog" data-np-dialog aria-labelledby="php-deploy-title"><div class="np-dialog-head"><div><h2 id="php-deploy-title">Queue PHP deployment</h2><p>The active release stays online until the candidate is healthy.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/deployments") }>@csrfInput(view)<label>Git revision<input name="revision" value={ phpDefaultString(workspace.Application.RepositoryRef,"main") } required maxlength="128"/></label><p class="np-form-help">Use a branch, tag, or commit known to the configured repository. Composer lock and security checks run before activation.</p>
+ if workspace.Application.FrameworkProfile==types.PHPFrameworkLaravel {
+ if laravelRouteCacheAvailable(workspace) {
+	<label class="np-check"><input type="checkbox" name="cache_laravel_routes" value="confirmed"/>Build the Laravel route cache before activation</label>
+	<p class="np-form-help">Use a full, reviewed commit hash. Artisan runs on the candidate before migrations. A cache error stops deployment.</p>
+ } else {
+	<p class="np-form-help">Route caching requires the public web root, release-specific bootstrap/cache, code execution permission and no APP_ROUTES_CACHE override.</p>
+ }
+ <details class="np-v2-create-advanced"><summary>Laravel database migrations</summary>
+ <p class="np-form-help">Enter the full reviewed commit hash. Use a database attached to this website. Set DB_CONNECTION to mysql or mariadb, DB_HOST to localhost or 127.0.0.1 and DB_DATABASE to the database name. Use port 3306 and store passwords as secrets. Remove URL, socket and configuration cache overrides.</p>
+ <p class="np-form-help">Run only backward-compatible changes. A failed health check or a code rollback leaves database changes in place.</p>
+ if workspace.MigrationBackupID>0 {
+  <input type="hidden" name="migration_backup_id" value={ formatJobID(workspace.MigrationBackupID) }/>
+  <label class="np-check"><input type="checkbox" name="run_migrations" value="confirmed"/>{ "I reviewed backup #"+formatJobID(workspace.MigrationBackupID)+" and the migration plan. Run artisan migrate before activation." }</label>
+ } else {
+  <p class="np-notice">No eligible recovery point. Check the public web root and database settings, then take a site backup including the database. Refresh within one hour to enable migrations. You can deploy code separately.</p>
+ }
+ </details>
+ }
+ <div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Queue deployment</button></div></form></dialog>
+	}
+	if mutationGate.CanEnvironment {
+		<dialog class="np-dialog" id="php-environment-dialog" data-np-dialog aria-labelledby="php-environment-title"><div class="np-dialog-head"><div><h2 id="php-environment-title">Add environment variable</h2><p>Choose plain text or an encrypted write-only secret.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/environment") } data-np-php-environment-form>@csrfInput(view)<label>Name<input name="name" pattern="[A-Z_][A-Z0-9_]{0,127}" autocomplete="off" required/></label><label class="np-check"><input type="checkbox" name="secret" value="true" data-np-php-secret-toggle/>Encrypted secret</label><label data-np-php-plain-field>Value<textarea name="value" rows="3"></textarea></label><label data-np-php-secret-field hidden>Secret value<input type="password" name="secret_value" autocomplete="new-password"/></label><p class="np-form-help">Secret values are never rendered after submission and are not included in jobs, audits, logs, or responses.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Save variable</button></div></form></dialog>
+	}
+	if mutationGate.CanWorkers {
+		<dialog class="np-dialog" id="php-worker-dialog" data-np-dialog aria-labelledby="php-worker-title"><div class="np-dialog-head"><div><h2 id="php-worker-title">Add PHP worker</h2><p>The PHP binary executes a site-relative script directly. Shell strings are not accepted.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/workers") }>@csrfInput(view)<label>Name<input name="name" required maxlength="48"/></label><label>Site-relative PHP script<input name="script" placeholder="artisan" required/></label><label>Arguments, one per line<textarea name="arguments" rows="4" placeholder="queue:work&#10;--tries=3"></textarea></label><label>Processes<input type="number" name="processes" min="1" value="1" required/></label><input type="hidden" name="desired_state" value="running"/><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create worker</button></div></form></dialog>
+	}
+	if mutationGate.CanEnvironment && phpApplicationTab(view.ApplicationTab)=="environment" {
+		for _, environment := range workspace.Environment {
+			<dialog class="np-dialog" id={ "php-environment-edit-"+environment.Name } data-np-dialog aria-labelledby={ "php-environment-edit-title-"+environment.Name }><div class="np-dialog-head"><div><h2 id={ "php-environment-edit-title-"+environment.Name }>Edit { environment.Name }</h2><p>
+			if environment.SecretID > 0 {
+				Enter a replacement value. The existing secret is never rendered.
+			} else {
+				Update the plain environment value or convert it to a write-only secret.
+			}
+			</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/environment") } data-np-php-environment-form>@csrfInput(view)<label>Name<input name="name" value={ environment.Name } readonly/></label><label class="np-check"><input type="checkbox" name="secret" value="true" checked?={ environment.SecretID > 0 } data-np-php-secret-toggle/>Encrypted secret</label><label data-np-php-plain-field hidden?={ environment.SecretID > 0 }>Value<textarea name="value" rows="3">{ environment.Value }</textarea></label><label data-np-php-secret-field hidden?={ environment.SecretID == 0 }>Replacement secret<input type="password" name="secret_value" autocomplete="new-password" required?={ environment.SecretID > 0 }/></label><p class="np-form-help">Saving a secret replaces its encrypted value; Nakpanel never displays the previous value.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Save variable</button></div></form></dialog>
+			<dialog class="np-dialog" id={ "php-environment-delete-"+environment.Name } data-np-dialog aria-labelledby={ "php-environment-delete-title-"+environment.Name }><div class="np-dialog-head"><div><h2 id={ "php-environment-delete-title-"+environment.Name }>Delete { environment.Name }?</h2><p>The website and its workers lose access shortly after.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/environment/delete") }>@csrfInput(view)<input type="hidden" name="name" value={ environment.Name }/><input type="hidden" name="confirm" value="delete"/><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-btn np-btn-danger">Delete variable</button></div></form></dialog>
+		}
+	}
+	if mutationGate.CanWorkers {
+		for _, worker := range workspace.Workers {
+			<dialog class="np-dialog" id={ "php-worker-edit-"+formatJobID(worker.ID) } data-np-dialog aria-labelledby={ "php-worker-edit-title-"+formatJobID(worker.ID) }><div class="np-dialog-head"><div><h2 id={ "php-worker-edit-title-"+formatJobID(worker.ID) }>Edit { worker.Name }</h2><p>The PHP binary continues to execute this site-relative script directly without a shell.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/workers") }>@csrfInput(view)<input type="hidden" name="worker_id" value={ formatJobID(worker.ID) }/><label>Name<input name="name" value={ worker.Name } required maxlength="48"/></label><label>Site-relative PHP script<input name="script" value={ worker.Script } required/></label><label>Arguments, one per line<textarea name="arguments" rows="4">{ phpWorkerArgumentsTextarea(worker.Arguments) }</textarea></label><label>Processes<input type="number" name="processes" min="1" value={ formatPlanLimit(worker.Processes) } required/></label><input type="hidden" name="desired_state" value={ worker.DesiredState }/><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Save worker</button></div></form></dialog>
+			<dialog class="np-dialog" id={ "php-worker-delete-"+formatJobID(worker.ID) } data-np-dialog aria-labelledby={ "php-worker-delete-title-"+formatJobID(worker.ID) }><div class="np-dialog-head"><div><h2 id={ "php-worker-delete-title-"+formatJobID(worker.ID) }>Delete { worker.Name }?</h2><p>The worker stops and is removed.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/workers/"+formatJobID(worker.ID)+"/delete") }>@csrfInput(view)<input type="hidden" name="confirm" value="delete"/><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-btn np-btn-danger">Delete worker</button></div></form></dialog>
+		}
+	}
+	if mutationGate.CanDeploy {
+		for _, deployment := range workspace.Deployments {
+			if phpDeploymentRollbackEligible(deployment,workspace.ActiveDeploymentID) {
+				<dialog class="np-dialog" id={ "php-rollback-"+formatJobID(deployment.ID) } data-np-dialog aria-labelledby={ "php-rollback-title-"+formatJobID(deployment.ID) }><div class="np-dialog-head"><div><h2 id={ "php-rollback-title-"+formatJobID(deployment.ID) }>Roll back to release #{ formatJobID(deployment.ID) }?</h2><p>The target is health checked before production switches. The current release is restored automatically on failure. Database changes and shared uploads are preserved.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-application/deployments/"+formatJobID(deployment.ID)+"/rollback") }>@csrfInput(view)<input type="hidden" name="confirm" value="rollback"/><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-btn np-btn-danger">Roll back</button></div></form></dialog>
+			}
+		}
+	}
+}

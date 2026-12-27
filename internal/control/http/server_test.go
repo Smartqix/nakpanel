@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nakroteck/nakpanel/internal/control/web"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -352,6 +353,12 @@ func (m *fakeQuotaManager) UpdateSettings(ctx context.Context, owner auth.Sessio
 	return m.err
 }
 
+func (m *fakeQuotaManager) UpdateCurrency(_ context.Context, owner auth.SessionUser, code string) error {
+	m.owner = owner
+	m.settings.Currency = code
+	return m.err
+}
+
 func (m *fakeQuotaManager) CreateReseller(context.Context, auth.SessionUser, types.CreateCustomerReq, int64) (types.Reseller, error) {
 	return types.Reseller{ID: 91}, m.err
 }
@@ -407,7 +414,7 @@ type fakePhase6Manager struct {
 	reconcileOwner        auth.SessionUser
 	adminerOwner          auth.SessionUser
 	restoreOwner          auth.SessionUser
-	restoreBackup         int64
+	restore               types.RestoreRequest
 	err                   error
 }
 
@@ -469,9 +476,9 @@ func (m *fakePhase6Manager) CreateAdminerToken(ctx context.Context, owner auth.S
 	return types.AdminerSSO{Token: "adminer-token", ExpiresAtUnix: 1770000000}, nil
 }
 
-func (m *fakePhase6Manager) RestoreBackup(ctx context.Context, owner auth.SessionUser, backupID int64) (int64, error) {
+func (m *fakePhase6Manager) RestoreBackup(ctx context.Context, owner auth.SessionUser, req types.RestoreRequest) (int64, error) {
 	m.restoreOwner = owner
-	m.restoreBackup = backupID
+	m.restore = req
 	return 105, nil
 }
 
@@ -527,11 +534,17 @@ func TestLoginFormLinksEmbeddedStylesheet(t *testing.T) {
 		t.Fatalf("GET /login status = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, `href="/assets/app.css"`) {
+	if !strings.Contains(body, `href="`+web.AssetURL("signin.css")+`"`) {
 		t.Fatalf("login page does not link embedded stylesheet:\n%s", body)
 	}
-	if !strings.Contains(body, `src="/assets/app.js"`) {
+	if !strings.Contains(body, `src="`+web.AssetURL("signin.js")+`"`) {
 		t.Fatalf("login page does not link embedded script:\n%s", body)
+	}
+	// Signing in must stay light: the panel's own files load after it.
+	for _, heavy := range []string{"app.css", "app.js", "interaction.js"} {
+		if strings.Contains(body, web.AssetURL(heavy)) {
+			t.Errorf("login page still loads %s", heavy)
+		}
 	}
 }
 
@@ -553,7 +566,7 @@ func TestEmbeddedStylesheetIsServedByPanel(t *testing.T) {
 	if body := rec.Body.String(); !strings.Contains(body, ".np-routed-layout") || !strings.Contains(body, ".np-mobile-scrim") || !strings.Contains(body, ".np-object-list") {
 		t.Fatalf("embedded stylesheet missing routed responsive workspace rules:\n%s", body)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, ".np-capacity-layout") || !strings.Contains(body, ".np-subscription-table") || !strings.Contains(body, ".np-global-search") {
+	if body := rec.Body.String(); !strings.Contains(body, ".np-capacity-layout") || !strings.Contains(body, ".np-global-search") {
 		t.Fatalf("embedded stylesheet missing reference subscription shell rules:\n%s", body)
 	}
 	if body := rec.Body.String(); !strings.Contains(body, "overflow-y:auto") || !strings.Contains(body, "overscroll-behavior:contain") {
@@ -562,7 +575,7 @@ func TestEmbeddedStylesheetIsServedByPanel(t *testing.T) {
 	if body := rec.Body.String(); !strings.Contains(body, "#a6389e") ||
 		!strings.Contains(body, "#6503a6") ||
 		!strings.Contains(body, ".np-routed{color:var(--np-ink)") ||
-		!strings.Contains(body, ".np-routed .np-routed-page-head p{color:var(--np-muted)") {
+		!strings.Contains(body, ".np-routed-page-head p{color:var(--np-muted)") {
 		t.Fatalf("embedded stylesheet missing Nakroteck tokens or operator readability rules:\n%s", body)
 	}
 }
@@ -580,7 +593,7 @@ func TestEmbeddedScriptIsServedByPanel(t *testing.T) {
 		t.Fatalf("Content-Type = %q, want javascript", contentType)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"nakpanel", "data-np-theme-toggle", "data-np-dialog-open", "X-Nakpanel-SPA", "X-Nakpanel-CSRF", "data-np-search-input", "data-np-bulk-menu"} {
+	for _, want := range []string{"nakpanel", "data-np-theme-toggle", "data-np-dialog-open", "X-Nakpanel-SPA", "X-Nakpanel-CSRF"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("embedded script missing %q:\n%s", want, body)
 		}
@@ -703,9 +716,9 @@ func TestAdminDashboardRendersOperationalInventoryAndForms(t *testing.T) {
 		path string
 		want []string
 	}{
-		{path: "/sites", want: []string{"example.test", `action="/sites"`}},
-		{path: "/certificates", want: []string{"local-self-signed", "2026-10-01", `action="/certificates"`}},
-		{path: "/databases", want: []string{"Databases", "np_demo", "np_demo_user", "access denied", `action="/databases"`}},
+		{path: "/sites", want: []string{"example.test", `href="/sites/new`}},
+		{path: "/certificates", want: []string{"local-self-signed", "1 Oct 2026", `action="/certificates"`}},
+		{path: "/databases", want: []string{"Databases", "np_demo", "np_demo_user", "access denied", "Technical details", "Not linked to a website"}},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
 		addAuthenticatedCookie(req, cookie)
@@ -751,7 +764,7 @@ func TestAdminDashboardRendersMobileTableLabels(t *testing.T) {
 		want []string
 	}{
 		{path: "/certificates", want: []string{`data-label="Domain"`, `example.test`, `data-label="Status"`}},
-		{path: "/databases", want: []string{`data-label="Name"><span class="np-table-value">np_demo`, `data-label="User"><span class="np-table-value">np_demo_user`, `data-label="Engine"><span class="np-table-value">MariaDB`, `data-label="Status"`}},
+		{path: "/databases", want: []string{`data-label="Database"><span><strong class="np-table-value">np_demo</strong><small>MariaDB`, `data-label="Website"`, `data-label="User"><span class="np-table-value">np_demo_user`, `data-label="Status"`}},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
 		addAuthenticatedCookie(req, cookie)
@@ -828,7 +841,7 @@ func TestAdminCanUsePhase6Actions(t *testing.T) {
 			name:           "dns",
 			target:         "https://panel.test/dns",
 			form:           url.Values{"domain": {"example.test"}, "address": {"192.0.2.10"}},
-			locationPrefix: "/dns?notice=",
+			locationPrefix: "/sites?notice=",
 			check: func(t *testing.T) {
 				if manager.dnsOwner.Role != auth.RoleAdmin || manager.dnsDomain != "example.test" || manager.dnsAddress != "192.0.2.10" {
 					t.Fatalf("dns request = owner:%#v domain:%q address:%q", manager.dnsOwner, manager.dnsDomain, manager.dnsAddress)
@@ -852,8 +865,8 @@ func TestAdminCanUsePhase6Actions(t *testing.T) {
 			form:           url.Values{"backup_id": {"7"}},
 			locationPrefix: "/backups?notice=",
 			check: func(t *testing.T) {
-				if manager.restoreOwner.Role != auth.RoleAdmin || manager.restoreBackup != 7 {
-					t.Fatalf("restore owner=%#v backup=%d, want admin and backup 7", manager.restoreOwner, manager.restoreBackup)
+				if manager.restoreOwner.Role != auth.RoleAdmin || manager.restore.BackupID != 7 {
+					t.Fatalf("restore owner=%#v backup=%d, want admin and backup 7", manager.restoreOwner, manager.restore.BackupID)
 				}
 			},
 		},
@@ -959,7 +972,6 @@ func TestAdminDashboardRendersPhase6Operations(t *testing.T) {
 		want []string
 	}{
 		{path: "/backups", want: []string{"Backups", `action="/backups"`, `action="/restores"`, "example.test"}},
-		{path: "/dns", want: []string{"DNS", `action="/dns"`, "example.test"}},
 		{path: "/activity", want: []string{"Activity"}},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+tc.path, nil)
@@ -1056,7 +1068,7 @@ func TestAdminDashboardHidesUnavailableActionForms(t *testing.T) {
 		want     string
 		unwanted string
 	}{
-		{path: "/sites", want: "example.test", unwanted: `action="/sites"`},
+		{path: "/sites", want: "example.test", unwanted: `href="/sites/new`},
 		{path: "/certificates", want: "example.test", unwanted: `action="/certificates"`},
 		{path: "/databases", want: "np_demo", unwanted: `action="/databases"`},
 	} {
@@ -1142,13 +1154,10 @@ func TestAdminDashboardRendersQuotaManagement(t *testing.T) {
 			want: []string{
 				"Subscriptions",
 				"Add subscription",
-				"Service Plans",
-				`data-np-subscription-filter`,
 				`data-np-bulk-all`,
-				`data-np-subscription-check`,
-				`data-customer-user-id="2"`,
-				`data-subscriber-email="client@nakpanel.test"`,
-				`data-plan-name="Starter"`,
+				`data-np-bulk-check`,
+				`data-email="client@nakpanel.test"`,
+				`data-plan="Starter"`,
 				"Starter",
 				`name="plan_id"`,
 				"client@nakpanel.test",
@@ -1263,10 +1272,8 @@ func TestAdminDashboardRendersPrototypeShellAndCreateGateData(t *testing.T) {
 				`href="/subscriptions"`,
 				`class="np-side-scope"`,
 				`Provider`,
-				`placeholder="Search"`,
 				`aria-label="Search Nakpanel"`,
-				`data-np-search-input`,
-				`id="site-dialog"`,
+				`data-np-palette-open`,
 				`RA</span>`,
 			},
 		},
@@ -1274,14 +1281,10 @@ func TestAdminDashboardRendersPrototypeShellAndCreateGateData(t *testing.T) {
 			path: "/subscriptions",
 			want: []string{
 				`Add subscription`,
-				`Service Plans`,
-				`data-np-subscription-filter`,
-				`data-np-subscription-row`,
-				`data-np-subscription-check`,
-				`data-customer-user-id="2"`,
-				`data-customer-id="88"`,
-				`data-subscriber-email="client@nakpanel.test"`,
-				`data-plan-name="Starter"`,
+				`data-np-list-row`,
+				`data-np-bulk-check`,
+				`data-email="client@nakpanel.test"`,
+				`data-plan="Starter"`,
 			},
 		},
 		{
@@ -1291,6 +1294,14 @@ func TestAdminDashboardRendersPrototypeShellAndCreateGateData(t *testing.T) {
 				`Committed to plans`,
 				`Save capacity policy`,
 				`name="oversell_policy" value="warn"`,
+			},
+		},
+		{
+			path: "/tools-settings/currency",
+			want: []string{
+				`action="/settings/currency"`,
+				`<option value="USD" selected>USD · US dollar</option>`,
+				`Saved prices keep their amount.`,
 			},
 		},
 	} {
@@ -1491,7 +1502,7 @@ func TestNonAdminDashboardRendersOwnQuotaReadOnly(t *testing.T) {
 		t.Fatalf("GET /subscriptions status = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "client.example.test") || !strings.Contains(body, "1/2") {
+	if !strings.Contains(body, "client.example.test") || !strings.Contains(body, "1 of 2 websites") {
 		t.Fatalf("client subscriptions missing own quota usage:\n%s", body)
 	}
 	if strings.Contains(body, `action="/quotas"`) {
@@ -1558,7 +1569,7 @@ func TestAdminCanUpsertPlan(t *testing.T) {
 		"plan_id":               {"9"},
 		"name":                  {"Launch"},
 		"description":           {"Launch plan"},
-		"price_cents":           {"1200"},
+		"price":                 {"12"},
 		"disk_mb":               {"-1"},
 		"max_sites":             {"3"},
 		"max_databases":         {"4"},
@@ -1589,6 +1600,47 @@ func TestAdminCanUpsertPlan(t *testing.T) {
 	}
 	if manager.plan.DiskMB != -1 || manager.plan.MaxSites != 3 || !manager.plan.AllowSSH || !manager.plan.AllowDNS || !manager.plan.IsActive {
 		t.Fatalf("plan limits/options = %#v", manager.plan)
+	}
+}
+
+func TestPlanPriceNamesTheFieldToCorrect(t *testing.T) {
+	for raw, want := range map[string]int64{"": -1, "19": 1900, "19.50": 1950, "1,250": 125000} {
+		req := httptest.NewRequest(http.MethodPost, "/plans", nil)
+		req.Form = url.Values{"price": {raw}}
+		price, err := parsePlanPrice(req)
+		if err != nil || price.Valid != (want >= 0) || price.Valid && price.Int64 != want {
+			t.Errorf("parsePlanPrice(%q) = %+v, %v", raw, price, err)
+		}
+	}
+	req := httptest.NewRequest(http.MethodPost, "/plans", nil)
+	req.Form = url.Values{"price": {"19.505"}}
+	var input *types.InputError
+	if _, err := parsePlanPrice(req); !errors.As(err, &input) || input.Field != "price" {
+		t.Fatalf("a wrong price must name its field, got %v", err)
+	}
+}
+
+func TestAdminChoosesTheCurrency(t *testing.T) {
+	for _, test := range []struct {
+		role            auth.Role
+		email, password string
+		want            int
+		code            string
+	}{
+		{auth.RoleAdmin, "admin@nakpanel.test", "NakpanelAdmin!2026", http.StatusSeeOther, "GHS"},
+		{auth.RoleClient, "client@nakpanel.test", "NakpanelClient!2026", http.StatusForbidden, ""},
+	} {
+		manager := &fakeQuotaManager{}
+		handler, _ := newTestHandlerWithOptions(t, test.role, ServerOptions{QuotaManager: manager})
+		cookie := login(t, handler, test.email, test.password)
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/settings/currency", strings.NewReader("currency=GHS"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != test.want || manager.settings.Currency != test.code {
+			t.Fatalf("%s: status %d currency %q, want %d and %q", test.role, rec.Code, manager.settings.Currency, test.want, test.code)
+		}
 	}
 }
 
@@ -1781,10 +1833,10 @@ func TestOverQuotaCreateShowsClearBadRequest(t *testing.T) {
 		t.Fatalf("POST /sites status = %d, want 303", rec.Code)
 	}
 	message := formErrorFromRecorder(rec)
-	if !strings.Contains(message, "quota exceeded") {
-		t.Fatalf("over-quota form error = %q, want the quota reason preserved", message)
+	if !strings.Contains(message, "reached its limit") {
+		t.Fatalf("over-quota form error = %q, want the limit explained", message)
 	}
-	if location := rec.Header().Get("Location"); strings.Contains(location, "quota exceeded") {
+	if location := rec.Header().Get("Location"); strings.Contains(location, "limit") {
 		t.Fatalf("Location = %q, want the message kept out of the URL", location)
 	}
 }
@@ -1914,7 +1966,7 @@ func TestClientUsesSameURLAndSeesClientDashboard(t *testing.T) {
 		t.Fatalf("GET /dashboard status = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Customer", "Websites &amp; Domains", "Account &amp; Usage"} {
+	for _, want := range []string{"Customer", "Websites", "Account &amp; usage"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("client dashboard body missing %q:\n%s", want, body)
 		}
@@ -1934,7 +1986,7 @@ func TestResellerUsesSameURLAndSeesResellerDashboard(t *testing.T) {
 		t.Fatalf("GET /dashboard status = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Reseller", "Customers", "Tools &amp; Utilities", "My Resources"} {
+	for _, want := range []string{"Reseller", "Customers", "My resources"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("reseller dashboard body missing %q:\n%s", want, body)
 		}
@@ -2205,7 +2257,7 @@ func TestOverQuotaCreateWithSPAJSONReturnsError(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if body.OK || !strings.Contains(body.Error, "quota exceeded") {
+	if body.OK || !strings.Contains(body.Error, "reached its limit") {
 		t.Fatalf("SPA error response = %#v, want quota exceeded error", body)
 	}
 }
@@ -2336,7 +2388,7 @@ func TestDatabaseQuotaFailureIsActionableWithoutLeakingDetails(t *testing.T) {
 				}
 				message = formErrorFromRecorder(rec)
 			}
-			if !strings.Contains(message, "quota exceeded") || strings.Contains(message, "private-db-secret") {
+			if !strings.Contains(message, "reached its limit") || strings.Contains(message, "private-db-secret") {
 				t.Fatalf("quota error = %q, want safe actionable quota message", message)
 			}
 		})
@@ -2572,7 +2624,7 @@ func TestRoutedAdminWorkspacePagesAndDetailNavigation(t *testing.T) {
 	})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 	cases := map[string]string{
-		"/dashboard": "Recent websites", "/sites": "Websites &amp; Domains", "/sites/7": "Files &amp; access", "/sites/7?tab=hosting": "Hosting settings", "/sites/7?tab=databases": "Database allocation summary", "/databases": "owned_db", "/backups": "Create backup", "/dns": "Configure DNS", "/certificates": "Issue certificate", "/activity": "data-np-operations", "/customers": "Add customer", "/customers/88": "Open support view", "/subscriptions": "Add subscription", "/subscriptions/20": "Subscription settings", "/subscriptions/new": "First website", "/service-plans": "Create plan", "/service-plans/new": "Create Plan", "/service-plans/10": "Save and synchronize", "/service-plans/addons/new": "Create Add-on", "/service-plans/resellers/new": "Create Plan", "/service-plans/resellers/92": "Update Plan", "/tools-settings": "Tools &amp; Settings", "/tools-settings/capacity": "Save capacity policy", "/resellers": "Add reseller", "/resellers/91": "Provider account", "/reseller-plans": "Add Reseller Plan",
+		"/dashboard": "Newest websites", "/sites": "Websites", "/sites/7": "data-np-domain-tools", "/sites/7?tab=hosting": "Hosting settings", "/sites/7?tab=databases": "Database allocation summary", "/databases": "owned_db", "/backups": "Create backup", "/certificates": "Issue certificate", "/activity": "data-np-operations", "/customers": "Add customer", "/customers/88": "Open support view", "/subscriptions": "Add subscription", "/subscriptions/20": "Subscription settings", "/subscriptions/new": "Choose the customer, the plan and the first website", "/service-plans": "Create plan", "/service-plans/new": "Create Plan", "/service-plans/10": "Save and synchronize", "/service-plans/addons/new": "Create Add-on", "/service-plans/resellers/new": "Create Plan", "/service-plans/resellers/92": "Update Plan", "/tools-settings": "Tools &amp; Settings", "/tools-settings/capacity": "Save capacity policy", "/resellers": "Add reseller", "/resellers/91": "All resellers", "/reseller-plans": "Add Reseller Plan",
 	}
 	for path, marker := range cases {
 		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+path, nil)
@@ -2582,18 +2634,18 @@ func TestRoutedAdminWorkspacePagesAndDetailNavigation(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), marker) {
 			t.Fatalf("GET %s = %d, marker %q missing\n%s", path, rec.Code, marker, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), `name="nakpanel-csrf"`) || !strings.Contains(rec.Body.String(), `src="/assets/app.js"`) {
+		if !strings.Contains(rec.Body.String(), `name="nakpanel-csrf"`) || !strings.Contains(rec.Body.String(), `src="`+web.AssetURL("app.js")+`"`) {
 			t.Fatalf("GET %s missing routed assets or CSRF metadata", path)
 		}
 		if path == "/subscriptions" {
-			for _, want := range []string{"Change Plan", "Change Subscriber", "Service Plans", "Subscription", "Subscriber", "Usage", "data-np-subscription-row", "data-np-subscription-check", "np-subscription-check", "data-np-bulk-menu", "np-subscription-identity-cell", "np-subscription-usage-cell", "data-customer-user-id", "data-plan-name", "data-subscriber-email"} {
+			for _, want := range []string{"Change plan", "Change customer", "Service plans", "Usage", "data-np-list-row", "data-np-bulk-check", "data-np-bulk-actions", "data-np-one-provider", "data-plan", "data-email"} {
 				if !strings.Contains(rec.Body.String(), want) {
 					t.Fatalf("GET /subscriptions missing %q", want)
 				}
 			}
 		}
 		if path == "/subscriptions/20" {
-			for _, want := range []string{"Websites &amp; Domains", "owned.test", "?tab=hosting", "?tab=php", "?tab=dns", "?tab=ssl", "?tab=databases", "?tab=backups"} {
+			for _, want := range []string{"Websites", "owned.test", "?tab=php", "?tab=dns", "?tab=ssl", "?tab=databases", "?tab=backups"} {
 				if !strings.Contains(rec.Body.String(), want) {
 					t.Fatalf("GET /subscriptions/20 missing %q", want)
 				}
@@ -2653,9 +2705,7 @@ func TestRoutedAdminWorkspacePagesAndDetailNavigation(t *testing.T) {
 			}
 		}
 		postActions := map[string]string{
-			"/databases":               "/databases",
 			"/backups":                 "/backups",
-			"/dns":                     "/dns",
 			"/service-plans/new":       "/plans",
 			"/tools-settings/capacity": "/settings/oversell",
 		}
@@ -2833,7 +2883,7 @@ func TestClientSubscriptionToolbarHidesProviderActions(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /subscriptions = %d", rec.Code)
 	}
-	for _, hidden := range []string{"Change Plan", "Change Subscriber", "Service Plans", "data-np-subscription-check", "data-np-bulk-menu"} {
+	for _, hidden := range []string{"Change Plan", "Change Subscriber", "Service Plans", "data-np-bulk-check", "data-np-bulk-actions"} {
 		if strings.Contains(rec.Body.String(), hidden) {
 			t.Fatalf("client subscription page exposed provider control %q", hidden)
 		}
@@ -3204,17 +3254,17 @@ func TestOnboardingSPAWithoutSiteAndValidationErrors(t *testing.T) {
 		{
 			name: "create_site_empty_domain",
 			form: url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "subscription_name": {"Owned"}, "create_site": {"true"}, "domain": {""}},
-			want: "Domain name is required when creating a website",
+			want: "Enter a domain name, such as example.com.",
 		},
 		{
 			name: "new_customer_login_without_password",
 			form: url.Values{"customer_mode": {"new"}, "customer_email": {"new@test"}, "enable_login": {"true"}, "password": {""}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
-			want: "Password is required when panel login is enabled",
+			want: "Enter a password so this customer can sign in.",
 		},
 		{
 			name: "new_customer_without_email",
 			form: url.Values{"customer_mode": {"new"}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
-			want: "Customer email is required",
+			want: "Enter the customer's email address.",
 		},
 		{
 			name: "no_site_empty_subscription_name",
@@ -3229,7 +3279,7 @@ func TestOnboardingSPAWithoutSiteAndValidationErrors(t *testing.T) {
 		{
 			name: "new_customer_invalid_email",
 			form: url.Values{"customer_mode": {"new"}, "customer_email": {"input@@invalid.test"}, "plan_id": {"10"}, "subscription_name": {"Owned"}},
-			want: "Customer email is invalid",
+			want: "Enter a complete email address, such as name@example.com.",
 		},
 		{
 			name: "new_customer_control_char_company",
@@ -3239,7 +3289,7 @@ func TestOnboardingSPAWithoutSiteAndValidationErrors(t *testing.T) {
 		{
 			name: "invalid_domain_rejected_before_subscription",
 			form: url.Values{"customer_mode": {"existing"}, "customer_id": {"88"}, "plan_id": {"10"}, "subscription_name": {"Owned"}, "create_site": {"true"}, "domain": {"https://user@host:8080/path"}},
-			want: "Website domain is invalid",
+			want: "Enter the full domain name, such as example.com.",
 		},
 		{
 			name: "subscription_name_control_char",
@@ -3523,7 +3573,7 @@ func TestSanitizeNoticeTextBoundsAndFlattensInput(t *testing.T) {
 // renders nothing, which is how creating a website used to confirm silently.
 func TestEveryEmittedNoticeCodeResolves(t *testing.T) {
 	for _, code := range []string{
-		"site-queued", "database-queued", "certificate-queued", "task-queued",
+		"database-queued", "certificate-queued", "task-queued",
 		"policy-saved", "provider-saved", "reseller-saved", "reseller-status-saved",
 		"reseller-plan-saved", "addon-saved", "addons-saved", "subscription-mode-saved",
 		"subscription-synced", "dns-record-restored", "dns-soa-saved",

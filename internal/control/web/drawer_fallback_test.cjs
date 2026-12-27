@@ -46,7 +46,7 @@ test('drawer fallback mount promotes the selected dialog and its link opens with
   };
   const window = {document, location, addEventListener() {}, fetch() { throw new Error('drawer must not request a page'); },
     NakpanelUI: {createDialogController, lifecycle: createLifecycle()}};
-  vm.runInNewContext(fs.readFileSync(__dirname + '/static/app.js', 'utf8'), {window, document, URL, URLSearchParams, AbortController});
+  vm.runInNewContext(require('./script_source.cjs').source, {window, document, URL, URLSearchParams, AbortController});
   assert.equal(dialog.modal, true, 'the server-open fallback must become a native modal on mount');
   assert.equal(dialog.modalCalls, 1);
   assert.equal(document.activeElement, field);

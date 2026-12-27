@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/failure"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -24,9 +25,9 @@ const (
 func (s Severity) Label() string {
 	switch s {
 	case SeverityCritical:
-		return "critical"
+		return "Critical"
 	case SeverityWarning:
-		return "warning"
+		return "Warning"
 	case SeverityInfo:
 		return "info"
 	default:
@@ -77,6 +78,11 @@ type SiteHealth struct {
 // the navigation badge.
 func (h SiteHealth) NeedsAttention() bool { return h.Severity >= SeverityWarning }
 
+func failureSentence(kind, raw string) string {
+	cause := failure.Explain(kind, raw)
+	return cause.Title + ". " + cause.Next
+}
+
 // siteHealth correlates the error fields that are otherwise scattered across
 // six different tabs (convergence, TLS, provisioning) into one verdict.
 func siteHealth(site dashboard.Site, now time.Time) SiteHealth {
@@ -94,22 +100,18 @@ func siteHealth(site dashboard.Site, now time.Time) SiteHealth {
 	if strings.TrimSpace(site.LastError) != "" {
 		add(SiteIssue{
 			Severity: SeverityCritical,
-			Title:    "Provisioning failed",
-			Detail:   strings.TrimSpace(site.LastError),
+			Title:    "Setup did not finish",
+			Detail:   failureSentence("create_site", site.LastError),
 			Action:   "Open website",
 			ActionTo: sitePath,
 		})
 	}
 	if strings.TrimSpace(site.SettingsError) != "" || site.SettingsStatus == "failed" {
-		detail := strings.TrimSpace(site.SettingsError)
-		if detail == "" {
-			detail = "The applied configuration does not match the desired state."
-		}
 		add(SiteIssue{
 			Severity: SeverityCritical,
-			Title:    "Configuration has not converged",
-			Detail:   detail,
-			Action:   "Reconcile",
+			Title:    "Your latest settings were not applied",
+			Detail:   failureSentence("hosting", site.SettingsError),
+			Action:   "Review settings",
 			ActionTo: sitePath + "?tab=hosting",
 		})
 	}
@@ -117,7 +119,7 @@ func siteHealth(site dashboard.Site, now time.Time) SiteHealth {
 		add(SiteIssue{
 			Severity: SeverityCritical,
 			Title:    "Certificate could not be issued",
-			Detail:   strings.TrimSpace(site.TLSLastError),
+			Detail:   failureSentence("tls", site.TLSLastError),
 			Action:   "Open SSL/TLS",
 			ActionTo: sitePath + "?tab=ssl",
 		})
@@ -160,24 +162,6 @@ func siteHealth(site dashboard.Site, now time.Time) SiteHealth {
 // without recomputing per row.
 type SiteHealthMap map[int64]SiteHealth
 
-func buildSiteHealth(sites []dashboard.Site, now time.Time) SiteHealthMap {
-	out := make(SiteHealthMap, len(sites))
-	for _, site := range sites {
-		out[site.ID] = siteHealth(site, now)
-	}
-	return out
-}
-
-func (m SiteHealthMap) attentionCount() int {
-	count := 0
-	for _, health := range m {
-		if health.NeedsAttention() {
-			count++
-		}
-	}
-	return count
-}
-
 // AttentionItem is one row of the "needs attention" surface. Duplicates are
 // collapsed into a single item carrying its occurrence count, so fourteen
 // identical warnings can never bury one critical failure.
@@ -205,45 +189,14 @@ type Attention struct {
 	Items    []AttentionItem
 	Critical int
 	Warning  int
+	// Unknown is set when the status check itself failed. Silence is then not
+	// good news, so the panel must not claim that all is well.
+	Unknown bool
+	// Customer limits the wording to the reader's own websites.
+	Customer bool
 }
 
 func (a Attention) Total() int { return a.Critical + a.Warning }
-
-// NavBadge is the severity badge for the Activity nav item: an action count,
-// never an inventory count.
-func (a Attention) NavBadge() string { return formatBadgeCount(a.Total()) }
-
-func (a Attention) BadgeSeverity() Severity {
-	if a.Critical > 0 {
-		return SeverityCritical
-	}
-	if a.Warning > 0 {
-		return SeverityWarning
-	}
-	return SeverityNone
-}
-
-func alertSeverity(raw string) Severity {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "critical", "error", "fatal":
-		return SeverityCritical
-	case "warning", "warn":
-		return SeverityWarning
-	default:
-		return SeverityInfo
-	}
-}
-
-// buildAttention groups unresolved alerts by kind, folds in failed jobs and
-// expiring certificates, and orders the result by severity so the most urgent
-// row is always first.
-func humanJobKind(kind string) string {
-	cleaned := strings.ReplaceAll(strings.TrimSpace(kind), "_", " ")
-	if cleaned == "" {
-		return "Background job"
-	}
-	return strings.ToUpper(cleaned[:1]) + cleaned[1:]
-}
 
 // --- template-facing helpers -------------------------------------------------
 // These recompute from slices the dashboard has already loaded; the panel does
@@ -253,41 +206,6 @@ func humanJobKind(kind string) string {
 // so a list renders its health column without a lookup.
 func siteHealthOf(site dashboard.Site) SiteHealth { return siteHealth(site, time.Now()) }
 
-// workspaceAttention answers "what needs me right now" for the whole panel.
-func sitesNeedingAttention(sites []dashboard.Site) int {
-	return buildSiteHealth(sites, time.Now()).attentionCount()
-}
-
-// attentionBadge renders a nav badge only when there is something to act on.
-func attentionBadge(count int) string { return formatBadgeCount(count) }
-
-// badgeClass selects the severity token for a nav badge.
-func badgeClass(severity Severity) string {
-	if severity == SeverityNone {
-		return ""
-	}
-	return " np-nav-badge-" + severity.Class()
-}
-
-// navBadgeClass returns the whole class name so the CSS build keeps the rule.
-func navBadgeClass(severity Severity) string {
-	switch severity {
-	case SeverityCritical:
-		return "np-nav-badge-fail"
-	case SeverityWarning:
-		return "np-nav-badge-pend"
-	default:
-		return "np-nav-badge-run"
-	}
-}
-
-func attentionBadgeTitle(count int) string {
-	if count == 1 {
-		return "1 item needs attention"
-	}
-	return fmt.Sprintf("%d items need attention", count)
-}
-
 // attentionHealthClass drives the server dot in the rail header. It must not
 // claim health while a critical item is open.
 func attentionHealthClass(a Attention) string {
@@ -296,193 +214,101 @@ func attentionHealthClass(a Attention) string {
 		return "np-side-health-fail"
 	case a.Warning > 0:
 		return "np-side-health-pend"
+	case a.Unknown:
+		return "np-side-health-unknown"
 	default:
 		return "np-side-health-ok"
 	}
 }
 
 func attentionHealthLabel(a Attention) string {
+	var label string
 	switch {
+	case a.Critical > 0 && a.Warning > 0:
+		label = pluralCount(a.Critical, "critical problem") + ", " + pluralCount(a.Warning, "warning")
 	case a.Critical > 0:
-		return fmt.Sprintf("%d critical", a.Critical)
+		label = pluralCount(a.Critical, "critical problem")
 	case a.Warning > 0:
-		return fmt.Sprintf("%d warning", a.Warning)
+		label = pluralCount(a.Warning, "warning")
+	case a.Unknown:
+		return "Status unknown. The last check did not finish."
+	case a.Customer:
+		return "No problems found with your websites"
 	default:
-		return "All services healthy"
+		return "No problems found"
 	}
+	if a.Unknown {
+		label += ". The last check did not finish, so there may be more."
+	}
+	return label
 }
 
 func attentionHealthShortLabel(a Attention) string {
 	switch {
 	case a.Critical > 0:
 		return fmt.Sprintf("%d critical", a.Critical)
-	case a.Warning == 1:
-		return "1 warning"
-	case a.Warning > 1:
-		return fmt.Sprintf("%d warnings", a.Warning)
+	case a.Warning > 0:
+		return pluralCount(a.Warning, "warning")
+	case a.Unknown:
+		return "Unknown"
 	default:
-		return "Healthy"
+		return "No problems"
 	}
 }
 
+func pluralCount(count int, noun string) string { return countNoun(count, noun, noun+"s") }
+
 // --- capacity ---------------------------------------------------------------
 
-// CapacityItem is one subscription at or approaching a plan limit.
+// CapacityItem is the tightest limit of a subscription that is nearly or fully
+// used.
 type CapacityItem struct {
 	SubscriptionID int64
 	Name           string
 	PlanName       string
-	Label          string
-	Used           int
-	Limit          int
-	ratio          float64
+	Row            limitRow
 	Severity       Severity
 }
 
-// CapacityPressure separates the subscriptions an operator must act on from
-// the ones that are merely present. The old panel listed every subscription,
-// so rows reading "0/1 sites" outnumbered and hid the ones at their limit.
-type CapacityPressure struct {
-	Items     []CapacityItem
-	Total     int
-	Remaining int
-	Hidden    int
-}
-
-// FooterNote summarises everything the panel is not showing.
-func (p CapacityPressure) FooterNote() string {
-	switch {
-	case p.Hidden > 0 && p.Remaining > 0:
-		return fmt.Sprintf("%d more under pressure · %d inside their limits", p.Hidden, p.Remaining)
-	case p.Hidden > 0:
-		return fmt.Sprintf("%d more subscriptions are under pressure", p.Hidden)
-	case p.Remaining > 0:
-		return fmt.Sprintf("%d further subscriptions are inside their limits", p.Remaining)
-	default:
-		return ""
-	}
-}
-
-// capacityWarnRatio is where a limit starts being worth showing: at 80% an
-// operator still has room to act before provisioning starts failing.
-const capacityWarnRatio = 0.8
-
-func capacityPressure(subscriptions []types.SubscriptionSummary) CapacityPressure {
-	pressure := CapacityPressure{Total: len(subscriptions)}
+// capacityPressure lists subscriptions close to any plan limit, worst first. It
+// reads the same rows as the usage panels, so Home and the subscription page
+// always agree, including on disk, traffic and mailboxes.
+func capacityPressure(subscriptions []types.SubscriptionSummary, data dashboard.Data) []CapacityItem {
+	var items []CapacityItem
 	for _, subscription := range subscriptions {
-		worst := CapacityItem{
-			SubscriptionID: subscription.ID,
-			Name:           subscription.SubscriptionName,
-			PlanName:       subscription.PlanName,
+		var worst limitRow
+		for _, row := range subscriptionLimitRows(subscription, data) {
+			// A plan for one website with one website is a plan doing its job.
+			if row.Used == "1" && row.Limit == "1" {
+				continue
+			}
+			if row.Severity > worst.Severity {
+				worst = row
+			}
 		}
-		consider := func(used, limit int, unit string) {
-			// A limit of zero means unlimited here, so it can never be strained.
-			if limit <= 0 {
-				return
-			}
-			ratio := float64(used) / float64(limit)
-			if ratio < capacityWarnRatio || ratio < worst.ratio {
-				return
-			}
-			severity := SeverityWarning
-			if used >= limit {
-				severity = SeverityCritical
-			}
-			worst.ratio = ratio
-			worst.Used = used
-			worst.Limit = limit
-			worst.Severity = severity
-			worst.Label = fmt.Sprintf("%d/%d %s", used, limit, unit)
-		}
-		consider(subscription.DomainsUsed, subscription.MaxSites, "domains")
-		consider(subscription.SubdomainsUsed, subscription.MaxSubdomains, "subdomains")
-		consider(subscription.DatabasesUsed, subscription.MaxDatabases, "databases")
-		consider(subscription.BackupsUsed, subscription.MaxBackups, "backups")
-
-		if worst.Severity == SeverityNone {
+		if worst.Severity == 0 {
 			continue
 		}
-		pressure.Items = append(pressure.Items, worst)
-	}
-	sort.SliceStable(pressure.Items, func(i, j int) bool {
-		if pressure.Items[i].Severity != pressure.Items[j].Severity {
-			return pressure.Items[i].Severity > pressure.Items[j].Severity
+		severity := SeverityWarning
+		if worst.Tone == limitToneOver {
+			severity = SeverityCritical
 		}
-		return pressure.Items[i].ratio > pressure.Items[j].ratio
-	})
-	pressure.Remaining = pressure.Total - len(pressure.Items)
-	if len(pressure.Items) > capacityDisplayLimit {
-		pressure.Hidden = len(pressure.Items) - capacityDisplayLimit
-		pressure.Items = pressure.Items[:capacityDisplayLimit]
+		items = append(items, CapacityItem{SubscriptionID: subscription.ID, Name: subscription.SubscriptionName, PlanName: subscription.PlanName, Row: worst, Severity: severity})
 	}
-	return pressure
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Row.Severity > items[j].Row.Severity })
+	return items
 }
 
-// recentSites caps the home list so it stops being a second copy of /sites.
+// recentSites returns the newest websites for Home, newest first.
 func recentSites(sites []dashboard.Site) []dashboard.Site {
 	const homeSiteLimit = 6
-	if len(sites) <= homeSiteLimit {
-		return sites
+	newest := append([]dashboard.Site(nil), sites...)
+	sort.SliceStable(newest, func(i, j int) bool { return newest[i].ID > newest[j].ID })
+	if len(newest) > homeSiteLimit {
+		newest = newest[:homeSiteLimit]
 	}
-	return sites[:homeSiteLimit]
+	return newest
 }
-
-func attentionPanelClass(a Attention) string {
-	if a.Critical > 0 {
-		return "np-attention-fail"
-	}
-	return "np-attention-pend"
-}
-
-func attentionCountLabel(count int, word string) string {
-	return fmt.Sprintf("%d %s", count, word)
-}
-
-func severityDotClass(s Severity) string {
-	switch s {
-	case SeverityCritical:
-		return "np-attention-dot-fail"
-	case SeverityWarning:
-		return "np-attention-dot-pend"
-	default:
-		return "np-attention-dot-run"
-	}
-}
-
-func severityTextClass(s Severity) string {
-	switch s {
-	case SeverityCritical:
-		return "np-usage-value-fail"
-	case SeverityWarning:
-		return "np-usage-value-pend"
-	default:
-		return "np-usage-value-ok"
-	}
-}
-
-// attentionMentions reports whether an equivalent item is already listed, so
-// the same failure is not counted from two sources.
-func attentionMentions(items []AttentionItem, title string) bool {
-	needle := normaliseIncident(title)
-	for _, item := range items {
-		if normaliseIncident(item.Title) == needle {
-			return true
-		}
-	}
-	return false
-}
-
-// normaliseIncident reduces a title to its distinctive words so
-// "System reconciliation failed" and "Reconcile system failed" match.
-func normaliseIncident(title string) string {
-	replacer := strings.NewReplacer("reconciliation", "reconcile", "_", " ")
-	words := strings.Fields(strings.ToLower(replacer.Replace(title)))
-	sort.Strings(words)
-	return strings.Join(words, " ")
-}
-
-// capacityDisplayLimit keeps the Home panel scannable; the rest are counted.
-const capacityDisplayLimit = 5
 
 // --- list-report helpers -----------------------------------------------------
 
@@ -494,36 +320,6 @@ func healthFilterValue(h SiteHealth) string {
 	return "healthy"
 }
 
-func severityPillClass(s Severity) string {
-	switch s {
-	case SeverityCritical:
-		return "np-pill-fail"
-	case SeverityWarning:
-		return "np-pill-pend"
-	case SeverityInfo:
-		return "np-pill-run"
-	default:
-		return "np-pill-susp"
-	}
-}
-
-// siteStatusOptions lists the statuses actually present, so the filter never
-// offers a value that matches nothing.
-func siteStatusOptions(sites []dashboard.Site) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, site := range sites {
-		status := strings.TrimSpace(site.Status)
-		if status == "" || seen[status] {
-			continue
-		}
-		seen[status] = true
-		out = append(out, status)
-	}
-	sort.Strings(out)
-	return out
-}
-
 func siteSubscriptionName(subscriptions []types.SubscriptionSummary, site dashboard.Site) string {
 	for _, subscription := range subscriptions {
 		if subscription.ID == site.SubscriptionID {
@@ -533,122 +329,9 @@ func siteSubscriptionName(subscriptions []types.SubscriptionSummary, site dashbo
 	return "—"
 }
 
-func siteSubscriptionPlan(subscriptions []types.SubscriptionSummary, site dashboard.Site) string {
-	for _, subscription := range subscriptions {
-		if subscription.ID == site.SubscriptionID {
-			return subscription.PlanName
-		}
-	}
-	return ""
-}
-
 // TLSSummary describes certificate condition for a list cell.
 type TLSSummary struct {
 	Label  string
 	Detail string
 	Class  string
-}
-
-func tlsSummary(site dashboard.Site) TLSSummary {
-	now := time.Now()
-	if strings.TrimSpace(site.TLSLastError) != "" {
-		return TLSSummary{Label: "Failed", Detail: "Issuance error", Class: "np-pill-fail"}
-	}
-	if !site.TLSExpiresAt.Valid {
-		return TLSSummary{Label: "None", Detail: "Not issued", Class: "np-pill-pend"}
-	}
-	remaining := site.TLSExpiresAt.Time.Sub(now)
-	switch {
-	case remaining <= 0:
-		return TLSSummary{Label: "Expired", Class: "np-pill-fail"}
-	case remaining <= certificateExpiryWindow:
-		summary := TLSSummary{Label: fmt.Sprintf("%d days", int(remaining.Hours()/24)), Class: "np-pill-pend"}
-		if !site.TLSAutoRenew {
-			summary.Detail = "auto-renew off"
-		}
-		return summary
-	default:
-		return TLSSummary{Label: fmt.Sprintf("Valid %dd", int(remaining.Hours()/24)), Class: "np-pill-ok"}
-	}
-}
-
-func healthPanelClass(h SiteHealth) string {
-	if h.Severity == SeverityCritical {
-		return "np-attention-fail"
-	}
-	return "np-attention-pend"
-}
-
-// groupedAlerts collapses identical alerts into one row carrying an occurrence
-// count and orders them by severity. Before this, fourteen copies of the same
-// warning pushed the single critical row below the fold.
-func groupedAlerts(alerts []types.UsageAlert) []AttentionItem {
-	type bucket struct {
-		item  AttentionItem
-		first time.Time
-		last  time.Time
-	}
-	buckets := map[string]*bucket{}
-	var order []string
-
-	for _, alert := range alerts {
-		if !alert.ResolvedAt.IsZero() {
-			continue
-		}
-		key := alert.Kind + "|" + alert.Title
-		existing, ok := buckets[key]
-		if !ok {
-			buckets[key] = &bucket{
-				item: AttentionItem{
-					Severity: alertSeverity(alert.Severity),
-					Title:    strings.TrimSpace(alert.Title),
-					Detail:   strings.TrimSpace(alert.Body),
-					Count:    1,
-				},
-				first: alert.CreatedAt,
-				last:  alert.CreatedAt,
-			}
-			order = append(order, key)
-			continue
-		}
-		existing.item.Count++
-		if severity := alertSeverity(alert.Severity); severity > existing.item.Severity {
-			existing.item.Severity = severity
-		}
-		if alert.CreatedAt.Before(existing.first) {
-			existing.first = alert.CreatedAt
-		}
-		if alert.CreatedAt.After(existing.last) {
-			existing.last = alert.CreatedAt
-		}
-	}
-
-	items := make([]AttentionItem, 0, len(order))
-	for _, key := range order {
-		grouped := buckets[key]
-		when := grouped.last.Format("15:04")
-		if grouped.item.Count > 1 && grouped.first.Format("15:04") != when {
-			when = grouped.first.Format("15:04") + "–" + when
-		}
-		if grouped.item.Detail != "" {
-			grouped.item.Detail += " · "
-		}
-		grouped.item.Detail += when
-		items = append(items, grouped.item)
-	}
-	sort.SliceStable(items, func(i, j int) bool { return items[i].Severity > items[j].Severity })
-	return items
-}
-
-// capacityAllClearCopy phrases the no-pressure case for both an estate with
-// subscriptions and one without, rather than reporting "All 0 subscriptions".
-func capacityAllClearCopy(p CapacityPressure) string {
-	switch p.Total {
-	case 0:
-		return "No subscriptions yet."
-	case 1:
-		return "The only subscription is inside its limits."
-	default:
-		return fmt.Sprintf("All %d subscriptions are inside their limits.", p.Total)
-	}
 }

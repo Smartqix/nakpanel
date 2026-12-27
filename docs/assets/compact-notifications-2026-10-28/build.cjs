@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '../../..');
-const font = fs.readFileSync(path.join(root, 'internal/control/web/static/fonts/inter-variable.woff2')).toString('base64');
+const font = fs.readFileSync(path.join(root, 'internal/control/web/static/fonts/inter-latin.woff2')).toString('base64');
 const sprite = fs.readFileSync(path.join(root, 'internal/control/web/static/icons.svg'), 'utf8')
   .replace('<svg xmlns=', '<svg class="icon-sprite" aria-hidden="true" xmlns=');
 const source = fs.readFileSync(path.join(__dirname, 'mockup.template.html'), 'utf8');

@@ -1539,7 +1539,8 @@ WHERE item.run_id=$1 ORDER BY zone.domain`, id)
 }
 
 func (m *Manager) zonesForSync(ctx context.Context, scope string, zoneID int64) ([]zoneSnapshot, error) {
-	query := `SELECT id FROM dns_zones WHERE ($1::bigint=0 OR id=$1) ORDER BY id`
+	query := `SELECT zone.id FROM dns_zones zone JOIN sites site ON site.id=zone.site_id
+WHERE ($1::bigint=0 OR zone.id=$1) AND NOT nakpanel_subscription_ending(site.subscription_id) ORDER BY zone.id`
 	rows, err := m.db.QueryContext(ctx, query, zoneID)
 	if err != nil {
 		return nil, err

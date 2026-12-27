@@ -2,9 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
+const {readFailure} = require('./forms.js');
 const source = fs.readFileSync(require.resolve('./navigation.js'), 'utf8');
 const initialURL = 'https://panel.test/dashboard';
 const envelope = title => `<template data-np-shell="meta" data-title="${title}" data-body-class="np-app" data-route="sites"></template><template data-np-shell="sidebar"></template><template data-np-shell="topbar"></template><template data-np-shell="support"></template><div data-np-fragment="main"><h1>${title}</h1></div>`;
+// What a panel sends to a tab that was opened before its last update.
+const updated = title => envelope(title).replace('data-np-shell="meta"', 'data-np-shell="meta" data-build="next"');
 function response(title, url = 'https://panel.test/sites', headers = {}) {
  return {ok:true,status:200,url, clone(){return {...this};}, headers:{get:name=>headers[name] ?? (name==='Content-Type'?'text/html':null)},text:async()=>envelope(title)};
 }
@@ -16,7 +19,6 @@ function harness(enabled = true) {
   constructor(name, children = []) {this.name=name;this.childNodes=children;this.dataset={};this.attributes=[];this.scrollTop=45;this.isConnected=true;this.classes=new Set();this.classList={add:(...names)=>names.forEach(name=>this.classes.add(name)),remove:(...names)=>names.forEach(name=>this.classes.delete(name)),contains:name=>this.classes.has(name),toggle:(name,value)=>value?this.classes.add(name):this.classes.delete(name)};}
   remove() {this.removed=true;if(this.parentElement)this.parentElement.childNodes=this.parentElement.childNodes.filter(child=>child!==this);}
   replaceWith(next) {const parent=this.parentElement;parent.childNodes[parent.childNodes.indexOf(this)]=next;next.parentElement=parent;this.removed=true;}
-  before(node) {this.beforeNode=node;}
   contains(node) {return this.childNodes.some(child=>child===node||child.contains(node));}
   setAttribute(name,value) {this.removeAttribute(name);this.attributes.push({name,value});}
   removeAttribute(name) {this.attributes=this.attributes.filter(attr=>attr.name!==name);}
@@ -40,23 +42,25 @@ function harness(enabled = true) {
  const progress = new Node('progress');
  const main = new Node('main', [new Node('old')]), side = new Node('side'), top = new Node('top'), scrim={hidden:false}, dialog=new Node('dialog');
  const closed=[];
- const document = {title:'Old',body:Object.assign(new Node('body'),{dataset:{npNav:enabled?'on':undefined},className:'old'}),
+ const document = {title:'Old',head:{append(){}},body:Object.assign(new Node('body'),{dataset:{npNav:enabled?'on':undefined},className:'old'}),
   createElement:name=>new Node(name),createTextNode:text=>({text}),
-  querySelector:selector=>selector==='#site-dialog'?document.body.childNodes.find(child=>child.name==='site-dialog')||null:({'#main-content':main,'.np-nav-progress':progress,'.np-routed-side':side,'.np-routed-top':top,'.np-v2-create':fullSource?{}:null,'[data-np-menu-close]':scrim}[selector]||null),
+  querySelector:selector=>selector==='#customer-dialog'?document.body.childNodes.find(child=>child.name==='customer-dialog')||null:({'#main-content':main,'.np-nav-progress':progress,'.np-routed-side':side,'.np-routed-top':top,'.np-v2-create':fullSource?{}:null,'[data-np-menu-close]':scrim}[selector]||null),
   querySelectorAll:selector=>selector==='dialog[open]'?[dialog]:[],addEventListener:(type,fn)=>{documentEvents[type]=fn;},dispatchEvent:event=>events.push(event)};
  const location = {href:initialURL,origin:'https://panel.test',assign:url=>assignments.push(url)};
  const history = {state:null,replaceState(state,_,url){this.state=state;location.href=new URL(url,location.href).href;},pushState(state,_,url){this.state=state;location.href=new URL(url,location.href).href;pushes.push(url);}};
- const ui = {setBusy:(form,value)=>busy.push(value),dialogs:{close:dialog=>closed.push(dialog)},fetch:async(url,options)=>{requests.push({url,options});return response('Sites');},confirm:async()=>true};
+ const ui = {forms:{readFailure,showError:(form,failure)=>{form.refusal=failure;}},setBusy:(form,value)=>busy.push(value),dialogs:{close:dialog=>closed.push(dialog)},fetch:async(url,options)=>{requests.push({url,options});return response('Sites');},confirm:async()=>true};
  const window = {navigator:{},setTimeout:(fn,delay)=>{timers.set(++timerID,{fn,at:time+delay});return timerID;},clearTimeout:id=>timers.delete(id),document,NakpanelUI:ui,location,history,scrollY:120,scrollTo:(_,y)=>{window.scrollY=y;},addEventListener:(type,fn,options)=>{(options===true?windowCapture:windowEvents)[type]=fn;}};
  class DOMParser {
   parseFromString(html) {
+   const scripts=html.match(/data-np-shell="scripts" data-src="([^"]*)"/)?.[1];
    const heading=new Node('h1');heading.textContent=html.match(/<h1>(.*?)<\/h1>/)?.[1];
    const fragment=new Node('fragment',[heading]);
    if(html.includes('notice-test'))fragment.childNodes.unshift(new Node('notice'));
    const templates={sidebar:{content:{firstElementChild:new Node('side',[new Node('updated-side')])}},topbar:{content:{firstElementChild:new Node('top',[new Node('updated-top')])}},support:{content:{firstElementChild:null}}};
-   const shell=html.match(/<template data-np-shell="site-dialog">(.*?)<\/template>/s);
-   if(shell)templates['site-dialog']={content:{firstElementChild:shell[1]?new Node('site-dialog',[new Node('fresh-form')]):null}};
-   Object.entries(templates).forEach(([part,template])=>{template.getAttribute=()=>part;template.content.querySelectorAll=()=>[];});
+   const shell=html.match(/<template data-np-shell="customer-dialog">(.*?)<\/template>/s);
+   if(shell)templates['customer-dialog']={content:{firstElementChild:shell[1]?new Node('customer-dialog',[new Node('fresh-form')]):null}};
+   if(scripts)templates.scripts={content:{firstElementChild:null}};
+   Object.entries(templates).forEach(([part,template])=>{template.getAttribute=name=>name==='data-src'?scripts:part;template.content.querySelectorAll=()=>[];});
    const messages=Array.from(html.matchAll(/<(h1|h2|p)\b[^>]*>(.*?)<\/\1>/gs),match=>({textContent:match[2].replace(/<[^>]+>/g,'')}));
    return {body:{textContent:'Fallback text',querySelectorAll:selector=>selector==='script, style'?[]:messages},querySelectorAll:selector=>selector==='noscript'?[]:Object.values(templates),querySelector:selector=>selector==='[data-np-fragment="main"]'?fragment:templates[selector.match(/"(.*?)"/)?.[1]]||null};
   }
@@ -117,8 +121,8 @@ test('failures retain existing content and offer recovery', async () => {
  assert.equal(error.childNodes[1].textContent,'Retry');assert.equal(error.childNodes[3].textContent,'Open normally');
  assert.equal(h.location.href,initialURL);assert.equal(h.main.hasAttribute('aria-busy'),false);
 });
-test('authentication, non-HTML and full-document responses navigate normally', async () => {
- for(const result of [Object.assign(new Error('login'),{status:401}),response('Sites',undefined,{'X-Nakpanel-Location':'/login'}),response('Sites',undefined,{'Content-Type':'application/pdf'}),{...response('Editor'),text:async()=>'<template data-np-shell="meta" data-full-document="true"></template>'}]) {
+test('authentication, non-HTML and updated-panel responses navigate normally', async () => {
+ for(const result of [Object.assign(new Error('login'),{status:401}),response('Sites',undefined,{'X-Nakpanel-Location':'/login'}),response('Sites',undefined,{'Content-Type':'application/pdf'}),{...response('Editor'),text:async()=>updated('Editor')}]) {
   const h=harness();h.ui.fetch=async()=>{if(result instanceof Error)throw result;return result;};await h.ui.navigate('/sites');
   assert.equal(h.assignments.length,1);assert.equal(h.main.childNodes[0].name,'old');
  }
@@ -141,8 +145,8 @@ test('document navigation supersedes a pending fragment before it can commit',as
  assert.deepEqual(h.assignments,['https://panel.test/logout']);assert.equal(h.document.title,'Old');
  assert.equal(h.location.href,initialURL);assert.equal(h.pushes.length,0);
 });
-test('full-document and non-HTML fallbacks honour dirty cancellation during popstate', async () => {
- for(const result of [{...response('Editor'),text:async()=>'<template data-np-shell="meta" data-full-document="true"></template>'},response('Export',undefined,{'Content-Type':'application/pdf'})]) {
+test('updated-panel and non-HTML fallbacks honour dirty cancellation during popstate', async () => {
+ for(const result of [{...response('Editor'),text:async()=>updated('Editor')},response('Export',undefined,{'Content-Type':'application/pdf'})]) {
   const h=harness();h.setDirty(true);h.ui.confirm=async()=>false;h.ui.fetch=async()=>result;
   await h.pop('https://panel.test/sites/7/files/edit',55);
   assert.equal(h.assignments.length,0);assert.equal(h.location.href,initialURL);assert.equal(h.main.childNodes[0].name,'old');
@@ -150,7 +154,7 @@ test('full-document and non-HTML fallbacks honour dirty cancellation during pops
 });
 test('a successful document handoff during Back keeps its destination in the address bar',async()=>{
  const h=harness();await h.ui.navigate('/sites');
- h.ui.fetch=async()=>({...response('Editor',initialURL),text:async()=>'<template data-np-shell="meta" data-full-document="true"></template>'});
+ h.ui.fetch=async()=>({...response('Editor',initialURL),text:async()=>updated('Editor')});
  await h.pop(initialURL,25);
  assert.deepEqual(h.assignments,[initialURL]);assert.equal(h.location.href,initialURL);
 });
@@ -164,21 +168,21 @@ test('successful navigation dismisses the persistent mobile scrim and shell dial
  const h=harness();assert.equal(h.scrim.hidden,false);await h.ui.navigate('/sites');
  assert.equal(h.scrim.hidden,true);assert.deepEqual(h.closed,[h.dialog]);
 });
-test('fragment commit replaces a stale Add Domain dialog and mounts a fresh form',async()=>{
- const h=harness(),stale=new h.Node('site-dialog'),form=new h.Node('form');form.hidden=true;form.dataset.npSubmitting='true';stale.appendChild(form);stale.open=true;h.document.body.appendChild(stale);
+test('fragment commit replaces a stale Add website dialog and mounts a fresh form',async()=>{
+ const h=harness(),stale=new h.Node('customer-dialog'),form=new h.Node('form');form.hidden=true;form.dataset.npSubmitting='true';stale.appendChild(form);stale.open=true;h.document.body.appendChild(stale);
  const signal=h.ui.lifecycle.signal(stale),mounted=[];h.ui.lifecycle.onMount(root=>mounted.push(root));
  h.ui.lifecycle.onUnmount(root=>{if(root===stale)assert.ok(h.closed.includes(stale),'close before replacing');});
- h.ui.fetch=async()=>({...response('Sites'),text:async()=>envelope('Sites')+'<template data-np-shell="site-dialog"><dialog id="site-dialog"><form></form></dialog></template>'});
- await h.ui.navigate('/sites');const fresh=h.document.querySelector('#site-dialog');
+ h.ui.fetch=async()=>({...response('Sites'),text:async()=>envelope('Sites')+'<template data-np-shell="customer-dialog"><dialog id="customer-dialog"><form></form></dialog></template>'});
+ await h.ui.navigate('/sites');const fresh=h.document.querySelector('#customer-dialog');
  assert.notEqual(fresh,stale);assert.ok(fresh);assert.equal(signal.aborted,true);assert.ok(mounted.includes(fresh));
  assert.notEqual(fresh.childNodes[0].dataset.npSubmitting,'true');assert.notEqual(fresh.childNodes[0].hidden,true);
 });
-test('site-dialog shell template inserts, removes and preserves keep-shell dialogs',async()=>{
+test('customer-dialog shell template inserts, removes and preserves keep-shell dialogs',async()=>{
  const h=harness();
  const navigate=async(template,keep=false)=>{h.ui.fetch=async()=>({...response('Sites'),text:async()=>envelope('Sites').replace('data-np-shell="meta"','data-np-shell="meta"'+(keep?' data-keep-shell="true"':''))+template});await h.ui.navigate('/sites');};
- await navigate('<template data-np-shell="site-dialog"><dialog></dialog></template>');const dialog=h.document.querySelector('#site-dialog');assert.ok(dialog);
- await navigate('<template data-np-shell="site-dialog"></template>',true);assert.equal(h.document.querySelector('#site-dialog'),dialog);
- await navigate('<template data-np-shell="site-dialog"></template>');assert.equal(h.document.querySelector('#site-dialog'),null);
+ await navigate('<template data-np-shell="customer-dialog"><dialog></dialog></template>');const dialog=h.document.querySelector('#customer-dialog');assert.ok(dialog);
+ await navigate('<template data-np-shell="customer-dialog"></template>',true);assert.equal(h.document.querySelector('#customer-dialog'),dialog);
+ await navigate('<template data-np-shell="customer-dialog"></template>');assert.equal(h.document.querySelector('#customer-dialog'),null);
 });
 
 
@@ -231,13 +235,13 @@ test('POST failures preserve values and never offer an automatic POST retry',asy
  const h=harness();const form=new h.Node('form');form.getAttribute=name=>({method:'post',action:'/save'}[name]??null);form.closest=()=>h.main;form.entries=[['name','kept']];
  let calls=0;h.ui.fetch=async()=>{calls++;throw new Error('offline');};
  await h.windowEvents.submit({target:form,preventDefault(){}});
- assert.equal(calls,1);assert.equal(form.entries[0][1],'kept');assert.match(form.beforeNode.childNodes[0].textContent,/could not finish/i);assert.equal(form.beforeNode.childNodes.some(node=>node.name==='button'),false);assert.deepEqual(h.busy,[true,false]);
+ assert.equal(calls,1);assert.equal(form.entries[0][1],'kept');assert.match(form.refusal.message,/could not finish/i);assert.equal(form.refusal.link,undefined);assert.deepEqual(h.busy,[true,false]);
 });
-test('a successful enhanced save clears dirty state before a document-only redirect',async()=>{
+test('a successful enhanced save clears dirty state before an updated panel reloads',async()=>{
  const h=harness(),form=new h.Node('form');
  form.getAttribute=name=>({method:'post',action:'/save'}[name]??null);form.closest=()=>h.main;
  form.setAttribute('data-np-dirty-guard','');form.dataset.npDirty='true';
- h.ui.fetch=async()=>({...response('Editor','https://panel.test/sites/7/files/edit'),redirected:true,text:async()=>envelope('Editor').replace('data-title=', 'data-full-document="true" data-title=')});
+ h.ui.fetch=async()=>({...response('Editor','https://panel.test/sites/7/files/edit'),redirected:true,text:async()=>updated('Editor')});
  h.location.assign=url=>{assert.equal(form.dataset.npDirty,'false');h.assignments.push(url);};
  await h.windowEvents.submit({target:form,preventDefault(){}});
  assert.deepEqual(h.assignments,['https://panel.test/sites/7/files/edit']);
@@ -251,7 +255,7 @@ test('failed HTML POST preserves the mounted form, values, dirty guard and histo
   h.ui.fetch=async()=>({...response('Conflict'),ok:false,status:409,redirected:true,text:async()=>html});
   await h.windowEvents.submit({target:form,preventDefault(){}});
   assert.deepEqual(h.main.childNodes,old);assert.equal(signal.aborted,false);assert.equal(form.entries[0][1],'unsaved edits');
-  assert.equal(form.dataset.npDirty,'true');assert.match(form.beforeNode.childNodes[0].textContent,/File changed/);
+  assert.equal(form.dataset.npDirty,'true');assert.match(form.refusal.message,/File changed/);
   assert.equal(h.pushes.length,0);assert.equal(h.location.href,initialURL);assert.deepEqual(h.busy,[true,false]);
  }
 });
@@ -260,28 +264,42 @@ test('failed POST messages are readable, bounded and have an HTTP fallback',asyn
   const h=harness(),form=new h.Node('form');form.getAttribute=name=>({method:'post',action:'/save'}[name]??null);form.closest=()=>h.main;
   h.ui.fetch=async()=>({...response('Invalid'),ok:false,status:422,text:async()=>html});
   await h.windowEvents.submit({target:form,preventDefault(){}});
-  assert.equal(form.beforeNode?.childNodes[0].textContent,expected);
+  assert.equal(form.refusal?.message,expected);
  }
+});
+test('a refused field is passed on by name so the message can sit beside it',async()=>{
+ const h=harness(),form=new h.Node('form');form.getAttribute=name=>({method:'post',action:'/save'}[name]??null);form.closest=()=>h.main;
+ h.ui.fetch=async()=>new Response(JSON.stringify({ok:false,error:'That password is not correct.',field:'current_password'}),{status:403,headers:{'Content-Type':'application/json'}});
+ await h.windowEvents.submit({target:form,preventDefault(){}});
+ assert.equal(form.refusal.field,'current_password');assert.equal(form.refusal.message,'That password is not correct.');
+ assert.equal(h.pushes.length,0);
 });
 test('plain-text POST failure keeps its HTTP fallback through the shared client',async()=>{
  const h=harness(),form=new h.Node('form');form.getAttribute=name=>({method:'post',action:'/save'}[name]??null);form.closest=()=>h.main;
  h.ui.fetch=require('./interaction.js').createClient({baseURL:initialURL,fetch:async()=>new Response('Forbidden',{status:403,headers:{'Content-Type':'text/plain'}})}).fetch;
  await h.windowEvents.submit({target:form,preventDefault(){}});
- assert.equal(form.beforeNode.childNodes[0].textContent,'The action failed (HTTP 403)');
+ assert.equal(form.refusal.message,'The action failed (HTTP 403)');
  assert.equal(h.main.childNodes[0].name,'old');assert.equal(h.pushes.length,0);
 });
-test('document-only pages submit forms natively',async()=>{
- const h=harness(),form=new h.Node('form');h.document.body.setAttribute('data-np-document-only','');
- form.getAttribute=name=>({method:'post',action:'/save'}[name]??null);form.closest=()=>h.main;
- let prevented=false;await h.windowEvents.submit({target:form,preventDefault(){prevented=true;}});
- assert.equal(prevented,false);assert.equal(h.requests.length,0);assert.equal(h.busy.length,0);
+test('the scripts a page needs load once, in order, before it shows',async()=>{
+ const h=harness(),added=[];h.document.head.append=node=>added.push(node);
+ const page=title=>({...response(title),text:async()=>envelope(title)+'<template data-np-shell="scripts" data-src="/assets/dns.1.js /assets/mail.2.js"></template>'});
+ h.ui.fetch=async()=>page('DNS');const visit=h.ui.navigate('/sites');
+ await new Promise(setImmediate);
+ assert.deepEqual(added.map(node=>[node.src,node.async]),[['https://panel.test/assets/dns.1.js',false],['https://panel.test/assets/mail.2.js',false]]);
+ assert.equal(h.main.childNodes[0].name,'old');
+ added.forEach(node=>node.onload());await visit;
+ assert.equal(h.document.title,'DNS');
+ h.ui.fetch=async()=>page('Mail');await h.ui.navigate('/mail-domains');
+ assert.equal(h.document.title,'Mail');assert.equal(added.length,2);
 });
-test('leaving a document-only page restores instant form submission on the destination',async()=>{
- const h=harness();h.document.body.setAttribute('data-np-document-only','');await h.ui.navigate('/sites');
- const form=new h.Node('form');form.getAttribute=name=>({method:'post',action:'/save'}[name]??null);form.closest=()=>h.main;
- let prevented=false;await h.windowEvents.submit({target:form,preventDefault(){prevented=true;}});
- assert.equal(prevented,true);assert.equal(h.document.body.hasAttribute('data-np-document-only'),false);
- assert.equal(h.requests.at(-1).options.method,'POST');
+test('a script that cannot load leaves the current page in place and can be retried',async()=>{
+ const h=harness(),added=[];h.document.head.append=node=>added.push(node);
+ h.ui.fetch=async()=>({...response('DNS'),text:async()=>envelope('DNS')+'<template data-np-shell="scripts" data-src="/assets/dns.1.js"></template>'});
+ let visit=h.ui.navigate('/sites');await new Promise(setImmediate);added[0].onerror();await visit;
+ assert.equal(h.document.title,'Old');assert.equal(h.main.childNodes[1].name,'old');assert.equal(h.location.href,initialURL);
+ visit=h.ui.navigate('/sites');await new Promise(setImmediate);added[1].onload();await visit;
+ assert.equal(h.document.title,'DNS');
 });
 test('prefetch intent uses cached responses and submit, errors and refresh invalidate them',async()=>{
  for(const invalidation of ['submit','error','refresh']) {
@@ -315,12 +333,21 @@ test('POST non-HTML, fallback HTML, and auth never replay the mutation',async()=
   const h=harness();const form=new h.Node('form');form.getAttribute=name=>({method:'post',action:'/save'}[name]??null);form.closest=()=>h.main;
   let calls=0;h.ui.fetch=async()=>{calls++;if(mode==='auth')throw Object.assign(new Error('expired'),{status:401,location:'/login?next=page'});return {...response('Legacy'),redirected:true,text:async()=>'<html><body><p>Fallback text</p><script>bad()</script></body></html>',headers:{get:name=>name==='Content-Type'?(mode==='file'?'application/octet-stream':'text/html'):null}};};
   await h.windowEvents.submit({target:form,preventDefault(){}});assert.equal(calls,1);
-  if(mode==='file'){assert.match(form.beforeNode.childNodes[1].textContent,/repeat this action normally/);assert.equal(h.assignments.length,0);}
+  if(mode==='file'){assert.equal(form.refusal.link,initialURL);assert.equal(h.assignments.length,0);}
   if(mode==='html'){assert.equal(h.main.childNodes[0].textContent,'Fallback text');assert.equal(h.assignments.length,0);assert.equal(h.location.href,'https://panel.test/sites');}
   if(mode==='auth')assert.deepEqual(h.assignments,['/login?next=page']);
  }
 });
 
+test('what starts on a new website tab already sees its address',async()=>{
+ const h=harness(),seen=[];h.ui.fetch=async url=>response('Website',new URL(url,initialURL).href);
+ await h.ui.navigate('/sites/1');
+ const select=h.Node.prototype.querySelector;
+ h.Node.prototype.querySelector=function(selector){return selector==='[data-np-nav-scope-body]'?(this.scope||=new h.Node('scope')):select.call(this,selector);};
+ h.ui.lifecycle.onMount(()=>seen.push(h.location.href));
+ await h.ui.navigate('/sites/1?tab=ssl');
+ assert.ok(seen.length>0);assert.deepEqual([...new Set(seen)],['https://panel.test/sites/1?tab=ssl']);
+});
 test('same-path tab skeleton leaves tabs visible and abort immediately restores its body',async()=>{
  const h=harness(),pending=deferred(),scope=new h.Node('scope');let calls=0;
  const select=h.main.querySelector.bind(h.main);h.main.querySelector=selector=>selector==='[data-np-nav-scope-body]'?scope:select(selector);
@@ -602,6 +629,7 @@ function domHarness(initialBodyHTML, startPath = '/dashboard') {
   pushState(state, _, url) { this.state = state; location.href = new URL(url, location.href).href; pushes.push(url); }
  };
  const ui = {
+  forms: {readFailure, showError: (form, failure) => { form.refusal = failure; }},
   fetch: async (url, options) => { requests.push({url, options}); throw new Error('unmocked'); },
   confirm: async () => true,
   setBusy: (form, val) => busy.push([form.getAttribute('id') || form.getAttribute('action'), val]),
@@ -622,21 +650,21 @@ function domHarness(initialBodyHTML, startPath = '/dashboard') {
  return {ui, document, body, main: body.querySelector('#main-content'), location, history, pushes, requests, busy, windowEvents, parse};
 }
 
-test('persistent shell syncs sidebar and topbar in-place on same scope and swaps on scope change while replacing site-dialog', async () => {
+test('persistent shell syncs sidebar and topbar in-place on same scope and swaps on scope change while replacing customer-dialog', async () => {
  const sideHTML = (active) => `<aside class="np-routed-side"><span class="np-brand-mark">n<span class="np-brand-health-dot np-side-health-ok"></span></span><a href="/activity" class="np-side-health np-side-health-ok" title="All services healthy" aria-label="All services healthy"><span class="np-side-health-text">Healthy</span></a><a class="np-routed-nav-item ${active === 'dashboard' ? 'is-active' : ''}" href="/dashboard" data-np-tooltip="Home" ${active === 'dashboard' ? 'aria-current="page"' : ''}>Home</a><a class="np-routed-nav-item ${active === 'sites' ? 'is-active' : ''}" href="/sites" data-np-tooltip="Websites" ${active === 'sites' ? 'aria-current="page"' : ''}>Websites</a><a class="np-routed-nav-item" href="/activity" data-np-tooltip="Activity (1)">Activity<span class="np-nav-badge">1</span></a><a class="np-side-security ${active === 'account-2fa' ? 'is-active' : ''}" href="/account/2fa" ${active === 'account-2fa' ? 'aria-current="page"' : ''}>2FA</a></aside>`;
  const topHTML = (crumb, cursor, tasks) => `<header class="np-routed-top"><span class="np-breadcrumb">${crumb}</span><div data-np-operations-shell data-np-operations-scope="global" data-np-operations-cursor="${cursor}"><span data-np-op-count="active_tasks">${tasks}</span></div></header>`;
- const h = domHarness(sideHTML('dashboard') + topHTML('Home', '10', '0') + '<dialog id="site-dialog"><form></form></dialog><main id="main-content"><h1>Home</h1></main>', '/dashboard');
+ const h = domHarness(sideHTML('dashboard') + topHTML('Home', '10', '0') + '<dialog id="customer-dialog"><form></form></dialog><main id="main-content"><h1>Home</h1></main>', '/dashboard');
 
  const initialSide = h.body.querySelector('.np-routed-side');
  const initialTop = h.body.querySelector('.np-routed-top');
- const initialDialog = h.body.querySelector('#site-dialog');
+ const initialDialog = h.body.querySelector('#customer-dialog');
  const sideSignal = h.ui.lifecycle.signal(initialSide);
  const topSignal = h.ui.lifecycle.signal(initialTop);
  const dialogSignal = h.ui.lifecycle.signal(initialDialog);
  let sideUnmounted = 0;
  h.ui.lifecycle.onUnmount(root => { if (root === initialSide) sideUnmounted++; });
 
- // 1. Same-scope navigation keeps .np-routed-side and .np-routed-top mounted, syncs in-place, and replaces site-dialog.
+ // 1. Same-scope navigation keeps .np-routed-side and .np-routed-top mounted, syncs in-place, and replaces customer-dialog.
  h.ui.fetch = async () => ({
   ok: true, status: 200, url: 'https://panel.test/sites', redirected: false,
   headers: {get: n => n === 'Content-Type' ? 'text/html' : null},
@@ -644,7 +672,7 @@ test('persistent shell syncs sidebar and topbar in-place on same scope and swaps
    `<template data-np-shell="sidebar"><aside class="np-routed-side"><span class="np-brand-mark">n<span class="np-brand-health-dot np-side-health-pend"></span></span><a href="/activity" class="np-side-health np-side-health-pend" title="3 warning" aria-label="3 warning"><span class="np-side-health-text">3 warnings</span></a><a class="np-routed-nav-item" href="/dashboard" data-np-tooltip="Home">Home</a><a class="np-routed-nav-item is-active" href="/sites" data-np-tooltip="Websites" aria-current="page">Websites</a><a class="np-routed-nav-item" href="/activity" data-np-tooltip="Activity (3)">Activity<span class="np-nav-badge">3</span></a><a class="np-side-security is-active" href="/account/2fa" aria-current="page">2FA</a></aside></template>` +
    `<template data-np-shell="topbar">${topHTML('Websites', '15', '2')}</template>` +
    `<template data-np-shell="support"></template>` +
-   `<template data-np-shell="site-dialog"><dialog id="site-dialog"><form id="fresh"></form></dialog></template>` +
+   `<template data-np-shell="customer-dialog"><dialog id="customer-dialog"><form id="fresh"></form></dialog></template>` +
    `<div data-np-fragment="main"><h1>Websites</h1></div>`
  });
  await h.ui.navigate('/sites');
@@ -668,9 +696,9 @@ test('persistent shell syncs sidebar and topbar in-place on same scope and swaps
  assert.equal(initialTop.querySelector('.np-breadcrumb').textContent, 'Websites');
  assert.equal(initialTop.querySelector('[data-np-operations-shell]').getAttribute('data-np-operations-cursor'), '15');
  assert.equal(initialTop.querySelector('[data-np-op-count="active_tasks"]').textContent, '2');
- assert.notEqual(h.body.querySelector('#site-dialog'), initialDialog);
+ assert.notEqual(h.body.querySelector('#customer-dialog'), initialDialog);
  assert.equal(dialogSignal.aborted, true);
- assert.ok(h.body.querySelector('#site-dialog #fresh'));
+ assert.ok(h.body.querySelector('#customer-dialog #fresh'));
 
  // 2. Scope change (entering support view) unmounts and swaps sidebar and topbar.
  h.ui.fetch = async () => ({
@@ -689,27 +717,9 @@ test('persistent shell syncs sidebar and topbar in-place on same scope and swaps
  assert.ok(h.body.querySelector('.np-support-banner'));
 });
 
-test('same-site links replace different headers and update delivery tabs', async () => {
- const body = '<div data-np-nav-scope-body data-np-site-scope="7">Tools</div>';
- const h = domHarness('<main id="main-content"><header data-np-domain-context><h1>example.test</h1></header>' + body + '</main>', '/sites/7');
- for (const [path, heading, tab] of [['/files','File Manager','Files'], ['?tab=dns','example.test','DNS'], ['?tab=ssl','example.test','SSL']]) {
-  const url = 'https://panel.test/sites/7' + path;
-  h.ui.fetch = async () => ({
-   ok:true, status:200, url, redirected:false,
-   headers:{get:n => n === 'Content-Type' ? 'text/html' : null},
-   text:async () => `<template data-np-shell="meta" data-keep-shell="true" data-title="${tab}" data-body-class="np-domain" data-route="site-detail"></template>
-    <div data-np-fragment="main"><header ${tab === 'Files' ? '' : 'data-np-domain-context'}><h1>${heading}</h1></header>
-    ${tab === 'Files' ? '' : '<nav class="np-delivery-tabs">' + tab + '</nav>'}${body}</div>`
-  });
-  await h.ui.navigate(url);
-  assert.equal(h.main.querySelector('h1').textContent, heading);
-  if (tab !== 'Files') assert.equal(h.main.querySelector('.np-delivery-tabs').textContent, tab);
- }
-});
-
 test('same-site targeted swap replaces only domain body on tab switch and morphs on refresh', async () => {
  const domainPage = (tab, bodyHTML) => `<header data-np-domain-context><a href="/${tab}">${tab}</a></header><div class="np-domain-status-strip"><span>${tab}</span></div>` +
-  `<nav class="np-domain-tabs np-domain-primary-nav"><a class="${tab === 'dns' ? 'is-active' : ''}" href="/sites/7?tab=dns" ${tab === 'dns' ? 'aria-current="page"' : ''}>DNS</a><a class="${tab === 'php' ? 'is-active' : ''}" href="/sites/7/php" ${tab === 'php' ? 'aria-current="page"' : ''}>PHP</a></nav>` +
+  `<nav class="np-domain-primary-nav"><a class="${tab === 'dns' ? 'is-active' : ''}" href="/sites/7?tab=dns" ${tab === 'dns' ? 'aria-current="page"' : ''}>DNS</a><a class="${tab === 'php' ? 'is-active' : ''}" href="/sites/7/php" ${tab === 'php' ? 'aria-current="page"' : ''}>PHP</a></nav>` +
   `<div data-np-nav-scope-body data-np-site-scope="/sites/7">${bodyHTML}</div>`;
 
  const h = domHarness(
@@ -827,7 +837,7 @@ test('data-np-inline-action supports concurrent submits, morphs targets with lif
 
 test('same-site navigation bridges routedSiteDetail and routedFileManager, syncs body class, top notice, and domain-tools drawer', async () => {
  const domainPage = (tab, bodyHTML, noticeHTML = '') => `${noticeHTML}<div class="np-domain-status-strip"><span>${tab}</span></div>` +
-  `<nav class="np-domain-tabs np-domain-primary-nav"><a class="${tab === 'php' ? 'is-active' : ''}" href="/sites/7?tab=php" ${tab === 'php' ? 'aria-current="page"' : ''}>PHP</a><a class="${tab === 'files' ? 'is-active' : ''}" href="/sites/7/files" ${tab === 'files' ? 'aria-current="page"' : ''}>Files</a><a class="${tab === 'mail' ? 'is-active' : ''}" href="/sites/7?tab=mail" ${tab === 'mail' ? 'aria-current="page"' : ''}>Mail</a></nav>` +
+  `<nav class="np-domain-primary-nav"><a class="${tab === 'php' ? 'is-active' : ''}" href="/sites/7?tab=php" ${tab === 'php' ? 'aria-current="page"' : ''}>PHP</a><a class="${tab === 'files' ? 'is-active' : ''}" href="/sites/7/files" ${tab === 'files' ? 'aria-current="page"' : ''}>Files</a><a class="${tab === 'mail' ? 'is-active' : ''}" href="/sites/7?tab=mail" ${tab === 'mail' ? 'aria-current="page"' : ''}>Mail</a></nav>` +
   `<dialog class="np-dialog np-domain-tools-dialog" id="domain-tools-7"><div class="np-domain-tools-drawer"><section class="np-domain-drawer-group"><a class="${tab === 'php' ? 'is-active' : ''}" href="/sites/7?tab=php" ${tab === 'php' ? 'aria-current="page"' : ''}>PHP</a><a class="${tab === 'files' ? 'is-active' : ''}" href="/sites/7/files" ${tab === 'files' ? 'aria-current="page"' : ''}>Files</a><a class="${tab === 'mail' ? 'is-active' : ''}" href="/sites/7?tab=mail" ${tab === 'mail' ? 'aria-current="page"' : ''}>Mail</a></section></div></dialog>` +
   `<div data-np-nav-scope-body data-np-site-scope="7">${bodyHTML}</div>`;
 
@@ -843,7 +853,7 @@ test('same-site navigation bridges routedSiteDetail and routedFileManager, syncs
 
  // 1. routedFileManager (no data-np-site-scope) matches routedSiteDetail (data-np-site-scope="7"), toggles np-mail-page, removes stale top notice
  const fileManagerHTML = `<div class="np-domain-status-strip"><span>files</span></div>` +
-  `<nav class="np-domain-tabs np-domain-primary-nav"><a href="/sites/7?tab=php">PHP</a><a class="is-active" href="/sites/7/files" aria-current="page">Files</a><a href="/sites/7?tab=mail">Mail</a></nav>` +
+  `<nav class="np-domain-primary-nav"><a href="/sites/7?tab=php">PHP</a><a class="is-active" href="/sites/7/files" aria-current="page">Files</a><a href="/sites/7?tab=mail">Mail</a></nav>` +
   `<dialog class="np-dialog np-domain-tools-dialog" id="domain-tools-7"><div class="np-domain-tools-drawer"><section class="np-domain-drawer-group"><a href="/sites/7?tab=php">PHP</a><a class="is-active" href="/sites/7/files" aria-current="page">Files</a><a href="/sites/7?tab=mail">Mail</a></section></div></dialog>` +
   `<section class="np-file-manager"><h2>Files</h2></section>`;
  h.ui.fetch = async () => ({

@@ -1,0 +1,56 @@
+/* The one button and the one message. Both stylesheets import this file, so
+   sign-in and the panel match. A plain <button> has no look of its own: give it .np-btn and one tone, or
+   .np-icon-button, or let its component draw it. */
+@layer components {
+  .np-btn {
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: var(--np-radius);
+    cursor: pointer;
+    display: inline-flex;
+    font-size: var(--np-text-body);
+    font-weight: 500;
+    gap: 8px;
+    justify-content: center;
+    min-height: var(--np-control-h);
+    padding: 6px 14px;
+    text-decoration: none;
+  }
+
+  .np-btn-primary { background: var(--np-primary); border-color: var(--np-primary); color: var(--np-on-primary); }
+  .np-btn-primary:hover { background: var(--np-primary-dark); border-color: var(--np-primary-dark); color: var(--np-on-primary); }
+  .np-btn-secondary { background: var(--np-surface); border-color: var(--np-border); color: var(--np-ink-soft); }
+  .np-btn-secondary:hover { background: var(--np-hover); color: var(--np-ink); }
+  .np-btn-danger { background: var(--np-surface); border-color: var(--np-fail-border); color: var(--np-danger); }
+  .np-btn-danger:hover { background: var(--np-fail-bg); }
+  .np-btn:disabled { background: var(--np-surface-2); border-color: var(--np-border); color: var(--np-muted); cursor: not-allowed; }
+
+  /* Neutral unless it opts in to a tone. Text alone, or an icon, a <div> with a
+     bold title and a <p>, and one action. */
+  .np-notice {
+    background: var(--np-surface-2);
+    border: 1px solid var(--np-border);
+    border-radius: var(--np-radius);
+    color: var(--np-ink);
+    font-size: var(--np-text-body);
+    line-height: 1.45;
+    margin: 0 0 16px;
+    overflow-wrap: anywhere;
+    padding: 12px 14px;
+  }
+
+  .np-notice-ok { background: var(--np-ok-bg); border-color: var(--np-ok-border); color: var(--np-ok-ink); }
+  .np-notice-pend { background: var(--np-pend-bg); border-color: var(--np-pend-border); color: var(--np-pend-ink); }
+  .np-notice-run { background: var(--np-run-bg); border-color: var(--np-run-border); color: var(--np-run-ink); }
+  .np-notice-fail { background: var(--np-fail-bg); border-color: var(--np-fail-border); color: var(--np-fail-ink); }
+  .np-notice:empty, .np-notice[hidden] { display: none; }
+  .np-notice.np-notice :is(p, ul) { color: inherit; font-size: inherit; margin: 4px 0 0; }
+  .np-notice.np-notice ul { padding-left: 20px; }
+  .np-notice.np-notice :is(strong, h2, h3) { font-size: inherit; font-weight: 600; margin: 0; }
+  .np-notice a:not(.np-btn) { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+  .np-notice:has(> .np-icon, > div, > .np-btn):not([hidden]) { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; }
+  .np-notice > .np-icon { align-self: flex-start; flex: none; margin-top: 2px; }
+  .np-notice > :is(div, span, p) { flex: 1 1 240px; margin: 0; min-width: 0; }
+  .np-notice > :is(.np-btn, form) { flex: none; margin: 0; }
+}

@@ -28,7 +28,7 @@ func domainDesignFixture() (dashboard.Data, DashboardActions) {
 	}, DashboardActions{CanCreateSite: true, CanUseWordPress: true, CanUseFileManager: true}
 }
 
-func TestHostingViewsShowLastSuccessfulWebsiteCheck(t *testing.T) {
+func TestWebsiteOverviewShowsLastSuccessfulCheck(t *testing.T) {
 	data, actions := domainDesignFixture()
 	data.Sites[0].LastSuccessfulWebsiteCheck = dashboard.NullableTime{
 		Time:  time.Date(2026, 11, 22, 23, 45, 16, 0, time.FixedZone("EST", -5*60*60)),
@@ -38,45 +38,22 @@ func TestHostingViewsShowLastSuccessfulWebsiteCheck(t *testing.T) {
 	data.Sites[0].Status = "suspended"
 	user := auth.SessionUser{Role: auth.RoleAdmin}
 	view := WorkspaceView{DetailID: 1, Tab: "overview"}
-	for _, tc := range []struct {
-		name      string
-		page      templ.Component
-		wantEmpty bool
-	}{
-		{"domain inventory", routedSites(user, data.Sites, data.Subscriptions, actions, view), true},
-		{"domain header and child list", routedSiteDetail(user, data, actions, view), true},
-		{"recent websites", siteRows(data.Sites, view), true},
-		{"subscription domain", subscriptionDomainBlock(data.Sites[0], data, view), false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var html bytes.Buffer
-			if err := tc.page.Render(context.Background(), &html); err != nil {
-				t.Fatal(err)
-			}
-			body := html.String()
-			want := 1
-			if tc.name == "domain inventory" {
-				want = 2 // Cards and table each show this site.
-			}
-			if strings.Count(body, `Last successful website check: <time datetime="2026-11-23T04:45:16Z">23 Nov 2026 04:45:16 UTC</time>`) != want {
-				t.Fatal("missing labelled, machine-readable UTC time for the suspended website")
-			}
-			if got := strings.Contains(body, "Last successful website check: <span>None recorded</span>"); got != tc.wantEmpty {
-				t.Errorf("missing-check label present = %t, want %t", got, tc.wantEmpty)
-			}
-		})
+	body := renderDrawerComponent(t, routedSiteDetail(user, data, actions, view))
+	// The overview lists it as a fact.
+	if !strings.Contains(body, `<dt>Last successful check</dt><dd><time datetime="2026-11-23T04:45:16Z">23 Nov 2026, 04:45 UTC</time>`) {
+		t.Fatal("missing labelled, machine-readable UTC time for the suspended website")
 	}
 }
 
 func TestDomainDesignHeaderGroupsActionsAndUsesOneStatusStrip(t *testing.T) {
 	data, actions := domainDesignFixture()
 	var out bytes.Buffer
-	err := routedSiteDetail(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, WorkspaceView{DetailID: 1, Tab: "overview", CSRFToken: "csrf"}).Render(context.Background(), &out)
+	err := routedSiteDetail(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, WorkspaceView{DetailID: 1, Tab: "overview", CSRFToken: "csrf", ProviderView: true}).Render(context.Background(), &out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := out.String()
-	for _, want := range []string{"np-domain-header-actions", "data-np-domain-context", "np-domain-status-strip", "Files &amp; access", "Hosting &amp; security", "Applications &amp; data", "Domain services", "Resource usage", "Shared across this subscription", "data-np-domain-subdomains"} {
+	for _, want := range []string{"np-domain-header-actions", "data-np-domain-context", "np-domain-status-strip", "data-np-domain-tools", "Website settings", "Apps and code", "Shared by every website in this subscription", "data-np-domain-subdomains"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing design contract %q", want)
 		}
@@ -102,7 +79,7 @@ func TestDomainDesignChildContextAndSupportRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := out.String()
-	for _, want := range []string{"Parent domain:", "/support/customers/88/sites/1", "/support/customers/88/sites/7?tab=ssl", "np-domain-parent-context", "np-domain-overview-tools", "/support/customers/88/sites/7/applications", "/support/customers/88/sites/7/redis", "data-np-domain-ssl-review", "SSL validation", "HTTP validation returned 403", "/support/customers/88/sites/7/setup/retry-ssl"} {
+	for _, want := range []string{"Parent website:", "/support/customers/88/sites/1", "/support/customers/88/sites/7?tab=ssl", "np-domain-parent-context", "np-domain-facts", "/support/customers/88/sites/7/applications", "/support/customers/88/sites/7/redis", "data-np-domain-ssl-review", "SSL validation", "HTTP validation returned 403", "/support/customers/88/sites/7/setup/retry-ssl"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -133,10 +110,10 @@ func TestDomainDesignSuspensionAndMissingUsageRemainHonest(t *testing.T) {
 func TestDomainDesignCompactListPreservesFiltersAndHierarchy(t *testing.T) {
 	data, actions := domainDesignFixture()
 	var out bytes.Buffer
-	if err := routedSites(auth.SessionUser{Role: auth.RoleAdmin}, data.Sites, data.Subscriptions, actions, WorkspaceView{}).Render(context.Background(), &out); err != nil {
+	if err := routedSites(data.Sites, data.Subscriptions, data.Capabilities, actions, WorkspaceView{}).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"np-domain-inventory", "Service status", "Find a domain", `data-np-list-filter="subscription"`, `data-subscription="20"`, "Subdomain of example.test", "data-np-list-row"} {
+	for _, want := range []string{"Search websites", `data-np-list-filter="health"`, `data-subscription_id="20"`, "Subdomain of example.test", "data-np-list-row"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q", want)
 		}
@@ -149,7 +126,7 @@ func TestDomainDesignCreationFieldsHaveFixedSuffixAndNoBrowserOwnership(t *testi
 	if err := routedSubdomainDialog(data.Sites[0], data.Subscriptions[0], data.Capabilities, WorkspaceView{}).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"np-domain-create-dialog", "np-domain-name-field", "data-np-subdomain-suffix", "np-domain-form-body", "Parent domain", "np-domain-dialog-notice", "np-dialog-actions"} {
+	for _, want := range []string{"np-domain-create-dialog", "np-domain-name-field", "data-np-subdomain-suffix", "np-domain-form-body", "Parent domain", "Separate website files", "np-dialog-actions"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q", want)
 		}
@@ -162,7 +139,7 @@ func TestDomainDesignCreationFieldsHaveFixedSuffixAndNoBrowserOwnership(t *testi
 }
 
 func TestDomainDesignAssetsAreEmbeddedAndNeverListDirectories(t *testing.T) {
-	for _, asset := range []string{"/domains.css", "/domains.js", "/fonts/inter-variable.woff2"} {
+	for _, asset := range []string{"/domains.css", "/domains.js", "/fonts/inter-latin.woff2"} {
 		out := httptest.NewRecorder()
 		StaticHandler().ServeHTTP(out, httptest.NewRequest("GET", asset, nil))
 		if out.Code != 200 {
@@ -180,79 +157,26 @@ func TestDomainDesignAssetsAreEmbeddedAndNeverListDirectories(t *testing.T) {
 
 func TestDomainDesignDrawerGroupsScopedToolsWithIcons(t *testing.T) {
 	var out bytes.Buffer
-	if err := domainNavigation(7, "git", WorkspaceView{SupportCustomerID: 88}, true, "blog.example.test").Render(context.Background(), &out); err != nil {
+	if err := domainNavigation(7, "blog.example.test", types.WebDelivery{}, "git", WorkspaceView{SupportCustomerID: 88}, true).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"np-domain-drawer-group", "Hosting &amp; security", "Files &amp; access", "Applications &amp; data", "Developer tools", "/support/customers/88/sites/7/git", "aria-current=\"page\""} {
+	for _, want := range []string{"np-domain-drawer-group", "Everyday", "Website settings", "Apps and code", "Performance and API", "/support/customers/88/sites/7/git", "aria-current=\"page\""} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing drawer contract %q", want)
 		}
 	}
 }
 
-func TestDomainInventoryDynamicCardsAndViewSwitcher(t *testing.T) {
+func TestDomainQuickSwitcher(t *testing.T) {
 	data, actions := domainDesignFixture()
-	var out bytes.Buffer
-	if err := routedSites(auth.SessionUser{Role: auth.RoleAdmin}, data.Sites, data.Subscriptions, actions, WorkspaceView{Route: "sites"}).Render(context.Background(), &out); err != nil {
-		t.Fatal(err)
-	}
-	body := out.String()
-	for _, want := range []string{
-		`data-np-domain-filters`,
-		`data-np-domain-clear`,
-		`aria-controls="domain-filters"`,
-		`id="domain-filters"`,
-		`>DNS</a>`,
-		`data-np-domain-view="cards"`,
-		`data-np-domain-view="table"`,
-		`class="np-domain-dynamic-list"`,
-		`data-np-domain-cards-panel`,
-		`<details class="np-domain-card" data-np-domain-card`,
-		`<tr data-np-list-row data-site-id="1" data-site-url="/sites/1"`,
-		`data-site-id="1"`,
-		`data-site-url="/sites/1"`,
-		`data-np-domain-card-body`,
-		`Loading domain tools...`,
-		`data-np-domain-table-panel`,
-		`>Open</a>`,
-		`>Files</a>`,
-		`>PHP</a>`,
-		`>SSL</a>`,
-		`>Mail</a>`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("domain inventory missing %q", want)
-		}
-	}
-	if got := strings.Count(body, `data-np-list-row`); got != len(data.Sites) {
-		t.Errorf("data-np-list-row count = %d, want %d (cards must not double-count)", got, len(data.Sites))
-	}
-}
-
-func TestDomainQuickSwitcherAndCardToolsFragment(t *testing.T) {
-	data, actions := domainDesignFixture()
-	data.SubscriptionUsage = []types.SubscriptionUsage{{SubscriptionID: 20, DiskBytes: 256 * 1024 * 1024, Complete: true}}
-	data.Subscriptions[0].DiskMB = 1024
-
 	var headerOut bytes.Buffer
 	if err := routedSiteDetail(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, WorkspaceView{Route: "site-detail", DetailID: 1, Tab: "overview"}).Render(context.Background(), &headerOut); err != nil {
 		t.Fatal(err)
 	}
 	header := headerOut.String()
-	for _, want := range []string{`class="np-domain-switcher"`, `data-np-domain-menu`, `Switch domain`, `/sites/1`, `/sites/7`, `blog.example.test`} {
+	for _, want := range []string{`class="np-domain-switcher"`, `data-np-domain-menu`, `Switch website`, `/sites/1`, `/sites/7`, `blog.example.test`} {
 		if !strings.Contains(header, want) {
 			t.Errorf("domain header switcher missing %q", want)
-		}
-	}
-
-	var toolsOut bytes.Buffer
-	if err := domainCardToolsFragment(data.Sites[0], data.Subscriptions[0], data, actions, WorkspaceView{Route: "sites"}).Render(context.Background(), &toolsOut); err != nil {
-		t.Fatal(err)
-	}
-	tools := toolsOut.String()
-	for _, want := range []string{`class="np-domain-card-tools"`, `href="/sites/1/applications"`, `href="/sites/1/redis"`, `Files &amp; access`, `Hosting &amp; security`, `Applications &amp; data`, `Domain services`, `256 MB / 1 GB`, `1/5`} {
-		if !strings.Contains(tools, want) {
-			t.Errorf("domainCardToolsFragment missing %q", want)
 		}
 	}
 }
@@ -287,34 +211,129 @@ func TestHomeCockpitSectionsForAdminAndClient(t *testing.T) {
 	}
 
 	var adminOut bytes.Buffer
-	if err := routedDashboard(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, view).Render(context.Background(), &adminOut); err != nil {
+	if err := routedHome(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, view).Render(context.Background(), &adminOut); err != nil {
 		t.Fatal(err)
 	}
 	adminHTML := adminOut.String()
 	for _, want := range []string{
-		`class="np-quick-actions"`,
-		`Add website`, `Add subscription`, `Add customer`, `Tools &amp; Settings`,
+		`href="/subscriptions/new?customer_mode=new"`, `Add customer</span>`, `Add website</span>`,
 		`data-np-cockpit-pulse`, `0.42 (4 CPU)`, `25%`, `1d 1h`, `data-np-pulse-service="web"`, `data-np-pulse-service="php-8.5"`,
 		`class="np-panel np-cockpit-attention"`, `data-np-op-detail="issues" data-np-op-id="44"`, `Backup overdue`,
-		`<h2>Recent websites</h2>`, `/sites/1/files`, `/sites/1?tab=php`, `/sites/1?tab=ssl`, `/sites/1?tab=databases`, `/sites/1?tab=mail`,
+		`Main hosting has used all its domains`, `5 of 5 on the Business plan`,
+		`>Newest websites</h2>`, `/sites/1/files`, `/sites/1?tab=databases`, `/sites/1?tab=mail`, `/sites/1?tab=dns`,
+		`<a href="/customers"><strong>0</strong><span>Customers</span></a>`, `<a href="/sites"><strong>2</strong><span>Websites</span></a>`,
 	} {
 		if !strings.Contains(adminHTML, want) {
-			t.Errorf("admin cockpit missing %q", want)
+			t.Errorf("admin Home missing %q", want)
 		}
+	}
+	if primary := strings.Count(adminHTML[:strings.Index(adminHTML, "Needs attention")], `class="np-btn np-btn-primary"`); primary != 1 {
+		t.Errorf("Home has %d main buttons, want one", primary)
+	}
+	assertInOrder(t, adminHTML, "Get started", "Needs attention", "Server health", "Running and failed work", "Newest websites")
+
+	clientView := WorkspaceView{Route: "dashboard"}
+	client := renderDrawerComponent(t, routedHome(auth.SessionUser{Role: auth.RoleClient}, data, actions, clientView))
+	assertInOrder(t, client, "Needs attention", "Main hosting", "Running and failed work", "Your websites")
+	for _, unwanted := range []string{"data-np-cockpit-pulse", "Server health", "how the server", "Add customer", "/tools-settings"} {
+		if strings.Contains(client, unwanted) {
+			t.Errorf("customer Home shows %q", unwanted)
+		}
+	}
+	for i := range data.Sites {
+		data.Sites[i].CustomerID = 88
+	}
+	support := renderDrawerComponent(t, routedHome(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, WorkspaceView{Route: "dashboard", SupportCustomerID: 88}))
+	if strings.Contains(support, "Server health") || strings.Contains(support, `href="/sites`) || !strings.Contains(support, `href="/support/customers/88/sites/1/files"`) {
+		t.Error("Support View Home must match the customer's and keep its own links")
+	}
+}
+
+func assertInOrder(t *testing.T, html string, parts ...string) {
+	t.Helper()
+	at := 0
+	for _, part := range parts {
+		next := strings.Index(html[at:], part)
+		if next < 0 {
+			t.Errorf("%q is missing or out of order", part)
+			return
+		}
+		at += next
+	}
+}
+
+func TestSetupChecklistFollowsRealAccountState(t *testing.T) {
+	data, actions := domainDesignFixture()
+	actions.CanManageQuotas = true
+	admin := auth.SessionUser{Role: auth.RoleAdmin}
+	setup := &ServerSetup{Nameservers: true, MailHostname: true, BackupDestination: true}
+
+	fresh := setupSteps(admin, dashboard.Data{}, actions, WorkspaceView{Setup: &ServerSetup{}})
+	if len(fresh) != 5 || setupLeft(fresh) != 5 {
+		t.Fatalf("new server steps = %+v", fresh)
+	}
+	data.Plans, data.Customers = []controlquota.Plan{{ID: 1}}, []types.Customer{{ID: 88}}
+	done := renderDrawerComponent(t, routedHome(admin, data, actions, WorkspaceView{Route: "dashboard", Setup: setup}))
+	if strings.Contains(done, "Get started") {
+		t.Error("a finished checklist must disappear")
 	}
 
-	var clientOut bytes.Buffer
-	if err := routedDashboard(auth.SessionUser{Role: auth.RoleClient}, data, actions, WorkspaceView{Route: "dashboard"}).Render(context.Background(), &clientOut); err != nil {
-		t.Fatal(err)
+	// A customer never sees server steps, or steps their plan does not include.
+	client := auth.SessionUser{Role: auth.RoleClient}
+	data.Subscriptions[0].MaxMailboxes = 0
+	steps := setupSteps(client, data, actions, WorkspaceView{})
+	if setupLeft(steps) != 0 || len(steps) != 3 {
+		t.Errorf("steps for a live website without mail = %+v", steps)
 	}
-	clientHTML := clientOut.String()
-	if strings.Contains(clientHTML, `data-np-cockpit-pulse`) {
-		t.Fatal("client dashboard must not render admin system pulse")
+	data.Subscriptions[0].MaxMailboxes = 5
+	data.Sites[0].TLSStatus = "none"
+	if left := setupLeft(setupSteps(client, data, actions, WorkspaceView{})); left != 3 {
+		t.Errorf("steps left = %d, want DNS, SSL and mail", left)
 	}
-	for _, want := range []string{`class="np-quick-actions"`, `Account &amp; Usage`, `<h2>Recent websites</h2>`} {
-		if !strings.Contains(clientHTML, want) {
-			t.Errorf("client cockpit missing %q", want)
+	// Only a certificate proves the DNS step, so without SSL it could never close.
+	noSSL := data
+	noSSL.Subscriptions = append([]types.SubscriptionSummary(nil), data.Subscriptions...)
+	noSSL.Subscriptions[0].AllowTLS = false
+	for _, step := range setupSteps(client, noSSL, actions, WorkspaceView{}) {
+		if strings.HasPrefix(step.Title, "Point ") || step.Title == "Turn on SSL" {
+			t.Errorf("a plan without SSL keeps the step %q open for ever", step.Title)
 		}
+	}
+	noSite := data
+	noSite.Sites = nil
+	if steps := setupSteps(client, noSite, actions, WorkspaceView{}); len(steps) != 4 || steps[0].URL == "" || steps[1].URL != "" {
+		t.Errorf("before the first website, later steps are listed without links: %+v", steps)
+	}
+	if steps := setupSteps(client, dashboard.Data{}, actions, WorkspaceView{}); steps != nil {
+		t.Errorf("a customer without a subscription has nothing to start: %+v", steps)
+	}
+}
+
+func TestResellerSeesWhatIsLeftToSell(t *testing.T) {
+	data := dashboard.Data{
+		Customers: []types.Customer{{ID: 1}, {ID: 2}},
+		Subscriptions: []types.SubscriptionSummary{
+			{ID: 1, Status: "active", MaxSites: 5, DomainsUsed: 2, DiskMB: 8192, MaxDatabases: -1},
+			{ID: 2, Status: "active", MaxSites: 4, DomainsUsed: 1, DiskMB: 1024},
+			{ID: 3, Status: "suspended", MaxSites: 50, DiskMB: 9999},
+		},
+	}
+	plan := types.ResellerPlan{MaxCustomers: -1, MaxSites: 10, DiskMB: 10240, MaxDatabases: 20}
+	rows := map[string]allowanceRow{}
+	for _, row := range resellerAllowance(plan, data) {
+		rows[row.Label] = row
+	}
+	if got := rows["Websites"]; got.Used != "3" || got.Committed != "9" || got.Left != "1" || got.Tone != limitToneFull {
+		t.Errorf("websites = %+v", got)
+	}
+	if got := rows["Disk"]; got.Committed != "9 GB" || got.Left != "1 GB" {
+		t.Errorf("disk = %+v", got)
+	}
+	if got := rows["Customers"]; got.Left != "Unlimited" || got.HasBar {
+		t.Errorf("customers = %+v", got)
+	}
+	if got := rows["Databases"]; got.Committed != "Unlimited" || got.Left != "0" || got.Tone != limitToneOver {
+		t.Errorf("databases = %+v", got)
 	}
 }
 
@@ -334,7 +353,7 @@ func TestDirtyBarInlineTogglesAndFileEditorDrawer(t *testing.T) {
 		{"plan dirty bar", routedPlanEditor(controlquota.Plan{ID: 10, Name: "Business"}, data, WorkspaceView{Route: "plan-detail", DetailID: 10}, false), []string{`data-np-dirty-bar`, `data-np-dirty-reset`, `Unsaved changes`}},
 		{"ssl inline toggle", domainSSL(auth.SessionUser{Role: auth.RoleAdmin}, data.Sites[0], nil, data.Subscriptions[0], actions, view), []string{`data-np-inline-toggle`, `action="/sites/1/tls-auto-renew"`, `name="tls_auto_renew" value="true"`, `data-np-inline-status`, `np-inline-fallback-submit`}},
 		{"hosting inline toggle", routedSiteDetail(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, WorkspaceView{Route: "site-detail", DetailID: 1, Tab: "hosting"}), []string{`data-np-inline-toggle`, `name="inline_toggle" value="https_redirect"`, `name="desired_https_redirect"`}},
-		{"file manager drawer", routedFileManager(WorkspaceView{Route: "site-files", FileManager: &FileManagerView{SiteID: 1, Domain: "example.test", Entries: []types.FileEntry{{Name: "index.php", Path: "index.php", Kind: types.FileKindFile, Editable: true}}}}), []string{`id="np-file-editor-drawer"`, `data-np-editor-drawer-body`, `data-file-name="index.php"`, `data-editable="true"`, `data-edit-url="/sites/1/files/edit?path=index.php"`}},
+		{"file manager drawer", routedFileManager(data, actions, WorkspaceView{Route: "site-files", DetailID: 1, FileManager: &FileManagerView{SiteID: 1, Domain: "example.test", Entries: []types.FileEntry{{Name: "index.php", Path: "index.php", Kind: types.FileKindFile, Editable: true}}}}), []string{`id="np-file-editor-drawer"`, `data-np-editor-drawer-body`, `data-file-name="index.php"`, `data-editable="true"`, `data-edit-url="/sites/1/files/edit?path=index.php"`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
@@ -394,7 +413,7 @@ func TestPleskSubscriptionOnboardingRenderAndDrawer(t *testing.T) {
 		`data-np-onboarding-name`,
 		`data-np-onboarding-plan`,
 		`data-plan-name="Starter"`,
-		`data-price="$19.00 / mo"`,
+		`data-price="$19.00 a month"`,
 		`data-disk="10 GB"`,
 		`data-sites="3"`,
 		`data-databases="5"`,
@@ -436,8 +455,8 @@ func TestPleskSubscriptionOnboardingRenderAndDrawer(t *testing.T) {
 		}
 	}
 
-	// 2. Slide-over drawer contract and visibility rules on /dashboard, /subscriptions, and /customers/{id}
-	for _, route := range []string{"dashboard", "subscriptions", "customer-detail"} {
+	// 2. Slide-over drawer contract and visibility rules on /subscriptions and /customers/{id}
+	for _, route := range []string{"subscriptions", "customer-detail"} {
 		t.Run("drawer-"+route, func(t *testing.T) {
 			view := WorkspaceView{Route: route, DetailID: 88, CSRFToken: "fresh-csrf"}
 			fullHTML := renderDrawerComponent(t, RoutedDashboardPage("Panel", admin, data, actions, view))
@@ -500,7 +519,7 @@ func TestSubscriptionOnboardingEdgeCasesAndSupportViewLinks(t *testing.T) {
 		`data-np-onboarding-no-plans`,
 		`No active service plans are available.`,
 		`href="/service-plans/new"`,
-		`<button type="submit" disabled>Create subscription</button>`,
+		`type="submit" disabled>Create subscription</button>`,
 		`data-np-summary-ssl>—</dd>`,
 		`<option value="">Plan default</option>`,
 	} {
@@ -554,41 +573,55 @@ func TestSubscriptionOnboardingEdgeCasesAndSupportViewLinks(t *testing.T) {
 	custData := dashboard.Data{
 		Customers: []types.Customer{{ID: 88, Email: "owner@example.test", DisplayName: "Alice Owner", Status: "active"}},
 	}
-	supportHTML := renderDrawerComponent(t, routedCustomerDetail(custData, admin, WorkspaceView{Route: "customer-detail", DetailID: 88, SupportCustomerID: 88}))
+	supportHTML := renderDrawerComponent(t, routedCustomerDetail(custData, admin, DashboardActions{}, WorkspaceView{Route: "customer-detail", DetailID: 88, SupportCustomerID: 88}))
 	if strings.Contains(supportHTML, "Add subscription") || strings.Contains(supportHTML, "/subscriptions/new") {
 		t.Fatalf("support view customer detail must not render Add subscription links")
 	}
-	normalCustHTML := renderDrawerComponent(t, routedCustomerDetail(custData, admin, WorkspaceView{Route: "customer-detail", DetailID: 88}))
+	normalCustHTML := renderDrawerComponent(t, routedCustomerDetail(custData, admin, DashboardActions{}, WorkspaceView{Route: "customer-detail", DetailID: 88}))
 	if strings.Count(normalCustHTML, `data-np-dialog-open="subscription-onboarding-dialog"`) != 2 ||
 		strings.Count(normalCustHTML, `data-np-dialog-prefill="{&#34;customer_id&#34;:88}"`) != 2 {
 		t.Fatalf("customer detail header and empty state must both wire onboarding drawer + customer_id prefill")
 	}
 }
 
-func TestDomainInventoryEmptyStateShowsSingleCardWithoutOrphanTable(t *testing.T) {
-	_, actions := domainDesignFixture()
-	var out bytes.Buffer
-	if err := routedSites(auth.SessionUser{Role: auth.RoleAdmin}, nil, nil, actions, WorkspaceView{Route: "sites"}).Render(context.Background(), &out); err != nil {
-		t.Fatal(err)
+func TestWebsiteListIsQuietUntilSomethingIsWrong(t *testing.T) {
+	data, actions := domainDesignFixture()
+	data.Sites[0].TLSIssuer = "acme"
+	data.Sites[0].TLSExpiresAt = dashboard.NullableTime{Time: time.Now().AddDate(0, 0, 80), Valid: true}
+	html := renderDrawerComponent(t, routedSites(data.Sites, data.Subscriptions, data.Capabilities, actions, WorkspaceView{Route: "sites"}))
+	rows := strings.Split(html, "<tr data-np-list-row")[1:]
+	if len(rows) != 2 || strings.Count(html, "np-domain-card") != 0 || strings.Contains(html, "data-np-domain-view") {
+		t.Fatalf("want one list with one row per website, got %d rows", len(rows))
 	}
-	html := out.String()
-	for _, want := range []string{
-		`np-domain-empty-card`,
-		`np-empty-state`,
-		`No domains yet`,
-		`Add domain`,
-	} {
+	healthy, broken := rows[0], rows[1]
+	if strings.Contains(healthy, "np-status-pill") || !strings.Contains(healthy, `data-health="healthy"`) {
+		t.Error("a website without problems must not carry a status pill")
+	}
+	if !strings.Contains(broken, "Certificate could not be issued") || !strings.Contains(broken, `data-health="attention"`) || !strings.Contains(broken, "Subdomain of example.test") {
+		t.Error("the website with a problem does not name it")
+	}
+	for _, want := range []string{"Files of example.test", "Mail of example.test", "Databases of example.test", "More actions for example.test", "SSL certificate", "DNS records"} {
+		if !strings.Contains(healthy, want) {
+			t.Errorf("the row is missing %q", want)
+		}
+	}
+	for _, want := range []string{`data-np-list-address`, `data-np-list-filter="health"`, `data-np-list-export="websites.csv"`, `action="/sites/bulk"`, `value="8.4"`} {
 		if !strings.Contains(html, want) {
-			t.Errorf("empty domain inventory missing %q", want)
+			t.Errorf("the website list is missing %q", want)
 		}
 	}
-	for _, forbidden := range []string{
-		`np-domain-inventory-table`,
-		`No domains match these filters.`,
-	} {
-		if strings.Contains(html, forbidden) {
-			t.Errorf("empty domain inventory must not render %q", forbidden)
+}
+
+func TestDomainInventoryEmptyStateHasNoTable(t *testing.T) {
+	data, actions := domainDesignFixture()
+	html := renderDrawerComponent(t, routedSites(nil, nil, data.Capabilities, actions, WorkspaceView{Route: "sites"}))
+	for _, want := range []string{`np-empty-state`, `No websites yet`, `Add website`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("empty website list missing %q", want)
 		}
+	}
+	if strings.Contains(html, "<table") || strings.Contains(html, "data-np-list-search") {
+		t.Error("an empty website list must not render a table or its toolbar")
 	}
 }
 
@@ -598,13 +631,12 @@ func TestServiceToolsAcrossDomainEntryPoints(t *testing.T) {
 			data, actions := domainDesignFixture()
 			data.Sites = data.Sites[:1]
 			data.Sites[0].Delivery = types.WebDelivery{Mode: mode}
-			item, sub := data.Sites[0], data.Subscriptions[0]
+			item := data.Sites[0]
 			view := WorkspaceView{DetailID: item.ID, Tab: "hosting"}
 			for name, c := range map[string]templ.Component{
-				"dashboard":    siteRows(data.Sites, view),
-				"subscription": subscriptionDomainBlock(item, data, view),
-				"expanded":     domainCardToolsFragment(item, sub, data, actions, view),
-				"settings":     routedSiteDetail(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, view),
+				"dashboard": siteRows(data.Sites, actions, view),
+				"list":      websiteTable(data.Sites, data.Sites, data.Subscriptions, data, actions, view, true),
+				"settings":  routedSiteDetail(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, view),
 			} {
 				var out bytes.Buffer
 				if err := c.Render(context.Background(), &out); err != nil {
@@ -631,7 +663,7 @@ func TestServiceToolsAcrossDomainEntryPoints(t *testing.T) {
 
 func TestDomainSwitchStaysInSupportedTool(t *testing.T) {
 	for _, tt := range []struct{ mode, from, want string }{
-		{"static", "dns", "dns"}, {"static", "php", "overview"}, {"static", "web-server", "hosting"},
+		{"static", "dns", "dns"}, {"static", "php", "overview"}, {"static", "web-server", "overview"},
 		{"mail", "mail-imports", "mail"}, {"dns", "ssl", "overview"}, {"forward", "mail", "overview"},
 		{"", "databases", "databases"}, {"", "../../files", "overview"}, {"", "files", "overview"},
 		{"", "wordpress", "overview"}, {"", "redis", "redis"},

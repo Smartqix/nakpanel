@@ -42,7 +42,7 @@ assert.equal(base.hostname, '127.0.0.1');
    await go('/sites/9?guide=laravel');
    await page.locator('.np-launch-steps a[href*="/git"]').click();
    await page.locator('[data-np-guide-return="laravel"]').waitFor();
-   const apps=await page.locator('.np-git .np-callout a[href*="/applications"]').first().getAttribute('href');
+   const apps=await page.locator('.np-git .np-notice a[href*="/applications"]').first().getAttribute('href');
    assert.equal(new URL(apps,base).searchParams.get('guide'),'laravel');
    await go('/sites/7/applications?guide=laravel');
    await page.locator('[data-np-php-app-tab="releases"]').click();

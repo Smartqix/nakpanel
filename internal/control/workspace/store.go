@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/lib/pq"
 	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
@@ -217,7 +218,7 @@ WHERE c.login_user_id = $1 OR c.reseller_id=(SELECT id FROM reseller_accounts WH
 
 func (s *Store) GetPhase6ForUser(ctx context.Context, userID int64) (dashboard.Phase6Data, error) {
 	data := dashboard.Phase6Data{}
-	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.target_name, b.status, b.archive_path, b.size_bytes, b.last_error, b.created_at, COALESCE(b.site_id,0), COALESCE(b.subscription_id,0)
+	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.target_name, b.status, b.archive_path, b.size_bytes, b.last_error, b.created_at, COALESCE(b.site_id,0), COALESCE(b.subscription_id,0), b.database_names
 FROM backups b JOIN customers c ON c.id = b.customer_id WHERE (c.login_user_id = $1 OR c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$1))
 AND ($2::bigint = 0 OR b.site_id = $2) ORDER BY b.created_at DESC, b.id DESC LIMIT 50`, userID, dashboard.BackupSiteID(ctx))
 	if err != nil {
@@ -225,7 +226,7 @@ AND ($2::bigint = 0 OR b.site_id = $2) ORDER BY b.created_at DESC, b.id DESC LIM
 	}
 	for rows.Next() {
 		var b dashboard.Backup
-		if err := rows.Scan(&b.ID, &b.TargetName, &b.Status, &b.ArchivePath, &b.SizeBytes, &b.LastError, &b.CreatedAt, &b.SiteID, &b.SubscriptionID); err != nil {
+		if err := rows.Scan(&b.ID, &b.TargetName, &b.Status, &b.ArchivePath, &b.SizeBytes, &b.LastError, &b.CreatedAt, &b.SiteID, &b.SubscriptionID, pq.Array(&b.Databases)); err != nil {
 			rows.Close()
 			return data, err
 		}
@@ -236,6 +237,10 @@ AND ($2::bigint = 0 OR b.site_id = $2) ORDER BY b.created_at DESC, b.id DESC LIM
 		return data, err
 	}
 	if err := rows.Close(); err != nil {
+		return data, err
+	}
+	data.Restores, err = dashboard.RestoreRuns(ctx, s.db, dashboard.RestoreScope{LoginUserID: userID, SiteID: dashboard.BackupSiteID(ctx)})
+	if err != nil {
 		return data, err
 	}
 	rows, err = s.db.QueryContext(ctx, `SELECT z.id,z.domain,z.address,z.ipv6_address,z.serial,z.status,z.zone_path,
@@ -304,46 +309,63 @@ ORDER BY dr.zone_id,dr.host,dr.record_type,dr.id`, userID)
 	return data, recordRows.Err()
 }
 
-func (s *Store) Search(ctx context.Context, actor auth.SessionUser, query string, limit int, customerID int64) ([]types.SearchResult, error) {
+// Search returns at most perKind matches of each kind, so many matching websites
+// cannot hide the customer someone typed. Kinds are ordered by their best match.
+func (s *Store) Search(ctx context.Context, actor auth.SessionUser, query string, perKind int, customerID int64) ([]types.SearchResult, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return []types.SearchResult{}, nil
 	}
-	if limit <= 0 || limit > 20 {
-		limit = 8
+	if perKind <= 0 || perKind > 20 {
+		perKind = 5
 	}
+	pattern := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(query)
 	rows, err := s.db.QueryContext(ctx, `
-WITH visible_customers AS (
+WITH actor_reseller AS (
+  SELECT id FROM reseller_accounts WHERE login_user_id=$3
+), visible_customers AS (
   SELECT c.id FROM customers c WHERE ($5::bigint=0 OR c.id=$5)
   AND ($2::text='admin' OR c.login_user_id=$3
-       OR ($2::text='reseller' AND c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$3)))
-), results AS (
-  SELECT 'site'::text kind, r.id, r.domain label, r.status detail, '/sites/' || r.id url, 1 rank
-  FROM sites r WHERE r.customer_id IN (SELECT id FROM visible_customers) AND r.domain ILIKE '%' || $1 || '%'
+       OR ($2::text='reseller' AND c.reseller_id=(SELECT id FROM actor_reseller)))
+), found AS (
+  SELECT 'customer'::text kind, c.id, COALESCE(NULLIF(c.display_name,''),c.email) label,
+    concat_ws(' · ',NULLIF(c.company,''),c.email) detail, '/customers/' || c.id url, 1 rank, c.email || ' ' || c.company other
+  FROM customers c WHERE $5::bigint=0 AND ($2::text='admin' OR ($2::text='reseller' AND c.reseller_id=(SELECT id FROM actor_reseller)))
   UNION ALL
-  SELECT 'database', d.id, d.db_name, d.engine || ' / ' || d.status, '/databases?focus=' || d.id, 2
-  FROM databases d WHERE d.customer_id IN (SELECT id FROM visible_customers) AND d.db_name ILIKE '%' || $1 || '%'
+  SELECT 'site', r.id, r.domain, r.status, '/sites/' || r.id, 2, ''
+  FROM sites r WHERE r.customer_id IN (SELECT id FROM visible_customers)
   UNION ALL
-  SELECT 'subscription', sub.id, COALESCE(NULLIF(sub.name,''),'Subscription ' || sub.id), e.plan_name, '/subscriptions/' || sub.id, 3
-  FROM subscriptions sub JOIN subscription_entitlements e ON e.subscription_id=sub.id WHERE sub.customer_id IN (SELECT id FROM visible_customers) AND (sub.name ILIKE '%' || $1 || '%' OR e.plan_name ILIKE '%' || $1 || '%')
+  SELECT 'subscription', sub.id, COALESCE(NULLIF(sub.name,''),'Subscription ' || sub.id), e.plan_name, '/subscriptions/' || sub.id, 3, e.plan_name
+  FROM subscriptions sub JOIN subscription_entitlements e ON e.subscription_id=sub.id WHERE sub.customer_id IN (SELECT id FROM visible_customers)
   UNION ALL
-  SELECT 'mail_domain', md.id, md.domain, COALESCE(NULLIF(sub.name,''),'Subscription ' || sub.id),
-    CASE WHEN site.id IS NULL THEN '/subscriptions/' || sub.id || '?tab=mail' ELSE '/sites/' || site.id || '?tab=mail' END, 4
-  FROM mail_domains md JOIN subscriptions sub ON sub.id=md.subscription_id
-  LEFT JOIN sites site ON site.id=md.site_id OR (md.site_id IS NULL AND site.subscription_id=md.subscription_id AND lower(site.domain)=lower(md.domain))
-  WHERE sub.customer_id IN (SELECT id FROM visible_customers) AND md.domain ILIKE '%' || $1 || '%'
+  SELECT 'reseller', ra.id, COALESCE(NULLIF(ra.display_name,''),ra.email), concat_ws(' · ',NULLIF(ra.company,''),ra.email), '/resellers/' || ra.id, 4, ra.email || ' ' || ra.company
+  FROM reseller_accounts ra WHERE $2::text='admin' AND $5::bigint=0
+  UNION ALL
+  SELECT 'plan', p.id, p.name, p.description, '/service-plans/' || p.id, 5, ''
+  FROM plans p WHERE $5::bigint=0 AND ($2::text='admin' OR ($2::text='reseller' AND p.reseller_id=(SELECT id FROM actor_reseller)))
+  UNION ALL
+  SELECT 'database', d.id, d.db_name, d.engine || ' / ' || d.status, CASE WHEN d.site_id IS NULL THEN '/databases' ELSE '/sites/' || d.site_id || '?tab=databases' END, 6, ''
+  FROM databases d WHERE d.customer_id IN (SELECT id FROM visible_customers)
   UNION ALL
   SELECT 'mailbox', mb.id, lower(mb.local_part)||'@'||md.domain, COALESCE(NULLIF(sub.name,''),'Subscription ' || sub.id),
-    CASE WHEN site.id IS NULL THEN '/subscriptions/' || sub.id || '?tab=mail' ELSE '/sites/' || site.id || '?tab=mail' END, 5
+    CASE WHEN site.id IS NULL THEN '/subscriptions/' || sub.id || '?tab=mail' ELSE '/sites/' || site.id || '?tab=mail' END, 7, ''
   FROM mailboxes mb JOIN mail_domains md ON md.id=mb.mail_domain_id JOIN subscriptions sub ON sub.id=md.subscription_id
   LEFT JOIN sites site ON site.id=md.site_id OR (md.site_id IS NULL AND site.subscription_id=md.subscription_id AND lower(site.domain)=lower(md.domain))
-  WHERE sub.customer_id IN (SELECT id FROM visible_customers) AND (lower(mb.local_part)||'@'||md.domain) ILIKE '%' || $1 || '%'
+  WHERE sub.customer_id IN (SELECT id FROM visible_customers)
   UNION ALL
-  SELECT 'customer', c.id, COALESCE(NULLIF(c.display_name,''),c.email), c.email, '/customers/' || c.id, 4
-  FROM customers c WHERE $5::bigint=0 AND ($2::text = 'admin' OR ($2::text='reseller' AND c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$3))) AND (c.email ILIKE '%' || $1 || '%' OR c.display_name ILIKE '%' || $1 || '%')
+  SELECT 'mail_domain', md.id, md.domain, COALESCE(NULLIF(sub.name,''),'Subscription ' || sub.id),
+    CASE WHEN site.id IS NULL THEN '/subscriptions/' || sub.id || '?tab=mail' ELSE '/sites/' || site.id || '?tab=mail' END, 8, ''
+  FROM mail_domains md JOIN subscriptions sub ON sub.id=md.subscription_id
+  LEFT JOIN sites site ON site.id=md.site_id OR (md.site_id IS NULL AND site.subscription_id=md.subscription_id AND lower(site.domain)=lower(md.domain))
+  WHERE sub.customer_id IN (SELECT id FROM visible_customers)
+), scored AS (
+  SELECT *, CASE WHEN label ILIKE $1 THEN 0 WHEN label ILIKE $1 || '%' THEN 1 WHEN label ILIKE '%' || $1 || '%' THEN 2 ELSE 3 END closeness
+  FROM found WHERE label ILIKE '%' || $1 || '%' OR other ILIKE '%' || $1 || '%'
+), numbered AS (
+  SELECT *, row_number() OVER (PARTITION BY kind ORDER BY closeness,label,id) place, min(closeness) OVER (PARTITION BY kind) best FROM scored
 )
-SELECT kind,id,label,detail,url,COALESCE((SELECT web_mode FROM sites s WHERE results.kind='site' AND s.id=results.id),'')
-FROM results ORDER BY rank,label,id LIMIT $4`, query, string(actor.Role), actor.ID, limit, customerID)
+SELECT kind,id,label,detail,url,COALESCE((SELECT web_mode FROM sites s WHERE numbered.kind='site' AND s.id=numbered.id),'')
+FROM numbered WHERE place <= $4 ORDER BY best,rank,place`, pattern, string(actor.Role), actor.ID, perKind, customerID)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +377,9 @@ FROM results ORDER BY rank,label,id LIMIT $4`, query, string(actor.Role), actor.
 		if err := rows.Scan(&item.Kind, &item.ID, &item.Label, &item.Detail, &item.URL, &delivery.Mode); err != nil {
 			return nil, err
 		}
-		item.Tools = delivery.DomainTools(true)
+		if item.Kind == "site" {
+			item.Tools = delivery.DomainTools(true)
+		}
 		results = append(results, item)
 	}
 	return results, rows.Err()
@@ -370,15 +394,27 @@ VALUES($1,NULLIF($2,0),NULLIF($3,0),$4,$5,NULLIF($6,0),$7)`, event.ActorUserID, 
 	return err
 }
 
-func (s *Store) ListAudit(ctx context.Context, actor auth.SessionUser, limit int) ([]types.AuditEvent, error) {
+// ListAudit returns recent audit events, newest first. A subscription ID narrows
+// them to that subscription. Customers and resellers see only subscriptions they
+// own, and events recorded by someone else on the provider side are attributed
+// to "Your provider" instead of exposing a staff address.
+func (s *Store) ListAudit(ctx context.Context, actor auth.SessionUser, subscriptionID int64, limit int) ([]types.AuditEvent, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	if actor.Role != auth.RoleAdmin {
+	if actor.Role != auth.RoleAdmin && subscriptionID <= 0 {
 		return []types.AuditEvent{}, nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT e.id,COALESCE(e.actor_user_id,0),COALESCE(u.email,e.actor_label,'operator'),COALESCE(e.customer_id,0),COALESCE(e.subscription_id,0),e.action,e.target_type,COALESCE(e.target_id,0),e.metadata,e.created_at
-FROM audit_events e LEFT JOIN users u ON u.id=e.actor_user_id ORDER BY e.created_at DESC,e.id DESC LIMIT $1`, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT e.id,COALESCE(e.actor_user_id,0),
+  CASE WHEN $2::text='admin' OR e.actor_user_id=$3 OR u.role='client' THEN COALESCE(u.email,e.actor_label,'operator') ELSE 'Your provider' END,
+  COALESCE(e.customer_id,0),COALESCE(e.subscription_id,0),e.action,e.target_type,COALESCE(e.target_id,0),
+  CASE WHEN $2::text='admin' THEN e.metadata ELSE '{}'::jsonb END,e.created_at
+FROM audit_events e LEFT JOIN users u ON u.id=e.actor_user_id
+WHERE ($4::bigint=0 OR e.subscription_id=$4)
+  AND ($2::text='admin' OR e.subscription_id IN (
+    SELECT s.id FROM subscriptions s JOIN customers c ON c.id=s.customer_id
+    WHERE c.login_user_id=$3 OR ($2::text='reseller' AND c.reseller_id=(SELECT id FROM reseller_accounts WHERE login_user_id=$3))))
+ORDER BY e.created_at DESC,e.id DESC LIMIT $1`, limit, string(actor.Role), actor.ID, subscriptionID)
 	if err != nil {
 		return nil, err
 	}

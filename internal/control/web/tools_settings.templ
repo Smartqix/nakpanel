@@ -17,11 +17,14 @@ templ settingsSection(data dashboard.Data, actions DashboardActions, view Worksp
 }
 
 templ settingsFocusPanel(data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	{{ useScripts(ctx, "service-controls.js", "server.js") }}
 	<section class="np-settings-focus" data-np-settings-inventory?={ view.SettingsFocus == "server" || view.SettingsFocus == "services" || view.SettingsFocus == "operations" } aria-labelledby="settings-focus-title">
 		@subpageBar("/tools-settings", "All tools and settings", settingsFocusTrail(view.SettingsFocus))
 		switch view.SettingsFocus {
 			case "capacity":
 				@settingsCapacity(data, actions, view)
+			case "currency":
+				@settingsCurrency(data, actions, view)
 			case "mail-server":
 				@mailServerSettings(view)
 			case "hosting-controls":
@@ -64,7 +67,7 @@ templ settingsFocusPanel(data dashboard.Data, actions DashboardActions, view Wor
 }
 
 templ phpRuntimeInventory(view WorkspaceView) {
-	<div class="np-settings-focus-head">
+	<div class="np-routed-page-head">
 		<div>
 			<h1 id="settings-focus-title">PHP Runtime Inventory</h1>
 			<p>Each plan sets its own default PHP version. <a class="np-php-update-link" href="/tools-settings/updates">Check for package updates</a></p>
@@ -78,7 +81,7 @@ templ phpRuntimeInventory(view WorkspaceView) {
 		}
 	</div>
 	if view.PHPRuntimeInventory == nil {
-		<p class="np-gate is-blocked" role="alert">PHP capability inventory is unavailable.</p>
+		<p class="np-notice np-notice-fail" role="alert">PHP capability inventory is unavailable.</p>
 	} else {
 		@phpRuntimeInventoryContent(*view.PHPRuntimeInventory)
 	}
@@ -112,7 +115,7 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
 					</summary>
 					<p class="np-runtime-purpose">{ phpRuntimeRecommendation(runtime) }</p>
 					if len(runtime.ValidationErrors) > 0 {
-						<div class="np-php-validation-errors"><strong>Capability checks</strong><ul>
+						<div class="np-notice np-notice-pend"><strong>Capability checks</strong><ul>
 							for _, message := range runtime.ValidationErrors {
 								<li>{ message }</li>
 							}
@@ -148,7 +151,7 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
                                     <li><code>{ pkg }</code></li>
                                 }
                             </ul>
-                            <a class="np-back-link" href={ "/tools-settings/services#service-php-"+runtime.Version }>Inspect PHP { runtime.Version } FPM</a>
+                            <a class="np-btn np-btn-secondary" href={ "/tools-settings/services#service-php-"+runtime.Version }>Inspect PHP { runtime.Version } FPM</a>
                         </div>
                     }
 				</details>
@@ -218,10 +221,10 @@ templ plansTable(plans []controlquota.Plan, view WorkspaceView) {
 										<input type="hidden" name="plan_id" value={ formatPlanID(plan.ID) }/>
 										if plan.IsActive {
 											<input type="hidden" name="is_active" value="false"/>
-											<button type="submit">Disable</button>
+											<button class="np-btn np-btn-primary" type="submit">Disable</button>
 										} else {
 											<input type="hidden" name="is_active" value="true"/>
-											<button type="submit">Enable</button>
+											<button class="np-btn np-btn-primary" type="submit">Enable</button>
 										}
 									</form>
 								</span>

@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const format = typeof module !== 'undefined' && module.exports ? require('./format.js') : window.NakpanelUI.format;
 
   function restoreNotificationFocus(trigger, fallback) {
     const visible=node=>node?.isConnected&&!node.disabled&&node.getClientRects().length>0;
@@ -7,12 +8,9 @@
     if(target){if(target.tabIndex<0)target.setAttribute('tabindex','-1');target.focus();}
   }
 
-  function notificationTime(value, now = Date.now(), locale) {
-    const date = new Date(value);
-    if (!value || !Number.isFinite(date.getTime())) return {label:'Unknown time', datetime:'', title:'Unknown time'};
-    const age = Math.max(0, Number(now) - date.getTime());
-    const label = age < 60000 ? 'Just now' : age < 3600000 ? Math.floor(age/60000)+' min ago' : age < 86400000 ? Math.floor(age/3600000)+' hr ago' : new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',year:'numeric'}).format(date);
-    return {label, datetime:date.toISOString(), title:new Intl.DateTimeFormat(locale,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(date)};
+  function notificationTime(value, now = Date.now()) {
+    const date = new Date(value), known = value && Number.isFinite(date.getTime());
+    return {label:format.ago(known ? Math.min(date.getTime(), Number(now)) : '', now), datetime:known ? date.toISOString() : '', title:known ? format.time(date) : 'Unknown time'};
   }
 
   function notificationPopoverPosition(trigger, viewport) {
@@ -54,12 +52,10 @@
     catch(error){if(env.isCurrent()&&error.name!=='AbortError')env.error(error);return false;}
   }
 
-  function dateGroup(value, now, locale) {
-    const date=new Date(value), today=new Date(now);
-    if(!Number.isFinite(date.getTime()))return {key:'unknown',label:'Unknown date'};
-    const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(), yesterday=new Date(today);
-    yesterday.setDate(today.getDate()-1);
-    return {key:key(date),label:key(date)===key(today)?'Today':key(date)===key(yesterday)?'Yesterday':new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',year:'numeric'}).format(date)};
+  function dateGroup(value, now) {
+    if(!Number.isFinite(new Date(value).getTime()))return {key:'unknown',label:'Unknown date'};
+    const label=format.day(value);
+    return {key:label,label:label===format.day(now)?'Today':label===format.day(new Date(now).getTime()-86400000)?'Yesterday':label};
   }
 
   function createNotificationView(root, options) {
@@ -95,7 +91,7 @@
 
     function update(entry,item) {
       entry.item=item;
-      const unread=!item.read_at, stamp=notificationTime(item.created_at,options.now?options.now():Date.now(),options.locale);
+      const unread=!item.read_at, stamp=notificationTime(item.created_at,options.now?options.now():Date.now());
       entry.row.className='np-notification-row'+(unread?' np-notification-unread':'');
       entry.title.textContent=item.title;entry.summary.textContent=item.summary;entry.target.textContent=item.target||'Workspace';
       entry.message.setAttribute('aria-label',(unread?'Unread: ':'')+item.title+'. '+(item.target||'Workspace')+'. '+stamp.label);
@@ -118,11 +114,11 @@
       const scroll=root.scrollTop,anchor=[...rows.values()].find(e=>e.row.getBoundingClientRect().bottom>root.getBoundingClientRect().top),anchorTop=anchor?.row.getBoundingClientRect().top;
       const wanted=[],retained=new Set(),now=options.now?options.now():Date.now();let previousDate;
       for(const item of latest){if(!Number.isSafeInteger(Number(item.id))||Number(item.id)<=0||retained.has(String(item.id)))continue;const id=String(item.id);retained.add(id);
-        if(options.density!=='compact'){const date=dateGroup(item.created_at,now,options.locale);if(previousDate!==date.key){let heading=dates.get(date.key);if(!heading){heading=make('h2',date.label,'np-notification-date');heading.dataset.npNotificationDate=date.key;dates.set(date.key,heading);}heading.textContent=date.label;wanted.push(heading);previousDate=date.key;}}
+        if(options.density!=='compact'){const date=dateGroup(item.created_at,now);if(previousDate!==date.key){let heading=dates.get(date.key);if(!heading){heading=make('h2',date.label,'np-notification-date');heading.dataset.npNotificationDate=date.key;dates.set(date.key,heading);}heading.textContent=date.label;wanted.push(heading);previousDate=date.key;}}
         let entry=rows.get(id);if(!entry){entry=hydrate(construct(item));rows.set(id,entry);}update(entry,item);wanted.push(entry.row);
       }
       for(const [id,entry] of rows)if(!retained.has(id)){entry.row.remove();rows.delete(id);}
-      if(!wanted.length){const empty=make('div',undefined,'np-notification-empty'),search=!!next.search,unread=next.status==='unread';empty.append(icon('bell'),make('h3',search?'No matching notifications':unread?'All caught up':'No notifications yet'),make('p',search?'Try another title, resource or message.':unread?'You have no unread notifications.':'Account and hosting updates will appear here.'));wanted.push(empty);}
+      if(!wanted.length){const empty=make('div',undefined,'np-empty-state'),tile=make('span',undefined,'np-empty-icon'),search=!!next.search,unread=next.status==='unread';tile.append(icon('bell'));empty.append(tile,make('strong',search?'No matching notifications':unread?'All caught up':'No notifications yet'),make('p',search?'Try another title, resource or message.':unread?'You have no unread notifications.':'Account and hosting updates will appear here.'));wanted.push(empty);}
       let cursor=root.firstChild;for(const n of wanted){if(n!==cursor)root.insertBefore(n,cursor);cursor=n.nextSibling;}while(cursor){const nextNode=cursor.nextSibling;cursor.remove();cursor=nextNode;}
       root.scrollTop=scroll;if(anchor&&rows.has(String(anchor.item?.id)))root.scrollTop+=anchor.row.getBoundingClientRect().top-anchorTop;
       return true;
@@ -145,7 +141,7 @@
         if(!errorRoot)return;
         const restore=errorRoot.contains(doc.activeElement);
         errorRoot.replaceChildren(make('span',message||''));errorRoot.hidden=!message;
-        if(message&&retry){const b=make('button','Retry');b.type='button';b.addEventListener('click',retry);errorRoot.append(b);}
+        if(message&&retry){const b=make('button','Retry');b.type='button';b.className='np-btn np-btn-secondary';b.addEventListener('click',retry);errorRoot.append(b);}
         if(!message&&restore){const target=container?.querySelector('h2')||root.querySelector('.np-notification-message')||root;if(target.tagName.toLowerCase()!=='button')target.tabIndex=-1;target.focus();}
       },
       focusAfter(id,removed=false){const ids=[...root.querySelectorAll('[data-np-notification-id]')].map(n=>n.dataset.npNotificationId),index=ids.indexOf(String(id)),next=removed?ids[index+1]||ids[index-1]:String(id);return ()=>{const e=rows.get(next);if(e)(removed?e.message:e.more).focus();else{const heading=container?.querySelector('h2')||root;heading.tabIndex=-1;heading.focus();}};},

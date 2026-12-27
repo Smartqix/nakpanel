@@ -1,6 +1,10 @@
 package web
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/nakroteck/nakpanel/internal/types"
+)
 
 type settingsTool struct {
 	Name, Description, URL, Keywords string
@@ -41,7 +45,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		{"Mail server settings", "Delivery, SMTP relay and queue alerts", "/tools-settings/mail-server", "stalwart smarthost limits"},
 		{"Mail queue & logs", "Inspect queued mail and delivery events", "/tools-settings/mail", "messages deferred retry journal"},
 		{"Hosted PostgreSQL", "Check the customer database service and plan requirements", "/tools-settings/components#postgresql", "postgres postgres18 pgsql 5447 hosting database"},
-		{"Domain mail", "Manage mailboxes, aliases and forwarding", "/mail", "tenant autoresponders webmail"},
+		{"Website mail", "Choose a website to manage its mailboxes, aliases and forwarding", "/mail", "domain mail tenant autoresponders webmail"},
 	}}
 	if actions.CanUsePhase6 {
 		mail.Tools = append(mail.Tools, settingsTool{"MariaDB administration", "Check databases and manage user access", "/tools-settings/databases", "mysql passwords roles database server"})
@@ -56,13 +60,14 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 	}}
 	provider := settingsGroup{"Provider settings", "layers", nil}
 	if actions.CanManageQuotas {
-		provider.Tools = append(provider.Tools, settingsTool{"Capacity & overselling", "Set disk and Valkey limits for subscriptions", "/tools-settings/capacity", "resources allocation quotas policy warn cap"})
+		provider.Tools = append(provider.Tools, settingsTool{"Capacity & overselling", "Set disk and Valkey limits for subscriptions", "/tools-settings/capacity", "resources allocation quotas policy warn cap"},
+			settingsTool{"Currency", "Choose the currency plan prices are shown in", "/tools-settings/currency", "money price plan dollar euro cedi pound"})
 	}
 	provider.Tools = append(provider.Tools,
 		settingsTool{"Website migration", "Review Plesk and cPanel inventory and stage website files", "/tools-settings/migration", "import migration compatibility transfer"},
 		settingsTool{"Extensions & API", "Review release channels, extensions and the provisioning API", "/tools-settings/extensions", "marketplace plugins whmcs billing monitor openapi rest channel update rollout publisher"},
 		settingsTool{"Add website", "Create a website or application on a subscription", "/sites/new", "wordpress node.js python static html php laravel git"},
-		settingsTool{"Add domain service", "Configure DNS, mail, forwarding or an alias", "/sites/new?type=dns", "domain alias forwarding"},
+		settingsTool{"Add a domain without a website", "Use it for DNS, mail, forwarding or as an alias", "/sites/new?type=dns", "domain alias forwarding"},
 		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "customer subscription website domain application laravel postgresql nodejs node.js python wordpress toolkit multisite auto updates backups dnssec ssl wildcard tls filtering WAF migrations staging mail valkey git managed php scheduled tasks"},
 		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions hosting plans add-on reseller customer subscription domain website application limits"},
 		settingsTool{"Resellers", "Manage branding, delegated access and allocations", "/resellers", "providers sender address branding hostname accent reseller notification"},
@@ -85,4 +90,38 @@ func settingsFocusTrail(focus string) string {
 		}
 	}
 	return trail
+}
+
+// SearchSettings finds server settings by the names and aliases shown in Tools &
+// Settings, so the main search reaches them too.
+func SearchSettings(query string, actions DashboardActions, limit int) []types.SearchResult {
+	terms := strings.Fields(strings.ToLower(query))
+	if len(terms) == 0 {
+		return nil
+	}
+	var named, related []types.SearchResult
+	for _, group := range settingsGroups(actions) {
+		for _, tool := range group.Tools {
+			if !strings.HasPrefix(tool.URL, "/tools-settings/") {
+				continue // Other pages are already listed as pages.
+			}
+			result := types.SearchResult{Kind: "setting", Label: tool.Name, Detail: tool.Description, URL: tool.URL}
+			if containsAll(strings.ToLower(tool.Name), terms) {
+				named = append(named, result)
+			} else if containsAll(strings.ToLower(tool.Name+" "+tool.Description+" "+tool.Keywords), terms) {
+				related = append(related, result)
+			}
+		}
+	}
+	found := append(named, related...)
+	return found[:min(limit, len(found))]
+}
+
+func containsAll(text string, terms []string) bool {
+	for _, term := range terms {
+		if !strings.Contains(text, term) {
+			return false
+		}
+	}
+	return true
 }

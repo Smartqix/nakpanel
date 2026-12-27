@@ -193,9 +193,9 @@ func TestSiteIdentityInvalidAccountIntentDoesNotFenceLiveSite(t *testing.T) {
 			if bad == "home" {
 				request.HomePath = "/another-account"
 			} else {
-				request.DatabaseNames = []string{"bad;statement"}
+				request.Databases = []types.TeardownDatabase{{ID: 1, Name: "bad;statement", Principal: "np_user"}}
 			}
-			provisioner := NewSubscriptionTeardownProvisioner(SubscriptionTeardownOptions{IdentityRegistry: registry, HomeRoot: home})
+			provisioner := NewSubscriptionTeardownProvisioner(SubscriptionTeardownOptions{IdentityRegistry: registry, HomeRoot: home, Services: NewSiteTeardownProvisioner(SiteTeardownOptions{IdentityRegistry: registry})})
 			if _, err := provisioner.TeardownSubscription(context.Background(), request); err == nil {
 				t.Fatal("invalid intent accepted")
 			}

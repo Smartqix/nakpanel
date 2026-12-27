@@ -472,7 +472,7 @@ func (s *Service) RestoreBackup(ctx context.Context, backupID int64) (int64, err
 	if err != nil {
 		return 0, err
 	}
-	restoreID, err := s.manager.RestoreBackup(ctx, actor, backupID)
+	restoreID, err := s.manager.RestoreBackup(ctx, actor, types.RestoreRequest{BackupID: backupID})
 	if err != nil {
 		return 0, err
 	}

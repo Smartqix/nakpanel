@@ -29,6 +29,7 @@ func MailClientContent(view WorkspaceView) templ.Component {
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
+		useScripts(ctx, "mail.js")
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div data-np-mail-client-view class=\"np-mail-client-view\"><div class=\"np-dialog-head\"><h2 id=\"np-mail-connect-title\">Connect a mail app</h2><button class=\"np-icon-button\" type=\"button\" data-np-dialog-close aria-label=\"Close\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -44,7 +45,7 @@ func MailClientContent(view WorkspaceView) templ.Component {
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailClientAddress)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 5, Col: 215}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 6, Col: 215}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
 		if templ_7745c5c3_Err != nil {
@@ -65,20 +66,20 @@ func MailClientContent(view WorkspaceView) templ.Component {
 		var templ_7745c5c3_Var3 string
 		templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailClientAddress)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 7, Col: 125}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 8, Col: 125}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</strong><small>Use this full email address as your username.</small></div><button type=\"button\" class=\"np-icon-button np-secondary-button\" data-np-mail-copy=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</strong><small>Use this full email address as your username.</small></div><button type=\"button\" class=\"np-icon-button\" data-np-mail-copy=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var4 string
 		templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailClientAddress)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 7, Col: 309}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 8, Col: 289}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 		if templ_7745c5c3_Err != nil {
@@ -97,7 +98,7 @@ func MailClientContent(view WorkspaceView) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if view.MailClientError != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<div class=\"np-mail-notice\" role=\"status\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<div class=\"np-notice np-notice-pend\" role=\"status\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -112,7 +113,7 @@ func MailClientContent(view WorkspaceView) templ.Component {
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(view.MailClientError)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 9, Col: 94}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 10, Col: 104}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 			if templ_7745c5c3_Err != nil {
@@ -123,7 +124,7 @@ func MailClientContent(view WorkspaceView) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<div class=\"np-mail-protocol-tabs\" role=\"tablist\" aria-label=\"Incoming mail protocol\"><button type=\"button\" role=\"tab\" id=\"np-mail-imap-tab\" aria-selected=\"true\" aria-controls=\"np-mail-imap\" data-np-mail-protocol=\"imap\">IMAP <span>Recommended</span></button><button type=\"button\" role=\"tab\" id=\"np-mail-pop-tab\" aria-selected=\"false\" aria-controls=\"np-mail-pop\" tabindex=\"-1\" data-np-mail-protocol=\"pop\">POP3 <span>Not enabled</span></button></div><div id=\"np-mail-imap\" role=\"tabpanel\" aria-labelledby=\"np-mail-imap-tab\" data-np-mail-protocol-panel=\"imap\"><p class=\"np-mail-client-caption\">IMAP keeps your mail and folders in sync across devices.</p><div class=\"np-mail-mobile-segments\" role=\"group\" aria-label=\"Connection direction\"><button type=\"button\" aria-pressed=\"true\" data-np-mail-direction=\"incoming\">Incoming</button><button type=\"button\" aria-pressed=\"false\" data-np-mail-direction=\"outgoing\">Outgoing</button></div><section class=\"np-mail-endpoint\" data-np-mail-endpoint=\"incoming\"><h3>Incoming mail <span>IMAP</span></h3>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<div class=\"np-tabs\" role=\"tablist\" aria-label=\"Incoming mail protocol\"><button type=\"button\" role=\"tab\" id=\"np-mail-imap-tab\" aria-selected=\"true\" aria-controls=\"np-mail-imap\" data-np-mail-protocol=\"imap\">IMAP <span>Recommended</span></button><button type=\"button\" role=\"tab\" id=\"np-mail-pop-tab\" aria-selected=\"false\" aria-controls=\"np-mail-pop\" tabindex=\"-1\" data-np-mail-protocol=\"pop\">POP3 <span>Not enabled</span></button></div><div id=\"np-mail-imap\" role=\"tabpanel\" aria-labelledby=\"np-mail-imap-tab\" data-np-mail-protocol-panel=\"imap\"><p class=\"np-mail-client-caption\">IMAP keeps your mail and folders in sync across devices.</p><div class=\"np-mail-mobile-segments\" role=\"group\" aria-label=\"Connection direction\"><button type=\"button\" aria-pressed=\"true\" data-np-mail-direction=\"incoming\">Incoming</button><button type=\"button\" aria-pressed=\"false\" data-np-mail-direction=\"outgoing\">Outgoing</button></div><section class=\"np-mail-endpoint\" data-np-mail-endpoint=\"incoming\"><h3>Incoming mail <span>IMAP</span></h3>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -133,7 +134,7 @@ func MailClientContent(view WorkspaceView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<p class=\"np-mail-notice\">Secure IMAP could not be verified. Contact your provider before connecting.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<p class=\"np-notice np-notice-pend\">Secure IMAP could not be verified. Contact your provider before connecting.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -153,7 +154,7 @@ func MailClientContent(view WorkspaceView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<p class=\"np-mail-notice\">Secure SMTP could not be verified. Contact your provider before connecting.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<p class=\"np-notice np-notice-pend\">Secure SMTP could not be verified. Contact your provider before connecting.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -177,19 +178,19 @@ func MailClientContent(view WorkspaceView) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<p class=\"np-mail-copy-status\" role=\"status\" aria-live=\"polite\" data-np-mail-copy-status></p><textarea class=\"np-mail-manual-copy\" readonly hidden aria-label=\"Connection settings for manual copying\" data-np-mail-manual-copy></textarea></div><div class=\"np-dialog-actions np-mail-client-footer\"><button type=\"button\" class=\"np-secondary-button\" data-np-dialog-close>Close</button> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<p class=\"np-mail-copy-status\" role=\"status\" aria-live=\"polite\" data-np-mail-copy-status></p><textarea class=\"np-mail-manual-copy\" readonly hidden aria-label=\"Connection settings for manual copying\" data-np-mail-manual-copy></textarea></div><div class=\"np-dialog-actions np-mail-client-footer\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-dialog-close>Close</button> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if copy := mailClientCopy(view); copy != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<button type=\"button\" data-np-mail-copy=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<button class=\"np-btn np-btn-primary\" type=\"button\" data-np-mail-copy=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var6 string
 			templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(copy)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 45, Col: 50}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 46, Col: 80}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 			if templ_7745c5c3_Err != nil {
@@ -244,20 +245,20 @@ func mailEndpointFields(hostname string, port string, security string) templ.Com
 		var templ_7745c5c3_Var8 string
 		templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(hostname)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 52, Col: 88}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 53, Col: 88}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "</strong><button type=\"button\" class=\"np-icon-button np-secondary-button\" data-np-mail-copy=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "</strong><button type=\"button\" class=\"np-icon-button\" data-np-mail-copy=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var9 string
 		templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(hostname)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 52, Col: 192}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 53, Col: 172}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 		if templ_7745c5c3_Err != nil {
@@ -278,7 +279,7 @@ func mailEndpointFields(hostname string, port string, security string) templ.Com
 		var templ_7745c5c3_Var10 string
 		templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(port)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 52, Col: 313}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 53, Col: 293}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 		if templ_7745c5c3_Err != nil {
@@ -291,7 +292,7 @@ func mailEndpointFields(hostname string, port string, security string) templ.Com
 		var templ_7745c5c3_Var11 string
 		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(security)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 52, Col: 381}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/mail_client.templ`, Line: 53, Col: 361}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 		if templ_7745c5c3_Err != nil {

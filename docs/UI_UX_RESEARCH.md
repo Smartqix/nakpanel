@@ -32,7 +32,7 @@ Inspected across `/`, `/hosting`, `/vps`, and `/domains` (`public-YIayslvD.css`,
 ### 1.2 Brand Mark, Typography & Geometry
 
 - **Brand Mark**: Isometric 3D magenta-violet (`#a6389e` → `#6503a6`) hexagon/cube containing a crisp white lowercase `n`, paired with lowercase `nakroteck` wordmark (monochrome white `#ffffff` on `#1a1a2e` dark footer). Nakpanel adapts this into a compact magenta-violet gradient badge (`linear-gradient(135deg, #c060b8, #a6389e 50%, #6503a6)`) with a crisp white `n`.
-- **Typography**: `"Inter", -apple-system, BlinkMacSystemFont, sans-serif` (weights 400–800) + system monospace (`ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, ...`). Nakpanel already bundles `Inter` locally at `/assets/fonts/inter-variable.woff2` with zero external CDN dependencies.
+- **Typography**: `"Inter", -apple-system, BlinkMacSystemFont, sans-serif` (weights 400–800) + system monospace (`ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, ...`). Nakpanel already bundles `Inter` locally at `/assets/fonts/inter-latin.woff2` with zero external CDN dependencies.
 - **Geometry & Depth**: Clean light-first surfaces (`#ffffff` / `#f8f6fa`) with `1px solid #e4dfe8` borders, restrained shadows (`0 1px 2px` on resting cards, deeper plum-tinted shadows on floating popovers/modals), and generous rounding (`6px` / `8px` / `12px` / `16px` / `9999px` pills).
 
 ---

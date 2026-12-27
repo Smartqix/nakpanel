@@ -25,14 +25,14 @@ templ wordpressUpdatePolicy(siteID int64, instance controlwordpress.Instance, vi
 				<input type="hidden" name="confirm" value="update_policy"/>
 				if instance.UpdatePolicy == controlwordpress.PolicyMaintenance {
 					<input type="hidden" name="update_policy" value="manual"/>
-					<button class="np-secondary-button" type="submit">Turn off automatic updates</button>
+					<button class="np-btn np-btn-secondary" type="submit">Turn off automatic updates</button>
 				} else if !instance.DatabaseManaged {
-					<p class="np-gate">Automatic updates require a Toolkit-managed database.</p>
+					<p class="np-notice">Automatic updates require a Toolkit-managed database.</p>
 				} else if instance.MaintenanceMode || instance.ChecksumStatus != "valid" || instance.ObservedState != "healthy" || instance.ConvergenceStatus != "in_sync" || instance.LastScannedAt.IsZero() {
-					<p class="np-gate">Finish maintenance, refresh WordPress and verify core checksums before enabling updates.</p>
+					<p class="np-notice">Finish maintenance, refresh WordPress and verify core checksums before enabling updates.</p>
 				} else {
 					<input type="hidden" name="update_policy" value="maintenance"/>
-					<button class="np-secondary-button" type="submit" data-np-confirm="Allow Nakpanel to update one eligible plugin or theme per day after a safety backup?">Enable automatic updates</button>
+					<button class="np-btn np-btn-secondary" type="submit" data-np-confirm="Allow Nakpanel to update one eligible plugin or theme per day after a safety backup?">Enable automatic updates</button>
 				}
 			</form>
 		</section>

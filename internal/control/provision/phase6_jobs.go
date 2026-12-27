@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/nakroteck/nakpanel/internal/hostpg"
+	"time"
 
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
 	"github.com/nakroteck/nakpanel/internal/types"
@@ -52,6 +53,7 @@ type RestoreBackupArgs struct {
 	SiteID         int64    `json:"site_id,omitempty"`
 	SubscriptionID int64    `json:"subscription_id,omitempty"`
 	RestoreID      int64    `json:"restore_id" river:"unique"`
+	SafetyBackupID int64    `json:"safety_backup_id,omitempty"`
 	BackupID       int64    `json:"backup_id"`
 	Domain         string   `json:"domain"`
 	Username       string   `json:"username"`
@@ -66,6 +68,9 @@ func (RestoreBackupArgs) Kind() string { return "restore_backup" }
 func (RestoreBackupArgs) InsertOpts() river.InsertOpts {
 	opts := activeUniqueOpts()
 	opts.Queue = "heavy"
+	// A restore replaces live files, so nothing may start it a second time: not
+	// an error, and not a panel that stopped half way.
+	opts.MaxAttempts = 1
 	return opts
 }
 
@@ -144,8 +149,6 @@ type ReconcileIntentRefresher interface {
 type Phase6StatusStore interface {
 	MarkBackupActive(ctx context.Context, id int64, result types.CreateBackupResult, databaseNames []string) error
 	MarkBackupFailed(ctx context.Context, id int64, message string) error
-	MarkRestoreActive(ctx context.Context, id int64, result types.RestoreBackupResult) error
-	MarkRestoreFailed(ctx context.Context, id int64, message string) error
 	MarkWebmailActive(ctx context.Context, id int64, result types.ConfigureWebmailResult) error
 	MarkWebmailFailed(ctx context.Context, id int64, message string) error
 	MarkDNSActive(ctx context.Context, id int64, result types.ConfigureDNSZoneResult) error
@@ -185,6 +188,18 @@ func NewCreateBackupWorker(agent AgentBackupClient, store BackupStatusStore, rep
 	return w
 }
 
+// archiveTimeout covers a large website with its databases. The default of one
+// minute stopped healthy backups and restores half way.
+const archiveTimeout = 2 * time.Hour
+
+func (*CreateBackupWorker) Timeout(*river.Job[CreateBackupArgs]) time.Duration { return archiveTimeout }
+
+// settle gives the outcome of a job its own few seconds, so it is recorded even
+// when the job itself ran out of time or the panel is stopping.
+func settle(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+}
+
 func (w *CreateBackupWorker) Work(ctx context.Context, job *river.Job[CreateBackupArgs]) error {
 	if w.store == nil {
 		return errors.New("backup intent store is unavailable")
@@ -192,7 +207,8 @@ func (w *CreateBackupWorker) Work(ctx context.Context, job *river.Job[CreateBack
 	args, err := w.store.RefreshBackupIntent(ctx, job.Args)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, controlquota.ErrNoActiveSubscription) || errors.Is(err, controlquota.ErrExceeded) || errors.Is(err, controlquota.ErrSiteRemoving) || errors.Is(err, controlquota.ErrSubscriptionTerminating) {
-			return river.JobCancel(errors.New("backup creation is no longer authorized by current intent"))
+			cause := errors.New("backup creation is no longer authorized by current intent")
+			return river.JobCancel(errors.Join(cause, w.markBackupFailed(ctx, job.Args.BackupID, cause.Error())))
 		}
 		return err
 	}
@@ -213,13 +229,13 @@ func (w *CreateBackupWorker) Work(ctx context.Context, job *river.Job[CreateBack
 	if err := decodeAgentResult(resp, &result); err != nil {
 		return errors.Join(err, w.markBackupFailed(ctx, args.BackupID, err.Error()), w.reportBackup(ctx, args, err))
 	}
-	if w.store != nil {
-		if err := w.store.MarkBackupActive(ctx, args.BackupID, result, append([]string(nil), args.Databases...)); err != nil {
-			return err
-		}
+	done, cancel := settle(ctx)
+	defer cancel()
+	if err := w.store.MarkBackupActive(done, args.BackupID, result, append([]string(nil), args.Databases...)); err != nil {
+		return err
 	}
 	if w.reporter != nil {
-		if err := w.reporter.ReportBackup(ctx, args, nil); err != nil {
+		if err := w.reporter.ReportBackup(done, args, nil); err != nil {
 			return err
 		}
 	}
@@ -228,72 +244,86 @@ func (w *CreateBackupWorker) Work(ctx context.Context, job *river.Job[CreateBack
 
 func (w *CreateBackupWorker) reportBackup(ctx context.Context, args CreateBackupArgs, err error) error {
 	if w.reporter != nil {
-		return w.reporter.ReportBackup(ctx, args, err)
+		done, cancel := settle(ctx)
+		defer cancel()
+		return w.reporter.ReportBackup(done, args, err)
 	}
 	return nil
 }
 
 func (w *CreateBackupWorker) markBackupFailed(ctx context.Context, id int64, message string) error {
-	if w.store != nil {
-		return w.store.MarkBackupFailed(ctx, id, message)
-	}
-	return nil
+	done, cancel := settle(ctx)
+	defer cancel()
+	return w.store.MarkBackupFailed(done, id, message)
 }
 
 type RestoreBackupWorker struct {
 	river.WorkerDefaults[RestoreBackupArgs]
 	agent AgentRestoreClient
-	store Phase6StatusStore
+	store *SQLPhase6StatusStore
 }
 
-func NewRestoreBackupWorker(agent AgentRestoreClient, store Phase6StatusStore) *RestoreBackupWorker {
+func NewRestoreBackupWorker(agent AgentRestoreClient, store *SQLPhase6StatusStore) *RestoreBackupWorker {
 	return &RestoreBackupWorker{agent: agent, store: store}
 }
 
+func (*RestoreBackupWorker) Timeout(*river.Job[RestoreBackupArgs]) time.Duration {
+	return archiveTimeout
+}
+
 func (w *RestoreBackupWorker) Work(ctx context.Context, job *river.Job[RestoreBackupArgs]) error {
+	if w.store == nil {
+		return river.JobCancel(errors.New("restore store is not configured"))
+	}
 	if w.agent == nil {
-		return errors.New("agent restore client is not configured")
+		return w.giveUp(ctx, job.Args.RestoreID, false, errors.New("agent restore client is not configured"))
 	}
-	req := types.RestoreBackupReq{
-		SiteID: job.Args.SiteID, SubscriptionID: job.Args.SubscriptionID, SHA256: job.Args.SHA256,
-		Domain:      job.Args.Domain,
-		Username:    job.Args.Username,
-		Docroot:     job.Args.Docroot,
-		ArchivePath: job.Args.ArchivePath,
-		Databases:   job.Args.Databases,
-	}
-	if intents, ok := w.store.(interface {
-		RestoreJobRequest(context.Context, RestoreBackupArgs) (types.RestoreBackupReq, error)
-	}); ok {
-		var err error
-		req, err = intents.RestoreJobRequest(ctx, job.Args)
-		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, controlquota.ErrSiteRemoving) {
-			return river.JobCancel(errors.New("restore target is missing or inactive; select a current website"))
-		}
+	if job.Args.SafetyBackupID > 0 {
+		status, err := w.store.BackupStatus(ctx, job.Args.SafetyBackupID)
 		if err != nil {
-			return err
+			return w.giveUp(ctx, job.Args.RestoreID, false, fmt.Errorf("nothing was restored: %w", err))
 		}
+		switch status {
+		case "active":
+		case "pending":
+			return river.JobSnooze(3 * time.Second)
+		default:
+			return w.giveUp(ctx, job.Args.RestoreID, false, ErrSafetyBackupFailed)
+		}
+	}
+	req, err := w.store.RestoreJobRequest(ctx, job.Args)
+	if errors.Is(err, errRestoreAlreadyHandled) {
+		return river.JobCancel(err)
+	}
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, controlquota.ErrSiteRemoving) {
+		return w.giveUp(ctx, job.Args.RestoreID, false, errors.New("restore target is missing or inactive; select a current website"))
+	}
+	if err != nil {
+		return w.giveUp(ctx, job.Args.RestoreID, false, fmt.Errorf("nothing was restored: %w", err))
 	}
 	resp, err := w.agent.RestoreBackup(ctx, req)
 	if err != nil {
-		w.markRestoreFailed(ctx, job.Args.RestoreID, err.Error())
-		return err
+		return w.giveUp(ctx, job.Args.RestoreID, true, err)
 	}
 	var result types.RestoreBackupResult
 	if err := decodeAgentResult(resp, &result); err != nil {
-		w.markRestoreFailed(ctx, job.Args.RestoreID, err.Error())
-		return err
+		return w.giveUp(ctx, job.Args.RestoreID, true, err)
 	}
-	if w.store != nil {
-		return w.store.MarkRestoreActive(ctx, job.Args.RestoreID, result)
-	}
-	return nil
+	done, cancel := settle(ctx)
+	defer cancel()
+	return w.store.MarkRestoreActive(done, job.Args.RestoreID, result)
 }
 
-func (w *RestoreBackupWorker) markRestoreFailed(ctx context.Context, id int64, message string) {
-	if w.store != nil {
-		_ = w.store.MarkRestoreFailed(ctx, id, message)
-	}
+// ErrSafetyBackupFailed stops a restore before anything is replaced.
+var ErrSafetyBackupFailed = errors.New("the backup of the current site failed, so the restore did not start")
+
+// giveUp records the failure and stops. A restore replaces live files, so it
+// never runs again by itself: a retry hours later could undo newer work.
+func (w *RestoreBackupWorker) giveUp(ctx context.Context, id int64, dispatched bool, cause error) error {
+	done, cancel := settle(ctx)
+	defer cancel()
+	cause = errors.Join(cause, w.store.markRestoreFailed(done, id, dispatched, cause.Error()))
+	return river.JobCancel(cause)
 }
 
 type ConfigureWebmailWorker struct {

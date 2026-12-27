@@ -35,7 +35,7 @@ func (s *Server) handleGitKey(w http.ResponseWriter, r *http.Request) {
 	remote := strings.TrimSpace(r.Form.Get("remote_url"))
 	key, err := service.PrepareGitKey(r.Context(), user, site.SubscriptionID, site.ID, remote)
 	if err != nil {
-		writeQuotaError(w, r, "Could not prepare SSH key", err)
+		formError(w, r, "Could not prepare SSH key", err)
 		return
 	}
 	s.recordAudit(r.Context(), user, site.CustomerID, site.SubscriptionID, "git.key_prepared", "site", site.ID, nil)
@@ -147,12 +147,12 @@ func (s *Server) handleGitWorkspaceAction(action string) http.HandlerFunc {
 		input := types.GitWorkspaceOperationInput{Action: action, Revision: strings.TrimSpace(r.Form.Get("revision")), ExpectedRevision: expected, ConfirmOverwrite: confirm, IdempotencyKey: strings.TrimSpace(r.Form.Get("idempotency_key"))}
 		id, err := service.QueueGitWorkspaceOperation(r.Context(), user, site.SubscriptionID, site.ID, input)
 		if err != nil {
-			writeQuotaError(w, r, "Could not queue Git operation", err)
+			formError(w, r, "Could not queue Git operation", err)
 			return
 		}
 		s.recordAudit(r.Context(), user, site.CustomerID, site.SubscriptionID, "git."+action+"_queued", "git_deployment", id, map[string]any{"site_id": site.ID})
 		if wantsSPAJSON(r) {
-			writeSPAJSON(w, 202, map[string]any{"ok": true, "operation_id": id, "notice": "Git operation queued. Progress will update automatically."})
+			writeSPAJSON(w, 202, map[string]any{"ok": true, "operation_id": id, "notice": "Git update started. Progress appears here."})
 			return
 		}
 		http.Redirect(w, r, supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(site.ID, 10)+"/git?notice=git-deploy-queued"), 303)

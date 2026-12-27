@@ -202,12 +202,12 @@ func (s *Server) handleScopedDatabasePassword(w http.ResponseWriter, r *http.Req
 		if errors.Is(err, databaseadmin.ErrOperationInProgress) {
 			status = 409
 		}
-		writeSPAError(w, status, "Password change could not be queued. Check the subscription or an existing operation.")
+		writeSPAError(w, status, "Password change could not start. Another change may still be running, or the subscription is not active.")
 		return
 	}
 	s.recordAudit(r.Context(), user, db.CustomerID, db.SubscriptionID, "database.password_queued", "database", db.ID, nil)
 	if wantsSPAJSON(r) {
-		writeSPAJSON(w, 202, map[string]any{"ok": true, "database_id": db.ID, "operation_id": result.OperationID, "credential_state": "updating", "notice": "Password update queued. Update applications after it completes."})
+		writeSPAJSON(w, 202, map[string]any{"ok": true, "database_id": db.ID, "operation_id": result.OperationID, "credential_state": "updating", "notice": "Password change started. Update applications after it completes."})
 		return
 	}
 	target := "/databases?notice=database-password-queued"
@@ -337,12 +337,12 @@ func (s *Server) handleDatabaseRetry(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		writeSPAError(w, 409, "Database retry could not be queued. Check the subscription and try again.")
+		writeSPAError(w, 409, "Database retry could not start. Check that the subscription is active, then try again.")
 		return
 	}
 	s.recordAudit(r.Context(), user, db.CustomerID, db.SubscriptionID, "database.retry_queued", "database", db.ID, nil)
 	if wantsSPAJSON(r) {
-		writeSPAJSON(w, 202, map[string]any{"ok": true, "database_id": db.ID, "notice": "Database retry queued."})
+		writeSPAJSON(w, 202, map[string]any{"ok": true, "database_id": db.ID, "notice": "Trying the database again."})
 		return
 	}
 	target := "/databases?notice=database-queued"

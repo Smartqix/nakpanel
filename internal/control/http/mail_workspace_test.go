@@ -3,6 +3,7 @@ package panelhttp
 import (
 	"context"
 	"encoding/json"
+	"github.com/nakroteck/nakpanel/internal/control/web"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -170,7 +171,7 @@ func TestClientMailWorkspaceAndEmailAlias(t *testing.T) {
 		t.Fatalf("GET /mail status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Mail Hosting", "mail-owned.test", "hello@mail-owned.test", "sales@mail-owned.test", "Add mail domain", `name="site_id"`, `data-np-generate-password`, "Reconfigure webmail"} {
+	for _, want := range []string{"Mail Hosting", "mail-owned.test", `href="/sites/31?tab=mail"`, `data-mailboxes="1"`, `data-aliases="1"`, ">Active<"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("mail workspace missing %q", want)
 		}
@@ -252,7 +253,7 @@ func TestClientMailUnavailableState(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "Mail unavailable") || !strings.Contains(body, "Contact your hosting provider") {
+	if rec.Code != http.StatusOK || !strings.Contains(body, "Not in the plan") || !strings.Contains(body, "Contact your hosting provider") {
 		t.Fatalf("client disabled mail workspace status=%d body=%s", rec.Code, body)
 	}
 	if strings.Contains(body, "Edit the service plan") || strings.Contains(body, "Add mail domain") {
@@ -437,7 +438,7 @@ func TestDomainMailFigmaMailboxActions(t *testing.T) {
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	for _, want := range []string{"Create email address", "Open webmail", "Connect a mail app", "https://webmail.provider.test", "mailbox_id=51", "data-np-mail-search", "/assets/mail.css", "/assets/mail.js"} {
+	for _, want := range []string{"Create email address", "Open webmail", "Connect a mail app", "https://webmail.provider.test", "mailbox_id=51", "data-np-mail-search", web.AssetURL("mail.css"), web.AssetURL("mail.js")} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("domain Mail missing %q", want)
 		}

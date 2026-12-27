@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/nakroteck/nakpanel/internal/control/failure"
 )
 
 var (
@@ -65,6 +67,9 @@ type Operation struct {
 	IntentRevision int64     `json:"intent_revision"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
+	// Cause and CanRetry are filled in for work that failed.
+	Cause    *failure.Cause `json:"cause,omitempty"`
+	CanRetry bool           `json:"can_retry,omitempty"`
 }
 type NewOperation struct {
 	Key, Kind, Title, Trigger string
@@ -103,6 +108,7 @@ type Issue struct {
 	LastCheckAt       *time.Time           `json:"last_check_at,omitempty"`
 	LastCheckStatus   string               `json:"last_check_status"`
 	Verification      *VerificationReceipt `json:"verification,omitempty"`
+	Cause             *failure.Cause       `json:"cause,omitempty"`
 }
 type Observation struct {
 	EventKey                                  string

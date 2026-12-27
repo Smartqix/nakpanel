@@ -6,6 +6,7 @@ action=$1
 compiler=$2
 version=$3
 output=internal/control/web/static/app.css
+signin=internal/control/web/static/signin.css
 
 matches_version() {
     [ -x "$1" ] && "$1" --help 2>/dev/null | awk -v version="$version" '
@@ -36,7 +37,7 @@ download() {
 case "$action" in download|build) ;; *) exit 2 ;; esac
 if ! matches_version "$compiler"; then
     if ! download; then
-        if [ -s "$output" ] && grep -Fq "tailwindcss $version |" "$output"; then
+        if [ -s "$output" ] && [ -s "$signin" ] && grep -Fq "tailwindcss $version |" "$output"; then
             echo "Tailwind $version unavailable; keeping the embedded CSS." >&2
             exit 0
         fi
@@ -45,5 +46,8 @@ if ! matches_version "$compiler"; then
     fi
 fi
 if [ "$action" = build ]; then
-    BROWSERSLIST_IGNORE_OLD_DATA=1 "$compiler" -i internal/control/web/assets/input.css -o "$output" --minify
+    export BROWSERSLIST_IGNORE_OLD_DATA=1
+    "$compiler" -i internal/control/web/assets/input.css -o "$output" --minify
+    # Sign-in and error pages load this instead of the panel's stylesheet.
+    "$compiler" -i internal/control/web/assets/signin.css -o "$signin" --minify
 fi

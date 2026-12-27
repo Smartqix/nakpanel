@@ -7,9 +7,9 @@ import (
 )
 
 templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities types.RuntimeCapabilities, services dashboard.SubscriptionServicesData, actions DashboardActions, view WorkspaceView) {
-	@pageHead("Hosting services", "Add domain", "Choose a website or domain service and configure it for your subscription.") {
-		@backLink(workspacePath(view, "/sites"), "Back to websites")
-	}
+	{{ useScripts(ctx, "site-setup.js", "site-create.js") }}
+	@subpageBar(workspacePath(view, "/sites"), "All websites", "Add website")
+	@pageHead("Hosting services", "Add website", "Choose what to host, then set it up on one of your subscriptions.")
 	<div class="np-v2-create">
 		if view.SiteCreated != nil {
 			<div>
@@ -29,24 +29,25 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 				@siteCreateType(view, "mail", "Mail only", "Set up mail without a site", "mail")
 			</div>
 			if len(subscriptions) == 0 {
-				<section class="np-v2-create-empty"><h2>No active subscription</h2>
- if actions.CanManageQuotas && view.SupportCustomerID==0 {
- <a class="np-primary-link" href="/subscriptions/new">Add subscription</a>
- } else {
- <p>A domain needs an active subscription. Ask your provider to assign one before continuing.</p>
- <a class="np-secondary-link" href={templ.SafeURL(workspacePath(view,"/my-resources"))}>Review hosting resources</a>
- }
- </section>
+				if actions.CanManageQuotas && view.SupportCustomerID == 0 {
+					@emptyState("card", "No active subscription", "A website needs an active subscription. Add one to continue.") {
+						<a class="np-btn np-btn-primary" href="/subscriptions/new">Add subscription</a>
+					}
+				} else {
+					@emptyState("card", "No active subscription", "A website needs an active subscription. Ask your provider to assign one.") {
+						<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view, "/subscriptions")) }>View your subscriptions</a>
+					}
+				}
 			}
 			if (view.SiteCreateKind=="node" || view.SiteCreateKind=="python") && !view.ShowHostingControls {
- <p class="np-callout">Administrator setup required. Ask your provider to deploy this application.</p>
+ <p class="np-notice">Administrator setup required. Ask your provider to deploy this application.</p>
  } else if len(subscriptions) > 0 {
 				<form class="np-v2-create-form" method="post" action="/websites" data-np-v2-create-site-form>
 					@csrfInput(view)
 					<input type="hidden" name="website_type" value={ siteCreateKind(view.SiteCreateKind) }/>
 					<h2 class="np-create-heading">{ siteCreateTitle(view.SiteCreateKind) }</h2>
 					if view.SiteCreateError!="" {
-						<p class="np-v2-create-error" role="alert">{ view.SiteCreateError }</p>
+						<p class="np-notice np-notice-fail" role="alert">{ view.SiteCreateError }</p>
 					}
 					@siteCreateSubscription(subscriptions, view, capabilities, services)
 					<label class="np-v2-create-field">Domain name<input type="text" name="domain" autocapitalize="none" spellcheck="false" maxlength="253" value={ view.SiteCreateDomain } placeholder="example.com" autocomplete="off" required/></label>
@@ -72,9 +73,9 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 						<label class="np-check"><input type="checkbox" name="spa" value="true" checked?={ view.SiteCreateSPA }/>Send unmatched routes to index.html</label>
 						<p class="np-form-help">Enable this for a single-page app. Otherwise, missing files return 404.</p>
 					} else if view.SiteCreateKind=="dns" || view.SiteCreateKind=="mail" {
-						<p class="np-callout">No website or PHP pool will be created. Configure the service after reserving this name. Existing public DNS stays unchanged.</p>
+						<p class="np-notice">No website or PHP pool will be created. Configure the service after reserving this name. Existing public DNS stays unchanged.</p>
 					} else if view.SiteCreateKind=="node" || view.SiteCreateKind=="python" {
- <p class="np-callout">Set up hosting, then review the source or prebuilt ZIP in Applications. Traffic switches only after the health check passes.</p>
+ <p class="np-notice">Set up hosting, then review the source or prebuilt ZIP in Applications. Traffic switches only after the health check passes.</p>
  } else if view.SiteCreateKind!="wordpress" {
 						<label class="np-v2-create-field">
 							PHP version
@@ -92,14 +93,14 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 					}
 					if view.SiteCreateKind!="dns" && view.SiteCreateKind!="mail" {
 						if view.SiteCreateKind=="laravel" {
-							<p class="np-callout">After setup, connect Git with <strong>No deployment</strong> and pull your code. In <strong>PHP applications</strong>, choose managed PHP and the Laravel profile to serve only the public directory.</p>
+							<p class="np-notice">After setup, connect Git with <strong>No deployment</strong> and pull your code. In <strong>Applications</strong>, choose managed PHP and the Laravel profile to serve only the public directory.</p>
 						} else if view.SiteCreateKind=="git" {
-							<p class="np-callout">After setup, connect a repository and choose how to deploy. For managed PHP releases, select No deployment in Git and configure the release in PHP applications.</p>
+							<p class="np-notice">After setup, connect a repository and choose how to deploy. For managed PHP releases, select No deployment in Git and configure the release in Applications.</p>
 						} else if view.SiteCreateKind=="php" {
 							<label class="np-v2-create-field">Website source
  <select name="source">
  <option value="blank">Blank website</option>
- <option value="zip" selected?={ view.DeploymentGuide=="zip" }>Upload a ZIP in File Manager</option>
+ <option value="zip" selected?={ view.DeploymentGuide=="zip" }>Upload a ZIP in Files</option>
  <option value="git" selected?={ view.DeploymentGuide=="git" }>Git repository</option>
  </select></label>
  <p class="np-form-help">After hosting is ready, follow the checklist to publish your code, review SSL and check the website.</p>
@@ -119,10 +120,10 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 							<details class="np-v2-create-advanced"><summary>Choose your own WordPress password</summary><label class="np-v2-create-field">Password<input type="password" name="admin_password" minlength="12" autocomplete="new-password"/></label></details>
 						</div>
 					}
-					<p class="np-v2-create-gate" data-np-v2-create-gate role="status"></p>
+					<p class="np-notice np-notice-fail" data-np-v2-create-gate role="status"></p>
 					@applicationHelp(view)
 					<div class="np-v2-create-actions">
-						<button type="submit" data-np-v2-create-submit>{ siteCreateSubmitLabel(view.SiteCreateKind) }</button>
+						<button class="np-btn np-btn-primary" type="submit" data-np-v2-create-submit>{ siteCreateSubmitLabel(view.SiteCreateKind) }</button>
 						<a href={ templ.SafeURL(workspacePath(view, "/sites")) }>Cancel</a>
 					</div>
 				</form>
@@ -136,12 +137,12 @@ templ siteCreatePage(subscriptions []types.SubscriptionSummary, capabilities typ
 						<strong>WordPress login</strong>
 						<p>Username: <code data-np-v2-live-user></code></p>
 						<div data-np-v2-live-password hidden>
-							<div class="np-password-field"><label>Password<input type="text" readonly data-np-generated-password autocomplete="off"/></label><button type="button" class="np-secondary-button" data-np-copy-password title="Copy password">Copy</button></div>
+							<div class="np-password-field"><label>Password<input type="text" readonly data-np-generated-password autocomplete="off"/></label><button type="button" class="np-btn np-btn-secondary" data-np-copy-password title="Copy password">Copy</button></div>
 							<p>Save this password now. It will not be shown again.</p>
-							<button type="button" class="np-secondary-button" data-np-setup-credentials-saved>I saved the WordPress login</button>
+							<button type="button" class="np-btn np-btn-secondary" data-np-setup-credentials-saved>I saved the WordPress login</button>
 						</div>
 					</div>
-					<div class="np-v2-create-actions"><a class="np-primary-link" href={ templ.SafeURL(workspacePath(view, "/sites")) } data-np-v2-live-redirect>View website setup</a><a href={ templ.SafeURL(workspacePath(view, "/sites")) }>All websites</a></div>
+					<div class="np-v2-create-actions"><a class="np-btn np-btn-primary" href={ templ.SafeURL(workspacePath(view, "/sites")) } data-np-v2-live-redirect>View website setup</a><a href={ templ.SafeURL(workspacePath(view, "/sites")) }>All websites</a></div>
 					@siteSetupProgress(types.SiteSetupStatus{Kind: "website", State: "pending", Message: "Creating website."}, view, false)
 				</section>
 			}
@@ -157,6 +158,7 @@ templ siteCreateType(view WorkspaceView, kind string, title string, description 
 }
 
 templ creationSSLChoice(allowed bool, available bool, view WorkspaceView) {
+	{{ useScripts(ctx, "site-create.js") }}
 	<div class="np-creation-ssl" data-np-ssl-choice data-np-ssl-available={ formatBool(available) }>
 		<label class="np-check"><input type="checkbox" name="secure_with_ssl" value="true" checked?={ creationSSLChecked(allowed,available,view) } disabled?={ !allowed||!available } data-np-create-ssl/>Secure with free SSL</label>
 		<p class="np-form-help" data-np-ssl-help>
@@ -206,12 +208,12 @@ templ siteCreationResult(result SiteCreationResult, view WorkspaceView) {
 				<strong>WordPress login</strong>
 				<p>Username: <code>{ result.AdminUser }</code></p>
 				if result.AdminPassword != "" {
-					<div class="np-password-field"><label>Password<input type="text" readonly value={ result.AdminPassword } data-np-generated-password autocomplete="off"/></label><button type="button" class="np-secondary-button" data-np-copy-password title="Copy password">Copy</button></div>
+					<div class="np-password-field"><label>Password<input type="text" readonly value={ result.AdminPassword } data-np-generated-password autocomplete="off"/></label><button type="button" class="np-btn np-btn-secondary" data-np-copy-password title="Copy password">Copy</button></div>
 					<p>Save this password now. It will not be shown again.</p>
 				}
 			</div>
 		}
-		<div class="np-v2-create-actions"><a class="np-primary-link" href={ templ.SafeURL(result.SetupURL) }>View website setup</a><a href={ templ.SafeURL(workspacePath(view, "/sites")) }>All websites</a></div>
+		<div class="np-v2-create-actions"><a class="np-btn np-btn-primary" href={ templ.SafeURL(result.SetupURL) }>View website setup</a><a href={ templ.SafeURL(workspacePath(view, "/sites")) }>All websites</a></div>
 	</section>
 }
 
@@ -229,7 +231,7 @@ templ laravelProcesses(siteID int64, workers []types.PHPWorker, view WorkspaceVi
 						<input type="hidden" name="argument" value={ command }/>
 						<input type="hidden" name="processes" value="1"/>
 						<input type="hidden" name="desired_state" value="running"/>
-						<button type="submit" class="np-secondary-button">{ map[string]string{"schedule:work":"Start scheduler","queue:work":"Start queue worker"}[command] }</button>
+						<button type="submit" class="np-btn np-btn-secondary">{ map[string]string{"schedule:work":"Start scheduler","queue:work":"Start queue worker"}[command] }</button>
 					</form>
 				}
 			}

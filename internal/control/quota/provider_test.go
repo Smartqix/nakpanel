@@ -2,7 +2,6 @@ package quota
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -175,10 +174,7 @@ func TestSetSubscriptionModeCustomQueuesHostConvergence(t *testing.T) {
 
 	now := time.Date(2026, 7, 23, 12, 0, 0, 0, time.UTC)
 	mock.ExpectBegin()
-	mock.ExpectExec(`SELECT pg_advisory_xact_lock`).WithArgs(int64(91)).
-		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectQuery(`SELECT provisioning_state`).WithArgs(int64(91)).
-		WillReturnError(sql.ErrNoRows)
+	expectSubscriptionMutationLock(mock, 91)
 	mock.ExpectQuery(`SELECT COALESCE\(c\.reseller_id,0\),s\.status`).
 		WithArgs(int64(91)).
 		WillReturnRows(sqlmock.NewRows([]string{"reseller_id", "status", "sync_mode"}).AddRow(int64(0), "active", "synced"))
@@ -194,8 +190,8 @@ func TestSetSubscriptionModeCustomQueuesHostConvergence(t *testing.T) {
 		WithArgs(int64(91)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`SELECT oversell_policy, server_disk_capacity_mb, valkey_capacity_mb`).
-		WillReturnRows(sqlmock.NewRows([]string{"oversell_policy", "server_disk_capacity_mb", "valkey_capacity_mb", "created_at", "updated_at"}).
-			AddRow(OversellPolicyWarn, 1024, 256, now, now))
+		WillReturnRows(sqlmock.NewRows([]string{"oversell_policy", "server_disk_capacity_mb", "valkey_capacity_mb", "currency", "created_at", "updated_at"}).
+			AddRow(OversellPolicyWarn, 1024, 256, "USD", now, now))
 	mock.ExpectQuery(`UPDATE subscription_system_accounts\s+SET desired_revision=desired_revision\+1`).
 		WithArgs(int64(91)).
 		WillReturnRows(sqlmock.NewRows([]string{"desired_revision"}).AddRow(int64(8)))

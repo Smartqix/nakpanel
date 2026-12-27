@@ -17,6 +17,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/display"
 	"github.com/nakroteck/nakpanel/internal/control/mailrules"
 	"github.com/nakroteck/nakpanel/internal/control/operations"
 	controlphpapp "github.com/nakroteck/nakpanel/internal/control/phpapp"
@@ -86,74 +87,85 @@ type WorkspaceView struct {
 	FileDelivery                   types.WebDelivery
 	Operations                     operations.Page
 	OperationsQuick                operations.Page
-	OperationsInbox                operations.Page
-	OperationsError                string
-	OperationsTab                  string
-	InstantNavDisabled             bool
-	Fragment                       bool
-	SiteRemoval                    *SiteRemovalView
-	BackupFiles                    *BackupFilesView
-	BackupRemoval                  *BackupRemovalView
-	IncrementalAdmin               bool
-	BackupPage                     int
-	BackupHasMore                  bool
-	Route                          string
-	Title                          string
-	SiteCreateError                string
-	SiteCreateDomain               string
-	SiteCreateKind                 string
-	DeploymentGuide                string
-	SiteIssues                     []operations.Issue
-	SiteIssuesUnavailable          bool
-	SiteCreateTitle                string
-	SiteCreateEmail                string
-	SiteCreated                    *SiteCreationResult
-	SiteCreateSSL                  *bool
-	SiteSetup                      *types.SiteSetupStatus
-	SiteSetupTimedOut              bool
-	DetailID                       int64
-	SelectedSubscription           int64
-	SelectedMailDomain             int64
-	CSRFToken                      string
-	TwoFactor                      *TwoFactorView
-	SupportCustomerID              int64
-	SupportCustomerName            string
-	PlanType                       string
-	PlanTab                        string
-	SearchQuery                    string
-	StatusFilter                   string
-	ProviderFilter                 string
-	CloneFrom                      int64
-	Tab                            string
-	Drawer                         string
-	FileManager                    *FileManagerView
-	FileEditor                     *FileEditorView
-	MailSettings                   types.MailSettingsView
-	MailSettingsError              string
-	MailView                       string
-	MailEditID                     int64
-	MailClient                     types.MailClientProfile
-	MailClientError                string
-	MailClientAddress              string
-	MailClientSiteID               int64
-	MailRules                      mailrules.Record
-	DNSSettings                    types.DNSTemplateView
-	DNSSettingsError               string
-	DNSPreview                     *types.DNSSyncRun
-	DNSPreviewUnavailable          bool
-	SettingsFocus                  string
-	MalwareScans                   []types.SiteMalwareScan
-	MalwareAvailable               bool
-	MalwareDomain                  string
-	LogSource                      string
-	ApplicationTab                 string
-	WordPressTab                   string
-	PHPApplication                 *controlphpapp.Workspace
-	WordPress                      *controlwordpress.Workspace
-	MailImports                    *types.MailImportWorkspace
-	WebStatistics                  *webstatistics.Workspace
-	StatisticsSettings             *webstatistics.Settings
-	PHPRuntimeInventory            *types.RuntimeCapabilities
+	// Setup is set for administrators on Home only.
+	Setup           *ServerSetup
+	OperationsInbox operations.Page
+	OperationsError string
+	// SubscriptionContents is what deleting this subscription would remove.
+	SubscriptionContents *types.SubscriptionContents
+	// StatusUnknown is set only when the open-issue check failed; a failed task
+	// or notification list does not make server health unknown.
+	StatusUnknown bool
+	// PasswordConfirmed means a recent password check still covers protected
+	// changes, so forms do not ask again.
+	PasswordConfirmed     bool
+	OperationsTab         string
+	InstantNavDisabled    bool
+	SiteRemoval           *SiteRemovalView
+	BackupFiles           *BackupFilesView
+	BackupRemoval         *BackupRemovalView
+	IncrementalAdmin      bool
+	BackupPage            int
+	BackupHasMore         bool
+	Route                 string
+	Title                 string
+	SiteCreateError       string
+	SiteCreateDomain      string
+	SiteCreateKind        string
+	DeploymentGuide       string
+	SiteIssues            []operations.Issue
+	SiteIssuesUnavailable bool
+	SiteCreateTitle       string
+	SiteCreateEmail       string
+	SiteCreated           *SiteCreationResult
+	SiteCreateSSL         *bool
+	SiteSetup             *types.SiteSetupStatus
+	SiteSetupTimedOut     bool
+	DetailID              int64
+	SelectedSubscription  int64
+	CSRFToken             string
+	TwoFactor             *TwoFactorView
+	SupportCustomerID     int64
+	// ProviderView is an administrator or reseller working in their own account,
+	// not the customer's view of it.
+	ProviderView          bool
+	SupportCustomerName   string
+	PlanType              string
+	PlanTab               string
+	SearchQuery           string
+	StatusFilter          string
+	ProviderFilter        string
+	CloneFrom             int64
+	Tab                   string
+	Drawer                string
+	FileManager           *FileManagerView
+	FileEditor            *FileEditorView
+	MailSettings          types.MailSettingsView
+	MailSettingsError     string
+	MailView              string
+	MailEditID            int64
+	MailClient            types.MailClientProfile
+	MailClientError       string
+	MailClientAddress     string
+	MailClientSiteID      int64
+	MailRules             mailrules.Record
+	DNSSettings           types.DNSTemplateView
+	DNSSettingsError      string
+	DNSPreview            *types.DNSSyncRun
+	DNSPreviewUnavailable bool
+	SettingsFocus         string
+	MalwareScans          []types.SiteMalwareScan
+	MalwareAvailable      bool
+	MalwareDomain         string
+	LogSource             string
+	ApplicationTab        string
+	WordPressTab          string
+	PHPApplication        *controlphpapp.Workspace
+	WordPress             *controlwordpress.Workspace
+	MailImports           *types.MailImportWorkspace
+	WebStatistics         *webstatistics.Workspace
+	StatisticsSettings    *webstatistics.Settings
+	PHPRuntimeInventory   *types.RuntimeCapabilities
 
 	DNSPreviewDomains     []types.DNSPreviewDomain
 	DNSDomainPreview      *types.DNSDomainPreview
@@ -277,7 +289,7 @@ func phpApplicationMutationGate(workspace controlphpapp.Workspace) phpMutationGa
 	}
 	state.CanConfigure = true
 	if workspace.Application.HostingMode != types.PHPHostingModeManaged {
-		state.Message = "Deployment, environment, worker, and reconciliation actions require Managed Deployment."
+		state.Message = "Deployments, environment variables and workers need Managed Deployment."
 		return state
 	}
 	if !workspace.Runtime.Ready {
@@ -467,13 +479,6 @@ func phpToolStatus(available bool, version string) string {
 	return version
 }
 
-func phpExtensionList(items []string) string {
-	if len(items) == 0 {
-		return "No extensions reported"
-	}
-	return strings.Join(items, ", ")
-}
-
 func phpExtensionCountLabel(items []string) string {
 	if len(items) == 1 {
 		return "1 loaded extension"
@@ -493,13 +498,6 @@ func phpMissingExtensionList(items []string) string {
 		return "None"
 	}
 	return strings.Join(items, ", ")
-}
-
-func phpMissingExtensionClass(items []string) string {
-	if len(items) > 0 {
-		return "is-missing"
-	}
-	return ""
 }
 
 func phpCheckClass(ok bool) string {
@@ -732,13 +730,6 @@ func subdomainDNSState(site dashboard.Site, zone dashboard.DNSZone, hasZone bool
 	return "missing"
 }
 
-func subdomainParentDNSAddress(zones []dashboard.DNSZone, site dashboard.Site) string {
-	if zone, ok := dnsZoneForSite(zones, site.ParentSiteID); ok {
-		return zone.Address
-	}
-	return ""
-}
-
 func dnsRecordsForSiteZone(items []types.DNSRecord, zone dashboard.DNSZone, siteID int64) []types.DNSRecord {
 	result := make([]types.DNSRecord, 0)
 	for _, item := range items {
@@ -759,7 +750,7 @@ func dnsZoneRelationship(zone dashboard.DNSZone, siteID int64) string {
 	if zone.ParentZoneID > 0 {
 		return "Separate subdomain zone"
 	}
-	return "Authoritative zone"
+	return "Own DNS zone"
 }
 
 func dnsRecordOrigin(record types.DNSRecord) string {
@@ -886,64 +877,6 @@ func domainTabActive(current, candidate string) string {
 	return ""
 }
 
-func domainMoreLabel(current string) string {
-	if domainMoreActive(current) == "" {
-		return "More"
-	}
-	return domainToolLabel(current)
-}
-
-func domainMoreActive(current string) string {
-	switch current {
-	case "api", "access", "backups", "logs", "scheduled-tasks", "statistics", "git", "applications", "wordpress", "staging", "redis":
-		return "is-active"
-	default:
-		return ""
-	}
-}
-
-func domainHostingActive(current string) string {
-	if current == "hosting" || current == "web-server" {
-		return "is-active"
-	}
-	return ""
-}
-
-func domainToolLabel(current string) string {
-	switch current {
-	case "mail-imports":
-		return "Mail imports"
-	case "files":
-		return "File Manager"
-	case "access":
-		return "Access"
-	case "databases":
-		return "Databases"
-	case "backups":
-		return "Backups"
-	case "logs":
-		return "Logs"
-	case "api":
-		return "API & webhooks"
-	case "scheduled-tasks":
-		return "Scheduled Tasks"
-	case "statistics":
-		return "Statistics"
-	case "git":
-		return "Git"
-	case "applications":
-		return "Applications"
-	case "wordpress":
-		return "WordPress"
-	case "staging":
-		return "Staging"
-	case "redis":
-		return "Valkey cache"
-	default:
-		return "More"
-	}
-}
-
 func wordpressTab(value string) string {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "overview", "plugins", "themes", "security", "updates", "activity":
@@ -982,25 +915,6 @@ func wordpressSecurityLabel(state types.WordPressSecurityState) string {
 	return "Attention required"
 }
 
-func domainCurrentLabel(current string) string {
-	switch current {
-	case "overview":
-		return "Overview"
-	case "hosting", "web-server":
-		return "Hosting"
-	case "php":
-		return "PHP"
-	case "mail":
-		return "Mail"
-	case "dns":
-		return "DNS"
-	case "ssl":
-		return "SSL/TLS"
-	default:
-		return domainToolLabel(current)
-	}
-}
-
 func phpVersions(allowlist string) []string {
 	var result []string
 	for _, item := range strings.Split(allowlist, ",") {
@@ -1031,46 +945,51 @@ func subscriptionDefaultPHPVersion(subscription types.SubscriptionSummary, capab
 	return version
 }
 
-func routeTitle(route string) string {
+// RouteTitle names each page once, for the browser tab, breadcrumb and heading.
+func RouteTitle(route string) string {
 	switch route {
 	case "dashboard":
 		return "Home"
 	case "site-new":
-		return "Add domain"
+		return "Add website"
 	case "sites", "site-detail", "site-files", "site-file-edit", "site-removal", "site-removal-progress":
-		return "Websites & Domains"
+		return "Websites"
+	case "site-setup":
+		return "Website setup"
 	case "databases":
 		return "Databases"
-	case "backups":
+	case "backups", "backup-files", "backup-removal":
 		return "Backups"
-	case "dns":
-		return "DNS"
 	case "certificates":
-		return "SSL/TLS Certificates"
+		return "SSL certificates"
 	case "mail":
 		return "Mail"
 	case "activity":
 		return "Activity"
 	case "customers", "customer-detail":
 		return "Customers"
-	case "subscriptions", "subscription-detail", "subscription-new":
+	case "subscriptions", "subscription-detail":
 		return "Subscriptions"
-	case "service-plans", "plan-detail", "plan-new", "addon-detail", "addon-new", "reseller-plan-new", "reseller-plan-detail":
-		return "Service Plans"
+	case "subscription-new":
+		return "Add subscription"
+	case "service-plans", "plan-detail", "addon-detail", "reseller-plan-detail":
+		return "Service plans"
+	case "plan-new":
+		return "Add plan"
+	case "addon-new":
+		return "Add add-on"
+	case "reseller-plan-new":
+		return "Add reseller plan"
 	case "tools-settings":
 		return "Tools & Settings"
-	case "tools-utilities":
-		return "Tools & Utilities"
 	case "resellers", "reseller-detail":
 		return "Resellers"
 	case "reseller-plans":
-		return "Reseller Plans"
+		return "Reseller plans"
 	case "my-resources":
-		return "My Resources"
+		return "My resources"
 	case "account-2fa":
 		return "Account security"
-	case "site-setup":
-		return "Website setup"
 	default:
 		return "Nakpanel"
 	}
@@ -1276,13 +1195,6 @@ func planReadinessLabel(plan controlquota.Plan) string {
 	return "not validated"
 }
 
-func subscriptionComplianceLabel(subscription types.SubscriptionSummary) string {
-	if subscription.ComplianceStatus == "" {
-		return string(types.SubscriptionComplianceUnknown)
-	}
-	return string(subscription.ComplianceStatus)
-}
-
 func planRevisionCount(revisions []types.PlanRevision, planID int64) int {
 	count := 0
 	for _, revision := range revisions {
@@ -1371,6 +1283,28 @@ func addonMatchesFilter(addon types.AddonPlan, view WorkspaceView) bool {
 	return query == "" || strings.Contains(strings.ToLower(addon.Name+" "+addon.Description), query)
 }
 
+func filteredResellerPlans(plans []types.ResellerPlan, view WorkspaceView) []types.ResellerPlan {
+	out := make([]types.ResellerPlan, 0, len(plans))
+	for _, plan := range plans {
+		if resellerPlanMatchesFilter(plan, view) {
+			out = append(out, plan)
+		}
+	}
+	return out
+}
+
+// planStatusFilters lists the states each plan type can really be in.
+func planStatusFilters(planType string) []string {
+	if planType == "hosting" {
+		return []string{"draft", "active", "retired"}
+	}
+	return []string{"active", "inactive"}
+}
+
+func planStatusFilterLabel(status string) string {
+	return strings.ToUpper(status[:1]) + status[1:]
+}
+
 func resellerPlanMatchesFilter(plan types.ResellerPlan, view WorkspaceView) bool {
 	if view.StatusFilter == "active" && !plan.IsActive || view.StatusFilter == "inactive" && plan.IsActive {
 		return false
@@ -1382,11 +1316,24 @@ func resellerPlanMatchesFilter(plan types.ResellerPlan, view WorkspaceView) bool
 	return query == "" || strings.Contains(strings.ToLower(plan.Name+" "+plan.Description), query)
 }
 
-func formatPlanPrice(value sql.NullInt64) string {
-	if !value.Valid {
-		return "Not set"
+// planCurrency is the currency plan prices are shown in.
+func planCurrency(data dashboard.Data) string {
+	return displayFallback(data.Settings.Currency, display.DefaultCurrency)
+}
+
+func planPrice(plan controlquota.Plan, data dashboard.Data) string {
+	if !plan.PriceCents.Valid {
+		return "No price"
 	}
-	return fmt.Sprintf("$%.2f", float64(value.Int64)/100)
+	return display.Price(plan.PriceCents.Int64, planCurrency(data)) + " a month"
+}
+
+// planPriceInput is the saved price as the plan form takes it.
+func planPriceInput(plan controlquota.Plan) string {
+	if !plan.PriceCents.Valid {
+		return ""
+	}
+	return display.Amount(plan.PriceCents.Int64)
 }
 
 func planProvider(plan controlquota.Plan, resellers []types.Reseller) string {
@@ -1511,7 +1458,7 @@ func planEditorDescription(plan controlquota.Plan, addon bool) string {
 	if plan.ID > 0 {
 		return "Edit the plan revision and synchronize eligible subscriptions."
 	}
-	return "Create a reusable hosting entitlement for new subscriptions."
+	return "Set what new subscriptions on this plan can use."
 }
 
 func planEditorAction(addon bool) string {
@@ -1519,6 +1466,13 @@ func planEditorAction(addon bool) string {
 		return "/addons"
 	}
 	return "/plans"
+}
+
+func planListBackLabel(addon bool) string {
+	if addon {
+		return "All add-on plans"
+	}
+	return "All hosting plans"
 }
 
 func planListBackURL(addon bool) string {
@@ -1556,7 +1510,7 @@ func planEditorSaveHint(plan controlquota.Plan, addon bool) string {
 		return "Limits are validated against provider capacity before saving."
 	}
 	if addon {
-		return "Subscriptions using this add-on are queued for synchronization."
+		return "Subscriptions using this add-on are being updated."
 	}
 	return "Locked and custom subscriptions are not changed."
 }
@@ -1757,15 +1711,6 @@ func subscriptionsForReseller(items []types.SubscriptionSummary, id int64) []typ
 	}
 	return out
 }
-func addonsForProvider(items []types.AddonPlan, resellerID int64) []types.AddonPlan {
-	result := make([]types.AddonPlan, 0, len(items))
-	for _, item := range items {
-		if item.ResellerID == resellerID && item.IsActive {
-			result = append(result, item)
-		}
-	}
-	return result
-}
 func providerName(customer types.Customer, resellers []types.Reseller) string {
 	if customer.ResellerID == 0 {
 		return "Administrator"
@@ -1891,19 +1836,6 @@ func databasesForCustomer(items []dashboard.Database, customerID int64) []dashbo
 	result := make([]dashboard.Database, 0)
 	for _, item := range items {
 		if item.CustomerID == customerID {
-			result = append(result, item)
-		}
-	}
-	return result
-}
-
-func selectedSubscription(items []types.SubscriptionSummary, selected int64) []types.SubscriptionSummary {
-	if selected == 0 {
-		return items
-	}
-	result := make([]types.SubscriptionSummary, 0, 1)
-	for _, item := range items {
-		if item.ID == selected {
 			result = append(result, item)
 		}
 	}
@@ -2053,13 +1985,6 @@ func domainDNSStateForSite(data dashboard.Phase6Data, site dashboard.Site) strin
 	return "Not configured"
 }
 
-func dnsZoneDescription(site dashboard.Site) string {
-	if site.ParentSiteID > 0 && site.DNSZoneMode == "parent" {
-		return "parent zone configuration"
-	}
-	return "domain zone configuration"
-}
-
 func stagingTargets(items []dashboard.Site, site dashboard.Site) []dashboard.Site {
 	result := make([]dashboard.Site, 0)
 	for _, item := range items {
@@ -2084,7 +2009,7 @@ func formatMailboxQuota(quotaMB int) string {
 	if quotaMB <= 0 {
 		return "Unlimited"
 	}
-	return fmt.Sprintf("%d MB", quotaMB)
+	return formatPlanLimitMB(quotaMB)
 }
 
 func subscriptionTabPath(view WorkspaceView, subscriptionID int64, tab string) templ.SafeURL {
@@ -2404,13 +2329,8 @@ func fileEmptyCopy(query string) string {
 	return "Upload content or create the first file or folder."
 }
 
-func canOpenSubscriptionDetails(view WorkspaceView) bool { return view.SupportCustomerID == 0 }
-
-func subscriptionUsagePath(id int64, details bool, view WorkspaceView) string {
-	if details {
-		return "/subscriptions/" + strconv.FormatInt(id, 10)
-	}
-	return withSubscription(workspacePath(view, "/dashboard"), id)
+func subscriptionPath(view WorkspaceView, id int64) string {
+	return workspacePath(view, "/subscriptions/"+strconv.FormatInt(id, 10))
 }
 
 func withSubscription(path string, subscriptionID int64) string {
@@ -2429,20 +2349,6 @@ type usageMeterData struct {
 	Class   string
 }
 
-func formatTLSStatus(site dashboard.Site) string {
-	status := site.TLSStatus
-	if status == "" {
-		status = "none"
-	}
-	if site.TLSIssuer != "" {
-		status += " / " + site.TLSIssuer
-	}
-	if site.TLSExpiresAt.Valid {
-		status += " / expires " + site.TLSExpiresAt.Time.UTC().Format("2006-01-02")
-	}
-	return status
-}
-
 func formatTLSState(site dashboard.Site) string {
 	if site.TLSStatus == "" {
 		return "none"
@@ -2458,17 +2364,7 @@ func displayFallback(value, fallback string) string {
 }
 
 func formatTime(value time.Time) string {
-	if value.IsZero() {
-		return ""
-	}
-	return value.UTC().Format("2006-01-02 15:04")
-}
-
-func formatUnix(value int64) string {
-	if value <= 0 {
-		return ""
-	}
-	return time.Unix(value, 0).UTC().Format("2006-01-02 15:04")
+	return display.Time(value)
 }
 
 func formatNullableTime(value dashboard.NullableTime) string {
@@ -2478,23 +2374,7 @@ func formatNullableTime(value dashboard.NullableTime) string {
 	return formatTime(value.Time)
 }
 
-func formatBytes(size int64) string {
-	if size < 1024 {
-		return fmt.Sprintf("%d B", size)
-	}
-	units := []string{"KB", "MB", "GB", "TB"}
-	value := float64(size)
-	for _, unit := range units {
-		value /= 1024
-		if value < 1024 || unit == units[len(units)-1] {
-			if value < 10 {
-				return fmt.Sprintf("%.1f %s", value, unit)
-			}
-			return fmt.Sprintf("%.0f %s", value, unit)
-		}
-	}
-	return fmt.Sprintf("%d B", size)
-}
+func formatBytes(size int64) string { return display.Bytes(size) }
 
 func formatEnabled(value bool) string {
 	if value {
@@ -2548,11 +2428,28 @@ func inheritanceBadgeClass(customized bool) string {
 
 func siteServiceTab(tab string) bool {
 	switch tab {
-	case "access", "web-server", "php", "logs", "scheduled-tasks", "statistics", "git", "applications", "staging", "redis", "mail":
+	case "hosting", "access", "php", "logs", "scheduled-tasks", "statistics", "git", "applications", "staging", "redis", "mail":
 		return true
 	default:
 		return false
 	}
+}
+
+// certificateRenewal says what happens to a certificate when it nears its end.
+func certificateRenewal(site dashboard.Site) string {
+	if site.TLSAutoRenew {
+		return "renews automatically"
+	}
+	return "does not renew automatically"
+}
+
+// stateLabel turns a stored state such as "in_sync" into words: "In sync".
+func stateLabel(state string) string {
+	words := strings.ReplaceAll(strings.TrimSpace(state), "_", " ")
+	if words == "" {
+		return "Unknown"
+	}
+	return strings.ToUpper(words[:1]) + words[1:]
 }
 
 func statusPillClass(state string) string {
@@ -2572,7 +2469,7 @@ func statusPillClass(state string) string {
 
 func usageMeter(used int, allowed int, hasLimits bool) usageMeterData {
 	if !hasLimits {
-		return usageMeterData{Percent: "0", Class: "none"}
+		return usageMeterData{Percent: "0"}
 	}
 	if allowed < 0 {
 		if used <= 0 {
@@ -2585,7 +2482,7 @@ func usageMeter(used int, allowed int, hasLimits bool) usageMeterData {
 		return usageMeterData{Percent: strconv.Itoa(percent)}
 	}
 	if allowed == 0 {
-		return usageMeterData{Percent: "100", Class: "full"}
+		return usageMeterData{Percent: "100", Class: usageTone(used, allowed)}
 	}
 	percent := int(math.Ceil((float64(used) / float64(allowed)) * 100))
 	if percent < 0 {
@@ -2594,13 +2491,7 @@ func usageMeter(used int, allowed int, hasLimits bool) usageMeterData {
 	if percent > 100 {
 		percent = 100
 	}
-	class := ""
-	if percent >= 100 {
-		class = "full"
-	} else if percent >= 80 {
-		class = "hot"
-	}
-	return usageMeterData{Percent: strconv.Itoa(percent), Class: class}
+	return usageMeterData{Percent: strconv.Itoa(percent), Class: usageTone(used, allowed)}
 }
 
 func activeClass(active bool) string {
@@ -2651,19 +2542,15 @@ func userInitials(user auth.SessionUser) string {
 	return strings.ToUpper(string(runes[:2]))
 }
 
-func formatCapacityGB(valueMB int) string {
-	return formatGBFromMB(valueMB)
-}
-
 func formatCapacityCommitment(committedMB int, capacityMB int) string {
 	if committedMB < 0 {
 		return "unlimited"
 	}
 	if capacityMB <= 0 {
-		return formatGBFromMB(committedMB) + " · no limit set"
+		return formatPlanLimitMB(committedMB) + " · no limit set"
 	}
 	percent := int(math.Round((float64(committedMB) / float64(capacityMB)) * 100))
-	return fmt.Sprintf("%s / %s (%d%%)", formatGBFromMB(committedMB), formatGBFromMB(capacityMB), percent)
+	return fmt.Sprintf("%s of %s (%d%%)", formatPlanLimitMB(committedMB), formatPlanLimitMB(capacityMB), percent)
 }
 
 func formatUsedDiskGB(quotas []controlquota.Summary) string {
@@ -2671,7 +2558,7 @@ func formatUsedDiskGB(quotas []controlquota.Summary) string {
 	for _, quota := range quotas {
 		usedBytes += quota.Usage.BackupStorageBytes
 	}
-	return formatGBFromMB(bytesToRoundedMB(usedBytes))
+	return formatBytes(usedBytes)
 }
 
 func committedExceedsCapacity(committedMB int, capacityMB int) bool {
@@ -2683,9 +2570,9 @@ func formatQuotaCompactCount(used int, allowed int, hasQuota bool) string {
 		return "no plan"
 	}
 	if allowed < 0 {
-		return fmt.Sprintf("%d/unlimited", used)
+		return fmt.Sprintf("%d of unlimited", used)
 	}
-	return fmt.Sprintf("%d/%d", used, allowed)
+	return fmt.Sprintf("%d of %d", used, allowed)
 }
 
 func databaseLimitReached(subscription types.SubscriptionSummary) bool {
@@ -2705,28 +2592,6 @@ func databaseEngineLabel(engine string) string {
 	}
 }
 
-func bytesToRoundedMB(value int64) int {
-	usedMB := int(value / (1024 * 1024))
-	if value > 0 && value%(1024*1024) != 0 {
-		usedMB++
-	}
-	return usedMB
-}
-
-func formatGBFromMB(valueMB int) string {
-	if valueMB < 0 {
-		return "unlimited"
-	}
-	gb := float64(valueMB) / 1024
-	if math.Abs(gb-math.Round(gb)) < 0.05 {
-		return fmt.Sprintf("%.0f GB", math.Round(gb))
-	}
-	if gb > 0 && gb < 0.1 {
-		return "0.1 GB"
-	}
-	return fmt.Sprintf("%.1f GB", gb)
-}
-
 func formatPHPChildrenLimit(value int) string {
 	if value < 0 {
 		return "agent default"
@@ -2738,7 +2603,7 @@ func formatPHPMemoryLimit(value int) string {
 	if value < 0 {
 		return "agent default"
 	}
-	return fmt.Sprintf("%d MB", value)
+	return formatPlanLimitMB(value)
 }
 
 func formatQuotaUserID(id int64) string {
@@ -2763,20 +2628,7 @@ func formatPlanLimit(value int) string {
 	return fmt.Sprintf("%d", value)
 }
 
-func formatPlanLimitMB(value int) string {
-	if value < 0 {
-		return "unlimited"
-	}
-	const mbPerGB = 1024
-	const mbPerTB = mbPerGB * 1024
-	if value > 0 && value%mbPerTB == 0 {
-		return fmt.Sprintf("%d TB", value/mbPerTB)
-	}
-	if value > 0 && value%mbPerGB == 0 {
-		return fmt.Sprintf("%d GB", value/mbPerGB)
-	}
-	return fmt.Sprintf("%d MB", value)
-}
+func formatPlanLimitMB(value int) string { return display.Megabytes(value) }
 
 func formatPlanLimitFormValue(value int) string {
 	return fmt.Sprintf("%d", value)
@@ -2801,13 +2653,6 @@ func boundedCacheForm(instance types.ValkeyInstance, policy types.HostingPolicy)
 	}
 	instance.IdleTimeoutSeconds = min(instance.IdleTimeoutSeconds, limits.IdleTimeoutSeconds)
 	return instance
-}
-
-func formatPlanPriceCents(value sql.NullInt64) string {
-	if !value.Valid {
-		return ""
-	}
-	return fmt.Sprintf("%d", value.Int64)
 }
 
 func formatPlanStatus(plan controlquota.Plan) string {
@@ -2853,13 +2698,6 @@ func formatSettingsCapacity(value int) string {
 	return fmt.Sprintf("%d", value)
 }
 
-func formatSummaryPlanName(summary controlquota.Summary) string {
-	if !summary.HasQuota || summary.PlanName == "" {
-		return "No active subscription"
-	}
-	return summary.PlanName
-}
-
 func displayCustomer(customer types.Customer) string {
 	if strings.TrimSpace(customer.DisplayName) != "" {
 		return customer.DisplayName
@@ -2878,22 +2716,11 @@ func showDistinctEmail(name, email string) bool {
 	return !strings.EqualFold(strings.TrimSpace(name), email)
 }
 
-func customerStatusClass(status string) string {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "active":
-		return "np-status-pill-active"
-	case "suspended":
-		return "np-status-pill-pend"
-	default:
-		return "np-status-pill-fail"
-	}
-}
-
 func customerLoginMode(customer types.Customer) string {
 	if customer.LoginUserID > 0 {
-		return "login enabled"
+		return "Can sign in"
 	}
-	return "contact only"
+	return "Contact only, no sign-in"
 }
 
 func subscriptionSelectLabel(subscription types.SubscriptionSummary) string {
@@ -2914,16 +2741,6 @@ func formatJobID(id int64) string {
 
 func canRestoreBackup(backup dashboard.Backup) bool {
 	return backup.ID > 0 && backup.Status == "active" && backup.ArchivePath != ""
-}
-
-func errorMessages(messages ...string) []string {
-	visible := make([]string, 0, len(messages))
-	for _, message := range messages {
-		if message != "" {
-			visible = append(visible, message)
-		}
-	}
-	return visible
 }
 
 // noticeKindClass maps a notice severity onto the shipped status vocabulary so
@@ -2988,18 +2805,6 @@ func accountRoleLabel(user auth.SessionUser, view WorkspaceView) string {
 	}
 }
 
-// restoreConfirmation spells out what a restore replaces. Restore is the most
-// destructive action a tenant can trigger, and this table offered it as a
-// single unguarded click.
-func restoreConfirmation(backup dashboard.Backup) string {
-	target := strings.TrimSpace(backup.TargetName)
-	if target == "" {
-		target = "this website"
-	}
-	return "Restore " + target + " from the " + formatTime(backup.CreatedAt) +
-		" recovery point? Current files and database state may be replaced."
-}
-
 // restoreUnavailableLabel replaces a bare dash with the reason the action is
 // missing, so an operator is not left guessing why a row cannot be restored.
 func restoreUnavailableLabel(backup dashboard.Backup) string {
@@ -3010,10 +2815,6 @@ func restoreUnavailableLabel(backup dashboard.Backup) string {
 }
 
 // These pages need document-owned scripts, unique shell forms, or refresh metadata.
-func workspaceRequiresDocument(view WorkspaceView) bool {
-	return false
-}
-
 func boolAttr(value bool) string {
 	return formatBool(value)
 }
@@ -3192,15 +2993,39 @@ type cockpitAttentionItem struct {
 	Tone        string
 }
 
+func capacityTitle(item CapacityItem) string {
+	resource := strings.ToLower(item.Row.Label)
+	switch {
+	case item.Severity == SeverityCritical:
+		return item.Name + " is over its limit for " + resource
+	case item.Row.Severity > 1:
+		return item.Name + " has used all its " + resource
+	default:
+		return item.Name + " is nearly out of " + resource
+	}
+}
+
+// attentionDisplayLimit keeps Home scannable. The heading still counts
+// everything, and the panel says how many rows it left out.
+const attentionDisplayLimit = 6
+
+// cockpitNeedsAttention lists every open problem in scope, most urgent first.
 func cockpitNeedsAttention(data dashboard.Data, view WorkspaceView) []cockpitAttentionItem {
-	const maxItems = 6
-	items := make([]cockpitAttentionItem, 0, maxItems)
+	var items []cockpitAttentionItem
+	certificateReported := make(map[int64]bool)
 	for _, issue := range view.Operations.Issues {
-		if len(items) >= maxItems {
-			return items
+		if strings.EqualFold(issue.State, "resolved") {
+			continue
+		}
+		if issue.Resource.Kind == operations.ResourceSite && issue.Kind == "tls" {
+			certificateReported[issue.Resource.ID] = true
 		}
 		detail := strings.TrimSpace(issue.Target)
-		if summary := strings.TrimSpace(issue.Summary); summary != "" {
+		summary := strings.TrimSpace(issue.Summary)
+		if issue.Cause != nil {
+			summary = issue.Cause.Title + ". " + issue.Cause.Next
+		}
+		if summary != "" {
 			if detail != "" {
 				detail += " · " + summary
 			} else {
@@ -3217,16 +3042,12 @@ func cockpitNeedsAttention(data dashboard.Data, view WorkspaceView) []cockpitAtt
 		})
 	}
 	for _, site := range sitesInDomainOrder(sitesForCustomer(data.Sites, view.SupportCustomerID)) {
-		if len(items) >= maxItems {
-			return items
-		}
 		health := siteHealthOf(site)
-		if !health.NeedsAttention() {
-			continue
-		}
 		for _, issue := range health.Issues {
-			if len(items) >= maxItems {
-				return items
+			// A monitored certificate issue and the certificate state stored on
+			// the website are one problem. Anything else is a separate one.
+			if certificateReported[site.ID] && strings.Contains(issue.ActionTo, "tab=ssl") {
+				continue
 			}
 			items = append(items, cockpitAttentionItem{
 				Kind:        "site",
@@ -3234,26 +3055,23 @@ func cockpitNeedsAttention(data dashboard.Data, view WorkspaceView) []cockpitAtt
 				Detail:      issue.Detail,
 				ActionLabel: displayFallback(issue.Action, "Open"),
 				ActionURL:   workspacePath(view, issue.ActionTo),
-				Severity:    displayFallback(issue.Severity.Label(), "warning"),
+				Severity:    displayFallback(issue.Severity.Label(), "Warning"),
 				Tone:        issue.Severity.Class(),
 			})
 		}
 	}
-	pressure := capacityPressure(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID))
-	for _, p := range pressure.Items {
-		if len(items) >= maxItems {
-			return items
-		}
+	for _, p := range capacityPressure(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID), data) {
 		items = append(items, cockpitAttentionItem{
 			Kind:        "capacity",
-			Title:       p.Name + " capacity",
-			Detail:      p.Label + " (" + p.PlanName + ")",
-			ActionLabel: "Review",
-			ActionURL:   subscriptionUsagePath(p.SubscriptionID, canOpenSubscriptionDetails(view), view),
-			Severity:    displayFallback(p.Severity.Label(), "warning"),
+			Title:       capacityTitle(p),
+			Detail:      p.Row.Used + " of " + p.Row.Limit + " on the " + displayFallback(p.PlanName, "custom") + " plan",
+			ActionLabel: "Review limits",
+			ActionURL:   subscriptionPath(view, p.SubscriptionID),
+			Severity:    displayFallback(p.Severity.Label(), "Warning"),
 			Tone:        p.Severity.Class(),
 		})
 	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Tone == "fail" && items[j].Tone != "fail" })
 	return items
 }
 
@@ -3279,30 +3097,25 @@ func pulsePillClass(tone string) string {
 	}
 }
 
-func sidebarAttention(data dashboard.Data, view WorkspaceView) Attention {
-	var a Attention
-	for _, issue := range view.Operations.Issues {
-		if strings.EqualFold(issue.State, "resolved") {
-			continue
+func sidebarAttention(user auth.SessionUser, data dashboard.Data, view WorkspaceView) Attention {
+	a := Attention{
+		Unknown:  view.StatusUnknown,
+		Customer: user.Role == auth.RoleClient || view.SupportCustomerID > 0,
+	}
+	issues := 0
+	for _, item := range cockpitNeedsAttention(data, view) {
+		if item.Kind == "issue" {
+			issues++
 		}
-		if strings.EqualFold(issue.Severity, "critical") || strings.EqualFold(issue.Severity, "error") || strings.EqualFold(issue.Severity, "fatal") {
+		if item.Tone == "fail" {
 			a.Critical++
 		} else {
 			a.Warning++
 		}
 	}
-	for _, item := range cockpitNeedsAttention(data, view) {
-		if item.Kind == "issue" {
-			continue
-		}
-		if item.Tone == "fail" {
-			a.Critical++
-		} else if item.Tone == "pend" {
-			a.Warning++
-		}
-	}
-	if a.Critical == 0 && a.Warning == 0 && view.Operations.Counts.OpenIssues > 0 {
-		a.Warning = view.Operations.Counts.OpenIssues
+	// Pages that do not load the issue list still know how many are open.
+	if issues == 0 {
+		a.Warning += view.Operations.Counts.OpenIssues
 	}
 	return a
 }
@@ -3311,7 +3124,7 @@ func showSubscriptionOnboardingDrawer(user auth.SessionUser, actions DashboardAc
 	return (user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller) &&
 		view.SupportCustomerID == 0 &&
 		actions.CanManageQuotas &&
-		(view.Route == "dashboard" || view.Route == "subscriptions" || view.Route == "customer-detail")
+		(view.Route == "subscriptions" || view.Route == "customer-detail")
 }
 
 func planDefaultPHPVersion(plan controlquota.Plan, capabilities types.RuntimeCapabilities) string {
@@ -3320,13 +3133,6 @@ func planDefaultPHPVersion(plan controlquota.Plan, capabilities types.RuntimeCap
 		DefaultPHPVersion: plan.DefaultPHPVersion,
 	}, "", controlquota.ReadyPHPVersions(capabilities))
 	return version
-}
-
-func formatOnboardingPlanPrice(value sql.NullInt64) string {
-	if !value.Valid {
-		return "Reference price not set"
-	}
-	return fmt.Sprintf("$%.2f / mo", float64(value.Int64)/100)
 }
 
 func yesNoLabel(value bool) string {
@@ -3395,4 +3201,17 @@ func hasArtisanWorker(workers []types.PHPWorker, command string) bool {
 		}
 	}
 	return false
+}
+
+// showSubscriptionSwitcher offers the subscription filter only when there is a
+// choice to make: a customer, or an administrator acting for one, with several.
+func showSubscriptionSwitcher(user auth.SessionUser, data dashboard.Data, view WorkspaceView) bool {
+	return (user.Role == auth.RoleClient || view.SupportCustomerID > 0) &&
+		len(subscriptionsForCustomer(data.Subscriptions, view.SupportCustomerID)) > 1
+}
+
+func scopedView(user auth.SessionUser, view WorkspaceView) WorkspaceView {
+	view.ShowHostingControls = user.Role == auth.RoleAdmin && view.SupportCustomerID == 0
+	view.ProviderView = user.Role != auth.RoleClient && view.SupportCustomerID == 0
+	return view
 }

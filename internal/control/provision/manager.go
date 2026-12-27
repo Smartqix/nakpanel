@@ -53,7 +53,7 @@ type Phase6Repository interface {
 	ConfigureDNS(ctx context.Context, ownerID int64, domain string, address string) (int64, error)
 	ReconcileSystem(ctx context.Context, ownerID int64) (int64, error)
 	CreateAdminerToken(ctx context.Context, ownerID int64) (types.AdminerSSO, error)
-	RestoreBackup(ctx context.Context, ownerID int64, backupID int64) (int64, error)
+	RestoreBackup(ctx context.Context, ownerID int64, req types.RestoreRequest) (int64, error)
 }
 
 type MailSitePolicyStore interface {
@@ -881,33 +881,17 @@ func (m *Manager) CreateAdminerToken(ctx context.Context, owner auth.SessionUser
 	return m.phase6Repo.CreateAdminerToken(ctx, owner.ID)
 }
 
-func (m *Manager) RestoreBackup(ctx context.Context, owner auth.SessionUser, backupID int64) (int64, error) {
-	if backupID <= 0 {
+func (m *Manager) RestoreBackup(ctx context.Context, actor auth.SessionUser, req types.RestoreRequest) (int64, error) {
+	if req.BackupID <= 0 {
 		return 0, errors.New("backup id is required")
 	}
 	if m.phase6Repo == nil {
 		return 0, errors.New("phase6 repository is not configured")
 	}
-	if err := m.canManageBackup(ctx, owner, backupID); err != nil {
+	if err := m.canManageBackup(ctx, actor, req.BackupID); err != nil {
 		return 0, err
 	}
-	return m.phase6Repo.RestoreBackup(ctx, owner.ID, backupID)
-}
-
-func (m *Manager) RestoreBackupToSiteFor(ctx context.Context, actor auth.SessionUser, backupID, targetSiteID int64) (int64, error) {
-	if targetSiteID <= 0 {
-		return 0, errors.New("select a website to restore this backup")
-	}
-	if err := m.canManageBackup(ctx, actor, backupID); err != nil {
-		return 0, err
-	}
-	repository, ok := m.phase6Repo.(interface {
-		RestoreBackupToSite(context.Context, int64, int64, int64) (int64, error)
-	})
-	if !ok {
-		return 0, errors.New("retained backup restore is not configured")
-	}
-	return repository.RestoreBackupToSite(ctx, actor.ID, backupID, targetSiteID)
+	return m.phase6Repo.RestoreBackup(ctx, actor.ID, req)
 }
 
 func (m *Manager) UpsertAccountQuota(ctx context.Context, owner auth.SessionUser, limits controlquota.Limits) error {
@@ -1199,6 +1183,88 @@ func (m *Manager) EnableCustomerLogin(ctx context.Context, owner auth.SessionUse
 		}
 	}
 	return m.quotaAdmin.EnableCustomerLogin(ctx, customerID, email, password)
+}
+
+// accountEditor is for administrators and resellers. Customers may manage their
+// own services, but never their contact record or the subscription itself.
+func (m *Manager) accountEditor(actor auth.SessionUser) (controlquota.AccountEditStore, error) {
+	if actor.Role != auth.RoleAdmin && actor.Role != auth.RoleReseller {
+		return nil, ErrForbidden
+	}
+	editor, ok := m.quotaAdmin.(controlquota.AccountEditStore)
+	if !ok {
+		return nil, errors.New("customer editing is not configured")
+	}
+	return editor, nil
+}
+
+func (m *Manager) UpdateCustomer(ctx context.Context, owner auth.SessionUser, req types.UpdateCustomerReq) (types.Customer, error) {
+	if err := m.canManageCustomer(ctx, owner, req.CustomerID); err != nil {
+		return types.Customer{}, err
+	}
+	editor, err := m.accountEditor(owner)
+	if err != nil {
+		return types.Customer{}, err
+	}
+	return editor.UpdateCustomer(ctx, req)
+}
+
+func (m *Manager) DeleteCustomer(ctx context.Context, owner auth.SessionUser, customerID int64, confirmation string) error {
+	if err := m.canManageCustomer(ctx, owner, customerID); err != nil {
+		return err
+	}
+	editor, err := m.accountEditor(owner)
+	if err != nil {
+		return err
+	}
+	return editor.DeleteCustomer(ctx, customerID, confirmation)
+}
+
+func (m *Manager) SubscriptionContents(ctx context.Context, owner auth.SessionUser, subscriptionID int64) (types.SubscriptionContents, error) {
+	if err := m.canManageSubscription(ctx, owner, subscriptionID); err != nil {
+		return types.SubscriptionContents{}, err
+	}
+	editor, err := m.accountEditor(owner)
+	if err != nil {
+		return types.SubscriptionContents{}, err
+	}
+	contents, err := editor.SubscriptionContents(ctx, subscriptionID)
+	if err == nil && m.siteRemoval != nil && !contents.Managed && !contents.Deleting {
+		contents.Blocked = append(contents.Blocked, m.siteRemoval.serverBlockers(ctx, contents.Websites)...)
+	}
+	return contents, err
+}
+
+func (m *Manager) DeleteSubscription(ctx context.Context, owner auth.SessionUser, req types.DeleteSubscriptionReq) error {
+	if err := m.canManageSubscription(ctx, owner, req.SubscriptionID); err != nil {
+		return err
+	}
+	editor, err := m.accountEditor(owner)
+	if err != nil {
+		return err
+	}
+	if m.siteRemoval != nil {
+		contents, err := editor.SubscriptionContents(ctx, req.SubscriptionID)
+		if err != nil {
+			return err
+		}
+		if blocked := m.siteRemoval.serverBlockers(ctx, contents.Websites); len(blocked) > 0 {
+			return &types.InputError{Message: strings.Join(blocked, " ")}
+		}
+	}
+	return editor.DeleteSubscription(ctx, req)
+}
+
+// RetrySubscriptionDeletion continues a confirmed deletion that stopped.
+func (m *Manager) RetrySubscriptionDeletion(ctx context.Context, owner auth.SessionUser, subscriptionID int64) error {
+	if err := m.canManageSubscription(ctx, owner, subscriptionID); err != nil {
+		return err
+	}
+	editor, err := m.accountEditor(owner)
+	if err != nil {
+		return err
+	}
+	return editor.RetrySubscriptionDeletion(ctx, subscriptionID)
 }
 
 func (m *Manager) SetCustomerStatus(ctx context.Context, owner auth.SessionUser, customerID int64, status string) error {
@@ -1595,6 +1661,16 @@ func (m *Manager) UpdateSettings(ctx context.Context, owner auth.SessionUser, se
 		return errors.New("plan store is not configured")
 	}
 	return m.quotaAdmin.UpdateSettings(ctx, settings)
+}
+
+func (m *Manager) UpdateCurrency(ctx context.Context, owner auth.SessionUser, code string) error {
+	if owner.Role != auth.RoleAdmin {
+		return ErrForbidden
+	}
+	if m.quotaAdmin == nil {
+		return errors.New("plan store is not configured")
+	}
+	return m.quotaAdmin.UpdateCurrency(ctx, code)
 }
 
 func GenerateDatabasePassword() (string, error) {

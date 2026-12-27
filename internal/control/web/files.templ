@@ -1,0 +1,191 @@
+package web
+
+import (
+	"strconv"
+
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+// fileWorkspaceHeader keeps the website name, status and switcher in place while
+// someone moves between Files and the other tools.
+templ fileWorkspaceHeader(siteID int64, domain string, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	if item, ok := siteByID(data.Sites, siteID); ok {
+		if subscription, found := subscriptionForSite(data.Subscriptions, item); found {
+			{{ view.Tab = "files" }}
+			@domainWorkspaceHeader(item, subscription, data, actions, view)
+		}
+	} else {
+		<h1 id="np-domain-title">{ domain }</h1>
+	}
+}
+
+templ routedFileManager(workspace dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	{{ useScripts(ctx, "files.js") }}
+	if data := view.FileManager; data != nil {
+		@fileWorkspaceHeader(data.SiteID, data.Domain, workspace, actions, view)
+		@domainNavigation(data.SiteID,data.Domain,view.FileDelivery,"files",view,true)
+		<div data-np-nav-scope-body data-np-site-scope={ formatJobID(data.SiteID) }>
+		if view.DeploymentGuide!="" {
+ @guideReturn(data.SiteID,view)
+ }
+ <section class="np-file-manager" data-np-file-manager data-np-file-unavailable?={ data.Error != "" }>
+			<div class="np-file-toolbar">
+				<div class="np-file-toolbar-actions">
+					<button type="button" class="np-btn np-btn-primary" data-np-file-upload-trigger="files" aria-label="Upload files" disabled?={ data.Error != "" }>@icon("upload")<span>Upload files</span></button>
+					<button type="button" class="np-btn np-btn-secondary" data-np-file-upload-trigger="folder" aria-label="Upload folder" title="Upload a folder" disabled?={ data.Error != "" }>@icon("folder-up")<span>Upload folder</span></button>
+					<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open="file-create-dialog" aria-label="Create file or folder" disabled?={ data.Error != "" }>@icon("plus")<span>New</span></button>
+					<button type="button" class="np-btn np-btn-secondary" data-np-file-dialog-open="file-copy-dialog" aria-label="Copy selected items" disabled>@icon("copy")<span>Copy</span></button>
+					<button type="button" class="np-btn np-btn-secondary" data-np-file-dialog-open="file-move-dialog" aria-label="Move selected items" disabled>@icon("move")<span>Move</span></button>
+					<button type="button" class="np-btn np-btn-secondary" data-np-file-dialog-open="file-archive-dialog" aria-label="Archive selected items" disabled>@icon("archive")<span>Archive</span></button>
+					<button type="button" class="np-btn np-btn-secondary np-file-delete-button" data-np-file-dialog-open="file-delete-dialog" disabled title="Delete selected items" aria-label="Delete selected items">@icon("trash")</button>
+				</div>
+				<form class="np-file-search" method="get" action={ templ.SafeURL(fileBasePath(view,data.SiteID)) }>
+					if view.DeploymentGuide!="" {
+						<input type="hidden" name="guide" value={ view.DeploymentGuide }/>
+					}
+					if data.Path != "" {
+						<input type="hidden" name="path" value={ data.Path }/>
+					}
+					@icon("search")<input type="search" name="q" value={ data.Query } placeholder="Search filenames" aria-label="Search filenames" disabled?={ data.Error != "" }/><button type="submit" class="np-sr-only" disabled?={ data.Error != "" }>Search</button>
+				</form>
+			</div>
+			<form class="np-file-upload-form" action={ templ.SafeURL(fileActionPath(view,data.SiteID,"upload",data.Path)) } method="post" enctype="multipart/form-data" data-np-file-upload-form data-np-full-nav hidden>
+				<input type="file" name="files" multiple data-np-file-input="files"/>
+				<input type="file" name="folder" multiple webkitdirectory directory data-np-file-input="folder"/>
+			</form>
+			<div class="np-file-upload-progress" data-np-file-upload-progress hidden><span data-np-file-upload-bar></span><div class="np-file-upload-summary"><strong>Uploading files</strong><small data-np-file-upload-label></small></div><div class="np-file-upload-items" data-np-file-upload-items></div></div>
+			<div class="np-file-breadcrumbs" aria-label="Current folder">
+				for index, crumb := range fileCrumbs(data.Path) {
+					if index > 0 {
+						@icon("chevron-right")
+					}
+					<a href={ templ.SafeURL(fileManagerPath(view,data.SiteID,crumb.Path)) }>{ crumb.Label }</a>
+				}
+			</div>
+			<div class="np-file-layout">
+				<aside class="np-file-tree" data-np-file-tree>
+					<div class="np-file-tree-head"><strong>Folders</strong><button type="button" class="np-icon-button" data-np-file-tree-close title="Close folders" aria-label="Close folders">@icon("x")</button></div>
+					<a class="is-root" href={ templ.SafeURL(fileManagerPath(view,data.SiteID,"")) }>@icon("folder-open")<span>public_html</span></a>
+					if data.Path != "" {
+						<a href={ templ.SafeURL(fileManagerPath(view,data.SiteID,fileParent(data.Path))) }>@icon("corner-up-left")<span>Parent folder</span></a>
+					}
+					for _, item := range data.Directories {
+						<a href={ templ.SafeURL(fileManagerPath(view,data.SiteID,item.Path)) }>@icon("folder")<span>{ item.Name }</span></a>
+					}
+				</aside>
+				<div class="np-file-content">
+					<div class="np-file-mobile-head">
+						<button type="button" class="np-btn np-btn-secondary" data-np-file-tree-open>@icon("folders")<span>Folders</span></button>
+						if data.Total == 1 {
+							<span>1 item</span>
+						} else {
+							<span>{ formatPlanLimit(data.Total) } items</span>
+						}
+					</div>
+					if data.Error != "" {
+						<div class="np-file-state np-file-state-error">@icon("triangle-alert")<div><strong>Files are unavailable</strong><p>{ data.Error }</p></div></div>
+					} else if len(data.Entries) == 0 {
+						<div class="np-file-state">@icon("folder-open")<div><strong>{ fileEmptyTitle(data.Query) }</strong><p>{ fileEmptyCopy(data.Query) }</p></div></div>
+					} else {
+						<div class="np-file-table-wrap np-table-wrap"><table class="np-file-table"><thead><tr><th scope="col" class="np-file-check"><input type="checkbox" aria-label="Select all files" data-np-file-select-all/></th><th scope="col">@fileSortLink(view,data,"name","Name")</th><th scope="col">@fileSortLink(view,data,"modified","Modified")</th><th scope="col">@fileSortLink(view,data,"size","Size")</th><th scope="col">Permissions</th><th scope="col">Owner</th><th scope="col">Group</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
+							for index, item := range data.Entries {
+								{{ menuID := "np-file-menu-" + strconv.Itoa(index) }}
+								<tr data-np-file-row data-file-name={ item.Name } data-editable={ boolAttr(item.Editable) } data-edit-url={ fileEntryEditURL(view, data.SiteID, item) }><td class="np-file-check" data-label="Select"><input type="checkbox" name="paths" value={ item.Path } aria-label={ "Select "+item.Name } data-np-file-select/></td><td data-label="Name"><span class={ "np-file-kind np-file-kind-"+string(item.Kind) }>@icon(fileKindIcon(item))</span>
+									if item.Kind == types.FileKindDirectory {
+										<a href={ templ.SafeURL(fileManagerPath(view,data.SiteID,item.Path)) }><strong>{ item.Name }</strong></a>
+									} else {
+										<strong>{ item.Name }</strong>
+									}
+								</td><td data-label="Modified">{ formatTime(item.ModifiedAt) }</td><td data-label="Size">
+									if item.Kind == types.FileKindDirectory {
+										<span>—</span>
+									} else {
+										<span>{ formatBytes(item.Size) }</span>
+									}
+								</td><td data-label="Permissions"><code>{ fileMode(item.Mode) }</code></td><td data-label="Owner">{ item.Owner }</td><td data-label="Group">{ item.Group }</td><td class="np-file-row-actions" data-label="Actions">
+								<button type="button" class="np-icon-button" popovertarget={ menuID } aria-label={ "Actions for "+item.Name }>@icon("ellipsis")</button>
+								<div class="np-file-menu" id={ menuID } popover="auto">
+									if item.Editable {
+										<a href={ templ.SafeURL(fileEntryPath(view,data.SiteID,"edit",item.Path)) }>@icon("file-pen")<span>Edit</span></a>
+									}
+									if item.Downloadable {
+										<a href={ templ.SafeURL(fileEntryPath(view,data.SiteID,"download",item.Path)) }>@icon("download")<span>Download</span></a>
+									}
+									if item.Renamable {
+										<button type="button" data-np-file-row-action="rename" data-path={ item.Path } data-name={ item.Name }>@icon("pencil")<span>Rename</span></button>
+									}
+									if item.Chmod {
+										<button type="button" data-np-file-row-action="permissions" data-path={ item.Path } data-mode={ fileMode(item.Mode) }>@icon("shield-check")<span>Permissions</span></button>
+									}
+									if item.Archive {
+										<button type="button" data-np-file-row-action="extract" data-path={ item.Path }>@icon("package-open")<span>Extract</span></button>
+									}
+									if item.Deletable {
+										<form method="post" action={ templ.SafeURL(fileActionPath(view,data.SiteID,"delete","")) }>@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><input type="hidden" name="paths" value={ item.Path }/><button type="submit" class="is-danger" data-np-confirm={ "Delete "+item.Name+" permanently?" }>@icon("trash")<span>Delete</span></button></form>
+									}
+								</div></td></tr>
+							}
+						</tbody></table></div>
+						if filePageCount(data.Total,data.PerPage) > 1 {
+							<nav class="np-file-pagination" aria-label="File pages"><span>Page { formatPlanLimit(data.Page) } of { formatPlanLimit(filePageCount(data.Total,data.PerPage)) }</span><div>
+								if data.Page > 1 {
+									<a class="np-btn np-btn-secondary" href={ templ.SafeURL(filePagePath(view,data,data.Page-1)) }>Previous</a>
+								}
+								if data.Page < filePageCount(data.Total,data.PerPage) {
+									<a class="np-btn np-btn-secondary" href={ templ.SafeURL(filePagePath(view,data,data.Page+1)) }>Next</a>
+								}
+							</div></nav>
+						}
+					}
+				</div>
+			</div>
+			<div class="np-file-foot"><span>Upload limit { uploadLimitLabel(data.UploadMaxBytes) }</span><span>Files are owned by { data.Username }</span></div>
+			@fileManagerDialogs(view,data)
+			<dialog class="np-dialog np-drawer np-editor-drawer" id="np-file-editor-drawer" data-np-dialog aria-label="File editor">
+				<div class="np-dialog-head">
+					<div><h2 data-np-editor-title>Edit file</h2><p data-np-editor-path></p></div>
+					<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close editor">@icon("x")</button>
+				</div>
+				<div class="np-drawer-body np-editor-drawer-body" data-np-editor-drawer-body></div>
+			</dialog>
+		</section>
+		</div>
+	}
+}
+
+templ fileSortLink(view WorkspaceView, data *FileManagerView, field string, label string) {
+	<a class={ fileSortClass(data,field) } href={ templ.SafeURL(fileSortPath(view,data,field)) }>{ label }@icon("chevron-right")</a>
+}
+
+templ fileManagerDialogs(view WorkspaceView, data *FileManagerView) {
+	<dialog class="np-dialog np-file-dialog" id="file-create-dialog" data-np-dialog aria-labelledby="file-create-title"><form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><h2 id="file-create-title">Create an item</h2></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL(fileActionPath(view,data.SiteID,"create","")) }>@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><label>Name<input name="name" required maxlength="255"/></label><label>Type<select name="kind"><option value="file">File</option><option value="directory">Folder</option></select></label><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create</button></div></form></dialog>
+	@fileBatchDialog(view,data,"file-copy-dialog","Copy selected items","copy","Destination folder","Copy")
+	@fileBatchDialog(view,data,"file-move-dialog","Move selected items","move","Destination folder","Move")
+	<dialog class="np-dialog np-file-dialog" id="file-archive-dialog" data-np-dialog aria-labelledby="file-archive-title"><form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><h2 id="file-archive-title">Create ZIP archive</h2></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL(fileActionPath(view,data.SiteID,"archive","")) } data-np-file-batch-form>@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><div data-np-file-selected-inputs></div><label>Archive name<input name="name" value="archive.zip" required/></label><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create archive</button></div></form></dialog>
+	<dialog class="np-dialog np-file-dialog" id="file-delete-dialog" data-np-dialog aria-labelledby="file-delete-title"><form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><span class="np-kicker">Permanent action</span><h2 id="file-delete-title">Delete selected items?</h2><p>This removes files and folders immediately.</p></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL(fileActionPath(view,data.SiteID,"delete","")) } data-np-file-batch-form>@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><div data-np-file-selected-inputs></div><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-btn np-btn-danger">Delete</button></div></form></dialog>
+	<dialog class="np-dialog np-file-dialog" id="file-rename-dialog" data-np-dialog aria-labelledby="file-rename-title"><form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><h2 id="file-rename-title">Rename item</h2></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL(fileActionPath(view,data.SiteID,"rename","")) }>@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><input type="hidden" name="file_path" data-np-row-path/><label>New name<input name="name" data-np-row-name required/></label><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Rename</button></div></form></dialog>
+	<dialog class="np-dialog np-file-dialog" id="file-permissions-dialog" data-np-dialog aria-labelledby="file-permissions-title"><form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><span class="np-kicker">Linux permissions</span><h2 id="file-permissions-title">Change permissions</h2><p>Use an octal mode between 0000 and 0777.</p></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL(fileActionPath(view,data.SiteID,"permissions","")) }>@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><input type="hidden" name="file_path" data-np-row-path/><label>Mode<input name="mode" inputmode="numeric" pattern="[0-7]{3,4}" data-np-row-mode required/></label><label class="np-check"><input type="checkbox" name="recursive" value="true"/>Apply recursively to folder contents</label><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Save permissions</button></div></form></dialog>
+	<dialog class="np-dialog np-file-dialog" id="file-extract-dialog" data-np-dialog aria-labelledby="file-extract-title"><form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><span class="np-kicker">Archive</span><h2 id="file-extract-title">Extract files</h2></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL(fileActionPath(view,data.SiteID,"extract","")) }>@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><input type="hidden" name="file_path" data-np-row-path/><label>Destination folder<input name="destination" value={ data.Path }/></label><label class="np-check"><input type="checkbox" name="overwrite" value="true"/>Replace existing files</label><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Extract</button></div></form></dialog>
+}
+
+templ fileBatchDialog(view WorkspaceView, data *FileManagerView, id string, title string, action string, label string, submit string) {
+	<dialog class="np-dialog np-file-dialog" id={ id } data-np-dialog aria-labelledby={ id+"-title" }><form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")</button></form><div class="np-dialog-head"><h2 id={ id+"-title" }>{ title }</h2></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL(fileActionPath(view,data.SiteID,action,"")) } data-np-file-batch-form>@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><div data-np-file-selected-inputs></div><label>{ label }<input name="destination" value={ data.Path }/></label><label class="np-check"><input type="checkbox" name="overwrite" value="true"/>Replace existing items</label><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">{ submit }</button></div></form></dialog>
+}
+
+templ routedFileEditor(workspace dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	{{ useScripts(ctx, "files.js") }}
+	if data := view.FileEditor; data != nil {
+		@fileWorkspaceHeader(data.SiteID, data.Domain, workspace, actions, view)
+		@domainNavigation(data.SiteID,data.Domain,view.FileDelivery,"files",view,true)
+		<form class="np-code-editor" method="post" action={ templ.SafeURL(fileActionPath(view,data.SiteID,"save","")) } data-np-editor-form data-np-read-only={ formatBool(data.ReadOnly) }>
+			@csrfInput(view)<input type="hidden" name="path" value={ data.Path }/><input type="hidden" name="sha256" value={ data.SHA256 }/>
+			<div class="np-editor-toolbar"><div>@icon("file-code")<strong>{ data.Name }</strong><code>{ fileMode(data.Mode) }</code>
+				if data.ReadOnly {
+					<span class="np-editor-status" data-np-editor-status>Read-only</span>
+				}
+			</div><div><a class="np-btn np-btn-secondary" href={ templ.SafeURL(fileManagerPath(view, data.SiteID, fileParent(data.Path))) }>@icon("corner-up-left")<span>Back to files</span></a><a class="np-btn np-btn-secondary" href={ templ.SafeURL(fileEntryPath(view,data.SiteID,"download",data.Path)) }>@icon("download")<span>Download</span></a><button class="np-btn np-btn-primary" type="submit" disabled?={ data.ReadOnly }>@icon("save")<span>Save</span></button></div></div>
+			<textarea name="content" spellcheck="false" readonly?={ data.ReadOnly } data-np-code-editor>{ data.Content }</textarea>
+		</form>
+	}
+}

@@ -34,7 +34,7 @@ func PreviewMigration(source, input string, d dashboard.Data) MigrationPreview {
 		return MigrationPreview{Error: "Select Plesk or cPanel."}
 	}
 	if len(input) > 65536 {
-		return reject("Split this inventory into batches of up to 64 KiB.")
+		return reject("Split this inventory into batches of up to 64 KB.")
 	}
 	domains := map[string]int64{}
 	for _, s := range d.Sites {

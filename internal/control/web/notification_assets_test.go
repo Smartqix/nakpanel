@@ -24,8 +24,6 @@ func TestNotificationMobileToolbarAndTouchTargets(t *testing.T) {
 		".nakpanel-js .np-notification-meta>span:first-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
 		".np-notification-detail-footer{position:sticky;bottom:0;",
 		".np-routed .np-notification-detail-footer button{width:auto;flex:0 0 auto;min-height:44px}",
-		".np-routed .np-notification-error button{width:auto;flex:0 0 auto}",
-		".np-routed .np-notification-preview button,.np-routed .np-notification-inbox button{min-height:44px}",
 		".np-notification-toolbar>[data-np-notification-search-submit]{grid-column:2;grid-row:2;min-height:44px}",
 		".np-notification-search{grid-column:1;grid-row:2;min-width:0;min-height:44px}",
 	} {

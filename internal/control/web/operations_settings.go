@@ -7,11 +7,29 @@ import (
 	"github.com/nakroteck/nakpanel/internal/control/operations"
 )
 
-type OperationIssueDetails struct {
-	operations.Issue
+type operationSettings struct {
 	SettingsURL         string `json:"settings_url,omitempty"`
 	SettingsLabel       string `json:"settings_label,omitempty"`
 	SettingsUnavailable string `json:"settings_unavailable,omitempty"`
+}
+
+type OperationIssueDetails struct {
+	operations.Issue
+	operationSettings
+}
+
+type OperationTaskDetails struct {
+	operations.OperationDetail
+	operationSettings
+}
+
+// DescribeOperation adds the page where a failed task can be put right.
+func DescribeOperation(actor auth.SessionUser, detail operations.OperationDetail) OperationTaskDetails {
+	d := OperationTaskDetails{OperationDetail: detail}
+	if detail.Operation.Cause != nil {
+		d.operationSettings = settingsFor(actor, detail.Operation.Resource, "operation_failed", detail.Operation.Kind)
+	}
+	return d
 }
 
 // DescribeOperationIssue consumes an already-authorized, current issue read.
@@ -22,11 +40,18 @@ func DescribeOperationIssue(actor auth.SessionUser, issue operations.Issue) Oper
 		d.SettingsUnavailable = "This resource has been removed. Its settings are unavailable."
 		return d
 	}
-	subject := strings.SplitN(issue.Condition, ":", 2)[0]
-	switch issue.Resource.Kind {
+	d.operationSettings = settingsFor(actor, issue.Resource, issue.Kind, strings.SplitN(issue.Condition, ":", 2)[0])
+	return d
+}
+
+// settingsFor finds the page that owns a problem. kind is the issue kind, and
+// subject the failed work when kind is "operation_failed".
+func settingsFor(actor auth.SessionUser, resource operations.Resource, kind, subject string) operationSettings {
+	var d operationSettings
+	switch resource.Kind {
 	case operations.ResourceSite:
 		tool, label := "overview", "website"
-		switch issue.Kind {
+		switch kind {
 		case "backup":
 			tool, label = "backups", "backup"
 		case "tls":
@@ -43,8 +68,16 @@ func DescribeOperationIssue(actor auth.SessionUser, issue operations.Issue) Oper
 				tool, label = "scheduled-tasks", "scheduled task"
 			case "create_database":
 				tool, label = "databases", "database"
-			case "restore_backup":
+			case "create_backup", "restore_backup":
 				tool, label = "backups", "backup"
+			case "issue_cert", "install_custom_cert":
+				tool, label = "ssl", "SSL/TLS"
+			case "configure_dns_zone":
+				tool, label = "dns", "DNS"
+			case "configure_mail", "configure_webmail":
+				tool, label = "mail", "mail"
+			case "create_site", "set_hosting_state", "reconcile_system":
+				tool, label = "hosting", "hosting"
 			case "deploy_php_release", "rollback_php_release":
 				tool, label = "applications", "application"
 			case "wordpress_operation":
@@ -56,14 +89,14 @@ func DescribeOperationIssue(actor auth.SessionUser, issue operations.Issue) Oper
 			}
 		}
 		if tool == "mail-imports" {
-			d.SettingsURL = "/sites/" + formatJobID(issue.Resource.ID) + "?tab=mail-imports"
+			d.SettingsURL = "/sites/" + formatJobID(resource.ID) + "?tab=mail-imports"
 		} else {
-			d.SettingsURL = domainToolURL(issue.Resource.ID, tool, WorkspaceView{})
+			d.SettingsURL = domainToolURL(resource.ID, tool, WorkspaceView{})
 		}
 		d.SettingsLabel = "Open " + label + " settings"
 	case operations.ResourceSubscription:
 		tab := "overview"
-		switch issue.Kind {
+		switch kind {
 		case "backup":
 			tab = "backups"
 		case "mail":
@@ -72,11 +105,11 @@ func DescribeOperationIssue(actor auth.SessionUser, issue operations.Issue) Oper
 		if subject == "run_scheduled_task" {
 			tab = "tasks"
 		}
-		d.SettingsURL = "/subscriptions/" + formatJobID(issue.Resource.ID) + "?tab=" + tab
+		d.SettingsURL = "/subscriptions/" + formatJobID(resource.ID) + "?tab=" + tab
 		d.SettingsLabel = "Open subscription settings"
 	case operations.ResourceCustomer:
 		if actor.Role != auth.RoleClient {
-			d.SettingsURL = "/customers/" + formatJobID(issue.Resource.ID)
+			d.SettingsURL = "/customers/" + formatJobID(resource.ID)
 			d.SettingsLabel = "Open customer settings"
 		}
 	case operations.ResourceUser:
@@ -85,7 +118,7 @@ func DescribeOperationIssue(actor auth.SessionUser, issue operations.Issue) Oper
 	case operations.ResourceServer:
 		if actor.Role == auth.RoleAdmin {
 			tool := ""
-			switch issue.Kind {
+			switch kind {
 			case "mail":
 				tool = "/mail-server"
 			case "dns":
@@ -94,6 +127,8 @@ func DescribeOperationIssue(actor auth.SessionUser, issue operations.Issue) Oper
 				tool = "/backups"
 			}
 			switch subject {
+			case "configure_mail":
+				tool = "/mail-server"
 			case "server_backup":
 				tool = "/backups"
 			case "system_control_service":

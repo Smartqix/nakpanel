@@ -974,15 +974,17 @@ type ResellerSubscription struct {
 }
 
 type RestoreRun struct {
-	ID          int64
-	OwnerUserID int64
-	BackupID    sql.NullInt64
-	TargetName  string
-	Status      string
-	RestoredAt  sql.NullTime
-	LastError   string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID             int64
+	OwnerUserID    int64
+	BackupID       sql.NullInt64
+	TargetName     string
+	Status         string
+	RestoredAt     sql.NullTime
+	LastError      string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	SafetyBackupID sql.NullInt64
+	DispatchedAt   sql.NullTime
 }
 
 type ScheduledTask struct {
@@ -1156,6 +1158,7 @@ type Setting struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	ValkeyCapacityMb     int32
+	Currency             string
 }
 
 type SftpAccessIdentity struct {
@@ -1376,6 +1379,7 @@ type Subscription struct {
 	ComplianceError     string
 	ComplianceCheckedAt sql.NullTime
 	PrimarySiteID       sql.NullInt64
+	DeletionRequestedAt sql.NullTime
 }
 
 type SubscriptionAddon struct {

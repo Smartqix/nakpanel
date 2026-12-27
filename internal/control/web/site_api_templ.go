@@ -116,12 +116,12 @@ func domainAPI(item dashboard.Site, user auth.SessionUser, view WorkspaceView) t
 			return templ_7745c5c3_Err
 		}
 		if view.SupportCustomerID > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<p class=\"np-callout\">API requests use your own session permissions. Exit support view to inspect endpoints or manage webhooks.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<p class=\"np-notice\">API requests use your own session permissions. Exit support view to inspect endpoints or manage webhooks.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else if view.SiteAPI == nil {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<p class=\"np-gate\" role=\"alert\">The site API is unavailable. Check account access and refresh this page.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<p class=\"np-notice\" role=\"alert\">The site API is unavailable. Check account access and refresh this page.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -247,7 +247,7 @@ func domainAPI(item dashboard.Site, user auth.SessionUser, view WorkspaceView) t
 					return templ_7745c5c3_Err
 				}
 			} else if view.SiteWebhookError {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<p class=\"np-error\" role=\"alert\">Delivery settings are unavailable. Check the protected receiver file and panel service.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<p class=\"np-notice np-notice-fail\" role=\"alert\">Delivery settings are unavailable. Check the protected receiver file and panel service.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -296,7 +296,7 @@ func domainAPI(item dashboard.Site, user auth.SessionUser, view WorkspaceView) t
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, " UTC</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -332,7 +332,7 @@ func domainAPI(item dashboard.Site, user auth.SessionUser, view WorkspaceView) t
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, " UTC.</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, ".</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

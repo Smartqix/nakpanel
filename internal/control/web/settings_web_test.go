@@ -28,7 +28,7 @@ func TestPHPSettingsExposeProblemsBeforeExpandingRuntime(t *testing.T) {
 	}
 	_, row, ok := strings.Cut(html, "PHP 8.5")
 	summary, checks, closed := strings.Cut(row, "</summary>")
-	if !ok || !closed || !strings.Contains(summary, "Missing extensions") || !strings.Contains(summary, "unavailable") || !strings.Contains(checks, "Failed pool validation") {
+	if !ok || !closed || !strings.Contains(summary, "Missing extensions") || !strings.Contains(summary, "Unavailable") || !strings.Contains(checks, "Failed pool validation") {
 		t.Fatalf("missing extension count or failed check: %s", row)
 	}
 }

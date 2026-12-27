@@ -72,8 +72,8 @@ func TestManagedRuntimeOptionsMatchPlanAndReadiness(t *testing.T) {
 
 func TestPHPApplicationAssetsCarryResponsiveAndProgressiveHooks(t *testing.T) {
 	css := string(appCSS)
-	javascript := string(appJS)
-	for _, want := range []string{".np-php-app-tabs", ".np-php-runtime-list", ".np-php-release-list", "min-height:44px"} {
+	javascript := panelJS
+	for _, want := range []string{".np-tabs", ".np-php-runtime-list", ".np-php-release-list", "min-height:44px"} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("compiled PHP workspace CSS missing %q", want)
 		}
@@ -106,7 +106,7 @@ func TestPHPApplicationMobileControlsMeetMinimumTouchTarget(t *testing.T) {
 }
 
 func TestErrorPageStylesKeepCopyReadableOnAuthenticationBackground(t *testing.T) {
-	css := string(appCSS)
+	css := string(mustReadStatic("static/signin.css"))
 	assertDeclaration := func(selector string, declaration string) {
 		t.Helper()
 		start := strings.Index(css, selector+"{")
@@ -118,8 +118,8 @@ func TestErrorPageStylesKeepCopyReadableOnAuthenticationBackground(t *testing.T)
 			t.Fatalf("compiled CSS rule %q missing %q", selector, declaration)
 		}
 	}
-	assertDeclaration(".np-error-card", "background:var(--np-surface)")
-	assertDeclaration(".np-error-card h1", "color:var(--np-ink)")
+	assertDeclaration(".np-login-panel,.np-error-card", "background:var(--np-surface)")
+	assertDeclaration("body", "color:var(--np-ink)")
 }
 
 func TestPHPSettingsExposeSubscriptionLimitsAndInlineErrorHooks(t *testing.T) {
@@ -175,7 +175,7 @@ func TestPHPSettingsExposeSubscriptionLimitsAndInlineErrorHooks(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"submitSitePolicyForm", "data-np-form-error", "data-np-field-error", "aria-invalid", "X-Nakpanel-SPA", `submitter.hasAttribute("formaction")`, `var body = new URLSearchParams(new window.FormData(form));`} {
-		if !strings.Contains(string(appJS), want) {
+		if !strings.Contains(panelJS, want) {
 			t.Fatalf("settings JavaScript missing inline error hook %q", want)
 		}
 	}

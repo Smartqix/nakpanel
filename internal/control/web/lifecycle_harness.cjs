@@ -4,7 +4,7 @@ const {createLifecycle} = require('./static/navigation.js');
 // Execute the production mount/timer helpers in each existing VM fixture, so
 // polling tests exercise the same cancellation path as the browser.
 module.exports = function installLifecycle(context) {
- const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
+ const {source, code} = require('./script_source.cjs');
  const start = source.indexOf('  var initialized = new WeakMap();');
  const end = source.indexOf('  function refreshPage()', start);
  context.testLifecycle = createLifecycle();

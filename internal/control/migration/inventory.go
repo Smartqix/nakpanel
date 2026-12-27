@@ -124,7 +124,7 @@ func (i Inventory) Output(format string) ([]byte, error) {
 func Parse(source string, data []byte) (Inventory, error) {
 	var report Inventory
 	if len(data) == 0 || len(data) > MaxInput {
-		return Inventory{}, errors.New("choose a non-empty metadata file up to 4 MiB")
+		return Inventory{}, errors.New("choose a non-empty metadata file up to 4 MB")
 	}
 	var err error
 	switch strings.ToLower(source) {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/display"
 	"github.com/nakroteck/nakpanel/internal/control/web"
 )
 
@@ -79,10 +80,10 @@ func (s *Server) listPasskeys(ctx context.Context, userID int64) ([]web.AccountP
 		if err := rows.Scan(&k.ID, &k.Label, &created, &last); err != nil {
 			return nil, false
 		}
-		k.Created = created.UTC().Format("02 Jan 2006")
+		k.Created = display.Day(created)
 		k.LastUsed = "Not used yet"
 		if last.Valid {
-			k.LastUsed = "Used " + last.Time.UTC().Format("02 Jan 2006, 15:04 UTC")
+			k.LastUsed = "Used " + display.Time(last.Time)
 		}
 		keys = append(keys, k)
 	}
@@ -109,9 +110,9 @@ func (s *Server) listSessions(r *http.Request, userID int64) ([]web.AccountSessi
 		if item.IP == "" {
 			item.IP = "Address unavailable"
 		}
-		item.Started = created.UTC().Format("02 Jan 2006, 15:04 UTC")
-		item.LastActive = lastActive.UTC().Format("02 Jan 2006, 15:04 UTC")
-		item.Expires = expires.UTC().Format("02 Jan 2006, 15:04 UTC")
+		item.Started = display.Time(created)
+		item.LastActive = display.Time(lastActive)
+		item.Expires = display.Time(expires)
 		sessions = append(sessions, item)
 	}
 	return sessions, rows.Err() == nil

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -129,15 +130,17 @@ INSERT INTO sftp_access_identities VALUES(1,42,'first','.',true),(2,43,'second',
 func TestCustomerSearchScopesBeforeRankingPostgres(t *testing.T) {
 	db := subscriptionScopePostgres(t)
 	_, err := db.Exec(`
-CREATE TABLE reseller_accounts(id bigint,login_user_id bigint);
-CREATE TABLE customers(id bigint,login_user_id bigint,reseller_id bigint,email text,display_name text);
+CREATE TABLE reseller_accounts(id bigint,login_user_id bigint,email text,display_name text,company text NOT NULL DEFAULT '');
+CREATE TABLE customers(id bigint,login_user_id bigint,reseller_id bigint,email text,display_name text,company text NOT NULL DEFAULT '');
+CREATE TABLE plans(id bigint,reseller_id bigint,name text,description text NOT NULL DEFAULT '');
 CREATE TABLE sites(id bigint,customer_id bigint,subscription_id bigint,domain text,status text,web_mode text NOT NULL DEFAULT '');
-CREATE TABLE databases(id bigint,customer_id bigint,db_name text,engine text,status text);
+CREATE TABLE databases(id bigint,customer_id bigint,site_id bigint,db_name text,engine text,status text);
 CREATE TABLE subscriptions(id bigint,customer_id bigint,name text);
 CREATE TABLE subscription_entitlements(subscription_id bigint,plan_name text);
 CREATE TABLE mail_domains(id bigint,subscription_id bigint,site_id bigint,domain text);
 CREATE TABLE mailboxes(id bigint,mail_domain_id bigint,local_part text);
-INSERT INTO reseller_accounts VALUES(1,100),(2,200);
+INSERT INTO reseller_accounts VALUES(1,100,'one@reseller.test','Reseller one'),(2,200,'two@reseller.test','Catalog agency');
+INSERT INTO plans VALUES(1,1,'Starter catalog'),(2,2,'Other catalog');
 INSERT INTO customers VALUES(10,11,1,'catalog@target.test','catalog target'),(20,22,2,'catalog@elsewhere.test','catalog elsewhere');
 INSERT INTO sites SELECT i,20,99,'aa-'||i||'-catalog.test','active' FROM generate_series(1,25) i;
 INSERT INTO sites VALUES(50,10,42,'zz-catalog.test','active','dns');`)
@@ -163,6 +166,34 @@ INSERT INTO sites VALUES(50,10,42,'zz-catalog.test','active','dns');`)
 			t.Errorf("%s customer %d: got %v", tc.role, tc.customer, results)
 		}
 	}
+
+	// Twenty-six matching websites must not push out the matching customers,
+	// resellers or plans, and nobody sees another reseller's records.
+	kinds := func(actor auth.SessionUser, query string) string {
+		results, err := NewStore(db).Search(context.Background(), actor, query, 3, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found []string
+		for _, item := range results {
+			found = append(found, item.Kind+":"+strconv.FormatInt(item.ID, 10))
+		}
+		return strings.Join(found, " ")
+	}
+	for _, tc := range []struct {
+		actor       auth.SessionUser
+		query, want string
+	}{
+		{auth.SessionUser{Role: auth.RoleAdmin, ID: 1}, "catalog", "customer:20 customer:10 reseller:2 site:1 site:10 site:11 plan:2 plan:1"},
+		{auth.SessionUser{Role: auth.RoleReseller, ID: 100}, "catalog", "customer:10 site:50 plan:1"},
+		{auth.SessionUser{Role: auth.RoleClient, ID: 11}, "catalog", "site:50"},
+		{auth.SessionUser{Role: auth.RoleAdmin, ID: 1}, "elsewhere", "customer:20"},
+		{auth.SessionUser{Role: auth.RoleAdmin, ID: 1}, "%", ""},
+	} {
+		if got := kinds(tc.actor, tc.query); got != tc.want {
+			t.Errorf("%s search %q = %s, want %s", tc.actor.Role, tc.query, got, tc.want)
+		}
+	}
 }
 
 func TestSiteBackupsScopedBeforeLimitPostgres(t *testing.T) {
@@ -170,7 +201,9 @@ func TestSiteBackupsScopedBeforeLimitPostgres(t *testing.T) {
 	_, err := db.Exec(`
 CREATE TABLE reseller_accounts(id bigint PRIMARY KEY, login_user_id bigint);
 CREATE TABLE customers(id bigint PRIMARY KEY, login_user_id bigint, reseller_id bigint);
-CREATE TABLE backups(id bigint, scheduled_for date, target_name text DEFAULT 'site.test', status text DEFAULT 'active', archive_path text DEFAULT '', size_bytes bigint DEFAULT 1, last_error text DEFAULT '', created_at timestamptz DEFAULT now(), site_id bigint, subscription_id bigint DEFAULT 1, customer_id bigint);
+CREATE TABLE backups(id bigint, scheduled_for date, target_name text DEFAULT 'site.test', status text DEFAULT 'active', archive_path text DEFAULT '', size_bytes bigint DEFAULT 1, last_error text DEFAULT '', created_at timestamptz DEFAULT now(), site_id bigint, subscription_id bigint DEFAULT 1, customer_id bigint, database_names text[] DEFAULT '{}');
+CREATE TABLE sites(id bigint, subscription_id bigint, domain text);
+CREATE TABLE restore_runs(id bigint, backup_id bigint, target_name text, status text, restored_at timestamptz, last_error text, created_at timestamptz, safety_backup_id bigint);
 INSERT INTO reseller_accounts VALUES(4,40);
 INSERT INTO customers VALUES(1,10,4),(2,20,NULL);
 INSERT INTO backups(id,site_id,customer_id) VALUES (1,7,1),(2,7,1),(3,8,2);

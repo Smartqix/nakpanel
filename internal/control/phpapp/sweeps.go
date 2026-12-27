@@ -20,7 +20,8 @@ FROM php_applications application
 JOIN sites site ON site.id=application.site_id AND site.web_mode=''
 JOIN subscriptions subscription ON subscription.id=application.subscription_id
 JOIN customers customer ON customer.id=subscription.customer_id
-WHERE (application.convergence_status<>'in_sync' OR application.applied_revision<application.desired_revision
+WHERE NOT nakpanel_subscription_ending(application.subscription_id)
+AND (application.convergence_status<>'in_sync' OR application.applied_revision<application.desired_revision
  OR (application.hosting_mode='managed' AND (application.last_reconciled_at IS NULL
      OR application.last_reconciled_at<=now()-interval '5 minutes'))
  OR (application.observed_state='suspended' AND application.desired_state='active' AND site.desired_status='active'
@@ -42,7 +43,7 @@ LIMIT 100 FOR UPDATE OF application SKIP LOCKED`
 
 const sweepWorkerCandidatesSQL = `SELECT application.id,application.desired_revision
 FROM php_applications application
-WHERE EXISTS (SELECT 1 FROM php_workers worker WHERE worker.application_id=application.id
+WHERE NOT nakpanel_subscription_ending(application.subscription_id) AND EXISTS (SELECT 1 FROM php_workers worker WHERE worker.application_id=application.id
  AND (worker.convergence_status<>'in_sync' OR worker.applied_revision<worker.desired_revision))
 ORDER BY application.id LIMIT 100 FOR UPDATE OF application SKIP LOCKED`
 

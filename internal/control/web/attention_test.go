@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func TestSiteHealthCorrelatesScatteredErrorFields(t *testing.T) {
 		t.Fatalf("issues = %d, want convergence and expiry", len(health.Issues))
 	}
 	// The most severe issue leads, so a list column shows the worst problem.
-	if health.Issues[0].Severity != SeverityCritical || health.Summary != "Configuration has not converged" {
+	if health.Issues[0].Severity != SeverityCritical || health.Summary != "Your latest settings were not applied" {
 		t.Fatalf("summary = %q (%v), want the critical issue first", health.Summary, health.Issues[0].Severity)
 	}
 }
@@ -41,18 +42,32 @@ func TestSiteHealthIgnoresCertificatesOutsideTheWindow(t *testing.T) {
 }
 
 func TestCapacityPressureShowsOnlyStrainedSubscriptions(t *testing.T) {
-	pressure := capacityPressure([]types.SubscriptionSummary{
-		{ID: 1, SubscriptionName: "Idle", MaxSites: 5, SitesUsed: 0, DomainsUsed: 0},
-		{ID: 2, SubscriptionName: "At limit", MaxSites: 1, SitesUsed: 1, DomainsUsed: 1},
-		{ID: 3, SubscriptionName: "Unlimited", MaxSites: 0, SitesUsed: 900, DomainsUsed: 900},
-	})
-	if len(pressure.Items) != 1 {
-		t.Fatalf("items = %+v, want only the subscription at its limit", pressure.Items)
+	measured := func(id, disk, traffic int64) types.SubscriptionUsage {
+		return types.SubscriptionUsage{SubscriptionID: id, DiskBytes: disk << 20, TrafficBytes: traffic << 20, Complete: true, CollectedAt: time.Now()}
 	}
-	if pressure.Items[0].SubscriptionID != 2 || pressure.Items[0].Severity != SeverityCritical {
-		t.Fatalf("item = %+v, want subscription 2 as critical", pressure.Items[0])
+	roomy := types.SubscriptionSummary{MaxSites: -1, MaxSubdomains: -1, MaxDomainAliases: -1, MaxDatabases: -1, MaxBackups: -1, BackupStorageMB: -1, MaxMailboxes: -1, MaxFTPAccounts: -1, DiskMB: 1000, BandwidthMB: 1000}
+	with := func(id int64, name string, change func(*types.SubscriptionSummary)) types.SubscriptionSummary {
+		item := roomy
+		item.ID, item.SubscriptionName = id, name
+		change(&item)
+		return item
 	}
-	if pressure.Remaining != 2 {
-		t.Fatalf("remaining = %d, want the other two summarised", pressure.Remaining)
+	none := func(*types.SubscriptionSummary) {}
+	subscriptions := []types.SubscriptionSummary{
+		with(1, "Idle", none),
+		with(2, "At its domain limit", func(s *types.SubscriptionSummary) { s.MaxSites, s.DomainsUsed = 5, 5 }),
+		with(6, "One of one", func(s *types.SubscriptionSummary) { s.MaxSites, s.DomainsUsed = 1, 1 }),
+		with(3, "Unlimited", func(s *types.SubscriptionSummary) { s.DomainsUsed = 900 }),
+		with(4, "Nearly out of disk", none),
+		with(5, "Over its traffic", none),
+	}
+	data := dashboard.Data{SubscriptionUsage: []types.SubscriptionUsage{measured(1, 10, 10), measured(4, 850, 10), measured(5, 10, 1200)}}
+	var got []string
+	for _, item := range capacityPressure(subscriptions, data) {
+		got = append(got, item.Name+": "+item.Row.Label+" "+item.Severity.Label())
+	}
+	want := "Over its traffic: Monthly traffic Critical, At its domain limit: Domains Warning, Nearly out of disk: Disk Warning"
+	if strings.Join(got, ", ") != want {
+		t.Fatalf("pressure = %s, want %s", strings.Join(got, ", "), want)
 	}
 }

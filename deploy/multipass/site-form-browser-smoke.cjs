@@ -18,23 +18,28 @@ const { chromium } = require(process.env.NAKPANEL_PLAYWRIGHT_MODULE || 'playwrig
     await page.waitForURL('**/dashboard');
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(base + '/subscriptions/' + subscription);
-      await page.getByRole('button', { name: 'Add Domain', exact: true }).click();
-      const form = page.locator('form[action="/sites"]');
-      await form.locator('[name=subscription_id]').selectOption(subscription);
-      await form.locator('[name=domain]').fill('invalid/domain');
-      const responsePromise = page.waitForResponse(r => r.url() === base + '/sites' && r.request().method() === 'POST');
-      // Bypass native domain validation only for this non-mutating diagnostic probe.
-      await form.evaluate(f => f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-      const response = await responsePromise;
-      assert.match(response.request().headers()['content-type'], /^application\/x-www-form-urlencoded/);
-      assert.equal(new URLSearchParams(response.request().postData()).get('subscription_id'), subscription);
-      assert.equal(response.status(), 400);
-      assert.match((await response.json()).error, /domain/i);
-      assert.doesNotMatch((await response.json()).error, /no active subscription/i);
-      await page.waitForFunction(() => !document.querySelector('[data-np-create-submit]').disabled);
+      await page.goto(base + '/sites/new?type=php&subscription_id=' + subscription);
+      const form = page.locator('form[data-np-v2-create-site-form]');
       assert.equal(await form.locator('[name=subscription_id]').inputValue(), subscription);
-      assert.equal(await form.locator('[name=domain]').inputValue(), 'invalid/domain');
+      // The browser catches a mistyped name before the review.
+      await form.locator('[name=domain]').fill('invalid/domain');
+      await form.locator('[data-np-v2-create-submit]').click();
+      assert.equal(await form.locator('[name=domain]').getAttribute('aria-invalid'), 'true');
+      assert.equal(await page.locator('#np-confirmation-dialog[open]').count(), 0);
+      // The server refuses a name that only looks right. Nothing is created.
+      await form.locator('[name=domain]').fill('-invalid-.test');
+      await form.locator('[data-np-v2-create-submit]').click();
+      const responsePromise = page.waitForResponse(r => r.url() === base + '/websites' && r.request().method() === 'POST');
+      await page.locator('#np-confirmation-dialog [data-np-confirmation-accept]').click();
+      const response = await responsePromise;
+      assert(response.status() >= 400 && response.status() < 500, 'refused with ' + response.status());
+      const refusal = await response.json();
+      assert.match(refusal.error, /domain/i);
+      assert.equal(refusal.field, 'domain');
+      await page.waitForFunction(() => !document.querySelector('[data-np-v2-create-submit]').disabled);
+      assert.equal(await form.locator('[name=domain]').getAttribute('aria-invalid'), 'true');
+      assert.equal(await form.locator('[name=subscription_id]').inputValue(), subscription);
+      assert.equal(await form.locator('[name=domain]').inputValue(), '-invalid-.test');
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: '/tmp/nakpanel-site-form-' + width + '.png', fullPage: true });
       console.log('PASS', width, 'subscription preserved; domain validation reached; inline recovery works');

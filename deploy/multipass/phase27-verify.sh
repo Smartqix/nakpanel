@@ -50,16 +50,16 @@ fetch_tab() {
   local path="$1" output="$2"
   curl -sk --fail -b "${tmpdir}/admin.cookies" "${BASE_URL}${path}" -o "${output}"
   grep -Fq "np-domain-primary-nav" "${output}" || fail "${path} is missing the shared domain navigation"
-  grep -Fq "Domain tools" "${output}" || fail "${path} is missing the mobile Domain Tools drawer"
+  grep -Fq "Website tools" "${output}" || fail "${path} is missing the phone tools menu"
 }
 
 fetch_tab "/sites/${site_id}" "${tmpdir}/overview.html"
-for marker in "Hosting overview" "Files &amp; Access" "Developer Tools" "Data &amp; Recovery"; do
+for marker in "data-np-domain-tools" "Website settings" "Apps and code" "Performance and API"; do
   grep -Fq "${marker}" "${tmpdir}/overview.html" || fail "overview is missing ${marker}"
 done
 
-fetch_tab "/sites/${site_id}/web-server" "${tmpdir}/hosting.html"
-for marker in "Performance &amp; cache" "Traffic controls" "Security &amp; access" "data-np-dirty-guard" "Reset hosting"; do
+fetch_tab "/sites/${site_id}?tab=hosting" "${tmpdir}/hosting.html"
+for marker in "Performance &amp; cache" "Traffic controls" "Security &amp; access" "data-np-dirty-guard" "Reset web server settings"; do
   grep -Fq "${marker}" "${tmpdir}/hosting.html" || fail "hosting workspace is missing ${marker}"
 done
 
@@ -82,7 +82,7 @@ fetch_tab "/sites/${site_id}?tab=backups" "${tmpdir}/backups.html"
 grep -Fq "Recovery points" "${tmpdir}/backups.html" || fail "backup recovery workspace is missing"
 
 fetch_tab "/sites/${site_id}/files" "${tmpdir}/files.html"
-grep -Fq "np-file-manager" "${tmpdir}/files.html" || fail "File Manager is missing"
+grep -Fq "np-file-manager" "${tmpdir}/files.html" || fail "the file list is missing"
 
 curl -sk --fail -b "${tmpdir}/admin.cookies" "${BASE_URL}/assets/app.css" -o "${tmpdir}/app.css"
 grep -Fq ".np-settings-fields" "${tmpdir}/app.css" || fail "compiled settings layout CSS is missing"

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"mime"
@@ -167,8 +168,12 @@ func (s *Server) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 		Domain:         input.Domain,
 	})
 	if err != nil {
-		if errors.Is(err, provision.ErrForbidden) {
+		if refusedAccess(err) {
 			http.NotFound(w, r)
+			return
+		}
+		if field, message := explainFormError("Could not create website", err); field != "" && wantsSPAJSON(r) {
+			writeSPAJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": message, "field": field})
 			return
 		}
 		s.writeWebsiteCreateError(w, r, actor, http.StatusBadRequest, websiteCreateMessage(err), input)
@@ -209,12 +214,12 @@ func (s *Server) finishWebsite(r *http.Request, actor auth.SessionUser, siteID i
 	case "alias", "forward":
 		result.Message = "Redirect reserved. Point the source domain to this server and verify HTTPS."
 	case "static":
-		result.Message = "When setup finishes, open File Manager and upload index.html and its assets to public_html."
+		result.Message = "When setup finishes, open Files and upload index.html and its assets to public_html."
 	case "php":
-		result.Message = "When setup finishes, upload your PHP files to public_html using File Manager or SFTP."
+		result.Message = "When setup finishes, upload your PHP files to public_html using Files or SFTP."
 	case "laravel":
 		result.Redirect += "/git"
-		result.Message = "Next, connect Git with No deployment. Pull your code, then select Laravel in PHP applications."
+		result.Message = "Next, connect Git with No deployment. Pull your code, then select Laravel in Applications."
 	case "git":
 		result.Redirect += "/git"
 		result.Message = "Hosting is being prepared. Connect the repository when the website is ready."
@@ -270,7 +275,7 @@ func (s *Server) websiteGate(r *http.Request, actor auth.SessionUser, planID int
 		return websiteCreateMessage(err)
 	}
 	if err != nil {
-		return "Cannot verify the selected hosting permissions."
+		return websitePolicyMessage(err)
 	}
 	if msg := web.WebsiteBlock(kind, policy, caps); msg != "" {
 		return msg
@@ -304,6 +309,14 @@ func wordpressPreflightMessage(err error) string {
 	}
 }
 
+// websitePolicyMessage explains why the plan or subscription could not be used.
+func websitePolicyMessage(err error) string {
+	if errors.Is(err, provision.ErrForbidden) || errors.Is(err, sql.ErrNoRows) {
+		return "Your account cannot use this plan or subscription. Choose another one, or ask your provider for access."
+	}
+	return "The limits of this plan or subscription could not be read. Nothing was created. Try again."
+}
+
 func websiteCreateMessage(err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
@@ -311,10 +324,13 @@ func websiteCreateMessage(err error) string {
 	case errors.Is(err, provision.ErrAliasTarget), errors.Is(err, provision.ErrDomainReserved), errors.Is(err, provision.ErrSubdomainRequired):
 		return err.Error()
 	case errors.Is(err, controlquota.ErrExceeded):
-		return "This subscription has reached a website or resource limit."
+		return limitMessage(err.Error())
 	case errors.Is(err, controlquota.ErrNoActiveSubscription):
 		return "Select an active subscription before adding a website."
 	default:
+		if field, message := explainFormError("Could not create website", err); field != "" {
+			return message
+		}
 		return "Website could not be created. Check the domain and subscription, then try again."
 	}
 }

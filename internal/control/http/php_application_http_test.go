@@ -407,7 +407,7 @@ func TestPHPApplicationMutationRoutes(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || !result.OK || result.Notice == "" {
 				t.Fatalf("missing operation feedback for %s", tc.name)
 			}
-			if tc.wantStatus == http.StatusAccepted && !strings.Contains(result.Notice, "queued") {
+			if strings.Contains(result.Notice, "reconcil") || strings.Contains(result.Notice, "queued") {
 				t.Fatalf("background operation %s reported %q", tc.name, result.Notice)
 			}
 		})

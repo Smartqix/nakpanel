@@ -2,20 +2,148 @@ package web
 
 import (
 	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
+	"io/fs"
 	"net/http"
 	"path"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-//go:embed static/passkeys.js static/app.css static/app.js static/service-controls.js static/shell-init.js static/morph.js static/toast.js static/command-palette.js static/interaction.js static/navigation.js static/notifications.js static/operations.js static/operations.css static/git.js static/git.css static/domains.css static/domains.js static/mail.css static/mail.js static/fonts/* static/site-removal.js static/plan-sync.js static/mail-import.js static/dns-template.js static/icons.svg static/ace/* static/backups.css static/backups.js
+// The settings*.css files are compiled into app.css and are not served.
+//
+//go:embed static/*.js static/app.css static/signin.css static/git.css static/domains.css static/mail.css static/backups.css static/operations.css static/*.svg static/fonts/* static/ace/*
 var staticFiles embed.FS
 
-var appCSS = mustReadStatic("static/app.css")
-var appJS = mustReadStatic("static/app.js")
-var iconsSVG = mustReadStatic("static/icons.svg")
+// asset is one embedded file with the address browsers may keep forever.
+type asset struct {
+	name        string
+	url         string
+	contentType string
+	body        []byte
+	hash        string
+	gzipped     func() []byte
+}
 
+var assets = loadAssets()
+
+// AssetURL returns the content-addressed URL of an embedded file. The address
+// changes when the file does, so browsers can cache it permanently.
+func AssetURL(name string) string {
+	item, ok := assets.byName[name]
+	if !ok {
+		panic("unknown asset " + name)
+	}
+	return item.url
+}
+
+// AssetBuild identifies the set of files this panel serves. A tab that was
+// opened before an update reloads instead of mixing old and new scripts.
+func AssetBuild() string { return assets.build }
+
+type assetIndex struct {
+	byName, byHashedName map[string]*asset
+	build                string
+}
+
+func loadAssets() assetIndex {
+	index := assetIndex{byName: map[string]*asset{}, byHashedName: map[string]*asset{}}
+	var names []string
+	err := fs.WalkDir(staticFiles, "static", func(name string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			names = append(names, strings.TrimPrefix(name, "static/"))
+		}
+		return err
+	})
+	if err != nil {
+		panic(err)
+	}
+	// Leaf files come first so the styles and scripts that mention them can
+	// carry their hashed addresses.
+	var leaves, referencing []string
+	for _, name := range names {
+		if strings.HasPrefix(name, "fonts/") || strings.HasPrefix(name, "ace/") || strings.HasSuffix(name, ".svg") {
+			leaves = append(leaves, name)
+		} else {
+			referencing = append(referencing, name)
+		}
+	}
+	for _, name := range leaves {
+		index.add(name, mustReadStatic("static/"+name))
+	}
+	replacements := make([]string, 0, 2*len(leaves))
+	for _, name := range leaves {
+		// Ace loads its own modes by plain name, so only its entry file moves.
+		if strings.HasPrefix(name, "ace/") && name != "ace/ace.js" {
+			continue
+		}
+		replacements = append(replacements, "/assets/"+name, index.byName[name].url)
+	}
+	replacer := strings.NewReplacer(replacements...)
+	for _, name := range referencing {
+		index.add(name, []byte(replacer.Replace(string(mustReadStatic("static/"+name)))))
+	}
+	urls := make([]string, 0, len(index.byName))
+	for _, item := range index.byName {
+		urls = append(urls, item.url)
+	}
+	slices.Sort(urls)
+	sum := sha256.Sum256([]byte(strings.Join(urls, "\n")))
+	index.build = hex.EncodeToString(sum[:6])
+	return index
+}
+
+func (index assetIndex) add(name string, body []byte) {
+	sum := sha256.Sum256(body)
+	hash := hex.EncodeToString(sum[:6])
+	extension := path.Ext(name)
+	hashedName := strings.TrimSuffix(name, extension) + "." + hash + extension
+	item := &asset{name: name, url: "/assets/" + hashedName, contentType: assetContentType(name), body: body, hash: hash}
+	item.gzipped = sync.OnceValue(func() []byte { return gzipAsset(item) })
+	index.byName[name] = item
+	index.byHashedName[hashedName] = item
+}
+
+func assetContentType(name string) string {
+	switch path.Ext(name) {
+	case ".js":
+		return "text/javascript; charset=utf-8"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".svg":
+		return "image/svg+xml"
+	case ".woff2":
+		return "font/woff2"
+	default:
+		return "text/plain; charset=utf-8"
+	}
+}
+
+// gzipAsset returns nil when compression does not help, as for fonts.
+func gzipAsset(item *asset) []byte {
+	if path.Ext(item.name) == ".woff2" {
+		return nil
+	}
+	var out bytes.Buffer
+	writer, err := gzip.NewWriterLevel(&out, gzip.BestCompression)
+	if err != nil {
+		return nil
+	}
+	if _, err = writer.Write(item.body); err != nil || writer.Close() != nil || out.Len() >= len(item.body) {
+		return nil
+	}
+	return out.Bytes()
+}
+
+// StaticHandler serves the embedded files. Only these public files are
+// compressed: pages carry a security token, and compressing a secret beside
+// request-controlled text can reveal it.
 func StaticHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -23,104 +151,51 @@ func StaticHandler() http.Handler {
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		switch r.URL.Path {
-		case "passkeys.js", "/passkeys.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "passkeys.js", time.Time{}, bytes.NewReader(mustReadStatic("static/passkeys.js")))
-		case "service-controls.js", "/service-controls.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "service-controls.js", time.Time{}, bytes.NewReader(mustReadStatic("static/service-controls.js")))
-		case "backups.css", "/backups.css":
-			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-			http.ServeContent(w, r, "backups.css", time.Time{}, bytes.NewReader(mustReadStatic("static/backups.css")))
-		case "backups.js", "/backups.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "backups.js", time.Time{}, bytes.NewReader(mustReadStatic("static/backups.js")))
-		case "mail.css", "/mail.css":
-			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-			http.ServeContent(w, r, "mail.css", time.Time{}, bytes.NewReader(mustReadStatic("static/mail.css")))
-		case "mail.js", "/mail.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "mail.js", time.Time{}, bytes.NewReader(mustReadStatic("static/mail.js")))
-		case "domains.css", "/domains.css":
-			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-			http.ServeContent(w, r, "domains.css", time.Time{}, bytes.NewReader(mustReadStatic("static/domains.css")))
-		case "domains.js", "/domains.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "domains.js", time.Time{}, bytes.NewReader(mustReadStatic("static/domains.js")))
-		case "fonts/inter-variable.woff2", "/fonts/inter-variable.woff2":
-			w.Header().Set("Content-Type", "font/woff2")
-			http.ServeContent(w, r, "inter-variable.woff2", time.Time{}, bytes.NewReader(mustReadStatic("static/fonts/inter-variable.woff2")))
-		case "dns-template.js", "/dns-template.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "dns-template.js", time.Time{}, bytes.NewReader(mustReadStatic("static/dns-template.js")))
-		case "mail-import.js", "/mail-import.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "mail-import.js", time.Time{}, bytes.NewReader(mustReadStatic("static/mail-import.js")))
-		case "plan-sync.js", "/plan-sync.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "plan-sync.js", time.Time{}, bytes.NewReader(mustReadStatic("static/plan-sync.js")))
-		case "site-removal.js", "/site-removal.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "site-removal.js", time.Time{}, bytes.NewReader(mustReadStatic("static/site-removal.js")))
-		case "operations.css", "/operations.css":
-			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-			http.ServeContent(w, r, "operations.css", time.Time{}, bytes.NewReader(mustReadStatic("static/operations.css")))
-		case "operations.js", "/operations.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "operations.js", time.Time{}, bytes.NewReader(mustReadStatic("static/operations.js")))
-		case "notifications.js", "/notifications.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "notifications.js", time.Time{}, bytes.NewReader(mustReadStatic("static/notifications.js")))
-		case "navigation.js", "/navigation.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "navigation.js", time.Time{}, bytes.NewReader(mustReadStatic("static/navigation.js")))
-		case "interaction.js", "/interaction.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "interaction.js", time.Time{}, bytes.NewReader(mustReadStatic("static/interaction.js")))
-		case "git.js", "/git.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "git.js", time.Time{}, bytes.NewReader(mustReadStatic("static/git.js")))
-		case "git.css", "/git.css":
-			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-			http.ServeContent(w, r, "git.css", time.Time{}, bytes.NewReader(mustReadStatic("static/git.css")))
-		case "app.css", "/app.css":
-			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-			http.ServeContent(w, r, "app.css", time.Time{}, bytes.NewReader(appCSS))
-		case "app.js", "/app.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "app.js", time.Time{}, bytes.NewReader(appJS))
-		case "shell-init.js", "/shell-init.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "shell-init.js", time.Time{}, bytes.NewReader(mustReadStatic("static/shell-init.js")))
-		case "morph.js", "/morph.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "morph.js", time.Time{}, bytes.NewReader(mustReadStatic("static/morph.js")))
-		case "toast.js", "/toast.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "toast.js", time.Time{}, bytes.NewReader(mustReadStatic("static/toast.js")))
-		case "command-palette.js", "/command-palette.js":
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			http.ServeContent(w, r, "command-palette.js", time.Time{}, bytes.NewReader(mustReadStatic("static/command-palette.js")))
-		case "icons.svg", "/icons.svg":
-			w.Header().Set("Content-Type", "image/svg+xml")
-			http.ServeContent(w, r, "icons.svg", time.Time{}, bytes.NewReader(iconsSVG))
-		default:
-			asset := strings.TrimPrefix(r.URL.Path, "/")
-			if strings.HasPrefix(asset, "ace/") && path.Clean(asset) == asset {
-				data, err := staticFiles.ReadFile("static/" + asset)
-				if err == nil {
-					w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-					if path.Base(asset) == "LICENSE" {
-						w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-					}
-					http.ServeContent(w, r, path.Base(asset), time.Time{}, bytes.NewReader(data))
-					return
-				}
-			}
-			http.NotFound(w, r)
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		item, immutable := assets.byHashedName[name]
+		if !immutable {
+			item = assets.byName[name]
 		}
+		if item == nil {
+			http.NotFound(w, r)
+			return
+		}
+		header := w.Header()
+		header.Set("Content-Type", item.contentType)
+		header.Set("Vary", "Accept-Encoding")
+		if immutable {
+			header.Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			header.Set("Cache-Control", "no-cache")
+		}
+		body, tag := item.body, item.hash
+		if acceptsGzip(r) {
+			if compressed := item.gzipped(); compressed != nil {
+				body, tag = compressed, item.hash+"-gz"
+				header.Set("Content-Encoding", "gzip")
+				header.Set("Content-Length", strconv.Itoa(len(body)))
+				// A byte range of the compressed form is of no use to a browser.
+				r.Header.Del("Range")
+			}
+		}
+		header.Set("ETag", `"`+tag+`"`)
+		http.ServeContent(w, r, path.Base(item.name), time.Time{}, bytes.NewReader(body))
 	})
+}
+
+func acceptsGzip(r *http.Request) bool {
+	for _, value := range r.Header.Values("Accept-Encoding") {
+		for _, part := range strings.Split(value, ",") {
+			coding, quality, _ := strings.Cut(strings.TrimSpace(part), ";")
+			if !strings.EqualFold(strings.TrimSpace(coding), "gzip") {
+				continue
+			}
+			level, found := strings.CutPrefix(strings.ReplaceAll(quality, " ", ""), "q=")
+			weight, err := strconv.ParseFloat(level, 64)
+			return !found || (err == nil && weight > 0)
+		}
+	}
+	return false
 }
 
 func mustReadStatic(name string) []byte {

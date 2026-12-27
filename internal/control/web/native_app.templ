@@ -7,18 +7,19 @@ import (
 
 templ domainApplications(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
 	if view.NativeUnavailable {
-		<p class="np-gate is-blocked">Node.js and Python status is unavailable. Check the site agent before making changes.</p>
+		<p class="np-notice np-notice-fail">Node.js and Python status is unavailable. Check the site agent before making changes.</p>
 	} else if view.NativeApp != nil {
 		@nativeApplication(item, subscription, view, *view.NativeApp)
 	}
 	if view.PHPApplication != nil && view.PHPApplication.NativeReserved {
-		<p class="np-callout">An administrator has reserved this website for a native application. Remove it before switching to managed PHP.</p>
+		<p class="np-notice">An administrator has reserved this website for a native application. Remove it before switching to managed PHP.</p>
 	} else if view.NativeApp == nil || view.NativeApp.ReleaseID == 0 {
 		@domainPHPApplication(item, subscription, data, view)
 	}
 }
 
 templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSummary, view WorkspaceView, status types.NativeStatus) {
+	{{ useScripts(ctx, "domains.js") }}
 	<section class="np-php-app np-native" id="native-app" aria-labelledby="native-heading">
 		<div class="np-section-heading np-php-app-heading">
 			<div>
@@ -55,9 +56,9 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
 			<p class="np-form-help">Hosting is off on this server. The server operator can enable it with <code>deploy/install/enable-native-apps.sh</code>.</p>
 		} else {
 			if !permissions.NodeJS && !permissions.Python {
- <p class="np-gate is-blocked">This plan does not include Node.js or Python hosting. Enable the runtime under Services and synchronize the subscription.</p>
+ <p class="np-notice np-notice-fail">This plan does not include Node.js or Python hosting. Enable the runtime under Services and synchronize the subscription.</p>
  if subscription.PlanID > 0 {
- <a class="np-secondary-button" href={ templ.SafeURL("/service-plans/"+formatJobID(subscription.PlanID)+"?tab=services") }>Review service plan</a>
+ <a class="np-btn np-btn-secondary" href={ templ.SafeURL("/service-plans/"+formatJobID(subscription.PlanID)+"?tab=services") }>Review service plan</a>
  }
  } else if len(blocked) > 0 {
 				<div class="np-native-limits">
@@ -70,20 +71,20 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
 					<p>Review the limits for this website and its subscription. Plan changes can affect other websites.</p>
 					<div class="np-row-actions">
 						if subscription.ID > 0 {
-							<a class="np-secondary-button" href={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "?tab=resources") }>Subscription resources</a>
+							<a class="np-btn np-btn-secondary" href={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "?tab=resources") }>Subscription resources</a>
 						}
 						if subscription.PlanID > 0 {
-							<a class="np-secondary-button" href={ templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID)) }>Review service plan</a>
+							<a class="np-btn np-btn-secondary" href={ templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID)) }>Review service plan</a>
 						}
 					</div>
 				</div>
 			} else if item.Status!="active" {
-				<p class="np-gate is-blocked">Activate the website to start or deploy an application.</p>
+				<p class="np-notice np-notice-fail">Activate the website to start or deploy an application.</p>
 			} else {
 				if view.NativeRuntime=="python" {
- <p class="np-callout">Start with app.py. A WSGI module alone needs an HTTP server on file descriptor 3. Include prebuilt dependencies under vendor/ and add that directory to the import path.</p>
+ <p class="np-notice">Start with app.py. A WSGI module alone needs an HTTP server on file descriptor 3. Include prebuilt dependencies under vendor/ and add that directory to the import path.</p>
  } else if view.NativeRuntime=="node" {
- <p class="np-callout">Start with app.mjs. Build locally and include prebuilt node_modules/ if needed. Custom npm start commands are not run.</p>
+ <p class="np-notice">Start with app.mjs. Build locally and include prebuilt node_modules/ if needed. Custom npm start commands are not run.</p>
  }
  <details class="np-disclosure">
 					<summary>Deploy a single-file application</summary>
@@ -105,7 +106,7 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
 						</div>
 						<label>Source code<textarea name="source" rows="9" spellcheck="false" required maxlength="65536" aria-describedby="native-help native-count"></textarea></label>
 						<span class="np-muted" id="native-count" data-np-native-count>0 of 65,536 bytes</span>
-						<p class="np-form-help" id="native-help">Use up to 64 KiB and standard libraries only. Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. Keep secrets out of the source.</p>
+						<p class="np-form-help" id="native-help">Use up to 64 KB and standard libraries only. Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. Keep secrets out of the source.</p>
 						<p class="np-form-help">The app replaces the public website after a health check. Protected directories keep their current handlers. Keep a separate copy of the code. Website backups exclude native releases.</p>
 						<div class="np-row-actions"><button type="submit" class="np-btn np-btn-primary" data-np-confirm="Publish this application on the website?">Deploy application</button></div>
 					</form>
@@ -129,7 +130,7 @@ templ nativeApplication(item dashboard.Site, subscription types.SubscriptionSumm
                         <p class="np-form-help" id="native-vendor-help">Node.js modules belong under <code>node_modules/</code>. Place Python modules under <code>vendor/</code> and add this directory to the import path in your application. Python runs in isolated mode. Nakpanel combines the two archives without overwriting files.</p>
                         <span class="np-muted" id="native-zip-error" role="status"></span>
                         <p class="np-form-help" id="native-zip-help">Place <code>app.mjs</code> or <code>app.py</code> at the root. Include local modules and static assets. Skip hidden files, links and secrets. Nakpanel runs no install or build commands.</p>
-                        <p class="np-form-help">The combined ZIP must fit 512 KiB with at most 128 entries and 4 MiB unpacked. The entry point can be up to 64 KiB and each other file up to 1 MiB.</p>
+                        <p class="np-form-help">The combined ZIP must fit 512 KB with at most 128 entries and 4 MB unpacked. The entry point can be up to 64 KB and each other file up to 1 MB.</p>
                         <p class="np-form-help">Accept HTTP on file descriptor 3. GET /healthz must return 200 and <code>ok </code> followed by NAKPANEL_RELEASE_ID and a newline. The current website stays live until the new release passes this check.</p>
                         <p class="np-form-help" data-np-dependency-report role="status" aria-live="polite">Review the ZIP and dependency manifest before deploying. This check does not run code or verify imports.</p>
                         <div class="np-row-actions"><button type="button" class="np-btn np-btn-secondary" data-np-review-package>Check ZIP and dependencies</button><button type="submit" class="np-btn np-btn-primary" data-np-confirm="Publish this ZIP application after a health check?">Deploy ZIP</button></div>

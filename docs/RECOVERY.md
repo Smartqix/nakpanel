@@ -250,9 +250,17 @@ Phase 7 makes restore executable from the backup table. A restore creates a
 `restore_runs` row, extracts `files/` from the selected archive into a fresh
 docroot, moves the previous docroot aside as
 `.nakpanel-before-restore-<timestamp>`, restores selected database dumps from
-`databases/*.sql`, and marks the run active or failed. Treat restore as
-destructive: check the selected backup ID and current tenant state before
-submitting it.
+`databases/*.sql`, and marks the run active or failed. Restoring replaces the
+current files and databases of the website. The confirmation lists what is
+replaced and offers a safety copy: a normal backup of the current state that is
+finished before anything changes. If the safety copy fails, the restore does not
+start. A backup or restore may take up to two hours. The panel records the
+dispatch in the database before sending the restore to the agent. Duplicate
+deliveries cannot start it again. If the panel stops after dispatch, the
+outcome may be uncertain. Check the website files, databases and restore
+details under **Backups** before deciding whether to start a new restore. Backups and restores
+that were left behind by a stopped panel are marked failed after about five
+minutes.
 
 Phase 7 DNS writes both the zone file and BIND include files:
 

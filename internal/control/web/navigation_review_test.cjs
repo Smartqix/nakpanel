@@ -12,7 +12,7 @@ function deferred() {
 }
 function envelope(title, main = '<h1>' + title + '</h1>', shell = {}) {
   return '<template data-np-shell="meta" data-title="' + title + '"></template>' +
-    ['sidebar', 'topbar', 'support', 'site-dialog', 'customer-dialog'].map(part =>
+    ['sidebar', 'topbar', 'support', 'customer-dialog', 'customer-dialog'].map(part =>
       '<template data-np-shell="' + part + '">' + (shell[part] || '') + '</template>').join('') +
     '<div data-np-fragment="main">' + main + '</div>';
 }
@@ -122,6 +122,7 @@ function harness() {
     }
   };
   const ui = {fetch: async (url, options) => { requests.push({url, options}); return response(new URL(url).pathname); },
+    forms: {readFailure: async () => ({message: 'refused'}), showError: () => {}},
     confirm: async () => true, setBusy() {}, dialogs: {close: dialog => { dialog.open = false; }, capture: () => null, restore: () => false}};
   const window = {document, location, history, NakpanelUI: ui, navigator: {}, scrollY: 0,
     scrollTo: (_, value) => { window.scrollY = value; }, setTimeout: () => 1, clearTimeout() {},
@@ -144,7 +145,7 @@ test('D1 fragment discards noscript required controls in main and every shell te
     sidebar: '<aside class="np-routed-side">' + fallback + '</aside>',
     topbar: '<header class="np-routed-top">' + fallback + '</header>',
     support: '<section class="np-support-banner">' + fallback + '</section>',
-    'site-dialog': '<dialog id="site-dialog">' + fallback + '</dialog>',
+    'customer-dialog': '<dialog id="customer-dialog">' + fallback + '</dialog>',
     'customer-dialog': '<dialog id="customer-dialog">' + fallback + '</dialog>'
   }));
   await h.ui.navigate('/git');

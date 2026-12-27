@@ -1,0 +1,383 @@
+package web
+
+import (
+	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+// listToolbar is the one toolbar above every long list: search, the filters
+// passed as children, the count and, when columns are given, a CSV export.
+templ listToolbar(search, count, file, columns string) {
+	<div class="np-list-toolbar">
+		<label class="np-list-search">
+			@icon("search")
+			<input type="search" data-np-list-search aria-label={ search } placeholder={ search } autocomplete="off"/>
+		</label>
+		{ children... }
+		<button type="button" class="np-btn np-btn-secondary" data-np-list-clear hidden>Clear filters</button>
+		<span class="np-list-count" data-np-list-count aria-live="polite">{ count }</span>
+		if columns != "" {
+			<button type="button" class="np-btn np-btn-secondary" data-np-list-export={ file } data-np-list-columns={ columns }>Export CSV</button>
+		}
+	</div>
+}
+
+templ listFilter(label, all, key, selected string, options []listOption) {
+	if len(options) > 1 {
+		<label class="np-list-filter">
+			<span class="np-sr-only">{ label }</span>
+			<select data-np-list-filter={ key }>
+				<option value="">{ all }</option>
+				for _, option := range options {
+					<option value={ option.Value } selected?={ option.Value == selected }>{ option.Label }</option>
+				}
+			</select>
+		</label>
+	}
+}
+
+templ listSort(label, key string) {
+	<th scope="col"><button type="button" data-np-list-sort={ key }>{ label }</button></th>
+}
+
+templ listFoot(none string) {
+	<p class="np-empty" data-np-list-empty hidden>{ none }</p>
+	<div class="np-list-foot" data-np-list-foot hidden>
+		<span data-np-list-status aria-live="polite"></span>
+		<button type="button" class="np-btn np-btn-secondary" data-np-list-more>Show more</button>
+	</div>
+}
+
+// bulkBar holds the selection count. The actions appear once a row is chosen.
+templ bulkBar() {
+	<div class="np-bulk-bar">
+		<label class="np-check"><input type="checkbox" data-np-bulk-all/>Select all shown</label>
+		<span data-np-bulk-count aria-live="polite">0 selected</span>
+		<div data-np-bulk-actions hidden>
+			{ children... }
+		</div>
+	</div>
+}
+
+// statusNote keeps a healthy state quiet and gives every other state a pill.
+templ statusNote(status string) {
+	if status == "active" {
+		<span class="np-muted">Active</span>
+	} else {
+		@tonePill(statusWord(status), statusPillClass(status))
+	}
+}
+
+templ usageCount(used, limit int, noun string) {
+	<span class={ "np-usage-count", usageTone(used, limit) }>
+		{ usageText(used, limit, noun) }
+		if note := usageNote(used, limit); note != "" {
+			<span class="np-sr-only">{ ", " + note }</span>
+		}
+	</span>
+}
+
+templ routedCustomers(data dashboard.Data, view WorkspaceView) {
+	{{ useScripts(ctx, "lists.js") }}
+	@pageHead("Account management", "Customers", "People and companies you host websites for.") {
+		<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="customer-dialog">
+			@icon("plus")
+			<span>Add customer</span>
+		</button>
+	}
+	if len(data.Customers) == 0 {
+		<section class="np-panel">
+			@emptyState("users", "No customers yet", "Create a customer account to assign subscriptions, websites and panel access.") {
+				<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="customer-dialog">
+					@icon("plus")
+					<span>Add customer</span>
+				</button>
+			}
+		</section>
+	} else {
+		<section class="np-panel" data-np-list data-np-list-address data-np-list-noun="customers" data-np-list-noun-one="customer" aria-label="Customers">
+			@listToolbar("Search customers", countNoun(len(data.Customers), "customer", "customers"), "customers.csv", csvColumns("name=Name", "email=Email", "company=Company", "provider=Provider", "subscriptions=Subscriptions", "websites=Websites", "status=Status", "login=Panel sign-in")) {
+				@listFilter("Filter by provider", "All providers", "provider", "", customerProviderOptions(data.Customers, data.Resellers))
+				@listFilter("Filter by status", "All statuses", "status", "", customerStatusOptions(data.Customers))
+			}
+			<form method="post" action="/customers/bulk-status" data-np-bulk-form>
+				@csrfInput(view)
+				@bulkBar() {
+					<button type="submit" name="status" value="active" class="np-btn np-btn-secondary">Activate</button>
+					<button type="submit" name="status" value="suspended" class="np-btn np-btn-danger" data-np-confirm="Suspend the selected customers? Their websites, email, FTP and scheduled tasks go offline, and they cannot sign in. Nothing is deleted." data-np-confirm-template={ suspendCustomersTemplate }>Suspend</button>
+				}
+				@customerTable(data.Customers, data, true)
+			</form>
+			@listFoot("No customers match your search or filters.")
+		</section>
+	}
+}
+
+// customerTable lists customers with their company or address on a second line.
+templ customerTable(customers []types.Customer, data dashboard.Data, selectable bool) {
+	{{ useScripts(ctx, "lists.js") }}
+	<div class="np-table-wrap" data-np-list?={ !selectable }>
+		<table class="np-table np-list-table">
+			<thead>
+				<tr>
+					if selectable {
+						<th scope="col"><span class="np-sr-only">Select</span></th>
+					}
+					@listSort("Customer", "name")
+					@listSort("Provider", "provider")
+					@listSort("Subscriptions", "subscriptions")
+					@listSort("Status", "status")
+				</tr>
+			</thead>
+			<tbody data-np-list-body>
+				for _, customer := range customers {
+					{{ websites := len(sitesForCustomer(data.Sites, customer.ID)) }}
+					<tr data-np-list-row data-name={ displayCustomer(customer) } data-email={ customer.Email } data-company={ customer.Company } data-search={ customer.Company } data-provider={ providerName(customer, data.Resellers) } data-subscriptions={ formatPlanLimit(len(subscriptionsForCustomer(data.Subscriptions, customer.ID))) } data-websites={ formatPlanLimit(websites) } data-status={ customer.Status } data-login={ customerLoginMode(customer) }>
+						if selectable {
+							<td class="np-select-cell"><input type="checkbox" name="customer_id" value={ formatJobID(customer.ID) } aria-label={ "Select " + displayCustomer(customer) } data-np-bulk-check data-np-sites={ formatPlanLimit(websites) }/></td>
+						}
+						<td>
+							<a href={ templ.SafeURL("/customers/" + formatJobID(customer.ID)) }><strong>{ displayCustomer(customer) }</strong></a>
+							if line := customerSecondLine(customer); line != "" {
+								<small>{ line }</small>
+							}
+						</td>
+						<td data-label="Provider">{ providerName(customer, data.Resellers) }</td>
+						<td data-label="Subscriptions">{ formatPlanLimit(len(subscriptionsForCustomer(data.Subscriptions, customer.ID))) }</td>
+						<td>
+							@statusNote(customer.Status)
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ routedSubscriptions(user auth.SessionUser, data dashboard.Data, view WorkspaceView) {
+	{{ useScripts(ctx, "lists.js") }}
+	{{ provider := user.Role != auth.RoleClient && view.SupportCustomerID == 0 }}
+	@pageHead("Account management", "Subscriptions", "Each subscription links a customer to a plan and holds their websites, databases and mailboxes.") {
+		if provider {
+			<a class="np-btn np-btn-primary" href="/subscriptions/new" data-np-dialog-open="subscription-onboarding-dialog">
+				@icon("plus")
+				<span>Add subscription</span>
+			</a>
+		}
+	}
+	if len(data.Subscriptions) == 0 {
+		<section class="np-panel">
+			@emptyState("card", "No subscriptions yet", "Create a subscription to assign a service plan to a customer and host websites, databases and mail.") {
+				if provider {
+					<div class="np-button-row">
+						<a class="np-btn np-btn-primary" href="/subscriptions/new" data-np-dialog-open="subscription-onboarding-dialog">
+							@icon("plus")
+							<span>Add subscription</span>
+						</a>
+						<a class="np-btn np-btn-secondary" href="/service-plans">Service Plans</a>
+					</div>
+				}
+			}
+		</section>
+	} else {
+		<section class="np-panel" data-np-list data-np-list-address data-np-list-noun="subscriptions" data-np-list-noun-one="subscription" aria-label="Subscriptions">
+			@listToolbar("Search subscriptions", countNoun(len(data.Subscriptions), "subscription", "subscriptions"), "subscriptions.csv", csvColumns("name=Subscription", "customer=Customer", "email=Email", "plan=Plan", "websites=Websites", "databases=Databases", "status=Status")) {
+				@listFilter("Filter by plan", "All plans", "plan", "", subscriptionPlanOptions(data.Subscriptions))
+				@listFilter("Filter by status", "All statuses", "status", "", subscriptionStatusOptions(data.Subscriptions))
+			}
+			if provider {
+				<form method="post" action="/subscriptions/bulk-status" data-np-bulk-form>
+					@csrfInput(view)
+					@bulkBar() {
+						<label class="np-list-filter">
+							<span class="np-sr-only">New service plan</span>
+							<select name="plan_id">
+								<option value="">Choose plan</option>
+								for _, plan := range data.Plans {
+									if plan.IsActive {
+										<option value={ formatPlanID(plan.ID) }>{ plan.Name }</option>
+									}
+								}
+							</select>
+						</label>
+						<button type="submit" formaction="/subscriptions/bulk-plan" class="np-btn np-btn-secondary" data-np-one-provider>Change plan</button>
+						<label class="np-list-filter">
+							<span class="np-sr-only">New customer</span>
+							<select name="customer_id">
+								<option value="">Choose customer</option>
+								for _, customer := range data.Customers {
+									<option value={ formatJobID(customer.ID) }>{ displayCustomer(customer) }</option>
+								}
+							</select>
+						</label>
+						<button type="submit" formaction="/subscriptions/bulk-subscriber" class="np-btn np-btn-secondary" data-np-one-provider>Change customer</button>
+						<button type="submit" name="status" value="active" class="np-btn np-btn-secondary">Activate</button>
+						<button type="submit" name="status" value="suspended" class="np-btn np-btn-danger" data-np-confirm="Suspend the selected subscriptions? Their websites, email, FTP and scheduled tasks go offline. Nothing is deleted.">Suspend</button>
+						<small class="np-muted" data-np-provider-warning aria-live="polite"></small>
+					}
+					@subscriptionTable(data.Subscriptions, true, view)
+				</form>
+			} else {
+				@subscriptionTable(data.Subscriptions, false, view)
+			}
+			@listFoot("No subscriptions match your search or filters.")
+		</section>
+	}
+}
+
+templ subscriptionTable(items []types.SubscriptionSummary, selectable bool, view WorkspaceView) {
+	<div class="np-table-wrap">
+		<table class="np-table np-list-table">
+			<thead>
+				<tr>
+					if selectable {
+						<th scope="col"><span class="np-sr-only">Select</span></th>
+					}
+					@listSort("Subscription", "name")
+					@listSort("Plan", "plan")
+					@listSort("Usage", "websites")
+					@listSort("Status", "status")
+				</tr>
+			</thead>
+			<tbody data-np-list-body>
+				for _, subscription := range items {
+					<tr data-np-list-row data-provider-id={ formatJobID(subscription.ResellerID) } data-name={ subscription.SubscriptionName } data-search={ subscription.CustomerEmail + " " + subscription.CustomerCompany + " #" + formatJobID(subscription.ID) } data-customer={ displayFallback(subscription.CustomerName, subscription.CustomerEmail) } data-email={ subscription.CustomerEmail } data-plan={ subscription.PlanName } data-websites={ formatPlanLimit(subscription.DomainsUsed) } data-databases={ formatPlanLimit(subscription.DatabasesUsed) } data-status={ subscriptionState(subscription) }>
+						if selectable {
+							<td class="np-select-cell"><input type="checkbox" name="subscription_id" value={ formatJobID(subscription.ID) } aria-label={ "Select " + subscription.SubscriptionName } data-np-bulk-check disabled?={ subscription.Deleting }/></td>
+						}
+						<td>
+							<a href={ templ.SafeURL(subscriptionPath(view, subscription.ID)) }><strong>{ subscription.SubscriptionName }</strong></a>
+							<small>{ displayFallback(subscription.CustomerName, subscription.CustomerEmail) }</small>
+						</td>
+						<td data-label="Plan">{ subscription.PlanName }</td>
+						<td>
+							<div class="np-usage-counts">
+								@usageCount(subscription.DomainsUsed, subscription.MaxSites, "websites")
+								if usageTone(subscription.SubdomainsUsed, subscription.MaxSubdomains) != "" {
+									@usageCount(subscription.SubdomainsUsed, subscription.MaxSubdomains, "subdomains")
+								}
+								@usageCount(subscription.DatabasesUsed, subscription.MaxDatabases, "databases")
+							</div>
+						</td>
+						<td>
+							<div class="np-row-state">
+								@statusNote(subscriptionState(subscription))
+								if subscription.ComplianceStatus == types.SubscriptionComplianceOverLimit {
+									@tonePill("Over its limits", "fail")
+								}
+							</div>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ routedResellers(data dashboard.Data, view WorkspaceView) {
+	{{ useScripts(ctx, "lists.js") }}
+	@pageHead("Account management", "Resellers", "Providers who manage their own plans, customers and subscriptions on this server.") {
+		<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="reseller-dialog">
+			@icon("plus")
+			<span>Add reseller</span>
+		</button>
+	}
+	if len(data.Resellers) == 0 {
+		<section class="np-panel">
+			@emptyState("briefcase", "No resellers yet", "A reseller gets a share of this server and manages their own plans and customers.") {
+				<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="reseller-dialog">
+					@icon("plus")
+					<span>Add reseller</span>
+				</button>
+			}
+		</section>
+	} else {
+		<section class="np-panel" data-np-list data-np-list-address data-np-list-noun="resellers" data-np-list-noun-one="reseller" aria-label="Resellers">
+			@listToolbar("Search resellers", countNoun(len(data.Resellers), "reseller", "resellers"), "resellers.csv", csvColumns("name=Name", "email=Email", "company=Company", "plan=Reseller plan", "customers=Customers", "subscriptions=Subscriptions", "status=Status")) {
+				@listFilter("Filter by status", "All statuses", "status", "", resellerStatusOptions(data.Resellers))
+			}
+			<form method="post" action="/resellers/bulk-status" data-np-bulk-form>
+				@csrfInput(view)
+				@bulkBar() {
+					<button type="submit" name="status" value="active" class="np-btn np-btn-secondary">Activate</button>
+					<button type="submit" name="status" value="suspended" class="np-btn np-btn-danger" data-np-confirm="Suspend the selected resellers? They cannot sign in, and every website, mailbox, FTP account and scheduled task of their customers goes offline. Nothing is deleted.">Suspend</button>
+				}
+				<div class="np-table-wrap">
+					<table class="np-table np-list-table">
+						<thead>
+							<tr>
+								<th scope="col"><span class="np-sr-only">Select</span></th>
+								@listSort("Reseller", "name")
+								@listSort("Plan", "plan")
+								@listSort("Customers", "customers")
+								@listSort("Subscriptions", "subscriptions")
+								@listSort("Status", "status")
+							</tr>
+						</thead>
+						<tbody data-np-list-body>
+							for _, reseller := range data.Resellers {
+								{{ customers := formatPlanLimit(len(customersForReseller(data.Customers, reseller.ID))) }}
+								{{ subscriptions := formatPlanLimit(len(subscriptionsForReseller(data.Subscriptions, reseller.ID))) }}
+								<tr data-np-list-row data-name={ reseller.DisplayName } data-email={ reseller.Email } data-company={ reseller.Company } data-search={ reseller.Company } data-plan={ reseller.PlanName } data-customers={ customers } data-subscriptions={ subscriptions } data-status={ reseller.Status }>
+									<td class="np-select-cell"><input type="checkbox" name="reseller_id" value={ formatJobID(reseller.ID) } aria-label={ "Select " + reseller.DisplayName } data-np-bulk-check/></td>
+									<td>
+										<a href={ templ.SafeURL("/resellers/" + formatJobID(reseller.ID)) }><strong>{ reseller.DisplayName }</strong></a>
+										if showDistinctEmail(reseller.DisplayName, reseller.Email) {
+											<small>{ reseller.Email }</small>
+										}
+									</td>
+									<td data-label="Plan">{ reseller.PlanName }</td>
+									<td data-label="Customers">{ customers }</td>
+									<td data-label="Subscriptions">{ subscriptions }</td>
+									<td>
+										@statusNote(reseller.Status)
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</form>
+			@listFoot("No resellers match your search or filters.")
+		</section>
+	}
+	@resellerDialog(data, view)
+}
+
+templ resellerDialog(data dashboard.Data, view WorkspaceView) {
+	<dialog class="np-dialog np-drawer" id="reseller-dialog" data-np-dialog aria-labelledby="reseller-dialog-title" open?={ view.Drawer == "reseller-dialog" }>
+		<div class="np-dialog-head">
+			<h2 id="reseller-dialog-title">Add reseller</h2>
+			<p>A reseller signs in to this panel and hosts their own customers within the limits of a reseller plan.</p>
+			<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">
+				@icon("x")
+			</button>
+		</div>
+		<form class="np-form np-dialog-form" method="post" action="/resellers">
+			<div class="np-drawer-body">
+				@csrfInput(view)
+				<label>Name<input name="customer_name" required/></label>
+				<label>Company<input name="company"/></label>
+				<label>Email<input type="email" name="customer_email" autocomplete="off" required/></label>
+				<label>Temporary password<input type="password" name="password" autocomplete="new-password" required/></label>
+				<label>
+					Reseller plan
+					<select name="reseller_plan_id" required>
+						<option value="">Select plan</option>
+						for _, plan := range data.ResellerPlans {
+							if plan.IsActive {
+								<option value={ formatJobID(plan.ID) }>{ plan.Name }</option>
+							}
+						}
+					</select>
+				</label>
+				<label>Internal notes<input name="notes"/></label>
+			</div>
+			<div class="np-dialog-actions">
+				<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button>
+				<button class="np-btn np-btn-primary" type="submit">Create reseller</button>
+			</div>
+		</form>
+	</dialog>
+}

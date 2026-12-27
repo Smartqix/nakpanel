@@ -14,7 +14,7 @@ func expectInheritedAccountQueue(mock sqlmock.Sqlmock, customerID int64, account
 	for _, id := range accounts {
 		rows.AddRow(id)
 	}
-	mock.ExpectQuery(`(?s)SELECT account.subscription_id.*account.desired_state IN.*provisioning_state IN.*ORDER BY`).WithArgs(customerID).WillReturnRows(rows)
+	mock.ExpectQuery(`(?s)SELECT account.subscription_id.*account.desired_state IN.*NOT nakpanel_subscription_ending\(sub.id\).*ORDER BY`).WithArgs(customerID).WillReturnRows(rows)
 	for _, id := range accounts {
 		mock.ExpectQuery(`UPDATE subscription_system_accounts\s+SET desired_revision=desired_revision\+1`).WithArgs(id).WillReturnRows(sqlmock.NewRows([]string{"revision"}).AddRow(9))
 	}

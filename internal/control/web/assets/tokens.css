@@ -1,0 +1,288 @@
+/* Colours, sizes and the font, shared by the panel (input.css) and the small
+   stylesheet for sign-in and error pages (signin.css). */
+@layer theme, base, components, features, touch, utilities;
+
+/* Inter 4 (SIL Open Font License). Browsers fetch latin-ext only for text that
+   needs it; other scripts use the system font. */
+@font-face {
+  font-family: Inter;
+  src: url("/assets/fonts/inter-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url("/assets/fonts/inter-latin-ext.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+    --np-bg: #f8f6fa;
+    --np-canvas: #f8f6fa;
+    --np-surface: #ffffff;
+    --np-surface-2: #f8f3fb;
+    --np-surface-elevated: #ffffff;
+    --np-hover: #f1e9f6;
+    --np-ink: #261b31;
+    --np-ink-soft: #3d3149;
+    --np-muted: #665d6d;
+    --np-faint: #6e6477;
+    --np-border: #e4dfe8;
+    --np-border-soft: #efeaf3;
+    --np-border-control: #92879d;
+    --np-side: #1a1a2e;
+    --np-side-2: #2b1d3d;
+    --np-side-accent: #d47dd0;
+    --np-side-text: #e8e1ef;
+    --np-side-muted: #b4a9c4;
+    --np-plum-button: #6503a6;
+    --np-plum-hover: #511080;
+    --np-plum-panel: #261b31;
+    --np-plum-ink: #6503a6;
+    --np-plum-accent: #dbadff;
+    --np-ocean-button: #066aab;
+    --np-ocean-hover: #075884;
+    --np-ocean-panel: #142139;
+    --np-ocean-ink: #075884;
+    --np-ocean-accent: #7cc4fa;
+    --np-primary: #a6389e;
+    --np-primary-dark: #6503a6;
+    --np-primary-ink: #8f2d88;
+    --np-primary-soft: #f8f3fb;
+    --np-warm: #f59e0b;
+    --np-ok: #22c15e;
+    --np-ok-bg: #e9f9ef;
+    --np-ok-border: #a7f0c2;
+    --np-ok-ink: #15803d;
+    --np-pend: #f59e0b;
+    --np-pend-bg: #fff5df;
+    --np-pend-border: #fde68a;
+    --np-pend-ink: #8a4b08;
+    --np-run: #066aab;
+    --np-run-bg: #eff6ff;
+    --np-run-border: #bfdbfe;
+    --np-run-ink: #066aab;
+    --np-fail: #d63637;
+    --np-fail-bg: #fef2f2;
+    --np-fail-border: #fecaca;
+    --np-fail-ink: #b42318;
+    --np-susp: #665d6d;
+    --np-susp-bg: #f3f0f6;
+    --np-susp-border: #d8d0e0;
+    --np-susp-ink: #4a4152;
+    --np-danger: #b42318;
+    --np-shadow: none;
+    --np-shadow-sm: 0 1px 2px rgba(38, 27, 49, 0.05);
+    --np-shadow-md: 0 8px 24px rgba(30, 16, 40, 0.12);
+    --np-shadow-lg: 0 20px 50px rgba(30, 16, 40, 0.20);
+    --np-backdrop: rgba(26, 19, 38, 0.50);
+    --np-focus: 0 0 0 3px rgba(166, 56, 158, 0.24);
+    --np-focus-fail: 0 0 0 3px color-mix(in srgb, #d63637 18%, transparent);
+    --np-on-primary: #ffffff;
+    --np-badge-pend-ink: #110c1a;
+    --np-badge-fail-ink: #ffffff;
+    --np-badge-run-ink: #ffffff;
+    --np-auth-bg: radial-gradient(circle at 82% 8%, rgba(166, 56, 158, 0.28), transparent 46%), radial-gradient(circle at 14% 88%, rgba(101, 3, 166, 0.28), transparent 50%), linear-gradient(155deg, #261b31, #1a1326 60%, #110c1a);
+    --np-brand-mark-bg: linear-gradient(135deg, #c060b8, #a6389e 50%, #6503a6);
+    --np-side-border: rgba(255, 255, 255, 0.08);
+    --np-side-border-strong: rgba(255, 255, 255, 0.14);
+    --np-side-active: rgba(166, 56, 158, 0.28);
+    --np-side-support-bg: rgba(166, 56, 158, 0.22);
+    --np-side-support-border: rgba(212, 125, 208, 0.45);
+    --np-side-control-bg: rgba(255, 255, 255, 0.12);
+    --np-side-control-border: rgba(255, 255, 255, 0.24);
+    --np-editor-active-line: rgba(192, 96, 184, 0.14);
+    --np-editor-selection: rgba(192, 96, 184, 0.30);
+    --np-radius: 6px;
+    --np-radius-sm: 6px;
+    --np-radius-md: 8px;
+    --np-radius-lg: 12px;
+    --np-control-h: 36px;
+    --np-control-h-sm: 32px;
+    --np-topbar-h: 56px;
+    --np-sidebar-w: 248px;
+    --np-sidebar-rail-w: 64px;
+    --np-space-1: 4px;
+    --np-space-2: 8px;
+    --np-space-3: 12px;
+    --np-space-4: 16px;
+    --np-space-5: 20px;
+    --np-space-6: 24px;
+    --np-space-8: 32px;
+    --np-space-10: 40px;
+    --np-text-page: 22px;
+    --np-text-section: 16px;
+    --np-text-card: 14px;
+    --np-text-body: 14px;
+    --np-text-secondary: 13px;
+    --np-text-label: 12px;
+    accent-color: var(--np-primary);
+    scrollbar-color: var(--np-border-control) transparent;
+  }
+
+  :root[data-np-theme="light"] {
+    color-scheme: light;
+  }
+
+  :root[data-np-theme="dark"] {
+    color-scheme: dark;
+    --np-bg: #110c1a;
+    --np-canvas: #110c1a;
+    --np-surface: #1a1326;
+    --np-surface-2: #241a35;
+    --np-surface-elevated: #2c2040;
+    --np-hover: #35264d;
+    --np-ink: #f2edf7;
+    --np-ink-soft: #dad1e6;
+    --np-muted: #b8aec6;
+    --np-faint: #9f93af;
+    --np-border: #35294a;
+    --np-border-soft: #291f3b;
+    --np-border-control: #7f7299;
+    --np-side: #140e20;
+    --np-side-2: #35143d;
+    --np-side-accent: #c060b8;
+    --np-side-text: #ede7f4;
+    --np-side-muted: #a99db9;
+    --np-primary: #a6389e;
+    --np-primary-dark: #8f2d88;
+    --np-primary-ink: #d47dd0;
+    --np-plum-panel: #1a1326;
+    --np-plum-ink: var(--np-plum-accent);
+    --np-ocean-panel: #10192d;
+    --np-ocean-ink: var(--np-ocean-accent);
+    --np-primary-soft: rgba(166, 56, 158, 0.20);
+    --np-warm: #f59e0b;
+    --np-ok: #22c15e;
+    --np-ok-bg: rgba(34, 193, 94, 0.14);
+    --np-ok-border: rgba(94, 229, 142, 0.30);
+    --np-ok-ink: #5ee58e;
+    --np-pend: #f59e0b;
+    --np-pend-bg: rgba(245, 158, 11, 0.15);
+    --np-pend-border: rgba(252, 211, 77, 0.30);
+    --np-pend-ink: #fcd34d;
+    --np-run: #38bdf8;
+    --np-run-bg: rgba(6, 106, 171, 0.22);
+    --np-run-border: rgba(124, 196, 250, 0.32);
+    --np-run-ink: #7cc4fa;
+    --np-fail: #f87171;
+    --np-fail-bg: rgba(214, 54, 55, 0.16);
+    --np-fail-border: rgba(252, 165, 165, 0.32);
+    --np-fail-ink: #fca5a5;
+    --np-susp: #a99db9;
+    --np-susp-bg: rgba(169, 157, 185, 0.14);
+    --np-susp-border: rgba(169, 157, 185, 0.26);
+    --np-susp-ink: #d1c9dd;
+    --np-danger: #f87171;
+    --np-badge-fail-ink: #110c1a;
+    --np-badge-run-ink: #110c1a;
+    --np-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.30);
+    --np-shadow-md: 0 10px 28px rgba(8, 4, 15, 0.48);
+    --np-shadow-lg: 0 20px 54px rgba(8, 4, 15, 0.62);
+    --np-backdrop: rgba(10, 6, 18, 0.72);
+    --np-focus: 0 0 0 3px rgba(192, 96, 184, 0.32);
+    --np-focus-fail: 0 0 0 3px color-mix(in srgb, #f87171 22%, transparent);
+    --np-editor-active-line: rgba(192, 96, 184, 0.14);
+    --np-editor-selection: rgba(192, 96, 184, 0.30);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-np-theme="light"]) {
+      --np-bg: #110c1a;
+      --np-canvas: #110c1a;
+      --np-surface: #1a1326;
+      --np-surface-2: #241a35;
+      --np-surface-elevated: #2c2040;
+      --np-hover: #35264d;
+      --np-ink: #f2edf7;
+      --np-ink-soft: #dad1e6;
+      --np-muted: #b8aec6;
+      --np-faint: #9f93af;
+      --np-border: #35294a;
+      --np-border-soft: #291f3b;
+      --np-border-control: #7f7299;
+      --np-side: #140e20;
+      --np-side-2: #35143d;
+      --np-side-accent: #c060b8;
+      --np-side-text: #ede7f4;
+      --np-side-muted: #a99db9;
+      --np-primary: #a6389e;
+      --np-primary-dark: #8f2d88;
+      --np-primary-ink: #d47dd0;
+    --np-plum-panel: #1a1326;
+    --np-plum-ink: var(--np-plum-accent);
+    --np-ocean-panel: #10192d;
+    --np-ocean-ink: var(--np-ocean-accent);
+      --np-primary-soft: rgba(166, 56, 158, 0.20);
+      --np-ok-bg: rgba(34, 193, 94, 0.14);
+      --np-ok-border: rgba(94, 229, 142, 0.30);
+      --np-ok-ink: #5ee58e;
+      --np-pend-bg: rgba(245, 158, 11, 0.15);
+      --np-pend-border: rgba(252, 211, 77, 0.30);
+      --np-pend-ink: #fcd34d;
+      --np-run: #38bdf8;
+      --np-run-bg: rgba(6, 106, 171, 0.22);
+      --np-run-border: rgba(124, 196, 250, 0.32);
+      --np-run-ink: #7cc4fa;
+      --np-fail: #f87171;
+      --np-fail-bg: rgba(214, 54, 55, 0.16);
+      --np-fail-border: rgba(252, 165, 165, 0.32);
+      --np-fail-ink: #fca5a5;
+      --np-susp: #a99db9;
+      --np-susp-bg: rgba(169, 157, 185, 0.14);
+      --np-susp-border: rgba(169, 157, 185, 0.26);
+      --np-susp-ink: #d1c9dd;
+      --np-danger: #f87171;
+      --np-badge-fail-ink: #110c1a;
+      --np-badge-run-ink: #110c1a;
+      --np-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.30);
+      --np-shadow-md: 0 10px 28px rgba(8, 4, 15, 0.48);
+      --np-shadow-lg: 0 20px 54px rgba(8, 4, 15, 0.62);
+      --np-backdrop: rgba(10, 6, 18, 0.72);
+      --np-focus: 0 0 0 3px rgba(192, 96, 184, 0.32);
+      --np-focus-fail: 0 0 0 3px color-mix(in srgb, #f87171 22%, transparent);
+      --np-editor-active-line: rgba(192, 96, 184, 0.14);
+      --np-editor-selection: rgba(192, 96, 184, 0.30);
+    }
+  }
+
+  /* Branding changes the accent family while preserving each viewer's
+     light or dark preference, semantic states and focus treatment. */
+  :root[data-np-palette="plum"], .np-palette-options [data-np-palette="plum"] {
+    --np-primary: var(--np-plum-button);
+    --np-primary-dark: var(--np-plum-hover);
+    --np-primary-ink: var(--np-plum-ink);
+    --np-side: var(--np-plum-panel);
+    --np-side-accent: var(--np-plum-accent);
+  }
+
+  :root[data-np-palette="ocean"], .np-palette-options [data-np-palette="ocean"] {
+    --np-primary: var(--np-ocean-button);
+    --np-primary-dark: var(--np-ocean-hover);
+    --np-primary-ink: var(--np-ocean-ink);
+    --np-side: var(--np-ocean-panel);
+    --np-side-accent: var(--np-ocean-accent);
+  }
+
+  :root:is([data-np-palette="plum"], [data-np-palette="ocean"]) {
+    --np-primary-soft: color-mix(in srgb, var(--np-primary-ink) 8%, var(--np-surface));
+    --np-side-active: color-mix(in srgb, var(--np-primary) 28%, transparent);
+    --np-side-2: color-mix(in srgb, var(--np-primary) 22%, var(--np-side));
+    --np-brand-mark-bg: linear-gradient(135deg, var(--np-primary), var(--np-primary-dark));
+    --np-focus: 0 0 0 3px color-mix(in srgb, var(--np-primary-ink) 32%, transparent);
+  }
+
+  /* One touch size for phones: every rule that uses the control height follows. */
+  @media (max-width: 760px) {
+    :root { --np-control-h: 44px; --np-control-h-sm: 44px; --np-topbar-h: 60px; }
+    :root:has(.np-context-select) { --np-topbar-h: 112px; }
+  }
+}

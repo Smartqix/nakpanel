@@ -522,7 +522,7 @@ func (s *SQLStore) UpdatePlanPHPVersions(ctx context.Context, cmd PlanPHPVersion
 
 func planPHPCurrentSyncStateTx(ctx context.Context, tx *sql.Tx, planID int64, revision int) (string, error) {
 	var complete bool
-	err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS(SELECT 1 FROM subscriptions s LEFT JOIN subscription_entitlements e ON e.subscription_id=s.id LEFT JOIN subscription_system_accounts a ON a.subscription_id=s.id WHERE s.plan_id=$1 AND s.sync_mode='synced' AND NOT COALESCE(s.plan_revision=$2 AND s.sync_status='in_sync' AND s.sync_error='' AND e.source_revision=GREATEST($2::int,COALESCE((SELECT MAX(addon.revision) FROM subscription_addons assigned JOIN addon_plans addon ON addon.id=assigned.addon_plan_id WHERE assigned.subscription_id=s.id),0)) AND a.convergence_status='in_sync' AND a.desired_revision=a.applied_revision AND a.last_error='',false))`, planID, revision).Scan(&complete)
+	err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS(SELECT 1 FROM subscriptions s LEFT JOIN subscription_entitlements e ON e.subscription_id=s.id LEFT JOIN subscription_system_accounts a ON a.subscription_id=s.id WHERE s.plan_id=$1 AND s.sync_mode='synced' AND NOT nakpanel_subscription_ending(s.id) AND NOT COALESCE(s.plan_revision=$2 AND s.sync_status='in_sync' AND s.sync_error='' AND e.source_revision=GREATEST($2::int,COALESCE((SELECT MAX(addon.revision) FROM subscription_addons assigned JOIN addon_plans addon ON addon.id=assigned.addon_plan_id WHERE assigned.subscription_id=s.id),0)) AND a.convergence_status='in_sync' AND a.desired_revision=a.applied_revision AND a.last_error='',false))`, planID, revision).Scan(&complete)
 	if err != nil {
 		return "", err
 	}
@@ -563,7 +563,7 @@ func previewPlanPHPTx(ctx context.Context, tx *sql.Tx, plan Plan, input PlanPHPV
 		}
 		view.Preview.Changes = append(view.Preview.Changes, types.PlanFieldChange{Path: field.Path, Label: field.Label, OldValue: oldValue, NewValue: newValue, Enforcement: field.Enforcement})
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,sync_mode FROM subscriptions WHERE plan_id=$1 ORDER BY id`, plan.ID)
+	rows, err := tx.QueryContext(ctx, `SELECT id,sync_mode FROM subscriptions WHERE plan_id=$1 AND NOT nakpanel_subscription_ending(id) ORDER BY id`, plan.ID)
 	if err != nil {
 		return view, nil, err
 	}

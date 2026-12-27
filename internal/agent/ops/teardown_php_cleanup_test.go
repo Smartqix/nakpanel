@@ -73,6 +73,11 @@ func TestNativePurgeInstalledProfileDoesNotNeedUnavailablePHP(t *testing.T) {
 			p.paths.NginxEnabledDir = filepath.Join(root, "nginx-enabled")
 			p.paths.NginxConfDir = filepath.Join(root, "nginx-conf")
 			p.paths.PHPFPMPoolDir = filepath.Join(root, "php-pools")
+			registry := NewSiteIdentityRegistry(filepath.Join(t.TempDir(), "identities"))
+			if err := registry.WithCreation(context.Background(), []types.SiteIdentity{{SiteID: 17, SubscriptionID: req.SubscriptionID, Username: req.Username, Domain: req.Domains[0]}}, func(context.Context) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			p.services = NewSiteTeardownProvisioner(SiteTeardownOptions{Paths: p.paths, IdentityRegistry: registry, Runner: runner, CertRoot: filepath.Join(root, "certs"), StatisticsRoot: filepath.Join(root, "statistics")})
 			if _, err := NewSitePlan(types.CreateSiteReq{Username: req.Username, Domain: req.Domains[0], PHPVersion: "8.2", SharedAccount: true}, p.paths); err == nil {
 				t.Fatal("execution accepted unavailable historical PHP8.2")
 			}
@@ -228,10 +233,16 @@ func TestSubscriptionTeardownActivePHPFailureMustRetryBeforeAccountDeletion(t *t
 			p.gitRoot = filepath.Join(root, "git")
 			p.stagingRoot = filepath.Join(root, "staging")
 			p.phpApplicationStateRoot = filepath.Join(root, "php-applications")
+			p.paths.NginxLogDir, p.paths.PHPFPMLogDir = filepath.Join(root, "nginx-logs"), filepath.Join(root, "php-logs")
+			registry := NewSiteIdentityRegistry(filepath.Join(t.TempDir(), "identities"))
+			if err := registry.WithCreation(context.Background(), []types.SiteIdentity{{SiteID: 17, SubscriptionID: req.SubscriptionID, Username: req.Username, Domain: "purge.example.test"}}, func(context.Context) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			p.services = NewSiteTeardownProvisioner(SiteTeardownOptions{Paths: p.paths, IdentityRegistry: registry, Runner: runner, CertRoot: filepath.Join(root, "certs"), StatisticsRoot: filepath.Join(root, "statistics")})
 			req.Domains = []string{"purge.example.test"}
 			req.SiteIDs = []int64{17}
-			if _, err := p.TeardownSubscription(context.Background(), req); err == nil {
-				t.Fatal("active PHP failure ignored")
+			if _, err := p.TeardownSubscription(context.Background(), req); err == nil || !strings.Contains(err.Error(), "PHP") {
+				t.Fatalf("active PHP failure ignored: %v", err)
 			}
 			if _, err := os.Stat(req.HomePath); err != nil {
 				t.Fatalf("deleted account before active reload: %v", err)

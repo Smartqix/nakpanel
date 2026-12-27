@@ -132,7 +132,7 @@ func discardPristineDemoSubscriptionsTx(ctx context.Context, tx *sql.Tx) error {
 	expected := map[string]string{
 		"users":                        "d5f8b20e4ccd40166ed9c17be13dd1fc926fdcd7eb12a063fcb4516989d6c884",
 		"customers":                    "4cb631856a9a112862e481be0e119464f1c1609eff8864a67b1123e52e97deaf",
-		"subscriptions":                "175018ba061e8948b6574234993bd3c0afce8c514b3239788db5ebfa5a31ed36",
+		"subscriptions":                "ecb1b4869ab1080bc37b63d3b9021cf021c18e0fa94bcf8d30a92614c87afc43",
 		"subscription_entitlements":    "5bc61375cef9a18b5465ed888714130774598d570a463c6075a9230691bdf35c",
 		"subscription_system_accounts": "a7f266f49d2a28bc005fae263a0cb12ca3a32b4083a58a530f54461cefc46fa7",
 	}

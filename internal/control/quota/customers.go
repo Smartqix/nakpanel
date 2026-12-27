@@ -6,16 +6,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/mail"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/display"
 	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
-var ErrSubscriptionTerminating = errors.New("billing account teardown has started")
+var ErrSubscriptionTerminating = errors.New("this subscription is being deleted")
 
 func (s *SQLStore) CreateCustomer(ctx context.Context, req types.CreateCustomerReq) (types.Customer, error) {
 	if s == nil || s.db == nil {
@@ -37,9 +39,9 @@ func (s *SQLStore) CreateCustomer(ctx context.Context, req types.CreateCustomerR
 }
 
 func createCustomerTx(ctx context.Context, tx *sql.Tx, req types.CreateCustomerReq) (types.Customer, error) {
-	email := normalizeEmail(req.Email)
-	if email == "" {
-		return types.Customer{}, errors.New("customer email is required")
+	email, err := accountEmail(req.Email)
+	if err != nil {
+		return types.Customer{}, err
 	}
 	if req.ResellerID > 0 {
 		if err := validateNewResellerCustomerTx(ctx, tx, req.ResellerID); err != nil {
@@ -49,8 +51,8 @@ func createCustomerTx(ctx context.Context, tx *sql.Tx, req types.CreateCustomerR
 
 	var loginUserID sql.NullInt64
 	if req.EnableLogin {
-		if strings.TrimSpace(req.Password) == "" {
-			return types.Customer{}, errors.New("customer login password is required")
+		if err := accountPassword(req.Password); err != nil {
+			return types.Customer{}, err
 		}
 		userID, err := upsertClientUserTx(ctx, tx, email, req.Password)
 		if err != nil {
@@ -75,12 +77,12 @@ func (s *SQLStore) EnableCustomerLogin(ctx context.Context, customerID int64, em
 	if customerID <= 0 {
 		return types.Customer{}, errors.New("customer id is required")
 	}
-	email = normalizeEmail(email)
-	if email == "" {
-		return types.Customer{}, errors.New("customer email is required")
+	email, err := accountEmail(email)
+	if err != nil {
+		return types.Customer{}, err
 	}
-	if strings.TrimSpace(password) == "" {
-		return types.Customer{}, errors.New("customer login password is required")
+	if err := accountPassword(password); err != nil {
+		return types.Customer{}, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -256,6 +258,13 @@ func LockSubscriptionMutationTx(ctx context.Context, tx *sql.Tx, subscriptionID 
 	}
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('nakpanel:subscription:' || $1::bigint::text,0))`, subscriptionID); err != nil {
 		return err
+	}
+	var deleting bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE id=$1 AND deletion_requested_at IS NOT NULL)`, subscriptionID).Scan(&deleting); err != nil {
+		return err
+	}
+	if deleting {
+		return ErrSubscriptionTerminating
 	}
 	var state string
 	err := tx.QueryRowContext(ctx, `SELECT provisioning_state
@@ -727,7 +736,7 @@ func subscriptionOversellWarningForSubscriptionTx(ctx context.Context, tx *sql.T
 			return "", fmt.Errorf("%w: existing active subscriptions include unlimited disk", ErrOversellCap)
 		}
 		if settings.ServerDiskCapacityMB > 0 && committed+plan.DiskMB > settings.ServerDiskCapacityMB {
-			return "", fmt.Errorf("%w: committed disk %d MB + plan %d MB exceeds capacity %d MB", ErrOversellCap, committed, plan.DiskMB, settings.ServerDiskCapacityMB)
+			return "", fmt.Errorf("%w: committed disk %s + plan %s exceeds capacity %s", ErrOversellCap, display.Megabytes(committed), display.Megabytes(plan.DiskMB), display.Megabytes(settings.ServerDiskCapacityMB))
 		}
 		return "", nil
 	}
@@ -735,7 +744,7 @@ func subscriptionOversellWarningForSubscriptionTx(ctx context.Context, tx *sql.T
 		return "Warning: committed allocation includes unlimited disk.", nil
 	}
 	if settings.ServerDiskCapacityMB > 0 && committed+plan.DiskMB > settings.ServerDiskCapacityMB {
-		return fmt.Sprintf("Warning: committed disk %d MB exceeds capacity %d MB.", committed+plan.DiskMB, settings.ServerDiskCapacityMB), nil
+		return fmt.Sprintf("Warning: committed disk %s exceeds capacity %s.", display.Megabytes(committed+plan.DiskMB), display.Megabytes(settings.ServerDiskCapacityMB)), nil
 	}
 	return "", nil
 }
@@ -812,7 +821,9 @@ const subscriptionSummarySQL = `SELECT
     e.hosting_policy,
     COALESCE((SELECT policy_patch FROM subscription_policy_overrides WHERE subscription_id=s.id),'{}'::jsonb),
     e.service_presets,
-    COALESCE(s.primary_site_id,0)
+    COALESCE(s.primary_site_id,0),
+    COALESCE((SELECT jsonb_agg(addon_plan_id ORDER BY addon_plan_id) FROM subscription_addons WHERE subscription_id=s.id),'[]'::jsonb),
+    s.deletion_requested_at IS NOT NULL
 FROM subscriptions s
 JOIN customers c ON c.id = s.customer_id
 JOIN subscription_entitlements e ON e.subscription_id = s.id`
@@ -850,7 +861,7 @@ type subscriptionSummaryScanner interface {
 
 func scanSubscriptionSummary(row subscriptionSummaryScanner) (types.SubscriptionSummary, error) {
 	var summary types.SubscriptionSummary
-	var stored, patch, servicePresets []byte
+	var stored, patch, servicePresets, addonIDs []byte
 	if err := row.Scan(
 		&summary.ID,
 		&summary.CustomerID,
@@ -906,8 +917,13 @@ func scanSubscriptionSummary(row subscriptionSummaryScanner) (types.Subscription
 		&summary.TrafficWarningPercent, &stored, &patch,
 		&servicePresets,
 		&summary.PrimarySiteID,
+		&addonIDs,
+		&summary.Deleting,
 	); err != nil {
 		return types.SubscriptionSummary{}, err
+	}
+	if err := json.Unmarshal(addonIDs, &summary.AddonIDs); err != nil {
+		return types.SubscriptionSummary{}, fmt.Errorf("decode subscription add-ons: %w", err)
 	}
 	if hasConfiguredPolicy(stored) {
 		var base types.HostingPolicy
@@ -952,6 +968,29 @@ func nullableInt64(value int64) any {
 func nullInt64(value sql.NullInt64) any {
 	if value.Valid {
 		return value.Int64
+	}
+	return nil
+}
+
+const minAccountPasswordLength = 12
+
+func accountEmail(value string) (string, error) {
+	email := normalizeEmail(value)
+	if email == "" {
+		return "", &types.InputError{Field: "email", Message: "Enter an email address."}
+	}
+	if address, err := mail.ParseAddress(email); err != nil || address.Address != email {
+		return "", &types.InputError{Field: "email", Message: "Enter a complete email address, such as name@example.com."}
+	}
+	return email, nil
+}
+
+func accountPassword(password string) error {
+	if strings.TrimSpace(password) == "" {
+		return &types.InputError{Field: "password", Message: "Enter a password."}
+	}
+	if len(password) < minAccountPasswordLength {
+		return &types.InputError{Field: "password", Message: fmt.Sprintf("Use at least %d characters.", minAccountPasswordLength)}
 	}
 	return nil
 }

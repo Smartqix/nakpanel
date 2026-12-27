@@ -29,7 +29,7 @@ func serverOverview() templ.Component {
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">Server overview</h1><p data-np-server-inventory-copy>Checking host inventory…</p></div><div class=\"np-service-head-actions\"><span class=\"np-pill np-pill-susp\" data-np-server-inventory-state>checking</span>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Server overview</h1><p data-np-server-inventory-copy>Checking host inventory…</p></div><div class=\"np-page-actions\"><span class=\"np-pill np-pill-susp\" data-np-server-inventory-state>checking</span>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -90,7 +90,7 @@ func serverRefresh() templ.Component {
 			templ_7745c5c3_Var2 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<button type=\"button\" class=\"np-secondary-button np-service-refresh\" data-np-service-refresh>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<button type=\"button\" class=\"np-btn np-btn-secondary np-service-refresh\" data-np-service-refresh>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -127,7 +127,8 @@ func serverAuthorizationForm() templ.Component {
 			templ_7745c5c3_Var3 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<form class=\"np-settings-reauth\" method=\"post\" action=\"/tools-settings/reauthenticate\" data-np-reauth-form data-np-full-nav><label><span>Administrator password</span><input type=\"password\" name=\"password\" autocomplete=\"current-password\" required></label> <button type=\"submit\" class=\"np-secondary-button\">Authorize for 10 minutes</button><p class=\"np-notice\" data-np-reauth-status role=\"status\" aria-live=\"polite\" hidden></p></form>")
+		useScripts(ctx, "reauth.js")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<form class=\"np-settings-reauth\" method=\"post\" action=\"/tools-settings/reauthenticate\" data-np-reauth-form data-np-full-nav><label><span>Administrator password</span><input type=\"password\" name=\"password\" autocomplete=\"current-password\" required></label> <button type=\"submit\" class=\"np-btn np-btn-secondary\">Authorize for 10 minutes</button><p class=\"np-notice\" data-np-reauth-status role=\"status\" aria-live=\"polite\" hidden></p></form>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -163,7 +164,7 @@ func serverAuthorization(title, summary string) templ.Component {
 		var templ_7745c5c3_Var5 string
 		templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_server.templ`, Line: 68, Col: 60}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_server.templ`, Line: 69, Col: 60}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 		if templ_7745c5c3_Err != nil {
@@ -184,7 +185,7 @@ func serverAuthorization(title, summary string) templ.Component {
 		var templ_7745c5c3_Var6 string
 		templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(summary)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_server.templ`, Line: 71, Col: 18}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/settings_server.templ`, Line: 72, Col: 18}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 		if templ_7745c5c3_Err != nil {
@@ -227,7 +228,8 @@ func managedServices() templ.Component {
 			templ_7745c5c3_Var7 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">Managed Services</h1><p><span data-np-service-host>Waiting for inventory</span> · Checked <span data-np-service-checked>—</span></p></div><div class=\"np-service-head-actions\"><span class=\"np-pill np-pill-susp\" data-np-server-inventory-state>checking</span>")
+		useScripts(ctx, "reauth.js")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Managed Services</h1><p><span data-np-service-host>Waiting for inventory</span> · Checked <span data-np-service-checked>—</span></p></div><div class=\"np-page-actions\"><span class=\"np-pill np-pill-susp\" data-np-server-inventory-state>checking</span>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -272,7 +274,7 @@ func serverUpdates() templ.Component {
 			templ_7745c5c3_Var8 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">System Updates</h1><p data-np-update-checked>Checking repository data…</p></div><div class=\"np-update-head-actions\"><span class=\"np-pill np-pill-susp\" data-np-update-state>checking</span> <button type=\"button\" class=\"np-secondary-button np-update-refresh\" data-np-update-refresh>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">System Updates</h1><p data-np-update-checked>Checking repository data…</p></div><div class=\"np-update-head-actions\"><span class=\"np-pill np-pill-susp\" data-np-update-state>checking</span> <button type=\"button\" class=\"np-btn np-btn-secondary np-update-refresh\" data-np-update-refresh>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -280,7 +282,7 @@ func serverUpdates() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<span data-np-update-refresh-label>Refresh inventory</span></button></div></div><div class=\"np-host-strip\" aria-label=\"Update inventory summary\"><div><span>Security</span><strong data-np-update-security>—</strong></div><div><span>Standard</span><strong data-np-update-standard>—</strong></div><div><span>Restart</span><strong data-np-update-reboot>—</strong></div><div><span>Repository data</span><strong data-np-update-freshness>—</strong></div></div><div class=\"np-runtime-maintenance\" data-np-update-php hidden><div><strong data-np-php-update-count></strong><p>PHP packages are maintained separately to protect running websites. Review the installed versions and extensions before scheduling maintenance.</p></div><a class=\"np-secondary-button\" href=\"/tools-settings/php\">Review PHP runtimes</a></div><p class=\"np-notice\" data-np-update-operation role=\"status\" aria-live=\"polite\" hidden></p><section class=\"np-update-inventory\" aria-labelledby=\"update-inventory-title\"><header class=\"np-update-inventory-head\"><div><h2 id=\"update-inventory-title\">Available packages</h2><p data-np-update-summary>Loading update inventory...</p></div><button type=\"button\" class=\"np-secondary-button\" data-np-update-dry-run disabled>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<span data-np-update-refresh-label>Refresh inventory</span></button></div></div><div class=\"np-host-strip\" aria-label=\"Update inventory summary\"><div><span>Security</span><strong data-np-update-security>—</strong></div><div><span>Standard</span><strong data-np-update-standard>—</strong></div><div><span>Restart</span><strong data-np-update-reboot>—</strong></div><div><span>Repository data</span><strong data-np-update-freshness>—</strong></div></div><div class=\"np-runtime-maintenance\" data-np-update-php hidden><div><strong data-np-php-update-count></strong><p>PHP packages are maintained separately to protect running websites. Review the installed versions and extensions before scheduling maintenance.</p></div><a class=\"np-btn np-btn-secondary\" href=\"/tools-settings/php\">Review PHP runtimes</a></div><p class=\"np-notice\" data-np-update-operation role=\"status\" aria-live=\"polite\" hidden></p><section class=\"np-update-inventory\" aria-labelledby=\"update-inventory-title\"><header class=\"np-update-inventory-head\"><div><h2 id=\"update-inventory-title\">Available packages</h2><p data-np-update-summary>Loading update inventory...</p></div><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-update-dry-run disabled>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -296,7 +298,7 @@ func serverUpdates() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<span class=\"np-sr-only\">Search packages</span> <input type=\"search\" placeholder=\"Search packages\" autocomplete=\"off\" data-np-update-search></label> <label class=\"np-update-filter-label\"><span>Class</span> <select data-np-update-filter><option value=\"all\">All updates</option> <option value=\"security\">Security</option> <option value=\"standard\">Standard</option> <option value=\"held\">Held</option> <option value=\"runtime\">PHP maintenance</option></select></label> <label class=\"np-check np-update-select-visible\"><input type=\"checkbox\" data-np-update-select-all> Select shown</label> <span class=\"np-update-visible-count\" data-np-update-visible-count aria-live=\"polite\">Loading packages</span></div><div class=\"np-table-wrap np-settings-update-table\"><table class=\"np-table np-update-table\"><thead><tr><th scope=\"col\"><span class=\"np-sr-only\">Select</span></th><th scope=\"col\">Package</th><th scope=\"col\">Current</th><th scope=\"col\">Candidate</th><th scope=\"col\">Class</th></tr></thead> <tbody data-np-update-packages><tr><td colspan=\"5\">Loading update inventory...</td></tr></tbody></table></div><p class=\"np-update-empty\" data-np-update-empty hidden>No packages match this filter.</p></div></section><section class=\"np-host-section\" data-np-update-approval hidden><h2>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<span class=\"np-sr-only\">Search packages</span> <input type=\"search\" placeholder=\"Search packages\" autocomplete=\"off\" data-np-update-search></label> <label class=\"np-update-filter-label\"><span>Class</span> <select data-np-update-filter><option value=\"all\">All updates</option> <option value=\"security\">Security</option> <option value=\"standard\">Standard</option> <option value=\"held\">Held</option> <option value=\"runtime\">PHP maintenance</option></select></label> <label class=\"np-check np-update-select-visible\"><input type=\"checkbox\" data-np-update-select-all> Select shown</label> <span class=\"np-update-visible-count\" data-np-update-visible-count aria-live=\"polite\">Loading packages</span></div><div class=\"np-table-wrap np-settings-update-table\"><table class=\"np-table np-update-table\"><thead><tr><th scope=\"col\"><span class=\"np-sr-only\">Select</span></th><th scope=\"col\">Package</th><th scope=\"col\">Current</th><th scope=\"col\">Candidate</th><th scope=\"col\">Class</th></tr></thead> <tbody data-np-update-packages><tr><td colspan=\"5\">Loading update inventory...</td></tr></tbody></table></div><p class=\"np-empty\" data-np-update-empty hidden>No packages match this filter.</p></div></section><section class=\"np-host-section\" data-np-update-approval hidden><h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -312,7 +314,7 @@ func serverUpdates() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<form id=\"np-update-install-form\" class=\"np-host-install\" method=\"post\" action=\"/tools-settings/operations/updates\" data-np-update-install-form data-np-full-nav><input type=\"hidden\" name=\"inventory_id\" value=\"\"> <label class=\"np-check\"><input type=\"checkbox\" name=\"security_only\" value=\"true\" disabled> Select all eligible security updates only</label> <strong data-np-update-selected-count aria-live=\"polite\">0 packages selected</strong><p data-np-update-review>Select packages above to review them here.</p><p>Services may restart. Confirm your administrator password before installing.</p><div class=\"np-host-install-controls\"><label><span>Type <strong>INSTALL UPDATES</strong> to confirm</span><input name=\"confirmation\" autocomplete=\"off\" required></label> <button type=\"submit\" class=\"np-danger-button\" data-np-update-install disabled data-np-confirm=\"Install the selected updates? Package services may restart.\">Install updates</button></div></form></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<form id=\"np-update-install-form\" class=\"np-host-install\" method=\"post\" action=\"/tools-settings/operations/updates\" data-np-update-install-form data-np-full-nav><input type=\"hidden\" name=\"inventory_id\" value=\"\"> <label class=\"np-check\"><input type=\"checkbox\" name=\"security_only\" value=\"true\" disabled> Select all eligible security updates only</label> <strong data-np-update-selected-count aria-live=\"polite\">0 packages selected</strong><p data-np-update-review>Select packages above to review them here.</p><p>Services may restart. Confirm your administrator password before installing.</p><div class=\"np-host-install-controls\"><label><span>Type <strong>INSTALL UPDATES</strong> to confirm</span><input name=\"confirmation\" autocomplete=\"off\" required></label> <button type=\"submit\" class=\"np-btn np-btn-danger\" data-np-update-install disabled data-np-confirm=\"Install the selected updates? Package services may restart.\">Install updates</button></div></form></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -341,7 +343,8 @@ func securityPolicy() templ.Component {
 			templ_7745c5c3_Var9 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">Security Policy</h1><p>Review network access, login protection and current bans.</p></div><span class=\"np-pill np-pill-susp\" data-np-security-state>checking</span></div><p class=\"np-notice\" data-np-security-smtp-warning hidden>SMTP is not configured. Login and backup alerts are only available in the panel.</p><p class=\"np-notice\" data-np-security-action-state role=\"status\" hidden></p><section class=\"np-host-section\" id=\"firewall\" tabindex=\"-1\"><h2>")
+		useScripts(ctx, "server-security.js")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Security Policy</h1><p>Review network access, login protection and current bans.</p></div><span class=\"np-pill np-pill-susp\" data-np-security-state>checking</span></div><p class=\"np-notice np-notice-pend\" data-np-security-smtp-warning hidden>SMTP is not configured. Login and backup alerts are only available in the panel.</p><p class=\"np-notice\" data-np-security-action-state role=\"status\" hidden></p><section class=\"np-host-section\" id=\"firewall\" tabindex=\"-1\"><h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -349,7 +352,7 @@ func securityPolicy() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "Firewall &amp; TLS</h2><form class=\"np-form\" data-np-security-op-form hidden><p data-np-security-op-copy></p><label>Operation ID<input type=\"text\" name=\"operation_id\" readonly></label><div class=\"np-settings-actions\"><button type=\"button\" class=\"np-secondary-button\" data-np-security-op-confirm>Confirm</button> <button type=\"button\" class=\"np-danger-button\" data-np-security-op-revert>Revert now</button></div></form><dl class=\"np-host-facts\"><div><dt>Managed firewall</dt><dd data-np-security-firewall>Unknown</dd></div><div><dt>Inbound policy</dt><dd data-np-security-inbound>Unknown</dd></div><div><dt>TLS profile</dt><dd data-np-security-tls>Unknown</dd></div></dl><p>Staged firewall changes automatically revert unless confirmed before the rollback deadline.</p></section><section class=\"np-host-section\" id=\"ssh\" tabindex=\"-1\"><h2>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "Firewall &amp; TLS</h2><form class=\"np-form\" data-np-security-op-form hidden><p data-np-security-op-copy></p><label>Operation ID<input type=\"text\" name=\"operation_id\" readonly></label><div class=\"np-settings-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-security-op-confirm>Confirm</button> <button type=\"button\" class=\"np-btn np-btn-danger\" data-np-security-op-revert>Revert now</button></div></form><dl class=\"np-host-facts\"><div><dt>Managed firewall</dt><dd data-np-security-firewall>Unknown</dd></div><div><dt>Inbound policy</dt><dd data-np-security-inbound>Unknown</dd></div><div><dt>TLS profile</dt><dd data-np-security-tls>Unknown</dd></div></dl><p>Staged firewall changes automatically revert unless confirmed before the rollback deadline.</p></section><section class=\"np-host-section\" id=\"ssh\" tabindex=\"-1\"><h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -373,7 +376,7 @@ func securityPolicy() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<button type=\"button\" class=\"np-secondary-button\" data-np-security-fail2ban-defaults>Apply default Fail2ban policy</button></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-security-fail2ban-defaults>Apply default Fail2ban policy</button></div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -402,7 +405,7 @@ func hostOperations() templ.Component {
 			templ_7745c5c3_Var10 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<div class=\"np-settings-focus-head\"><div><h1 id=\"settings-focus-title\">Host Operations</h1><p data-np-server-inventory-copy>Checking host inventory…</p></div><span class=\"np-pill np-pill-susp\" data-np-server-inventory-state>checking</span></div><p class=\"np-notice\" data-np-power-operation role=\"status\" aria-live=\"polite\" hidden></p><section class=\"np-host-section np-host-power\"><div><h2>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Host Operations</h1><p data-np-server-inventory-copy>Checking host inventory…</p></div><span class=\"np-pill np-pill-susp\" data-np-server-inventory-state>checking</span></div><p class=\"np-notice\" data-np-power-operation role=\"status\" aria-live=\"polite\" hidden></p><section class=\"np-host-section np-host-power\"><div><h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -410,7 +413,7 @@ func hostOperations() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "Reboot</h2><p>The panel and all hosted services will be unavailable while the server restarts.</p></div><button type=\"button\" class=\"np-secondary-button\" data-np-power-action=\"reboot\">Reboot host</button></section><section class=\"np-host-section np-host-power np-host-shutdown\"><div><h2>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "Reboot</h2><p>The panel and all hosted services will be unavailable while the server restarts.</p></div><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-power-action=\"reboot\">Reboot host</button></section><section class=\"np-host-section np-host-power np-host-shutdown\"><div><h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -418,7 +421,7 @@ func hostOperations() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "Shut down</h2><p>The server will stay offline. You need access to a separate management console to power it on again.</p></div><button type=\"button\" class=\"np-danger-button\" data-np-power-action=\"shutdown\">Shut down host</button></section><p class=\"np-host-note\">Both operations require recent administrator authorization and typed confirmation. Each operation is recorded in the audit log.</p><dialog class=\"np-dialog\" id=\"host-power-dialog\" data-np-dialog aria-labelledby=\"host-power-title\" aria-describedby=\"host-power-copy\"><div class=\"np-dialog-head\"><div><h2 id=\"host-power-title\" data-np-power-title>Confirm host operation</h2><p id=\"host-power-copy\" data-np-power-copy></p></div><button type=\"button\" class=\"np-icon-button\" data-np-dialog-close aria-label=\"Close\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "Shut down</h2><p>The server will stay offline. You need access to a separate management console to power it on again.</p></div><button type=\"button\" class=\"np-btn np-btn-danger\" data-np-power-action=\"shutdown\">Shut down host</button></section><p class=\"np-host-note\">Both operations require recent administrator sign-in and a typed confirmation. Each operation is recorded in the audit log.</p><dialog class=\"np-dialog\" id=\"host-power-dialog\" data-np-dialog aria-labelledby=\"host-power-title\" aria-describedby=\"host-power-copy\"><div class=\"np-dialog-head\"><div><h2 id=\"host-power-title\" data-np-power-title>Confirm host operation</h2><p id=\"host-power-copy\" data-np-power-copy></p></div><button type=\"button\" class=\"np-icon-button\" data-np-dialog-close aria-label=\"Close\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -434,7 +437,7 @@ func hostOperations() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<form method=\"post\" action=\"/tools-settings/operations/power\" class=\"np-dialog-form\" data-np-power-form data-np-full-nav><input type=\"hidden\" name=\"action\"> <label>Typed confirmation<input name=\"confirmation\" autocomplete=\"off\" required data-np-power-confirmation></label> <label class=\"np-check\" data-np-power-oob><input type=\"checkbox\" name=\"out_of_band_acknowledged\" value=\"true\"> I have an out-of-band path to power this host on again.</label><p class=\"np-notice\" data-np-operation-error role=\"alert\" hidden></p><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-secondary-button\" data-np-dialog-close autofocus>Cancel</button><button type=\"submit\" class=\"np-danger-button\">Queue operation</button></div></form></dialog>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<form method=\"post\" action=\"/tools-settings/operations/power\" class=\"np-dialog-form\" data-np-power-form data-np-full-nav><input type=\"hidden\" name=\"action\"> <label>Typed confirmation<input name=\"confirmation\" autocomplete=\"off\" required data-np-power-confirmation></label> <label class=\"np-check\" data-np-power-oob><input type=\"checkbox\" name=\"out_of_band_acknowledged\" value=\"true\"> I have an out-of-band path to power this host on again.</label><p class=\"np-notice np-notice-fail\" data-np-operation-error role=\"alert\" hidden></p><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-dialog-close autofocus>Cancel</button><button type=\"submit\" class=\"np-btn np-btn-danger\">Queue operation</button></div></form></dialog>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

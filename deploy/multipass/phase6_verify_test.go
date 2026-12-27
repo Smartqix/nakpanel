@@ -29,7 +29,6 @@ func TestPhase6VerifierCoversOperationsEndToEnd(t *testing.T) {
 		"Adminer SSO",
 		"action=\"/backups\"",
 		"action=\"/webmail\"",
-		"action=\"/dns\"",
 		"action=\"/reconcile\"",
 		"webmail.phase5-ui.test",
 		"db.phase5-ui.test",

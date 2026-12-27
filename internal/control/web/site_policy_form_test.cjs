@@ -4,9 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const location = '/sites/1?tab=php&notice=site-settings-saved';
-const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
-const start = source.indexOf('  function submitSitePolicyForm(');
-const end = source.indexOf('\n  async function ', start + 1);
+const {source, code} = require('./script_source.cjs');
 
 function run({failure, busy = false, memory = '128', router = true} = {}) {
   const requests = [], errors = [], navigation = [];
@@ -20,7 +18,8 @@ function run({failure, busy = false, memory = '128', router = true} = {}) {
     constructor() { super(); this.append('desired_php_version','8.5'); this.append(field.name, memory); }
   }
   const context = vm.createContext({
-    URLSearchParams, clearSitePolicyError: () => {}, showSitePolicyError: (_, error) => errors.push(error),
+    URLSearchParams, lifetime: () => new AbortController().signal, setFormDirtyState: (target, dirty) => { target.dataset.npDirty = String(dirty); },
+    ui: {forms: {clearErrors() {}, showError: (_, failure) => errors.push(failure)}},
     window: {FormData:Fields, location:{assign:url => navigation.push(['document',url])}, NakpanelUI:{
       setBusy: (_, value) => { busy = value; },
       navigate: router && ((url, options) => navigation.push(['fragment',url,options.refresh,form.dataset.npDirty]))
@@ -31,7 +30,7 @@ function run({failure, busy = false, memory = '128', router = true} = {}) {
       return {json: async () => ({ok:true,location})};
     }
   });
-  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext(code('showRefusal', 'submitSitePolicyForm'), context);
   return {requests, errors, navigation, result:context.submitSitePolicyForm(form, null)};
 }
 
@@ -56,7 +55,7 @@ test('policy forms reject a second pending mutation', async () => {
 test('policy errors retain field information and never navigate or replay', async () => {
   const payload = {error:'Provider memory ceiling', field:'site_php_memory'};
   const f = run({failure:Object.assign(new Error(payload.error), {payload})}); await f.result;
-  assert.deepEqual(f.errors, [payload]);
+  assert.deepEqual({...f.errors[0]}, {message:payload.error, field:payload.field});
   assert.deepEqual(f.navigation, []);
   assert.equal(f.requests.length, 1);
 });

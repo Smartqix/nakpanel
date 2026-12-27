@@ -5,14 +5,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 function initialize(nav) {
-  const source = fs.readFileSync(__dirname + '/static/app.js', 'utf8');
-  const start = source.indexOf('  function initializeSubscriptionTabs(root)');
-  assert.ok(start >= 0, 'subscription navigation must reveal the active mobile tab');
-  assert.match(source, /initializeSubscriptionTabs\(root\);/);
-  const end = source.indexOf('\n  function ', start + 1);
+  const {source, code} = require('./script_source.cjs');
+  assert.match(source, /initializeTabs\(root\);/);
   const context = vm.createContext({document: {querySelectorAll:()=>[nav]}});
   installLifecycle(context);
-  vm.runInContext(source.slice(start, end) + '\ninitializeSubscriptionTabs();', context);
+  vm.runInContext(code('initializeTabs') + '\ninitializeTabs();', context);
 }
 
 function navigation(left, scrollLeft = 0) {

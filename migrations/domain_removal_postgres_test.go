@@ -241,6 +241,10 @@ func TestDomainRemovalSiteMutationLockPostgreSQL(t *testing.T) {
 	if _, err := db.Exec(up); err != nil {
 		t.Fatal(err)
 	}
+	// The lock reads a column that a later migration adds.
+	if _, err := db.Exec("ALTER TABLE subscriptions ADD COLUMN deletion_requested_at TIMESTAMPTZ"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec("UPDATE sites SET removal_state='queued' WHERE id=$1", addon); err != nil {
 		t.Fatal(err)
 	}

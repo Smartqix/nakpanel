@@ -57,7 +57,7 @@ func launchSteps(item dashboard.Site, data dashboard.Data, actions DashboardActi
 		if actions.CanUseFileManager {
 			steps = append(steps, launchStep{title, "manual", hint, "files"})
 		} else {
-			steps = append(steps, launchStep{title, "blocked", "File Manager is unavailable. Check your access settings.", "access"})
+			steps = append(steps, launchStep{title, "blocked", "Files is unavailable. Check your access settings.", "access"})
 		}
 	case "wordpress":
 		state := siteOverviewWordPressState(v.WordPress)
@@ -78,7 +78,7 @@ func launchSteps(item dashboard.Site, data dashboard.Data, actions DashboardActi
 		default:
 			source := launchStep{"Connect repository", "pending", "Connect Git and pull a reviewed commit.", "git"}
 			if managed {
-				source.Detail = "Choose No deployment and pull a reviewed commit. PHP applications will publish it."
+				source.Detail = "Choose No deployment and pull a reviewed commit. Applications will publish it."
 			}
 			switch {
 			case repo.LastError != "" || repo.ConvergenceStatus == "failed":
@@ -95,7 +95,7 @@ func launchSteps(item dashboard.Site, data dashboard.Data, actions DashboardActi
 			if managed {
 				config := launchStep{"Configure application", "pending", "Select the repository, runtime, public path and health URL. Set required environment variables.", "applications"}
 				if v.DeploymentGuide == "laravel" {
-					config.Detail = "Use Laravel, public and /up. Configure Composer, database and APP_KEY in PHP applications."
+					config.Detail = "Use Laravel, public and /up. Configure Composer, database and APP_KEY in Applications."
 				}
 				if p.ManagedPHPVersion != "" && (v.DeploymentGuide != "laravel" || p.ManagedProfile == "laravel") {
 					config.State = "ready"

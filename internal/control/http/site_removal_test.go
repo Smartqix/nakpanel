@@ -267,17 +267,11 @@ func TestSiteRemovalStaticAssetDoesNotListDirectories(t *testing.T) {
 
 type retainedBackupHTTPService struct {
 	*fakePhase6Manager
-	target          int64
 	downloadCalls   int
 	downloadErr     error
 	downloadCorrupt bool
 }
 
-func (f *retainedBackupHTTPService) RestoreBackupToSiteFor(_ context.Context, _ auth.SessionUser, backup, target int64) (int64, error) {
-	f.target = target
-	f.restoreBackup = backup
-	return 19, nil
-}
 func (f *retainedBackupHTTPService) ReadBackupFor(_ context.Context, _ auth.SessionUser, id, offset int64, _ int) (types.ReadBackupChunkResult, error) {
 	f.downloadCalls++
 	if f.downloadErr != nil {
@@ -299,8 +293,8 @@ func TestSiteRemovalRetainedBackupHTTPUsesExplicitTargetAndScopedDownload(t *tes
 	addAuthenticatedCookie(r, c)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
-	if w.Code != 303 || f.target != 8 || f.restoreBackup != 9 {
-		t.Fatal(w.Code, f.target, f.restoreBackup)
+	if w.Code != 303 || f.restore.TargetSiteID != 8 || f.restore.BackupID != 9 || f.restore.BackUpFirst {
+		t.Fatal(w.Code, f.restore)
 	}
 	r = httptest.NewRequest("GET", "https://panel.test/backups/9/download", nil)
 	r.AddCookie(c)

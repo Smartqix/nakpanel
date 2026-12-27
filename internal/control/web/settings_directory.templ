@@ -1,9 +1,13 @@
 package web
 
-import "github.com/nakroteck/nakpanel/internal/control/dashboard"
+import (
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/display"
+)
 
 templ settingsDirectory(data dashboard.Data, actions DashboardActions) {
-	<div class="np-routed-page-head np-tool-heading">
+	{{ useScripts(ctx, "service-controls.js", "server.js", "server-mail.js") }}
+	<div class="np-routed-page-head">
 		<div>
 			<span class="np-kicker">Server management</span>
 			<h1 id="settings-title">Tools &amp; Settings</h1>
@@ -37,20 +41,20 @@ templ settingsDirectory(data dashboard.Data, actions DashboardActions) {
 			</section>
 		}
 	</div>
-	<div class="np-settings-empty" data-np-settings-empty hidden>
-		<p>No matching tools. Try a service name or a shorter search.</p>
-		<button type="button" class="np-secondary-button" data-np-settings-clear>Show all tools</button>
+	<div data-np-settings-empty hidden>
+		@emptyState("search", "No matching tools", "Try a service name or a shorter search.") {
+			<button type="button" class="np-btn np-btn-secondary" data-np-settings-clear>Show all tools</button>
+		}
 	</div>
 }
 
 templ settingsCapacity(data dashboard.Data, actions DashboardActions, view WorkspaceView) {
-	<div class="np-settings-focus-head">
+	<div class="np-routed-page-head">
 		<div><h1 id="settings-focus-title">Capacity &amp; overselling</h1><p>Control how much disk space and cache memory subscriptions can reserve.</p></div>
-		<a class="np-back-link" href="/service-plans">Service plans
-			@icon("chevron-right")</a>
+		<a class="np-btn np-btn-secondary" href="/service-plans">Open service plans</a>
 	</div>
 	if !actions.CanManageQuotas || data.PlanLoadError != "" {
-		<p class="np-notice" role="alert">Capacity settings are unavailable. Check the service plans and try again.</p>
+		<p class="np-notice np-notice-fail" role="alert">Capacity settings are unavailable. Check the service plans and try again.</p>
 	} else {
 		<div class="np-capacity-layout">
 			<section class="np-capacity-summary">
@@ -87,5 +91,29 @@ templ settingsCapacity(data dashboard.Data, actions DashboardActions, view Works
 			<summary>Plan defaults ({ formatPlanLimit(len(data.Plans)) })</summary>
 			@plansTable(data.Plans,view)
 		</details>
+	}
+}
+
+templ settingsCurrency(data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	<div class="np-routed-page-head">
+		<div><h1 id="settings-focus-title">Currency</h1><p>Plan prices are shown in this currency.</p></div>
+		<a class="np-btn np-btn-secondary" href="/service-plans">Open service plans</a>
+	</div>
+	if !actions.CanManageQuotas || data.PlanLoadError != "" {
+		<p class="np-notice np-notice-fail" role="alert">The currency could not be read. Check the service plans and try again.</p>
+	} else {
+		<section class="np-panel"><form class="np-form np-card-body" method="post" action="/settings/currency" data-np-dirty-guard>
+			@csrfTokenInput(view.CSRFToken)
+			<label>
+				Currency
+				<select name="currency" required>
+					for _, currency := range display.Currencies() {
+						<option value={ currency.Code } selected?={ currency.Code == planCurrency(data) }>{ currency.Code + " · " + currency.Name }</option>
+					}
+				</select>
+				<small>Saved prices keep their amount. Nakpanel does not convert them.</small>
+			</label>
+			<div class="np-panel-actions"><button type="submit" class="np-btn np-btn-primary">Save currency</button></div>
+		</form></section>
 	}
 }

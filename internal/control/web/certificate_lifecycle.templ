@@ -9,6 +9,7 @@ import (
 )
 
 templ domainSSL(user auth.SessionUser, item dashboard.Site, policies []dashboard.SitePolicy, subscription types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
+	{{ useScripts(ctx, "site-setup.js") }}
 	{{ review := reviewCertificate(item, time.Now()) }}
 	{{ blocker := certificateBlocker(item, subscription, user.Role == auth.RoleAdmin) }}
 	@pageSectionHead("SSL/TLS", "Certificate identity, renewal, and HTTPS policy for this domain.")
@@ -29,7 +30,7 @@ templ domainSSL(user auth.SessionUser, item dashboard.Site, policies []dashboard
  }
  <dl class="np-facts">
 			<div><dt>Issuer</dt><dd>{ displayFallback(item.TLSIssuer,"Not issued") }</dd></div>
-			<div><dt>Recorded expiry (UTC)</dt><dd>{ displayFallback(formatNullableTime(item.TLSExpiresAt),"Unknown") }</dd></div>
+			<div><dt>Recorded expiry</dt><dd>{ displayFallback(formatNullableTime(item.TLSExpiresAt),"Unknown") }</dd></div>
 			<div>
 				<dt>ACME auto-renewal</dt>
 				if item.TLSIssuer=="custom" || item.TLSIssuer=="local-self-signed" {
@@ -43,7 +44,7 @@ templ domainSSL(user auth.SessionUser, item dashboard.Site, policies []dashboard
 		<p class="np-form-help" data-np-tls-feedback role="status" aria-live="polite" hidden></p>
 		if item.Status=="active" && !item.Delivery.NoWebsite() {
             <div class="np-tls-actions">
-                <a class="np-secondary-link" data-np-no-prefetch href={ templ.SafeURL(domainToolURL(item.ID,"ssl",view)+"&verify=certificate") }>@icon("shield-check") Check served certificate</a>
+                <a class="np-btn np-btn-secondary" data-np-no-prefetch href={ templ.SafeURL(domainToolURL(item.ID,"ssl",view)+"&verify=certificate") }>@icon("shield-check") Check served certificate</a>
             </div>
             if len(view.ServedCertificates)>0 {
                 <dl class="np-facts">
@@ -59,32 +60,32 @@ templ domainSSL(user auth.SessionUser, item dashboard.Site, policies []dashboard
             </details>
         }
         if item.TLSLastError != "" {
-			<p class="np-gate is-blocked"><strong>Last certificate error</strong> { item.TLSLastError }</p>
+			@failureNote("tls", item.TLSLastError, view)
 		}
 		if blocker!="" {
-			<p class="np-gate">{ blocker }</p>
+			<p class="np-notice">{ blocker }</p>
 		} else if actions.CanIssueCertificate {
 			<div class="np-tls-actions">
 				<form method="post" action="/certificates">
 					@csrfInput(view)
 					<input type="hidden" name="domain" value={ item.Domain }/><input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="issuer" value="acme"/>
-					<button type="submit" data-np-confirm={ "Request an ACME certificate for " + item.Domain + "? This replaces the current certificate on success." }>@icon("shield-check")
-<span>Issue with ACME</span></button>
+					<button class="np-btn np-btn-primary" type="submit" data-np-confirm={ "Request an ACME certificate for " + item.Domain + "? This replaces the current certificate on success." }>@icon("shield-check")
+<span>Get free SSL certificate</span></button>
 				</form>
-				<button type="button" class="np-secondary-button" data-np-dialog-open={ "custom-certificate-dialog-" + formatJobID(item.ID) }>@icon("upload")
+				<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open={ "custom-certificate-dialog-" + formatJobID(item.ID) }>@icon("upload")
 <span>Upload certificate</span></button>
 				if subscription.AllowDNS {
-					<a class="np-secondary-link" data-np-no-prefetch href={ templ.SafeURL(domainToolURL(item.ID, "dns", view) + "&verify=public") }>Check public DNS</a>
+					<a class="np-btn np-btn-secondary" data-np-no-prefetch href={ templ.SafeURL(domainToolURL(item.ID, "dns", view) + "&verify=public") }>Check public DNS</a>
 				}
-				<a class="np-secondary-link" href={ templ.SafeURL(domainToolURL(item.ID, "hosting", view)) }>HTTPS settings</a>
+				<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID, "hosting", view)) }>HTTPS settings</a>
 			</div>
 			if item.TLSIssuer!="custom" && item.TLSIssuer!="local-self-signed" {
 				<form class="np-form np-action-form np-tls-renewal np-inline-toggle-form" method="post" action={ templ.SafeURL("/sites/" + formatJobID(item.ID) + "/tls-auto-renew") } data-np-inline-toggle>@csrfInput(view)
-<label class="np-switch"><input type="checkbox" name="tls_auto_renew" value="true" checked?={ item.TLSAutoRenew }/><span>Renew ACME certificates automatically</span></label><span class="np-inline-status" data-np-inline-status aria-live="polite"></span><button type="submit" class="np-secondary-button np-inline-fallback-submit">Save renewal</button></form>
+<label class="np-switch"><input type="checkbox" name="tls_auto_renew" value="true" checked?={ item.TLSAutoRenew }/><span>Renew ACME certificates automatically</span></label><span class="np-inline-status" data-np-inline-status aria-live="polite"></span><button type="submit" class="np-btn np-btn-secondary np-inline-fallback-submit">Save renewal</button></form>
 			}
-			<dialog class="np-dialog" id={ "custom-certificate-dialog-" + formatJobID(item.ID) } data-np-dialog aria-labelledby={ "custom-certificate-title-" + formatJobID(item.ID) }><form method="dialog" class="np-dialog-close"><button aria-label="Close dialog">@icon("x")
+			<dialog class="np-dialog" id={ "custom-certificate-dialog-" + formatJobID(item.ID) } data-np-dialog aria-labelledby={ "custom-certificate-title-" + formatJobID(item.ID) }><form method="dialog" class="np-dialog-close"><button class="np-icon-button" aria-label="Close dialog">@icon("x")
 </button></form><div class="np-dialog-head"><span class="np-kicker">SSL/TLS</span><h2 id={ "custom-certificate-title-" + formatJobID(item.ID) }>Install custom certificate</h2><p>The certificate must cover { item.Domain } and chain to a trusted system authority.</p></div><form class="np-form np-dialog-form" method="post" enctype="multipart/form-data" action={ templ.SafeURL("/sites/" + formatJobID(item.ID) + "/certificates/custom") }>@csrfInput(view)
-<label>Leaf certificate<input type="file" name="certificate" accept=".pem,.crt,.cer,application/x-pem-file" required/></label><label>Private key<input type="file" name="private_key" accept=".pem,.key,application/x-pem-file" required/></label><label>Intermediate chain <span class="np-muted">optional</span><input type="file" name="chain" accept=".pem,.crt,.cer,application/x-pem-file"/></label><div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close>Cancel</button><button type="submit">Install certificate</button></div></form></dialog>
+<label>Leaf certificate<input type="file" name="certificate" accept=".pem,.crt,.cer,application/x-pem-file" required/></label><label>Private key<input type="file" name="private_key" accept=".pem,.key,application/x-pem-file" required/></label><label>Intermediate chain <span class="np-muted">optional</span><input type="file" name="chain" accept=".pem,.crt,.cer,application/x-pem-file"/></label><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Install certificate</button></div></form></dialog>
 		}
 	</section>
 }
@@ -99,7 +100,7 @@ templ routedCertificates(user auth.SessionUser, sites []dashboard.Site, subscrip
 		} else {
 			<div class="np-table-wrap">
 				<table class="np-table">
-					<thead><tr><th scope="col">Domain</th><th scope="col">Status</th><th scope="col">Issuer</th><th scope="col">Expires (UTC)</th><th scope="col">Renewal</th></tr></thead>
+					<thead><tr><th scope="col">Domain</th><th scope="col">Status</th><th scope="col">Issuer</th><th scope="col">Expires</th><th scope="col">Renewal</th></tr></thead>
 					<tbody>
 						for _, row :=range rows {
 							{{ item := row.Site }}
@@ -109,7 +110,7 @@ templ routedCertificates(user auth.SessionUser, sites []dashboard.Site, subscrip
 								<td data-label="Status">@tonePill(row.Review.Label, row.Review.Tone)
 </td>
 								<td data-label="Issuer">{ displayFallback(item.TLSIssuer,"Not issued") }</td>
-								<td data-label="Expires (UTC)">{ displayFallback(formatNullableTime(item.TLSExpiresAt),"Unknown") }</td>
+								<td data-label="Expires">{ displayFallback(formatNullableTime(item.TLSExpiresAt),"Unknown") }</td>
 								<td data-label="Renewal">
 									if item.TLSIssuer=="acme" && item.TLSAutoRenew && item.TLSExpiresAt.Valid {
 										ACME enabled
@@ -139,7 +140,7 @@ templ routedCertificates(user auth.SessionUser, sites []dashboard.Site, subscrip
 						</select>
 					</label>
 					<label>Issuer<select name="issuer" required><option value="">Choose an issuer</option><option value="acme">ACME</option><option value="local-self-signed">Local self-signed (testing only)</option></select></label>
-					<button type="submit" data-np-confirm="Replace the selected website’s certificate? Self-signed certificates cause browser warnings.">Issue certificate</button>
+					<button class="np-btn np-btn-primary" type="submit" data-np-confirm="Replace the selected website’s certificate? Self-signed certificates cause browser warnings.">Issue certificate</button>
 				</form>
 			}
 		}

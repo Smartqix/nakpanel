@@ -180,7 +180,7 @@ func TestWorkspaceRepresentations(t *testing.T) {
 		req.Header.Set("X-Nakpanel-Fragment", "main")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `data-np-fragment="main"`) || !strings.Contains(rec.Body.String(), `data-np-editor-form`) || strings.Contains(rec.Body.String(), `data-full-document="true"`) {
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `data-np-fragment="main"`) || !strings.Contains(rec.Body.String(), `data-np-editor-form`) {
 			t.Fatalf("editor fragment: %d %s", rec.Code, rec.Body.String())
 		}
 	}
@@ -490,7 +490,7 @@ func TestInlineToggleJSONResponses(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &httpsBody); err != nil {
 		t.Fatal(err)
 	}
-	if httpsBody["ok"] != true || httpsBody["https_redirect"] != true || httpsBody["notice"] != "HTTPS redirect change queued." {
+	if httpsBody["ok"] != true || httpsBody["https_redirect"] != true || httpsBody["notice"] != "HTTPS redirect saved. Applying it now." {
 		t.Fatalf("https JSON = %#v", httpsBody)
 	}
 }

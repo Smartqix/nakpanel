@@ -4,17 +4,34 @@ import (
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 )
 
-templ siteRemovalActions(site dashboard.Site,primary bool,view WorkspaceView) {
-	<details class="np-domain-actions" data-np-domain-menu><summary class="np-secondary-button" aria-label={ "Actions for "+site.Domain } title={ "Actions for "+site.Domain }>@icon("ellipsis")<span class="np-sr-only">Actions</span></summary><div class="np-domain-actions-menu">
-		<a href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(site.SubscriptionID))) }>@icon("card")<span>View subscription</span></a>
-		if primary {
-			<p>Primary website: manage this domain with its subscription. It cannot be removed individually.</p>
-		} else if removalBusy(site) {
-			<a href={ templ.SafeURL(removalActionPath(site,view)) }>View removal progress</a>
-		} else {
-			<a class="np-removal-link" href={ templ.SafeURL(removalActionPath(site,view)) } data-np-removal-open>@icon("trash")<span>{ removalLabel(mapSiteKind(site)) }</span></a>
-		}
-	</div></details>
+// siteRowMenu holds the actions a website needs less often.
+templ siteRowMenu(site dashboard.Site, primary bool, view WorkspaceView) {
+	{{ useScripts(ctx, "site-removal.js", "domains.js") }}
+	<details class="np-domain-actions" data-np-domain-menu>
+		<summary class="np-icon-button" aria-label={ "More actions for " + site.Domain } title="More actions">
+			@icon("ellipsis")
+		</summary>
+		<div class="np-domain-actions-menu">
+			<a href={ templ.SafeURL(workspacePath(view, "/subscriptions/"+formatJobID(site.SubscriptionID))) }>View subscription</a>
+			if siteHasTool(site, "php") {
+				<a href={ templ.SafeURL(domainToolURL(site.ID, "php", view)) }>PHP settings</a>
+			}
+			if siteHasTool(site, "ssl") {
+				<a href={ templ.SafeURL(domainToolURL(site.ID, "ssl", view)) }>SSL certificate</a>
+			}
+			<a href={ templ.SafeURL(domainToolURL(site.ID, "dns", view)) }>DNS records</a>
+			if siteHasTool(site, "backups") {
+				<a href={ templ.SafeURL(domainToolURL(site.ID, "backups", view)) }>Backups</a>
+			}
+			if primary {
+				<p>This is the main website of its subscription, so it goes only with the subscription.</p>
+			} else if removalBusy(site) {
+				<a href={ templ.SafeURL(removalActionPath(site, view)) }>View removal progress</a>
+			} else {
+				<a class="np-removal-link" href={ templ.SafeURL(removalActionPath(site, view)) } data-np-removal-open>{ removalLabel(mapSiteKind(site)) }</a>
+			}
+		</div>
+	</details>
 }
 
 templ siteLifecyclePill(site dashboard.Site) {
@@ -35,12 +52,13 @@ templ SiteRemovalPreviewPage(view WorkspaceView,model SiteRemovalView) {
 }
 
 templ SiteRemovalPreviewContent(view WorkspaceView,model SiteRemovalView) {
+	{{ useScripts(ctx, "site-removal.js", "domains.js") }}
 	if p:=model.Preview;p!=nil {
 		<div class="np-dialog-head"><div><span class="np-kicker">Permanent hosting removal</span><h2 id={ removalHeadingID(view) }>{ removalLabel(p.Kind) }: { p.Domain }</h2><p>Domain registration is unchanged. Sibling websites and shared subscription services are not removed.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div>
 		if p.Operation!=nil {
-			<div class="np-removal-body"><p>Removal has already started for this website.</p><a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(p.Operation.ID))) }>View removal progress</a></div>
+			<div class="np-removal-body"><p>Removal has already started for this website.</p><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(p.Operation.ID))) }>View removal progress</a></div>
 		} else if !p.Allowed {
-			<div class="np-removal-body"><p class="np-error" role="alert">This website cannot be removed individually.</p><ul>
+			<div class="np-removal-body"><p class="np-notice np-notice-fail" role="alert">This website cannot be removed individually.</p><ul>
 				for _,reason:=range p.BlockedReasons {
 					<li>{ reason }</li>
 				}
@@ -82,23 +100,25 @@ templ SiteRemovalPreviewContent(view WorkspaceView,model SiteRemovalView) {
 						<input type="hidden" name="confirm_domain" value={ p.Domain }/>
 					}
 					<label class="np-check"><input type="checkbox" name="acknowledge_permanent" value="true" required checked?={ model.AcknowledgePermanent }/>I understand that hosting files and domain mail are permanently deleted.</label>
-					<p class="np-error" role="alert" data-np-removal-error hidden?={ model.Error=="" }>{ model.Error }</p>
-					<div data-np-removal-refresh hidden><a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(p.SiteID)+"/removal")) } data-np-removal-open>Review updated removal impact</a></div>
+					<p class="np-notice np-notice-fail" role="alert" data-np-removal-error hidden?={ model.Error=="" }>{ model.Error }</p>
+					<div data-np-removal-refresh hidden><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(p.SiteID)+"/removal")) } data-np-removal-open>Review updated removal impact</a></div>
 					<noscript><a href={ templ.SafeURL(workspacePath(view,"/site-removals/lookup")+"?request_id="+model.RequestID) }>Check this request after a connection problem</a></noscript>
-					<div data-np-removal-recovery hidden><a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/site-removals/lookup")+"?request_id="+model.RequestID) } data-np-removal-check>Check removal status</a><a href="/login">Sign in again</a></div>
+					<div data-np-removal-recovery hidden><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/site-removals/lookup")+"?request_id="+model.RequestID) } data-np-removal-check>Check removal status</a><a href="/login">Sign in again</a></div>
 				</div>
-				<div class="np-dialog-actions"><a class="np-secondary-button np-removal-page-cancel" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(p.SiteID))) }>Cancel</a><button type="button" class="np-secondary-button np-removal-dialog-cancel" data-np-dialog-close data-np-autofocus autofocus>Cancel</button><button class="np-danger-button" type="submit">@icon("trash")<span>{ removalLabel(p.Kind) }</span></button></div>
+				<div class="np-dialog-actions"><a class="np-btn np-btn-secondary np-removal-page-cancel" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(p.SiteID))) }>Cancel</a><button type="button" class="np-btn np-btn-secondary np-removal-dialog-cancel" data-np-dialog-close data-np-autofocus autofocus>Cancel</button><button class="np-btn np-btn-danger" type="submit">@icon("trash")<span>{ removalLabel(p.Kind) }</span></button></div>
 			</form>
 		}
 	}
 }
 
 templ SiteRemovalProgressPage(view WorkspaceView,model SiteRemovalView) {
+	{{ useScripts(ctx, "site-removal.js") }}
 	@pageHead("Hosting removal", "Website removal progress", "Live progress for this hosting removal operation.") {}
 	<div class="np-removal-page" data-np-removal-progress data-np-removal-status={ workspacePath(view,"/site-removals/"+formatJobID(model.Operation.ID)+"/status") }>@SiteRemovalProgressContent(view,model)</div>
 }
 
 templ SiteRemovalProgressContent(view WorkspaceView,model SiteRemovalView) {
+	{{ useScripts(ctx, "site-removal.js") }}
 	if op:=model.Operation;op!=nil {
 		<div class="np-dialog-head"><div><span class="np-kicker">Hosting removal</span><h2 id={ removalHeadingID(view) }>Removing { op.Domain }</h2><p>Databases and backups selected for retention remain under this subscription.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Continue in background" aria-label="Continue in background">@icon("x")</button></div>
 		<div class="np-removal-body" aria-live="polite">
@@ -109,23 +129,23 @@ templ SiteRemovalProgressContent(view WorkspaceView,model SiteRemovalView) {
 				}
 			</ol>
 			if op.State=="completed" {
-				<p class="np-callout">{ removalCompletionMessage(*op) }</p>
+				<p class="np-notice">{ removalCompletionMessage(*op) }</p>
 			} else if op.State=="failed" {
-				<p class="np-error" role="alert">{ op.LastError }</p><p>Already completed stages are not undone. Retry continues the same approved removal; do not create a replacement until it finishes.</p>
+				<p class="np-notice np-notice-fail" role="alert">{ op.LastError }</p><p>Already completed stages are not undone. Retry continues the same approved removal; do not create a replacement until it finishes.</p>
 			} else {
 				<p data-np-removal-message>Removal is running. This may take a few minutes.</p>
 			}
-			<p class="np-error" role="alert" data-np-removal-error hidden></p>
-			<div data-np-removal-recovery hidden><a class="np-secondary-button" href="/login">Sign in again</a><a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(op.ID))) }>Check removal status</a></div>
+			<p class="np-notice np-notice-fail" role="alert" data-np-removal-error hidden></p>
+			<div data-np-removal-recovery hidden><a class="np-btn np-btn-secondary" href="/login">Sign in again</a><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(op.ID))) }>Check removal status</a></div>
 		</div>
 		<div class="np-dialog-actions">
-			<a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(op.SubscriptionID))+"?tab=websites") }>Continue in background</a>
+			<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(op.SubscriptionID))+"?tab=websites") }>Continue in background</a>
 			if op.State=="failed" {
-				<form method="post" action={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(op.ID)+"/retry")) } data-np-removal-retry>@csrfInput(view)<button type="submit" class="np-danger-button">Retry removal</button></form>
+				<form method="post" action={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(op.ID)+"/retry")) } data-np-removal-retry>@csrfInput(view)<button type="submit" class="np-btn np-btn-danger">Retry removal</button></form>
 			} else if op.State=="completed" && model.Redirect!="" {
-				<a class="np-secondary-button" href={ templ.SafeURL(model.Redirect) }>Return to websites</a>
+				<a class="np-btn np-btn-secondary" href={ templ.SafeURL(model.Redirect) }>Return to websites</a>
 			} else {
-				<a class="np-secondary-button" href={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(op.ID))) }>Refresh status</a>
+				<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(op.ID))) }>Refresh status</a>
 			}
 		</div>
 	}

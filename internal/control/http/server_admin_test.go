@@ -507,15 +507,6 @@ func TestFocusedServerAdminWorkspacesReuseAdminSettingsPage(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("reseller focused workspace = %d, want 403", rec.Code)
 	}
-
-	req = httptest.NewRequest(http.MethodGet, "https://panel.test/tools-utilities", nil)
-	addAuthenticatedCookie(req, resellerCookie)
-	rec = httptest.NewRecorder()
-	resellerHandler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Tools &amp; Utilities") ||
-		strings.Contains(rec.Body.String(), "Service Management") {
-		t.Fatalf("reseller utilities = %d; body=%s", rec.Code, rec.Body.String())
-	}
 }
 
 type freshInventoryAdmin struct {

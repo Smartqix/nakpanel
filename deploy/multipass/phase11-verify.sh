@@ -42,7 +42,7 @@ post_admin() {
 curl -sk --fail -c "${tmpdir}/admin.cookies" -b "${tmpdir}/admin.cookies" -L \
   -d 'email=admin@nakpanel.test' -d 'password=NakpanelAdmin!2026' \
   "https://${VM_IP}:7443/login" > "${tmpdir}/dashboard.html"
-for marker in 'np-routed-layout' 'Customers' 'Service Plans' 'data-np-search-input' 'name="nakpanel-csrf"'; do
+for marker in 'np-routed-layout' 'Customers' 'Service plans' 'data-np-palette-open' 'name="nakpanel-csrf"'; do
   assert_contains "${tmpdir}/dashboard.html" "${marker}"
 done
 assert_contains "${tmpdir}/dashboard.html" 'href="/sites" class="np-routed-nav-item'
@@ -52,7 +52,7 @@ for route in sites databases backups dns certificates activity customers subscri
   assert_contains "${tmpdir}/route-${route//\//-}.html" 'np-routed-layout'
 done
 assert_contains "${tmpdir}/route-subscriptions-new.html" 'data-np-onboarding'
-assert_contains "${tmpdir}/route-tools-settings.html" 'Overselling policy'
+assert_contains "${tmpdir}/route-tools-settings.html" 'Capacity &amp; overselling'
 
 # The shared deployment VM can run this verifier repeatedly while debugging a
 # later phase, so remove only Phase 11's own fixtures before recreating them.

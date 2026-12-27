@@ -62,7 +62,6 @@ func TestCreateEditDrawersKeepFormContracts(t *testing.T) {
 		component  templ.Component
 		fields     []string
 	}{
-		{"site-dialog", "/sites", routedSiteDialog([]types.SubscriptionSummary{subscription}, types.RuntimeCapabilities{}, view), []string{`name="domain"`, `name="subscription_id"`, `name="username"`, `name="php_version"`}},
 		{"database-create-dialog-7", "/databases", domainDatabases(site, subscription, nil, DashboardActions{CanCreateDatabase: true}, view), []string{`name="subscription_id"`, `name="site_id"`, `name="engine"`, `name="db_name"`, `name="db_user"`, `name="password"`}},
 		{"customer-dialog", "/customers", customerDialog(view), []string{`name="customer_email"`, `name="customer_name"`, `name="company"`, `name="notes"`, `name="enable_login"`, `name="password"`}},
 		{"git-connect", "/sites/7/git", gitWorkspace(site, subscription, data, view), []string{`name="subscription_id"`, `name="remote_url"`, `name="branch"`, `name="deploy_target"`, `name="known_host_key"`}},
@@ -119,7 +118,7 @@ func TestSubscriptionAddDomainOpensScopedHostingChoices(t *testing.T) {
 		if support > 0 {
 			want = "/support/customers/88/site-new"
 		}
-		if !strings.Contains(html, `href="`+want+`?subscription_id=42&amp;type=php"`) || strings.Contains(html, `data-np-dialog-open="site-dialog"`) {
+		if !strings.Contains(html, `href="`+want+`?subscription_id=42&amp;type=php"`) {
 			t.Error("subscription creation must reach the full chooser", support)
 		}
 	}
@@ -129,11 +128,11 @@ func TestSubscriptionDrawerTriggersHaveFallbackLinks(t *testing.T) {
 	// Creating something is the primary action; changing the plan or status of
 	// an existing subscription is secondary.
 	for _, tt := range []struct{ tab, id, class string }{
-		{"access", "subscription-sftp-dialog-42", "np-primary-link"},
-		{"access", "subscription-ftps-dialog-42", "np-primary-link"},
-		{"tasks", "subscription-task-dialog-42", "np-primary-link"},
-		{"resources", "subscription-plan-dialog-42", "np-secondary-button"},
-		{"resources", "subscription-status-dialog-42", "np-secondary-button"},
+		{"access", "subscription-sftp-dialog-42", "np-btn np-btn-primary"},
+		{"access", "subscription-ftps-dialog-42", "np-btn np-btn-primary"},
+		{"tasks", "subscription-task-dialog-42", "np-btn np-btn-primary"},
+		{"resources", "subscription-plan-dialog-42", "np-btn np-btn-secondary"},
+		{"resources", "subscription-status-dialog-42", "np-btn np-btn-secondary"},
 	} {
 		t.Run(tt.id, func(t *testing.T) {
 			data := detailFixture()

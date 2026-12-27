@@ -123,51 +123,17 @@ func (s *SiteRemovalService) preview(ctx context.Context, q removalQueryer, site
 	if aliases {
 		preview.BlockedReasons = append(preview.BlockedReasons, "Remove domain aliases pointing to this website or its children first.")
 	}
-	dependencies := []string{s.options.PanelHostname}
-	if s.options.Dependencies != nil {
-		dependencyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		hosts, dependencyErr := s.options.Dependencies.SiteServiceDependencies(dependencyCtx)
-		cancel()
-		if dependencyErr != nil {
-			return preview, errors.New("server certificate dependencies cannot be verified; retry after the agent is available")
-		}
-		dependencies = append(dependencies, hosts...)
-	}
-	depRows, err := q.QueryContext(ctx, `SELECT mail_hostname FROM mail_settings WHERE id
- UNION SELECT primary_nameserver FROM dns_template_revisions revision JOIN dns_template_state state ON revision.id=state.active_revision_id WHERE state.singleton
- UNION SELECT record.value_template FROM dns_template_records record JOIN dns_template_state state ON record.revision_id=state.active_revision_id
- WHERE state.singleton AND record.record_type='NS' AND record.value_template NOT LIKE '%$%'`)
+	preview.Snapshot.Dependencies, err = s.serverHostnames(ctx, q)
 	if err != nil {
 		return preview, err
 	}
-	for depRows.Next() {
-		var host string
-		if err = depRows.Scan(&host); err != nil {
-			depRows.Close()
-			return preview, err
-		}
-		dependencies = append(dependencies, host)
-	}
-	err = depRows.Err()
-	depRows.Close()
-	if err != nil {
-		return preview, err
-	}
-	seen := map[string]bool{}
-	for _, dep := range dependencies {
-		dep = site.NormalizeDomain(strings.TrimSuffix(dep, "."))
-		if dep == "" || site.ValidateDomain(dep) != nil || seen[dep] {
-			continue
-		}
-		seen[dep] = true
-		preview.Snapshot.Dependencies = append(preview.Snapshot.Dependencies, dep)
+	for _, dep := range preview.Snapshot.Dependencies {
 		for _, current := range preview.Snapshot.Sites {
-			if current.Domain == dep || strings.HasSuffix(dep, "."+current.Domain) {
+			if hostnameNeeds(dep, current.Domain) {
 				preview.BlockedReasons = append(preview.BlockedReasons, "This website or its DNS zone is required by server services ("+dep+").")
 			}
 		}
 	}
-	sort.Strings(preview.Snapshot.Dependencies)
 	if err = s.loadRemovalResources(ctx, q, ids, &preview.Snapshot); err != nil {
 		return preview, err
 	}
@@ -385,4 +351,75 @@ func (s *SiteRemovalService) verifyRemovalDatabases(ctx context.Context, snapsho
 			item.IneligibleReason = "This database principal has other grants; this database will be kept."
 		}
 	}
+}
+
+// serverHostnames lists the names the panel, mail, DNS and server certificates
+// of this machine depend on.
+func (s *SiteRemovalService) serverHostnames(ctx context.Context, q removalQueryer) ([]string, error) {
+	dependencies := []string{s.options.PanelHostname}
+	if s.options.Dependencies != nil {
+		dependencyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		hosts, dependencyErr := s.options.Dependencies.SiteServiceDependencies(dependencyCtx)
+		cancel()
+		if dependencyErr != nil {
+			return nil, errors.New("server certificate dependencies cannot be verified; retry after the agent is available")
+		}
+		dependencies = append(dependencies, hosts...)
+	}
+	depRows, err := q.QueryContext(ctx, `SELECT mail_hostname FROM mail_settings WHERE id
+ UNION SELECT primary_nameserver FROM dns_template_revisions revision JOIN dns_template_state state ON revision.id=state.active_revision_id WHERE state.singleton
+ UNION SELECT record.value_template FROM dns_template_records record JOIN dns_template_state state ON record.revision_id=state.active_revision_id
+ WHERE state.singleton AND record.record_type='NS' AND record.value_template NOT LIKE '%$%'`)
+	if err != nil {
+		return nil, err
+	}
+	for depRows.Next() {
+		var host string
+		if err = depRows.Scan(&host); err != nil {
+			depRows.Close()
+			return nil, err
+		}
+		dependencies = append(dependencies, host)
+	}
+	err = depRows.Err()
+	depRows.Close()
+	if err != nil {
+		return nil, err
+	}
+	hostnames := []string{}
+	for _, dep := range dependencies {
+		dep = site.NormalizeDomain(strings.TrimSuffix(dep, "."))
+		if dep == "" || site.ValidateDomain(dep) != nil || slices.Contains(hostnames, dep) {
+			continue
+		}
+		hostnames = append(hostnames, dep)
+	}
+	sort.Strings(hostnames)
+	return hostnames, nil
+}
+
+// hostnameNeeds reports whether removing domain would break hostname.
+func hostnameNeeds(hostname, domain string) bool {
+	return hostname == domain || strings.HasSuffix(hostname, "."+domain)
+}
+
+// serverBlockers says which of these websites the server itself needs. Without
+// an answer from the server, nothing may be deleted.
+func (s *SiteRemovalService) serverBlockers(ctx context.Context, domains []string) []string {
+	if len(domains) == 0 {
+		return nil
+	}
+	hostnames, err := s.serverHostnames(ctx, s.db)
+	if err != nil {
+		return []string{"The server could not confirm whether it needs one of these websites. Try again in a moment."}
+	}
+	blocked := []string{}
+	for _, domain := range domains {
+		for _, hostname := range hostnames {
+			if hostnameNeeds(hostname, domain) {
+				blocked = append(blocked, "This server uses "+hostname+" itself, for the panel, mail, DNS or a certificate. Move that name away from "+domain+" first.")
+			}
+		}
+	}
+	return blocked
 }

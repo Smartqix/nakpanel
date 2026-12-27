@@ -1,0 +1,443 @@
+package web
+
+import (
+	"slices"
+
+	"github.com/nakroteck/nakpanel/internal/control/auth"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ routedSites(sites []dashboard.Site, subscriptions []types.SubscriptionSummary, capabilities types.RuntimeCapabilities, actions DashboardActions, view WorkspaceView) {
+	@domainInventory(sites, subscriptions, capabilities, actions, view)
+}
+
+templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	if item, ok := siteByID(data.Sites, view.DetailID); ok {
+		if subscription, hasSubscription := subscriptionForSite(data.Subscriptions, item); hasSubscription {
+			@domainWorkspaceHeader(item,subscription,data,actions,view)
+			if domainCanAddChild(item,subscription,actions) {
+				@routedSubdomainDialog(item,subscription,data.Capabilities,view)
+			}
+			@domainNavigation(item.ID,item.Domain,item.Delivery,view.Tab,view,actions.CanUseFileManager)
+			<div data-np-nav-scope-body data-np-site-scope={ formatJobID(item.ID) }>
+			if !removalBusy(item) && item.Delivery.Mode=="" && view.DeploymentGuide!="" && view.Tab!="overview" {
+ @guideReturn(item.ID,view)
+ }
+ if removalBusy(item) {
+    <section class="np-panel"><h2>Website removal is { item.RemovalState }</h2><p>Hosting tools are unavailable while this approved removal is incomplete. Databases and backups remain under the subscription.</p><a class="np-btn np-btn-secondary" href={ templ.SafeURL(removalActionPath(item,view)) }>View removal progress</a></section>
+			} else if data.ServiceLoadError != "" && siteServiceTab(view.Tab) {
+				<p class="np-notice np-notice-fail">The settings for this subscription could not be loaded, so changes are paused. Reload the page to try again.</p>
+			} else if view.Tab == "overview" {
+				if item.Delivery.Mode == "" {
+					@domainWorkspaceOverview(item,subscription,data,actions,view)
+				} else {
+					@deliveryOverview(item,actions,view)
+				}
+			} else if view.Tab == "hosting" {
+				<section class="np-panel np-domain-settings"><div class="np-panel-title"><h2>Hosting settings</h2>@statusPill(item.SettingsStatus)</div>
+					@failureNote("hosting", item.SettingsError, view)
+					if !item.Delivery.NoWebsite() && !item.Delivery.Redirect() {
+						<form class="np-form np-domain-form np-inline-toggle-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/hosting") } data-np-inline-toggle>
+							@csrfInput(view)
+							<input type="hidden" name="inline_toggle" value="https_redirect"/>
+							<label class="np-switch"><input type="checkbox" name="desired_https_redirect" value="true" checked?={ item.DesiredHTTPSRedirect } disabled?={ item.TLSStatus!="active" || (user.Role!=auth.RoleAdmin && !subscription.AllowTLS) }/><span>Redirect HTTP to HTTPS</span></label>
+							<span class="np-inline-status" data-np-inline-status aria-live="polite"></span>
+							<button type="submit" class="np-btn np-btn-secondary np-inline-fallback-submit" disabled?={ item.TLSStatus!="active" || (user.Role!=auth.RoleAdmin && !subscription.AllowTLS) }>Save HTTPS redirect</button>
+						</form>
+					}
+					<form class="np-form np-domain-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/hosting") }>@csrfInput(view)
+						<input type="hidden" name="preserve_https_redirect" value="true"/>
+						<label>Website status<select name="desired_status"><option value="active" selected?={ item.DesiredStatus=="active" }>Active</option><option value="suspended" selected?={ item.DesiredStatus=="suspended" }>Suspended</option></select></label>
+						if !item.Delivery.NoWebsite() && !item.Delivery.Redirect() {
+							<div class="np-readonly-field"><span>Document root</span><code>{ item.DocumentRoot }</code></div>
+						}
+						<button class="np-btn np-btn-primary" type="submit">Save changes</button>
+					</form>
+				</section>
+				if item.Delivery.Mode=="" {
+					@domainWebServer(item,data,view)
+				}
+			} else if view.Tab == "php" {
+				@domainPHPSettings(user,item,subscription,data,view)
+			} else if view.Tab == "access" {
+				@domainAccess(item,subscription,data,view)
+			} else if view.Tab == "logs" {
+				@domainLogs(item,data,view)
+			} else if view.Tab == "api" {
+				@domainAPI(item,user,view)
+			} else if view.Tab == "scheduled-tasks" {
+				@domainScheduledTasks(item,subscription,data,view)
+			} else if view.Tab == "statistics" {
+				if view.WebStatistics != nil {
+					@domainGoAccess(item.ID,*view.WebStatistics,view)
+				}
+			} else if view.Tab == "git" {
+				@domainGit(item,subscription,data,view)
+			} else if view.Tab == "applications" {
+				@domainApplications(item,subscription,data,view)
+			} else if view.Tab == "wordpress" {
+				if view.WordPress != nil {
+					@domainWordPress(item,subscription,*view.WordPress,view)
+				}
+			} else if view.Tab == "staging" {
+				@domainStaging(item,subscription,data,view)
+			} else if view.Tab == "redis" {
+				@subscriptionCachePanel(subscription,data,view,item.ID)
+			} else if view.Tab == "mail" {
+				@domainMail(user, item, subscription, data, view)
+			} else if view.Tab == "mail-imports" && view.MailImports != nil {
+				@domainMailImports(*view.MailImports,view)
+			} else if view.Tab == "dns" {
+				@domainDNS(user, item, data.SubscriptionServices.SitePolicies, data.Phase6, subscription, actions, view)
+			} else if view.Tab == "ssl" {
+				@domainSSL(user, item, data.SubscriptionServices.SitePolicies, subscription, actions, view)
+			} else if view.Tab == "databases" {
+				@domainDatabases(item, subscription, databasesForSite(data.Databases,item.ID), actions, databaseWorkspaceView(view, data, item.ID))
+			} else if view.Tab == "backups" {
+				@domainBackups(user, item, subscription, backupsForSite(data.Phase6.Backups,item.ID), restoresForSite(data.Phase6.Restores, item.ID), actions, view)
+			}
+			</div>
+			} else {
+				<p class="np-empty">Subscription not found.</p>
+			}
+	} else {
+		<p class="np-empty">Website not found.</p>
+	}
+}
+
+templ domainAccess(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
+	@pageSectionHead("FTP & SFTP access", "Encrypted access to this domain document root.")
+	if policy, found := policyForSite(data.SubscriptionServices.SitePolicies,item.ID); !found {
+		<p class="np-notice np-notice-fail">Access policy is unavailable. No hosting-access changes can be made.</p>
+	} else if !policy.Permissions.FTPS || !policy.Access.FTPSEnabled {
+		<p class="np-notice">FTPS is disabled by the subscription hosting policy. A provider must enable and synchronize FTPS before accounts can be created.</p>
+	} else {
+		<section class="np-panel"><div class="np-panel-title"><div><h2>FTPS accounts</h2><span class="np-muted">Explicit TLS only · passive ports 49152–49252</span></div><button class="np-btn np-btn-primary" type="button" data-np-dialog-open={ "ftp-account-dialog-"+formatJobID(item.ID) }>@icon("plus")<span>Add account</span></button></div>
+			if len(ftpForSite(data.SubscriptionServices.FTP,item.ID)) == 0 {
+				<p class="np-empty">No FTPS accounts for this website yet.</p>
+			} else {
+				<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Login</th><th scope="col">Root</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
+					for _, account := range ftpForSite(data.SubscriptionServices.FTP,item.ID) {
+						<tr><td data-label="Login"><strong>{ account.Name }</strong></td><td data-label="Root"><code>public_html</code></td><td data-label="Status">@statusPill(account.ConvergenceStatus)</td><td data-label="Action">@siteSubscriptionServiceDelete(subscription.ID,"ftp",account.ID,item.ID,"site-access",view)</td></tr>
+					}
+				</tbody></table></div>
+			}
+			<dialog class="np-dialog" id={ "ftp-account-dialog-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "ftp-account-title-"+formatJobID(item.ID) }><div class="np-dialog-head"><div><h2 id={ "ftp-account-title-"+formatJobID(item.ID) }>Add FTPS account</h2><p>The account is confined to { item.Domain } public_html and accepts explicit TLS only.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/ftp") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="return_to" value="site-access"/><label>Login name<input name="name" pattern="[a-z][a-z0-9._\-]{2,31}" autocomplete="off" required/></label><label>Password<input type="password" name="password" autocomplete="new-password" placeholder="Generate when blank"/></label><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label><p class="np-form-help">The password is write-only and shown once after creation or reset. Plain FTP and anonymous login are unavailable.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create account</button></div></form></dialog>
+		</section>
+	}
+	<section class="np-panel"><div class="np-panel-title"><div><h2>SFTP identities</h2><span class="np-muted">Subscription chroot with a domain start directory</span></div><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(subscription.ID)+"/access")) }>Manage SFTP keys</a></div><p>SFTP keys are stored outside the subscription home in a root-owned OpenSSH configuration. Shell, TTY and forwarding are disabled.</p></section>
+	<section class="np-panel"><div class="np-panel-title"><div><h2>Password-protected directories</h2><span class="np-muted">nginx Basic Authentication below this domain only</span></div><button class="np-btn np-btn-primary" type="button" data-np-dialog-open={ "protected-directory-dialog-"+formatJobID(item.ID) }>@icon("plus")<span>Protect directory</span></button></div>
+		if len(protectedDirectoriesForSite(data.SubscriptionServices.ProtectedDirectories,item.ID)) == 0 {
+			<p class="np-empty">No directories are password protected.</p>
+		} else {
+			<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Path</th><th scope="col">Realm</th><th scope="col">User</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
+				for _, directory := range protectedDirectoriesForSite(data.SubscriptionServices.ProtectedDirectories,item.ID) {
+					<tr><td data-label="Path"><code>/{ directory.Path }</code></td><td data-label="Realm">{ directory.Realm }</td><td data-label="User">{ directory.Username }</td><td data-label="Status">
+						if directory.Enabled {
+							@statusPill("active")
+						} else {
+							@statusPill("disabled")
+						}
+					</td><td data-label="Action"><form method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/services/protected/"+formatJobID(directory.ID)+"/delete") }>@csrfInput(view)<input type="hidden" name="return_to" value="site-access"/><input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><button class="np-icon-button" type="submit" title="Remove protected directory" aria-label="Remove protected directory">@icon("trash")</button></form></td></tr>
+				}
+			</tbody></table></div>
+		}
+		<dialog class="np-dialog" id={ "protected-directory-dialog-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "protected-directory-title-"+formatJobID(item.ID) }><div class="np-dialog-head"><div><h2 id={ "protected-directory-title-"+formatJobID(item.ID) }>Protect directory</h2><p>Add HTTP authentication below this domain’s public_html.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/protected-directories") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="return_to" value="site-access"/><label>Directory below public_html<input name="path" placeholder="private" required/></label><label>Authentication realm<input name="realm" value="Restricted area" required/></label><label>Username<input name="username" autocomplete="off" required/></label><label>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password placeholder="Generate when blank"/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label><p class="np-form-help">The path is site-relative. Passwords are bcrypt-hashed and write-only.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Protect directory</button></div></form></dialog>
+	</section>
+}
+
+templ domainWebServer(item dashboard.Site, data dashboard.Data, view WorkspaceView) {
+	{{ useScripts(ctx, "site-settings.js") }}
+	@pageSectionHead("Web server", "nginx settings for this website. Values you do not change come from the subscription.")
+	if policyView, found := sitePolicyView(data.SubscriptionServices.SitePolicies,item.ID); found {
+		<section class="np-settings-summary">
+			<div><span>Configuration</span><strong>{ policyInheritanceLabel(sitePolicyScopeCustomized(policyView,"web")) }</strong></div>
+			<div><span>Status</span>@statusPill(item.SettingsStatus)</div>
+			<div><span>Document root</span><code>{ item.DocumentRoot }</code></div>
+		</section>
+		<form class="np-settings-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/policy") } data-np-site-policy-builder data-np-dirty-guard data-np-dirty="false">
+			@csrfInput(view)<input type="hidden" name="policy_patch" value="{}" data-np-policy-patch/>
+			@domainSettingsSection("General","Canonical host, index resolution, and request body handling",sitePolicyScopeCustomized(policyView,"web")) {
+				<div class="np-settings-fields">
+					<label>Preferred domain<select name="site_preferred_domain"><option value="none" selected?={ policyView.EffectivePolicy.Web.PreferredDomain=="none" }>None</option><option value="www" selected?={ policyView.EffectivePolicy.Web.PreferredDomain=="www" }>www</option><option value="root" selected?={ policyView.EffectivePolicy.Web.PreferredDomain=="root" }>Root domain</option></select></label>
+					<label>Index files<input name="site_index_files" value={ policyView.EffectivePolicy.Web.IndexFiles } placeholder="index.php index.html"/></label>
+					<label>Request body limit, MB<input type="number" min="-1" name="site_body_limit" value={ formatPlanLimitFormValue(policyView.EffectivePolicy.Web.RequestBodyLimitMB) }/></label>
+				</div>
+			}
+			@domainSettingsSection("Performance & cache","Compression, static assets, and FastCGI response caching",sitePolicyScopeCustomized(policyView,"web")) {
+				<div class="np-settings-toggles">@planToggle("site_compression","Compression",policyView.EffectivePolicy.Web.Compression) @planToggle("site_static_cache","Static cache",policyView.EffectivePolicy.Web.StaticCache) @planToggle("site_fastcgi_microcache","FastCGI microcache",policyView.EffectivePolicy.Web.FastCGIMicrocache)</div>
+				<div class="np-settings-fields"><label>Static cache TTL, seconds<input type="number" min="-1" name="site_cache_ttl" value={ formatPlanLimitFormValue(policyView.EffectivePolicy.Web.CacheTTLSeconds) }/></label></div>
+			}
+			@domainSettingsSection("Traffic controls","Bound request rates, bursts, connections, and upstream timeouts",sitePolicyScopeCustomized(policyView,"web")) {
+				<div class="np-settings-fields">
+					<label>Requests / second<input type="number" min="-1" name="site_request_rate" value={ formatPlanLimitFormValue(policyView.EffectivePolicy.Web.RequestRatePerSecond) }/></label>
+					<label>Request burst<input type="number" min="-1" name="site_request_burst" value={ formatPlanLimitFormValue(policyView.EffectivePolicy.Web.RequestBurst) }/></label>
+					<label>Maximum connections<input type="number" min="-1" name="site_max_connections" value={ formatPlanLimitFormValue(policyView.EffectivePolicy.Web.MaxConnections) }/></label>
+					<label>Connect timeout, seconds<input type="number" min="-1" name="site_connect_timeout" value={ formatPlanLimitFormValue(policyView.EffectivePolicy.Web.ConnectTimeoutSecs) }/></label>
+					<label>Read timeout, seconds<input type="number" min="-1" name="site_read_timeout" value={ formatPlanLimitFormValue(policyView.EffectivePolicy.Web.ReadTimeoutSecs) }/></label>
+				</div>
+			}
+			@domainSettingsSection("Security & access","Provider-controlled header presets and allowlisted client networks",sitePolicyScopeCustomized(policyView,"web")) {
+				<div class="np-settings-fields">
+
+ @requestFilterField("site_request_filter",policyView.EffectivePolicy.Web.RequestFilter,policyView.EffectivePolicy.Permissions.WAF)
+ <label>Security headers<select name="site_security_headers"><option value="off" selected?={ policyView.EffectivePolicy.Web.SecurityHeaderPreset=="off" }>Off</option><option value="balanced" selected?={ policyView.EffectivePolicy.Web.SecurityHeaderPreset=="balanced" }>Balanced</option><option value="strict" selected?={ policyView.EffectivePolicy.Web.SecurityHeaderPreset=="strict" }>Strict</option></select></label>
+					<label class="np-wide-field">Allowed CIDRs<input name="site_allowed_cidrs" value={ joinStrings(policyView.EffectivePolicy.Web.AllowedCIDRs) } placeholder="203.0.113.0/24, 2001:db8::/32"/></label>
+				</div>
+			}
+			@domainSettingsSection("Error documents","Site-relative pages served for common failures",sitePolicyScopeCustomized(policyView,"web")) {
+				<div class="np-settings-fields"><label>404 document<input name="site_error_document_404" value={ policyView.EffectivePolicy.Web.ErrorDocument404 } placeholder="/errors/404.html"/></label><label>50x document<input name="site_error_document_50x" value={ policyView.EffectivePolicy.Web.ErrorDocument50X } placeholder="/errors/50x.html"/></label></div>
+			}
+			<div class="np-sticky-actions"><button class="np-btn np-btn-secondary" type="submit" name="reset_scope" value="web" formnovalidate>Reset web server settings</button><button class="np-btn np-btn-secondary" type="submit" name="reset_scope" value="all" formnovalidate>Reset all</button><button class="np-btn np-btn-primary" type="submit" data-np-dirty-submit disabled>Save changes</button></div>
+			<div class="np-dirty-bar" data-np-dirty-bar hidden><span>Unsaved changes</span><div class="np-dirty-bar-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dirty-reset>Discard</button><button class="np-btn np-btn-primary" type="submit" data-np-dirty-submit>Save changes</button></div></div>
+		</form>
+	} else {
+		<p class="np-notice np-notice-fail">Web-server policy is unavailable.</p>
+	}
+}
+
+templ domainPHPSettings(user auth.SessionUser, item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
+	{{ useScripts(ctx, "site-settings.js") }}
+	<div class="np-section-heading"><h2>PHP settings</h2></div>
+	if user.Role!=auth.RoleAdmin && !subscription.AllowPHPSettings {
+		<p class="np-notice">PHP settings are disabled by this subscription.</p>
+	} else if policyView, found := sitePolicyView(data.SubscriptionServices.SitePolicies,item.ID); found {
+		{{ versions := phpVersionsFromCapabilities(data.Capabilities,subscription.PHPAllowlist) }}
+		if len(versions) == 0 {
+			<p class="np-notice np-notice-fail">No installed PHP-FPM version is allowed by this subscription. Runtime changes are unavailable.</p>
+		} else {
+			<form class="np-settings-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/php-settings") } data-np-site-policy-form data-np-dirty-guard data-np-dirty="false">
+				@csrfInput(view)<input type="hidden" name="policy_return_tab" value="php"/>
+				<section class="np-settings-section">
+					<header><div><h2>PHP version</h2><p>Configured version: { displayFallback(item.PHPVersion,"Unknown") }</p></div>@tonePill(subscriptionSyncStatusWord(item.SettingsStatus),statusPillClass(item.SettingsStatus))</header>
+					<div class="np-settings-section-body">
+						@failureNote("hosting", item.SettingsError, view)
+						if policyView.ManagedPHPVersion != "" {
+							<input type="hidden" name="desired_php_version" value={ policyView.ManagedPHPVersion }/>
+							<a class="np-btn np-btn-secondary" href={ phpApplicationTabURL(view,item.ID,"overview") }>Manage version in PHP Application settings</a>
+						} else {
+							<div class="np-settings-fields"><label>Version for { item.Domain }<select name="desired_php_version" required>
+								if !slices.Contains(versions,displayFallback(item.DesiredPHPVersion,item.PHPVersion)) {
+									<option value="" selected disabled>Choose an available version</option>
+								}
+								for _, version := range versions {
+									<option value={ version } selected?={ version==displayFallback(item.DesiredPHPVersion,item.PHPVersion) }>{ version }</option>
+								}
+							</select></label></div>
+						}
+						<div class="np-panel-actions">
+							if policyView.EffectivePolicy.Permissions.Logs {
+								<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID,"logs",view)+"?source=php_fpm") }>@icon("file-code")<span>PHP-FPM logs</span></a>
+							}
+							if item.SettingsStatus=="pending" || item.SettingsStatus=="running" || item.SettingsStatus=="failed" {
+								<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID,"php",view)) }>@icon("refresh-cw")<span>Refresh status</span></a>
+							}
+						</div>
+					</div>
+				</section>
+				<details class="np-php-advanced"><summary>Advanced PHP settings</summary><div class="np-php-tuning">
+					<section class="np-settings-summary">
+						<div><span>Configuration</span><strong>{ policyInheritanceLabel(sitePolicyScopeCustomized(policyView,"php")) }</strong></div>
+						<div><span>PHP service</span><code>nakpanel-php-fpm@{ formatJobID(item.ID) }</code></div>
+						<div><span>Subscription ceiling</span><strong>{ formatPlanLimitMB(policyView.InheritedPolicy.PHP.MemoryLimitMB) } memory</strong></div>
+					</section>
+					if policyView.ManagedPHPVersion != "" {
+						@domainSettingsSection("Managed PHP limits","Limits for this application's PHP-FPM pool",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-fields">
+								@phpRuntimeLimit("FPM children","site_fpm_children",policyView.EffectivePolicy.PHP.FPMMaxChildren,policyView.InheritedPolicy.PHP.FPMMaxChildren)
+								@phpRuntimeLimit("Maximum requests","site_fpm_requests",policyView.EffectivePolicy.PHP.FPMMaxRequests,policyView.InheritedPolicy.PHP.FPMMaxRequests)
+								@phpRuntimeLimit("Memory limit, MB","site_php_memory",policyView.EffectivePolicy.PHP.MemoryLimitMB,policyView.InheritedPolicy.PHP.MemoryLimitMB)
+							</div>
+						}
+					} else {
+						@domainSettingsSection("Process Manager","Worker behavior for this domain’s dedicated FPM pool",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-fields"><label>FPM mode<select name="site_fpm_mode"><option value="ondemand" selected?={ policyView.EffectivePolicy.PHP.FPMMode=="ondemand" }>On demand</option><option value="dynamic" selected?={ policyView.EffectivePolicy.PHP.FPMMode=="dynamic" }>Dynamic</option></select></label>
+							@phpRuntimeLimit("FPM children","site_fpm_children",policyView.EffectivePolicy.PHP.FPMMaxChildren,policyView.InheritedPolicy.PHP.FPMMaxChildren)
+							@phpRuntimeLimit("Maximum requests","site_fpm_requests",policyView.EffectivePolicy.PHP.FPMMaxRequests,policyView.InheritedPolicy.PHP.FPMMaxRequests)
+							@phpRuntimeLimit("Idle timeout, seconds","site_fpm_idle",policyView.EffectivePolicy.PHP.FPMIdleTimeoutSecs,policyView.InheritedPolicy.PHP.FPMIdleTimeoutSecs)
+							@phpRuntimeLimit("Request termination, seconds","site_fpm_terminate",policyView.EffectivePolicy.PHP.RequestTerminateSecs,policyView.InheritedPolicy.PHP.RequestTerminateSecs)
+							</div>
+						}
+						@domainSettingsSection("Resource limits","PHP request limits constrained by the subscription",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-fields">
+							@phpRuntimeLimit("Memory limit, MB","site_php_memory",policyView.EffectivePolicy.PHP.MemoryLimitMB,policyView.InheritedPolicy.PHP.MemoryLimitMB)
+							@phpRuntimeLimit("Execution time, seconds","site_php_execution",policyView.EffectivePolicy.PHP.MaxExecutionSeconds,policyView.InheritedPolicy.PHP.MaxExecutionSeconds)
+							@phpRuntimeLimit("Input time, seconds","site_php_input",policyView.EffectivePolicy.PHP.MaxInputSeconds,policyView.InheritedPolicy.PHP.MaxInputSeconds)
+							@phpRuntimeLimit("POST size, MB","site_php_post",policyView.EffectivePolicy.PHP.PostMaxMB,policyView.InheritedPolicy.PHP.PostMaxMB)
+							@phpRuntimeLimit("Upload size, MB","site_php_upload",policyView.EffectivePolicy.PHP.UploadMaxMB,policyView.InheritedPolicy.PHP.UploadMaxMB)
+							</div>
+						}
+						@domainSettingsSection("Error handling & security","Production-safe logging and high-risk runtime permissions",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-toggles">@planToggle("site_php_log_errors","Log errors",policyView.EffectivePolicy.PHP.LogErrors) @planToggle("site_php_display_errors","Display errors",policyView.EffectivePolicy.PHP.DisplayErrors) @planToggle("site_php_url_fopen","URL fopen",policyView.EffectivePolicy.PHP.AllowURLFOpen) @planToggle("site_php_exec","PHP process execution",policyView.EffectivePolicy.PHP.ExecEnabled)</div>
+							<p class="np-notice np-notice-pend">@icon("triangle-alert") Display errors and process execution can expose sensitive data or expand application access. Keep them disabled unless the application requires them.</p>
+						}
+						@domainSettingsSection("OPcache","Compiled script caching for lower PHP latency",sitePolicyScopeCustomized(policyView,"php")) {
+							<div class="np-settings-toggles">@planToggle("site_php_opcache","OPcache",policyView.EffectivePolicy.PHP.OPcacheEnabled)</div>
+							<div class="np-settings-fields">@phpRuntimeLimit("OPcache memory, MB","site_php_opcache_memory",policyView.EffectivePolicy.PHP.OPcacheMemoryMB,policyView.InheritedPolicy.PHP.OPcacheMemoryMB)</div>
+						}
+					}
+					<div><button class="np-btn np-btn-secondary" type="submit" name="reset_scope" value="php" formaction={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/policy") } formnovalidate>Reset PHP tuning to subscription defaults</button></div>
+				</div></details>
+				<div class="np-sticky-actions np-php-save"><button class="np-btn np-btn-primary" type="submit" data-np-dirty-submit disabled>Save &amp; restart PHP</button></div>
+				<div class="np-dirty-bar" data-np-dirty-bar hidden><span>Unsaved changes</span><div class="np-dirty-bar-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dirty-reset>Discard</button><button class="np-btn np-btn-primary" type="submit" data-np-dirty-submit>Save &amp; restart PHP</button></div></div>
+			</form>
+		}
+	} else {
+		<p class="np-notice np-notice-fail">PHP policy is unavailable.</p>
+	}
+}
+
+templ domainSettingsSection(title string, copy string, customized bool) {
+	<section class="np-settings-section">
+		<header><div><h2>{ title }</h2><p>{ copy }</p></div><span class={ inheritanceBadgeClass(customized) }>{ policyInheritanceLabel(customized) }</span></header>
+		<div class="np-settings-section-body">{ children... }</div>
+	</section>
+}
+
+templ domainLogs(item dashboard.Site, data dashboard.Data, view WorkspaceView) {
+	{{ useScripts(ctx, "site-settings.js") }}
+	@pageSectionHead("Logs", "Recent requests, errors and background job output for this website.")
+	if policy, found := policyForSite(data.SubscriptionServices.SitePolicies,item.ID); !found {
+		<p class="np-notice np-notice-fail">Log access policy is unavailable.</p>
+	} else if !policy.Permissions.Logs {
+		<p class="np-notice">This subscription does not include website logs.</p>
+	} else {
+	<section class="np-panel" data-np-site-logs data-site-id={ formatJobID(item.ID) }>
+		<form class="np-form np-log-filter" data-np-site-log-filter><label>Source<select name="source"><option value="nginx_access" selected?={ siteLogSource(view.LogSource)==types.SiteLogNginxAccess }>nginx access</option><option value="nginx_error" selected?={ siteLogSource(view.LogSource)==types.SiteLogNginxError }>nginx error</option><option value="php_fpm" selected?={ siteLogSource(view.LogSource)==types.SiteLogPHPFPM }>PHP-FPM</option><option value="php_deployment" selected?={ siteLogSource(view.LogSource)==types.SiteLogPHPDeployment }>PHP deployment</option><option value="php_worker" selected?={ siteLogSource(view.LogSource)==types.SiteLogPHPWorker }>PHP worker</option><option value="task" selected?={ siteLogSource(view.LogSource)==types.SiteLogTask }>Scheduled task</option></select></label><label>Search<input name="q" type="search"/></label><label>Severity<select name="severity"><option value="">All</option><option value="error">Error</option><option value="warn">Warning</option></select></label><button class="np-btn np-btn-primary" type="submit">Refresh</button></form>
+		<details class="np-failure-help" data-np-log-help hidden><summary>Explain log errors</summary><div data-np-log-guidance></div></details>
+  <pre class="np-log-output" data-np-site-log-output aria-live="polite">Select a source and refresh.</pre><div class="np-panel-actions"><button type="button" class="np-btn np-btn-secondary" data-np-site-log-more hidden>Load newer lines</button><a class="np-btn np-btn-secondary" data-np-site-log-download href={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/logs/data?source=nginx_access&download=1") }>Download source</a></div>
+	</section>
+	}
+}
+
+templ domainScheduledTasks(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
+	@pageSectionHead("Scheduled Tasks", "Run commands, URLs, or PHP scripts as the subscription account.")
+	if policy, found := policyForSite(data.SubscriptionServices.SitePolicies,item.ID); !found {
+		<p class="np-notice np-notice-fail">Scheduled-task policy is unavailable.</p>
+	} else if !policy.Permissions.ScheduledTasks {
+		<p class="np-notice">Scheduled tasks are disabled by this subscription policy.</p>
+	} else {
+	<section class="np-panel">
+		<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Task</th><th scope="col">Type</th><th scope="col">Schedule</th><th scope="col">Last state</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
+			for _, task := range tasksForSite(data.SubscriptionServices.Tasks,item.ID) {
+				<tr><td data-label="Task"><strong>{ task.Name }</strong><small>{ task.Timezone }</small></td><td data-label="Type">{ task.Kind }</td><td data-label="Schedule"><code>{ task.Schedule }</code></td><td data-label="Last state">@statusPill(task.Status)</td><td data-label="Actions"><div class="np-panel-actions"><form method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/scheduled-tasks/"+formatJobID(task.ID)+"/run") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><button type="submit" class="np-btn np-btn-secondary">Run now</button></form>@siteSubscriptionServiceDelete(subscription.ID,"task",task.ID,item.ID,"site-tasks",view)</div></td></tr>
+				for _, run := range taskRunsForTask(data.SubscriptionServices.TaskRuns,task.ID) {
+					<tr class="np-subrow"><td data-label="Run" colspan="3"><code>{ run.Output }</code></td><td data-label="Status">@statusPill(run.Status)</td><td data-label="Created">{ formatTime(run.CreatedAt) }</td></tr>
+				}
+			}
+		</tbody></table></div>
+		<form class="np-form np-action-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/scheduled-tasks") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="return_to" value="site-tasks"/><div class="np-form-grid"><label>Name<input name="name" required/></label><label>Task type<select name="kind"><option value="command">Command</option><option value="url">Fetch URL</option><option value="php">PHP script</option></select></label><label>Schedule<input name="schedule" placeholder="0 2 * * *" required/></label><label>Timezone<input name="timezone" value="UTC" required/></label><label>Working directory<input name="working_directory" value="." required/></label><label>Timeout seconds<input type="number" min="1" max="86400" name="timeout_seconds" value="300" required/></label><label class="np-wide-field">Command<input name="command"/></label><label class="np-wide-field">URL<input type="url" name="url"/></label><label class="np-wide-field">PHP script path<input name="script"/></label><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label></div><button class="np-btn np-btn-primary" type="submit">Add task</button></form>
+	</section>
+	}
+}
+
+templ domainGit(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
+	@gitWorkspace(item,subscription,data,view)
+}
+
+templ domainStaging(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
+	@pageSectionHead("Staging", "Copy files and paired databases between domains in this subscription with an automatic rollback point.")
+	if policy, found := policyForSite(data.SubscriptionServices.SitePolicies,item.ID); !found {
+		<p class="np-notice np-notice-fail">Staging policy is unavailable.</p>
+	} else if !policy.Permissions.Staging {
+		<p class="np-notice">Staging is disabled by this subscription policy.</p>
+	} else if len(stagingTargets(data.Sites,item)) == 0 {
+		<p class="np-empty">Add a second website to this subscription, or activate an existing one, to use staging.</p>
+	} else {
+		@toolkitComparison()
+        <section class="np-panel">
+			<form class="np-form np-action-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/staging") }>
+				@csrfInput(view)
+				<div class="np-form-grid">
+					<p class="np-form-help">Source website <strong>{ item.Domain }</strong></p>
+                    <label>Target website<select name="target_site_id" required>
+                        <option value="" selected disabled>Choose a destination</option>
+						for _, target := range stagingTargets(data.Sites,item) {
+							<option value={ formatJobID(target.ID) }>{ target.Domain }</option>
+						}
+					</select></label>
+					<label>Operation<select name="direction"><option value="copy_to_staging">Copy this website to the target</option><option value="promote">Promote this website to the target</option></select></label>
+					<label class="np-check"><input type="checkbox" name="include_database" value="true"/>Copy paired MariaDB databases</label>
+					<label>Confirm the destination<input name="confirm_domain" autocomplete="off" required maxlength="253" placeholder="Type the target domain"/></label>
+				</div>
+				<p class="np-form-help">The transfer overwrites matching files and preserves the target’s .env and wp-config.php. Database transfer pairs databases by creation order and can overwrite live orders, accounts and posts. Pause writes and verify backups first.</p>
+				<p class="np-form-help">WordPress staging requires two healthy single-site Toolkit installations with one managed database each. Check the database option to copy the content and rewrite the website address. WordPress Toolkit refreshes the destination inventory after the transfer.</p>
+                <button class="np-btn np-btn-primary" type="submit" data-np-confirm="Overwrite matching files and any selected databases on the confirmed destination?">Queue staging operation</button>
+			</form>
+		</section>
+	}
+	<section class="np-panel"><div class="np-panel-title"><h2>Operation history</h2></div>
+		<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Flow</th><th scope="col">Mode</th><th scope="col">State</th><th scope="col">Copied</th><th scope="col">Created</th></tr></thead><tbody>
+			for _, operation := range stagingForSite(data.SubscriptionServices.Staging,item.ID) {
+				<tr><td data-label="Flow"><strong>{ operation.SourceDomain }</strong><small>to { operation.TargetDomain }</small></td><td data-label="Mode">{ map[string]string{"copy_to_staging":"Copy to staging","promote":"Promote"}[operation.Direction] }
+                    if operation.IncludeDatabase {
+                        <small>Files and databases</small>
+                    } else {
+                        <small>Files only</small>
+                    }
+                </td><td data-label="State">@statusPill(operation.Status)
+					if operation.LastError != "" {
+						@failureNote("run_staging_operation", operation.LastError, view)
+					}
+				</td><td data-label="Copied">{ formatBytes(operation.CopiedBytes) }</td><td data-label="Created">{ formatTime(operation.CreatedAt) }</td></tr>
+			}
+		</tbody></table></div>
+	</section>
+}
+
+templ domainBackups(user auth.SessionUser, item dashboard.Site, subscription types.SubscriptionSummary, backups []dashboard.Backup, runs []dashboard.RestoreRun, actions DashboardActions, view WorkspaceView) {
+	@pageSectionHead("Backups", "Create and restore recovery points for this website.")
+	<section class="np-panel np-domain-settings"><div class="np-panel-title"><div><h2>Recovery points</h2><span class="np-muted">{ formatPlanLimit(storedBackups(backups)) } stored for { item.Domain }</span></div>
+		if actions.CanUsePhase6 && (user.Role==auth.RoleAdmin || subscription.AllowBackups) {
+			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open={ "backup-create-dialog-"+formatJobID(item.ID) }>@icon("plus")<span>Create backup</span></button>
+		}
+	</div>
+		<dl class="np-domain-db-summary"><div><dt>Recovery points</dt><dd>{ formatPlanLimit(storedBackups(backups)) }</dd><small>this website</small></div><div><dt>Subscription usage</dt><dd>{ formatQuotaCompactCount(subscription.BackupsUsed,subscription.MaxBackups,true) }</dd><small>{ formatBytes(subscription.BackupBytesUsed) } stored</small></div><div><dt>Plan retention</dt><dd>{retentionLabel(subscription.BackupRetentionDays)}</dd><small>Rotation · {rotationLabel(view,subscription.BackupRetentionDays,subscription.AllowBackups)}</small></div></dl>
+		if user.Role!=auth.RoleAdmin && !subscription.AllowBackups {
+			<p class="np-notice">Backup and restore are disabled by this subscription.</p>
+		}
+		@restoreRuns(runs, view)
+		if len(backups)==0 {
+			<p class="np-empty">No backups for this website yet.</p>
+		} else {
+			<div class="np-object-list">
+				for _,backup:=range backups {
+					<div class="np-object-row np-backup-row"><span class="np-object-icon">@icon("archive")</span><span><strong>{ formatTime(backup.CreatedAt) }</strong><small>{ formatBytes(backup.SizeBytes) }</small></span>@statusPill(backupRecoveryLabel(backup))
+					if canRestoreBackup(backup) && (user.Role==auth.RoleAdmin || subscription.AllowBackups) {
+						@restoreAction(restoreOfferForBackup(backup, nil), view)
+					}
+					</div>
+				}
+			</div>
+		}
+		if actions.CanUsePhase6 && (user.Role==auth.RoleAdmin || subscription.AllowBackups) {
+			<dialog class="np-dialog" id={ "backup-create-dialog-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "backup-create-title-"+formatJobID(item.ID) }><div class="np-dialog-head"><div><h2 id={ "backup-create-title-"+formatJobID(item.ID) }>Create recovery point</h2><p>Queue a full website backup for { item.Domain }.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action="/backups">@csrfInput(view)<input type="hidden" name="subscription_id" value={ formatJobID(item.SubscriptionID) }/><input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="domain" value={ item.Domain }/><p class="np-form-help">The backup counts against the subscription’s backup count and storage limits.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create backup</button></div></form></dialog>
+		}
+	</section>
+}
+
+templ routedSubdomainDialog(parent dashboard.Site, subscription types.SubscriptionSummary, capabilities types.RuntimeCapabilities, view WorkspaceView) {
+	{{ useScripts(ctx, "site-setup.js", "domains.js") }}
+	<dialog class="np-dialog np-subdomain-dialog np-domain-create-dialog" id={ "subdomain-dialog-"+formatJobID(parent.ID) } data-np-dialog aria-labelledby={ "subdomain-title-"+formatJobID(parent.ID) }>
+		<div class="np-dialog-head"><div><h2 id={ "subdomain-title-"+formatJobID(parent.ID) }>Add subdomain</h2><p>{ parent.Domain } · { subscription.SubscriptionName }</p></div><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close add subdomain" title="Close">@icon("x")</button></div>
+		<form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(parent.ID)+"/subdomains") } data-np-create-subdomain-form data-np-parent-domain={ parent.Domain } data-np-max-subdomains={ formatPlanLimitFormValue(subscription.MaxSubdomains) } data-np-subdomains-used={ formatPlanLimitFormValue(subscription.SubdomainsUsed) } data-np-overuse-policy={ string(subscription.OverusePolicy) } data-np-php-ready={ formatBool(stringInSlice(phpVersionsFromCapabilities(capabilities,subscription.PHPAllowlist),subscriptionDefaultPHPVersion(subscription,capabilities))) }>
+			@csrfInput(view)
+			<div class="np-domain-form-body">
+				<p class="np-notice" data-np-subdomain-gate aria-live="polite" role="status"></p>
+				<label for={ "subdomain-name-"+formatJobID(parent.ID) }>Subdomain name
+					<span class="np-domain-name-field"><input id={ "subdomain-name-"+formatJobID(parent.ID) } name="label" maxlength="253" placeholder="blog" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby={ "subdomain-hint-"+formatJobID(parent.ID)+" subdomain-error-"+formatJobID(parent.ID) } required data-np-autofocus/><span data-np-subdomain-suffix aria-hidden="true">.{ parent.Domain }</span></span>
+					<span class="np-form-help" id={ "subdomain-hint-"+formatJobID(parent.ID) }>Your website address: <strong data-np-subdomain-preview>blog.{ parent.Domain }</strong></span>
+					<span class="np-domain-field-error" id={ "subdomain-error-"+formatJobID(parent.ID) } data-np-subdomain-field-error hidden></span>
+				</label>
+				<div class="np-domain-form-field"><span>Parent domain</span><div class="np-domain-readonly-value">{ parent.Domain }</div><p class="np-form-help">Shared subscription. Allowance: { formatQuotaCompactCount(subscription.SubdomainsUsed,subscription.MaxSubdomains,true) } subdomains.</p></div>
+				<div class="np-domain-form-field"><span>PHP version</span><div class="np-domain-readonly-value">{ displayFallback(subscriptionDefaultPHPVersion(subscription,capabilities),"Not available") } · Inherited from subscription</div></div>
+				@creationSSLChoice(subscription.AllowTLS,capabilities.ACMEAvailable,view)
+				<div class="np-notice">@icon("folder")<div><strong>Separate website files</strong><p>The document root is created automatically. Your parent website is unchanged.</p></div></div>
+				<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/sites")) } data-np-subdomain-check-existing hidden>Check Websites</a>
+			</div>
+			<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit" data-np-create-submit disabled?={ !stringInSlice(phpVersionsFromCapabilities(capabilities,subscription.PHPAllowlist),subscriptionDefaultPHPVersion(subscription,capabilities)) }>@icon("plus")<span>Create subdomain</span></button></div>
+		</form>
+		@siteSetupProgress(types.SiteSetupStatus{Kind:"subdomain",State:"pending",Message:"Creating subdomain."},view,true)
+	</dialog>
+}

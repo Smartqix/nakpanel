@@ -21,7 +21,11 @@ func TestPostgresSubscriptionWorkerBudgetAndProductionMutationGuards(t *testing.
 	_, err := db.Exec(`
 CREATE TABLE billing_accounts(subscription_id BIGINT PRIMARY KEY,provisioning_state TEXT NOT NULL);
 CREATE TABLE customers(id BIGINT PRIMARY KEY,login_user_id BIGINT,reseller_id BIGINT,email TEXT NOT NULL DEFAULT '',status TEXT NOT NULL);
-CREATE TABLE subscriptions(id BIGINT PRIMARY KEY,customer_id BIGINT NOT NULL,status TEXT NOT NULL);
+CREATE TABLE subscriptions(id BIGINT PRIMARY KEY,customer_id BIGINT NOT NULL,status TEXT NOT NULL,deletion_requested_at TIMESTAMPTZ);
+CREATE FUNCTION nakpanel_subscription_ending(subscription_id_value BIGINT) RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(SELECT 1 FROM subscriptions WHERE id=subscription_id_value AND deletion_requested_at IS NOT NULL)
+  OR EXISTS(SELECT 1 FROM billing_accounts WHERE subscription_id=subscription_id_value AND provisioning_state IN ('terminating','terminated'))
+$$;
 CREATE TABLE sites(id BIGINT PRIMARY KEY,subscription_id BIGINT NOT NULL,customer_id BIGINT NOT NULL,desired_status TEXT NOT NULL,web_mode text default '');
 CREATE TABLE reseller_accounts(id BIGINT PRIMARY KEY,status TEXT NOT NULL);
 CREATE TABLE reseller_subscriptions(reseller_id BIGINT NOT NULL,status TEXT NOT NULL);

@@ -88,7 +88,7 @@ for (const base of [domains,operations]) assert.equal(base.hostname,'127.0.0.1')
       await status.getByText(/does not support/).waitFor();
       for (const query of ['issue=9','task=41']) {
         await page.goto(new URL('/activity?'+query,operations).href);
-        await page.getByText('Explain failure',{exact:true}).click();
+        await page.getByText('More to check',{exact:true}).click();
         assert.ok(await ask.isDisabled());
         await choice.check();
         await ask.click();

@@ -45,7 +45,7 @@ subscription_id="$(db "SELECT subscription_id FROM sites WHERE id=${site_id}")"
 db "UPDATE subscription_entitlements SET hosting_policy=jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(hosting_policy,'{}'::jsonb),'{permissions,php_settings}','true'::jsonb,true),'{php,fpm_max_children}','3'::jsonb,true),'{php,memory_limit_mb}','128'::jsonb,true),'{php,opcache_enabled}','true'::jsonb,true),'{php,opcache_memory_mb}','64'::jsonb,true),'{web,compression}','true'::jsonb,true),'{web,fastcgi_microcache}','true'::jsonb,true) WHERE subscription_id=${subscription_id}" >/dev/null
 policy_patch='{"web":{"request_body_limit_mb":24,"compression":true,"fastcgi_microcache":true,"security_header_preset":"balanced"},"php":{"fpm_max_children":3,"memory_limit_mb":128,"opcache_enabled":true,"opcache_memory_mb":64}}'
 curl -sk --fail -o /dev/null -b "${tmpdir}/admin.cookies" -H "X-Nakpanel-CSRF: ${csrf}" \
-  --data-urlencode "policy_patch=${policy_patch}" -d 'policy_return_tab=web-server' \
+  --data-urlencode "policy_patch=${policy_patch}" -d 'policy_return_tab=hosting' \
   "https://${VM_IP}:7443/sites/${site_id}/policy"
 for _ in $(seq 1 90); do [[ "$(db "SELECT settings_status FROM sites WHERE id=${site_id}")" == "in_sync" ]] && break; sleep 2; done
 [[ "$(db "SELECT settings_status FROM sites WHERE id=${site_id}")" == "in_sync" ]] || fail "site runtime did not converge"
@@ -58,6 +58,6 @@ multipass_exec_short "${VM_NAME}" -- sudo grep -Fq 'fastcgi_no_cache $cookie_PHP
 multipass_exec_short "${VM_NAME}" -- sudo nginx -t >/dev/null || fail "generated nginx configuration is invalid"
 # Phase 29 note: the workspace copy changed with the policy-builder redesign;
 # assert on the stable heading instead.
-curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/sites/${site_id}/web-server" | grep -Fq 'Structured nginx controls' || fail "web-server workspace is missing"
+curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/sites/${site_id}?tab=hosting" | grep -Fq 'data-np-site-policy-builder' || fail "hosting settings are missing"
 
 echo "Phase 22 dedicated PHP and structured nginx verification passed for ${VM_NAME} (${VM_IP})."

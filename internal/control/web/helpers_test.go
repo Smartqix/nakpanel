@@ -10,18 +10,6 @@ import (
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
-func TestAddonsForProviderExcludesForeignAndInactivePlans(t *testing.T) {
-	items := []types.AddonPlan{
-		{ID: 1, ResellerID: 17, Name: "Matching", IsActive: true},
-		{ID: 2, ResellerID: 18, Name: "Foreign", IsActive: true},
-		{ID: 3, ResellerID: 17, Name: "Inactive", IsActive: false},
-	}
-	got := addonsForProvider(items, 17)
-	if len(got) != 1 || got[0].ID != 1 {
-		t.Fatalf("addonsForProvider() = %#v, want only matching active add-on", got)
-	}
-}
-
 func TestAddonAsPlanPreservesTypedHostingPolicyForEditing(t *testing.T) {
 	addon := types.AddonPlan{
 		ID: 19,
@@ -125,12 +113,13 @@ func TestUsageMeterHandlesUnlimitedZeroAndFullLimits(t *testing.T) {
 		wantPct   string
 		wantClass string
 	}{
-		{name: "no subscription", used: 3, allowed: 0, hasLimits: false, wantPct: "0", wantClass: "none"},
+		{name: "no subscription", used: 3, allowed: 0, hasLimits: false, wantPct: "0", wantClass: ""},
 		{name: "unlimited", used: 3, allowed: -1, hasLimits: true, wantPct: "4", wantClass: ""},
-		{name: "zero", used: 0, allowed: 0, hasLimits: true, wantPct: "100", wantClass: "full"},
+		{name: "zero", used: 0, allowed: 0, hasLimits: true, wantPct: "100", wantClass: ""},
 		{name: "half", used: 1, allowed: 2, hasLimits: true, wantPct: "50", wantClass: ""},
-		{name: "hot", used: 4, allowed: 5, hasLimits: true, wantPct: "80", wantClass: "hot"},
-		{name: "full", used: 2, allowed: 2, hasLimits: true, wantPct: "100", wantClass: "full"},
+		{name: "hot", used: 4, allowed: 5, hasLimits: true, wantPct: "80", wantClass: "is-near"},
+		{name: "full", used: 2, allowed: 2, hasLimits: true, wantPct: "100", wantClass: "is-full"},
+		{name: "over", used: 3, allowed: 2, hasLimits: true, wantPct: "100", wantClass: "is-over"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -158,11 +147,11 @@ func TestReferenceSubscriptionFormatting(t *testing.T) {
 		},
 	}
 
-	if got := formatQuotaCompactCount(summary.Usage.Sites, summary.Limits.MaxSites, summary.HasQuota); got != "1/1" {
-		t.Fatalf("formatQuotaCompactCount() = %q, want 1/1", got)
+	if got := formatQuotaCompactCount(summary.Usage.Sites, summary.Limits.MaxSites, summary.HasQuota); got != "1 of 1" {
+		t.Fatalf("formatQuotaCompactCount() = %q, want 1 of 1", got)
 	}
-	if got := formatCapacityCommitment(245760, 245760); got != "240 GB / 240 GB (100%)" {
-		t.Fatalf("formatCapacityCommitment() = %q, want 240 GB / 240 GB (100%%)", got)
+	if got := formatCapacityCommitment(245760, 245760); got != "240 GB of 240 GB (100%)" {
+		t.Fatalf("formatCapacityCommitment() = %q, want 240 GB of 240 GB (100%%)", got)
 	}
 }
 
@@ -230,7 +219,7 @@ func TestPlanEditorTabsUseProductionContractGroups(t *testing.T) {
 }
 
 func TestPlanPreviewJavaScriptPreservesZeroValuesAndClearsStaleResults(t *testing.T) {
-	javascript := string(appJS)
+	javascript := panelJS
 	for _, want := range []string{
 		"function previewValue(value)",
 		"previewValue(change.old_value)",
@@ -264,19 +253,22 @@ func TestSitePolicyScopeCustomized(t *testing.T) {
 	if sitePolicyScopeCustomized(item, "web") {
 		t.Fatal("missing web override was marked customized")
 	}
-	if got := domainToolLabel("scheduled-tasks"); got != "Scheduled Tasks" {
+	if got := domainToolLabel("scheduled-tasks"); got != "Scheduled tasks" {
 		t.Fatalf("domainToolLabel() = %q", got)
 	}
-	if domainMoreActive("backups") != "is-active" || domainMoreLabel("files") != "More" {
-		t.Fatal("only secondary tools should select the More menu")
+	groups := domainToolsFor(types.WebDelivery{}, true)[1:]
+	if domainMoreActive(groups, "statistics") != "is-active" {
+		t.Fatal("a tool inside More must mark the More menu")
 	}
-	if got := domainMoreActive("databases"); got != "" {
-		t.Fatalf("domainMoreActive() = %q", got)
+	for _, everyday := range []string{"databases", "backups", "logs"} {
+		if got := domainMoreActive(groups, everyday); got != "" {
+			t.Fatalf("everyday tool %q marked the More menu: %q", everyday, got)
+		}
 	}
 }
 
 func TestSiteCreationRouteTitle(t *testing.T) {
-	if got := routeTitle("site-new"); got != "Add domain" {
+	if got := RouteTitle("site-new"); got != "Add website" {
 		t.Fatalf("site-new title = %q", got)
 	}
 }

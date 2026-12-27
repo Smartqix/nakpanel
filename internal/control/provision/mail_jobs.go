@@ -88,6 +88,7 @@ JOIN customers customer ON customer.id=subscription.customer_id
 LEFT JOIN reseller_accounts reseller ON reseller.id=customer.reseller_id
 WHERE NOT EXISTS(SELECT 1 FROM sites selected WHERE selected.subscription_id=domain.subscription_id
  AND (selected.id=domain.site_id OR (domain.site_id IS NULL AND selected.domain=domain.domain)) AND selected.removal_state<>'none')
+AND NOT nakpanel_subscription_ending(domain.subscription_id)
 ORDER BY domain.domain`)
 	if err != nil {
 		return err

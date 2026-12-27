@@ -95,6 +95,7 @@ type AdminStore interface {
 	ListSubscriptionSummariesForUser(ctx context.Context, userID int64) ([]types.SubscriptionSummary, error)
 	GetSettings(ctx context.Context) (Settings, error)
 	UpdateSettings(ctx context.Context, settings Settings) error
+	UpdateCurrency(ctx context.Context, code string) error
 	CommittedAllocationMB(ctx context.Context) (int, error)
 	ProviderScopeForUser(ctx context.Context, user auth.SessionUser) (types.ProviderScope, error)
 	ListResellers(ctx context.Context) ([]types.Reseller, error)
@@ -360,7 +361,7 @@ func ResolvePHPVersion(limits Limits, requested string) (string, error) {
 			return requested, nil
 		}
 	}
-	return "", fmt.Errorf("PHP %s is not allowed by the subscription", requested)
+	return "", fmt.Errorf("PHP %s is not allowed by this subscription", requested)
 }
 
 func PreferredNewSitePHPVersion(allowlist, configuredDefault string) string {

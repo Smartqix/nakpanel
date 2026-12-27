@@ -46,7 +46,7 @@ func wordpressNetwork(item dashboard.Site, instance controlwordpress.Instance, v
 					return templ_7745c5c3_Err
 				}
 			} else if len(instance.Inventory.Sites) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<p class=\"np-gate\">Network management is unavailable. Verify the main site, domain and subdirectory paths, then refresh. Nakpanel supports up to 100 sites on one network. Remove spam and deleted entries from the network list in WordPress before trying again.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<p class=\"np-notice\">Network management is unavailable. Verify the main site, domain and subdirectory paths, then refresh. Nakpanel supports up to 100 sites on one network. Remove spam and deleted entries from the network list in WordPress before trying again.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -57,7 +57,7 @@ func wordpressNetwork(item dashboard.Site, instance controlwordpress.Instance, v
 				}
 				allowed := instance.DatabaseManaged && instance.DatabaseID > 0 && instance.ObservedState == "healthy" && instance.ConvergenceStatus == "in_sync" && instance.ChecksumStatus == "valid" && !instance.LastScannedAt.IsZero() && !instance.MaintenanceMode && view.WordPress.Policy.Permissions.Backups && view.WordPress.Policy.Backups.Enabled && view.WordPress.Policy.Resources.MaxBackups != 0
 				if !allowed {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<p class=\"np-gate\">Changes require a healthy Toolkit installation, valid checksums and a managed database with backup capacity. Finish maintenance and refresh the installation.</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<p class=\"np-notice\">Changes require a healthy Toolkit installation, valid checksums and a managed database with backup capacity. Finish maintenance and refresh the installation.</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -182,14 +182,14 @@ func wordpressNetwork(item dashboard.Site, instance controlwordpress.Instance, v
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\"> <button class=\"np-secondary-button\" type=\"submit\" data-np-confirm=\"")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\"> <button class=\"np-btn np-btn-secondary\" type=\"submit\" data-np-confirm=\"")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var8 string
 						templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(label + " " + item.Domain + site.Path + " after a full site backup?")
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/wordpress_multisite.templ`, Line: 50, Col: 138}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/wordpress_multisite.templ`, Line: 50, Col: 142}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 						if templ_7745c5c3_Err != nil {
@@ -202,7 +202,7 @@ func wordpressNetwork(item dashboard.Site, instance controlwordpress.Instance, v
 						var templ_7745c5c3_Var9 string
 						templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(label + " " + site.Path)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/wordpress_multisite.templ`, Line: 50, Col: 160}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/wordpress_multisite.templ`, Line: 50, Col: 164}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 						if templ_7745c5c3_Err != nil {
@@ -258,7 +258,8 @@ func toolkitComparison() templ.Component {
 			templ_7745c5c3_Var10 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<details class=\"np-v2-create-advanced\" data-np-compare><summary>Compare screenshots</summary><p class=\"np-form-help\">Capture the same page at the same size before and after a change. Choose two PNG screenshots up to 8 MiB and 4 million pixels each. Comparison runs in this tab and keeps the images on your device.</p><div class=\"np-form-grid\"><label>Before<input type=\"file\" accept=\"image/png\" data-np-before></label> <label>After<input type=\"file\" accept=\"image/png\" data-np-after></label></div><div class=\"np-button-row\"><button type=\"button\" class=\"np-secondary-button\" data-np-diff disabled>Compare images</button> <button type=\"button\" class=\"np-secondary-button\" data-np-clear-diff>Clear images</button></div><p class=\"np-form-help\" role=\"status\" aria-live=\"polite\" data-np-diff-report>Choose both screenshots to compare.</p><div class=\"np-comparison\" data-np-diff-result hidden>")
+		useScripts(ctx, "domains.js")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<details class=\"np-v2-create-advanced\" data-np-compare><summary>Compare screenshots</summary><p class=\"np-form-help\">Capture the same page at the same size before and after a change. Choose two PNG screenshots up to 8 MB and 4 million pixels each. Comparison runs in this tab and keeps the images on your device.</p><div class=\"np-form-grid\"><label>Before<input type=\"file\" accept=\"image/png\" data-np-before></label> <label>After<input type=\"file\" accept=\"image/png\" data-np-after></label></div><div class=\"np-button-row\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-diff disabled>Compare images</button> <button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-clear-diff>Clear images</button></div><p class=\"np-form-help\" role=\"status\" aria-live=\"polite\" data-np-diff-report>Choose both screenshots to compare.</p><div class=\"np-comparison\" data-np-diff-result hidden>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -270,7 +271,7 @@ func toolkitComparison() templ.Component {
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/wordpress_multisite.templ`, Line: 80, Col: 30}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/wordpress_multisite.templ`, Line: 81, Col: 30}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 			if templ_7745c5c3_Err != nil {
@@ -283,7 +284,7 @@ func toolkitComparison() templ.Component {
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/wordpress_multisite.templ`, Line: 80, Col: 90}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/wordpress_multisite.templ`, Line: 81, Col: 90}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 			if templ_7745c5c3_Err != nil {

@@ -85,7 +85,7 @@ assert.equal(origin.hostname,'127.0.0.1');
    const upload=pkg.getByLabel('Application ZIP');
    await upload.setInputFiles({name:'large.zip',mimeType:'application/zip',buffer:Buffer.alloc(524289)});
    assert.equal(await upload.evaluate(e=>e.validity.valid),false);
-   assert.match(await pkg.locator('#native-zip-error').innerText(),/512 KiB/);
+   assert.match(await pkg.locator('#native-zip-error').innerText(),/512 KB/);
    await upload.setInputFiles({name:'demo.zip',mimeType:'application/zip',buffer:Buffer.from('placeholder')});
    assert.ok(await upload.evaluate(e=>e.validity.valid));
    const deps=pkg.getByLabel('Dependency ZIP (optional)');

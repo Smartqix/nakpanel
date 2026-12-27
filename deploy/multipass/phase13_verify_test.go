@@ -20,8 +20,8 @@ func TestPhase13VerifierCoversSubscriptionAndDomainWorkspace(t *testing.T) {
 		t.Fatalf("%s is not executable", path)
 	}
 	for _, want := range []string{
-		"phase12-verify.sh", "Phase 13 schema is incomplete", "Change Subscriber",
-		"bulk plan change", "transactional subscriber transfer", "Websites &amp; Domains",
+		"phase12-verify.sh", "Phase 13 schema is incomplete", "Change customer",
+		"bulk plan change", "transactional subscriber transfer",
 		"PHP switching", "HTTPS redirect convergence", "DNS record rendering", "DNS record deletion",
 		"domain database assignment", "domain backup creation", "domain backup restore",
 		"hierarchical desired status restore", "client exposed provider subscription actions", "CSRF check",

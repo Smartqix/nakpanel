@@ -36,8 +36,12 @@ type SubscriptionTeardownOptions struct {
 	StagingRoot             string
 	PHPApplicationStateRoot string
 	Runner                  CommandRunner
+	// Services cleans the DNS, mail, webmail and certificates of an account the
+	// same way website removal does.
+	Services *SiteTeardownProvisioner
 }
 type SubscriptionTeardownProvisioner struct {
+	services                *SiteTeardownProvisioner
 	identityRegistry        *SiteIdentityRegistry
 	homeRoot                string
 	paths                   SitePathConfig
@@ -88,7 +92,7 @@ func NewSubscriptionTeardownProvisioner(opts SubscriptionTeardownOptions) *Subsc
 		}
 	}
 	return &SubscriptionTeardownProvisioner{
-		identityRegistry: opts.IdentityRegistry, runner: runner,
+		services: opts.Services, identityRegistry: opts.IdentityRegistry, runner: runner,
 		homeRoot: root, paths: paths, systemdUnitDir: systemdUnitDir,
 		taskStateDir: taskStateDir,
 		sshConfigDir: filepath.Clean(sshConfigDir), authorizedKeysDir: filepath.Clean(authorizedKeysDir),
@@ -109,7 +113,7 @@ func defaultPath(value, fallback string) string {
 
 func (p *SubscriptionTeardownProvisioner) TeardownSubscription(ctx context.Context, req types.TeardownSubscriptionReq) (types.TeardownSubscriptionResult, error) {
 	if p.identityRegistry != nil {
-		if err := p.validateAccountRemovalIntent(req); err != nil {
+		if err := p.validateAccountRemovalIntent(ctx, req); err != nil {
 			return types.TeardownSubscriptionResult{}, err
 		}
 		if len(req.SiteIDs) != len(req.Domains) {
@@ -132,7 +136,7 @@ func (p *SubscriptionTeardownProvisioner) TeardownSubscription(ctx context.Conte
 
 // Validate the complete destructive identity before writing durable fences.
 // The legacy execution path also validates it before touching managed services.
-func (p *SubscriptionTeardownProvisioner) validateAccountRemovalIntent(req types.TeardownSubscriptionReq) error {
+func (p *SubscriptionTeardownProvisioner) validateAccountRemovalIntent(ctx context.Context, req types.TeardownSubscriptionReq) error {
 	if req.SubscriptionID <= 0 || !accountUsernameRE.MatchString(req.Username) || filepath.Clean(req.HomePath) != filepath.Join(p.homeRoot, req.Username) {
 		return errors.New("invalid subscription account removal identity")
 	}
@@ -146,10 +150,13 @@ func (p *SubscriptionTeardownProvisioner) validateAccountRemovalIntent(req types
 		}
 		sites[req.SiteIDs[index]] = true
 	}
-	for _, name := range req.DatabaseNames {
-		if !databaseIdentifierRE.MatchString(name) {
+	for _, database := range req.Databases {
+		if database.ID <= 0 || !databaseIdentifierRE.MatchString(database.Name) || !databaseIdentifierRE.MatchString(database.Principal) {
 			return errors.New("invalid account database identity")
 		}
+	}
+	if err := p.validateServices(ctx, req); err != nil {
+		return err
 	}
 	for _, ids := range [][]int64{req.TaskIDs, req.StagingOperationIDs, req.PHPApplicationIDs, req.PHPWorkerIDs} {
 		for _, id := range ids {
@@ -207,10 +214,13 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 			return result, fmt.Errorf("invalid teardown site identity %d", req.SiteIDs[index])
 		}
 	}
-	for _, name := range req.DatabaseNames {
-		if !databaseIdentifierRE.MatchString(name) {
-			return result, fmt.Errorf("invalid database identifier %q", name)
+	for _, database := range req.Databases {
+		if database.ID <= 0 || !databaseIdentifierRE.MatchString(database.Name) || !databaseIdentifierRE.MatchString(database.Principal) {
+			return result, fmt.Errorf("invalid database identity %q", database.Name)
 		}
+	}
+	if err := p.validateServices(ctx, req); err != nil {
+		return result, err
 	}
 	ids := append(append([]int64{}, req.TaskIDs...), req.StagingOperationIDs...)
 	ids = append(ids, req.PHPApplicationIDs...)
@@ -379,6 +389,11 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 		}
 		result.Removed = append(result.Removed, "domain:"+domain)
 	}
+	removed, err := p.removeServices(ctx, req)
+	result.Removed = append(result.Removed, removed...)
+	if err != nil {
+		return result, err
+	}
 	// Recheck active shared services on every retry, even when a previous try
 	// already removed their pool files before configuration/reload failed.
 	if len(req.Domains) != 0 {
@@ -460,13 +475,14 @@ func (p *SubscriptionTeardownProvisioner) teardownSubscription(ctx context.Conte
 		}
 		result.Removed = append(result.Removed, "database:"+t.Name)
 	}
-	for _, name := range req.DatabaseNames {
-		statement := "DROP DATABASE IF EXISTS `" + name + "`"
-		output, runErr := p.runner.Run(ctx, "mariadb", "--batch", "--skip-column-names", "--execute", statement)
-		if runErr != nil {
-			return result, fmt.Errorf("drop database %s: %w: %s", name, runErr, strings.TrimSpace(string(output)))
+	for _, database := range req.Databases {
+		dropped, err := p.services.options.MariaDB.removeAccountDatabase(ctx, req.SubscriptionID, database)
+		if err != nil {
+			return result, fmt.Errorf("drop database %s: %w", database.Name, err)
 		}
-		result.Removed = append(result.Removed, "database:"+name)
+		if dropped {
+			result.Removed = append(result.Removed, "database:"+database.Name)
+		}
 	}
 	for _, taskID := range req.TaskIDs {
 		unit := fmt.Sprintf("nakpanel-task-%d.timer", taskID)

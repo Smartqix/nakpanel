@@ -48,7 +48,7 @@ module.exports = function checkFormLayout() {
     }
     if (grid.matches('.np-plan-general-grid')) {
       if (getComputedStyle(grid).gridTemplateColumns.split(' ').length > 1) {
-        for (const pair of [['name', 'price_cents'], ['lifecycle_status', 'change_reason']]) {
+        for (const pair of [['name', 'price'], ['lifecycle_status', 'change_reason']]) {
           const controls = pair.map(name => grid.querySelector(`[name="${name}"]`));
           if (controls.every(Boolean) && Math.abs(controls[0].getBoundingClientRect().top - controls[1].getBoundingClientRect().top) > 2) {
             problems.push(`${pair.join(' and ')} do not share a control baseline`);
@@ -56,7 +56,7 @@ module.exports = function checkFormLayout() {
         }
       }
       const name = grid.querySelector('[name="name"]')?.closest('label');
-      const price = grid.querySelector('[name="price_cents"]')?.closest('label');
+      const price = grid.querySelector('[name="price"]')?.closest('label');
       if (name && price && Math.abs(name.getBoundingClientRect().width - price.getBoundingClientRect().width) > 2) {
         problems.push('Plan name and price columns have unequal widths');
       }

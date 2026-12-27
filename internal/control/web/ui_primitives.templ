@@ -1,5 +1,30 @@
 package web
 
+import (
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
+	"time"
+)
+
+// pageHead is the one page header: a small label, the page title, one line of
+// description, and the page's actions on the right.
+templ pageHead(kicker string, title string, description string) {
+	<div class="np-routed-page-head">
+		<div>
+			if kicker != "" {
+				<span class="np-kicker">{ kicker }</span>
+			}
+			<h1>{ title }</h1>
+			if description != "" {
+				<p>{ description }</p>
+			}
+		</div>
+		<div class="np-page-actions">
+			{ children... }
+		</div>
+	</div>
+}
+
 templ backLink(href string, label string) {
 	<a class="np-back-link" href={ templ.SafeURL(href) }>@icon("arrow-left")<span>{ label }</span></a>
 }
@@ -33,4 +58,58 @@ templ tagDisclosure(summary string, tags []string) {
 			}
 		</div>
 	</details>
+}
+
+templ icon(name string) {
+	<svg class="np-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href={ templ.SafeURL(AssetURL("icons.svg") + "#" + name) }></use></svg>
+}
+
+templ statusPill(state string) { <span class={ "np-status-pill " + statusPillFullClass(state) }><span class="np-status-dot" aria-hidden="true"></span>{ stateLabel(state) }</span> }
+
+templ tonePill(label string, tone string) { <span class={ "np-status-pill " + tonePillClass(tone) }><span class="np-status-dot" aria-hidden="true"></span>{ label }</span> }
+
+templ compliancePill(subscription types.SubscriptionSummary) {
+	<span class={ "np-status-pill " + tonePillClass(subscriptionComplianceTone(subscription)) } data-np-compliance={ subscriptionComplianceRaw(subscription) }><span class="np-status-dot" aria-hidden="true"></span>{ subscriptionComplianceWord(subscription) }</span>
+}
+
+templ csrfInput(view WorkspaceView) {
+	@csrfTokenInput(view.CSRFToken)
+	if view.SupportCustomerID > 0 {
+		<input type="hidden" name="support_customer_id" value={ formatJobID(view.SupportCustomerID) }/>
+	}
+}
+
+templ noticeBanner(message string, kind dashboard.NoticeKind) {
+	<p class={ "np-notice " + noticeKindClass(kind) } data-np-result role={ noticeRole(kind) }>
+		@icon(noticeKindIcon(kind))
+		<span>{ message }</span>
+	</p>
+}
+
+// emptyState replaces a bare sentence with an explanation and the action that
+// resolves it. Around forty lists previously ended in "No websites yet." with
+// nothing to click.
+templ emptyState(iconName string, title string, detail string) {
+	<div class="np-empty-state">
+		<span class="np-empty-icon">@icon(iconName)</span>
+		<strong>{ title }</strong>
+		if detail != "" {
+			<p>{ detail }</p>
+		}
+		{ children... }
+	</div>
+}
+
+templ pageSectionHead(title string, copy string) {
+	<div class="np-section-heading"><div><h2>{ title }</h2><p>{ copy }</p></div></div>
+}
+
+// exactTime prints a moment with its time zone.
+templ exactTime(value time.Time) {
+	<time datetime={ value.UTC().Format(time.RFC3339) }>{ formatTime(value) }</time>
+}
+
+// timeAgo prints how long ago something happened. The exact time is its title.
+templ timeAgo(value time.Time) {
+	<time datetime={ value.UTC().Format(time.RFC3339) } title={ formatTime(value) }>{ formatRelativeLabel(value) }</time>
 }

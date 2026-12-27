@@ -1,0 +1,24 @@
+package web
+
+// passwordConfirmField puts the password step inside the form it protects. It
+// is left out while a recent confirmation still counts.
+templ passwordConfirmField(view WorkspaceView) {
+	if !view.PasswordConfirmed {
+		<label class="np-password-confirm">
+			Your panel password
+			<input type="password" name="current_password" autocomplete="current-password" required/>
+			<small class="np-form-help">Confirms it is you. You will not be asked again for 10 minutes.</small>
+		</label>
+	}
+}
+
+// technicalDetails keeps raw system output one click away, so the message
+// beside it can say in plain words what happened and what to do.
+templ technicalDetails(output string, open bool) {
+	if output != "" {
+		<details class="np-technical" open?={ open }>
+			<summary>Technical details</summary>
+			<pre>{ output }</pre>
+		</details>
+	}
+}

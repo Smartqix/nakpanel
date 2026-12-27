@@ -56,17 +56,23 @@ func TestSubscriptionTeardownDeletesOnlyValidatedAccountHome(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	paths := SitePathConfig{HomeRoot: root, NginxAvailableDir: t.TempDir(), NginxEnabledDir: t.TempDir(), NginxConfDir: nginxCandidateRoot, NginxLogDir: t.TempDir(), PHPFPMPoolDir: t.TempDir(), PHPFPMDedicatedRunDir: phpRunRoot, PHPFPMLogDir: t.TempDir()}
+	registry := NewSiteIdentityRegistry(filepath.Join(stateRoot, "identities"))
+	if err := registry.WithCreation(context.Background(), []types.SiteIdentity{{SiteID: 17, SubscriptionID: 4, Username: "npaccount", Domain: "example.test"}}, func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
 	p := NewSubscriptionTeardownProvisioner(SubscriptionTeardownOptions{
+		Services: NewSiteTeardownProvisioner(SiteTeardownOptions{Paths: paths, IdentityRegistry: registry, Runner: runner, CertRoot: filepath.Join(stateRoot, "certs"), StatisticsRoot: filepath.Join(stateRoot, "statistics")}),
 		HomeRoot: root, SystemdUnitDir: systemdRoot, TaskStateDir: filepath.Join(stateRoot, "tasks"),
 		ValkeyConfigRoot: filepath.Join(stateRoot, "valkey-config"), ValkeyRuntimeRoot: filepath.Join(stateRoot, "valkey-runtime"),
 		PHPApplicationStateRoot: phpStateRoot,
 		GitRoot:                 filepath.Join(stateRoot, "git"), StagingRoot: filepath.Join(stateRoot, "staging"),
-		Paths:  SitePathConfig{HomeRoot: root, NginxAvailableDir: t.TempDir(), NginxEnabledDir: t.TempDir(), NginxConfDir: nginxCandidateRoot, PHPFPMPoolDir: t.TempDir(), PHPFPMDedicatedRunDir: phpRunRoot},
+		Paths:  paths,
 		Runner: runner,
 	})
 	result, err := p.TeardownSubscription(context.Background(), types.TeardownSubscriptionReq{
 		SubscriptionID: 4, Username: "npaccount", HomePath: home, SiteIDs: []int64{17}, Domains: []string{"example.test"},
-		DatabaseNames: []string{"np_4_app"}, TaskIDs: []int64{23}, StagingOperationIDs: []int64{31},
+		TaskIDs: []int64{23}, StagingOperationIDs: []int64{31},
 		PHPApplicationIDs: []int64{31}, PHPWorkerIDs: []int64{51},
 		PHPDeployments: []types.TeardownPHPDeployment{{SiteID: 17, DeploymentID: 42}},
 		ValkeyPresent:  true,
@@ -131,7 +137,7 @@ func TestSubscriptionTeardownRejectsTraversalAndSymlinks(t *testing.T) {
 	if err := os.Symlink(outside, link); err != nil {
 		t.Fatal(err)
 	}
-	p := NewSubscriptionTeardownProvisioner(SubscriptionTeardownOptions{HomeRoot: root, Runner: &teardownRunner{}})
+	p := NewSubscriptionTeardownProvisioner(SubscriptionTeardownOptions{HomeRoot: root, Runner: &teardownRunner{}, Services: NewSiteTeardownProvisioner(SiteTeardownOptions{MariaDB: NewMariaDBEngine(nil)})})
 	requests := []types.TeardownSubscriptionReq{
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "..", "outside")},
 		{SubscriptionID: 1, Username: "npaccount;rm", HomePath: filepath.Join(root, "npaccount;rm")},
@@ -139,7 +145,7 @@ func TestSubscriptionTeardownRejectsTraversalAndSymlinks(t *testing.T) {
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), Domains: []string{"../bad"}},
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), SiteIDs: []int64{1}},
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), SiteIDs: []int64{0}, Domains: []string{"example.test"}},
-		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), DatabaseNames: []string{"db;DROP"}},
+		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), Databases: []types.TeardownDatabase{{ID: 1, Name: "db;DROP", Principal: "np_user"}}},
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), TaskIDs: []int64{0}},
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), PHPApplicationIDs: []int64{0}},
 		{SubscriptionID: 1, Username: "npaccount", HomePath: filepath.Join(root, "npaccount"), PHPWorkerIDs: []int64{0}},

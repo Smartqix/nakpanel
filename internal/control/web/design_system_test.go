@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,13 +17,17 @@ import (
 )
 
 func TestDesignSystemAppCSSUsesTailwindV4AndNakroteckTokens(t *testing.T) {
+	tokens, err := os.ReadFile("assets/tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
 	inputBytes, err := os.ReadFile("assets/input.css")
 	if err != nil {
 		t.Fatal(err)
 	}
-	inputCSS := string(inputBytes)
-	if !strings.Contains(inputCSS, "@layer theme, base, components, features, utilities;") {
-		t.Error("assets/input.css must declare canonical @layer theme, base, components, features, utilities; order")
+	inputCSS := string(tokens) + string(inputBytes)
+	if !strings.Contains(string(tokens), "@layer theme, base, components, features, touch, utilities;") {
+		t.Error("assets/tokens.css must declare canonical @layer theme, base, components, features, touch, utilities; order")
 	}
 
 	cssBytes, err := os.ReadFile("static/app.css")
@@ -143,7 +149,7 @@ func TestShellPagesShareColorSchemeAndEarlyInit(t *testing.T) {
 			name: "LoginPage",
 			component: func() string {
 				var buf bytes.Buffer
-				if err := LoginPage("").Render(context.Background(), &buf); err != nil {
+				if err := LoginPage(SignInView{}).Render(context.Background(), &buf); err != nil {
 					t.Fatal(err)
 				}
 				return buf.String()
@@ -167,7 +173,7 @@ func TestShellPagesShareColorSchemeAndEarlyInit(t *testing.T) {
 			if !strings.Contains(html, `<meta name="color-scheme" content="light dark">`) {
 				t.Errorf("%s missing color-scheme meta tag", tc.name)
 			}
-			if !strings.Contains(html, `/assets/shell-init.js`) {
+			if !strings.Contains(html, AssetURL("shell-init.js")) {
 				t.Errorf("%s missing shell-init.js", tc.name)
 			}
 			if tc.routed {
@@ -180,7 +186,7 @@ func TestShellPagesShareColorSchemeAndEarlyInit(t *testing.T) {
 					t.Errorf("%s must not emit np-domains body class", tc.name)
 				}
 			} else {
-				for _, want := range []string{`np-auth`, `np-brand-mark`, `/assets/interaction.js`, `/assets/app.js`} {
+				for _, want := range []string{`np-auth`, `np-brand-mark`, AssetURL("signin.css"), AssetURL("signin.js"), AssetURL("fonts/inter-latin.woff2")} {
 					if !strings.Contains(html, want) {
 						t.Errorf("%s missing %s", tc.name, want)
 					}
@@ -368,14 +374,14 @@ func TestSidebarRedesignStructureAndRailSafety(t *testing.T) {
 	adminHTML := adminBuf.String()
 	for _, want := range []string{
 		`role="group"`,
-		`icons.svg#briefcase`,
-		`icons.svg#log-out`,
-		`icons.svg#panel-left-close`,
-		`icons.svg#panel-left-open`,
+		iconRef("briefcase"),
+		iconRef("log-out"),
+		iconRef("panel-left-close"),
+		iconRef("panel-left-open"),
 		`class="np-icon-button np-mobile-close"`,
 		`class="np-side-mobile-search"`,
-		`class="np-side-health-text">Healthy</span>`,
-		`class="np-brand-health-dot np-side-health-ok" title="All services healthy"`,
+		`class="np-side-health-text">No problems</span>`,
+		`class="np-brand-health-dot np-side-health-ok" title="No problems found"`,
 		`data-np-tooltip="Collapse sidebar ([)"`,
 		`data-np-tooltip="Sign out"`,
 	} {
@@ -383,7 +389,7 @@ func TestSidebarRedesignStructureAndRailSafety(t *testing.T) {
 			t.Errorf("admin sidebar missing %q", want)
 		}
 	}
-	if strings.Contains(adminHTML, `icons.svg#corner-up-left`) {
+	if strings.Contains(adminHTML, iconRef("corner-up-left")) {
 		t.Error("sidebar signout must use icons.svg#log-out instead of corner-up-left")
 	}
 	if strings.Contains(adminHTML, `class="np-routed-nav-item is-active" aria-current="page" title=`) {
@@ -397,7 +403,7 @@ func TestSidebarRedesignStructureAndRailSafety(t *testing.T) {
 	if err := RoutedDashboardPage("Reseller", auth.SessionUser{Role: auth.RoleReseller, Email: "reseller@nakpanel.test"}, dashboard.Data{}, DashboardActions{}, WorkspaceView{Route: "my-resources"}).Render(context.Background(), &resellerBuf); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(resellerBuf.String(), `icons.svg#chart`) {
+	if !strings.Contains(resellerBuf.String(), iconRef("chart")) {
 		t.Error("reseller My Resources must use icons.svg#chart")
 	}
 
@@ -437,7 +443,7 @@ func TestSidebarRedesignStructureAndRailSafety(t *testing.T) {
 }
 
 func TestAllTemplateNPClassesHaveCSSDefinitions(t *testing.T) {
-	cssSources := []string{"assets/input.css"}
+	cssSources := []string{"assets/input.css", "assets/shared.css", "assets/signin.css"}
 	for _, feature := range []string{"static/domains.css", "static/mail.css", "static/git.css", "static/backups.css", "static/operations.css", "static/settings.css", "static/settings-data.css", "static/settings-server.css", "static/settings-web.css"} {
 		cssSources = append(cssSources, feature)
 	}
@@ -470,6 +476,117 @@ func TestAllTemplateNPClassesHaveCSSDefinitions(t *testing.T) {
 			for _, tok := range strings.Fields(m[1]) {
 				if strings.HasPrefix(tok, "np-") && !defined[tok] {
 					t.Errorf("%s uses undefined class %q (missing from assets/input.css or static/*.css)", file, tok)
+				}
+			}
+		}
+	}
+}
+
+// TestStylesDefineNoUnusedClasses keeps dead styles out of the stylesheet that
+// every page downloads. A name ending in "-" is built at run time, so it covers
+// every class that starts with it.
+func TestStylesDefineNoUnusedClasses(t *testing.T) {
+	var sources []string
+	for _, pattern := range []string{"*.templ", "*.go", "static/*.js", "../http/*.go"} {
+		files, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources = append(sources, files...)
+	}
+	names := regexp.MustCompile(`np-[a-z0-9-]+`)
+	used, prefixes := map[string]bool{}, []string{}
+	for _, file := range sources {
+		if strings.HasSuffix(file, "_test.go") || strings.HasSuffix(file, "_templ.go") {
+			continue
+		}
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range names.FindAllString(string(raw), -1) {
+			if !used[name] && strings.HasSuffix(name, "-") {
+				prefixes = append(prefixes, name)
+			}
+			used[name] = true
+		}
+	}
+	styles, err := filepath.Glob("static/*.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	comments, classes := regexp.MustCompile(`(?s)/\*.*?\*/`), regexp.MustCompile(`\.(np-[a-z0-9-]+)`)
+	for _, file := range append(styles, "assets/input.css", "assets/shared.css", "assets/signin.css") {
+		if file == "static/app.css" || file == "static/signin.css" {
+			continue // Built from the assets.
+		}
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range classes.FindAllStringSubmatch(comments.ReplaceAllString(string(raw), ""), -1) {
+			name := match[1]
+			if !used[name] && !slices.ContainsFunc(prefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
+				t.Errorf("%s styles .%s, which no page uses", file, name)
+				used[name] = true
+			}
+		}
+	}
+}
+
+// TestTextSizesComeFromTheScale keeps every size on the five steps in
+// tokens.css, the smallest of which is 12px.
+func TestTextSizesComeFromTheScale(t *testing.T) {
+	styles, err := filepath.Glob("static/*.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sizes := regexp.MustCompile(`font(?:-size)?:[^;}]*\d(?:px|rem|em|pt|%)`)
+	for _, file := range append(styles, "assets/input.css", "assets/shared.css", "assets/signin.css") {
+		if file == "static/app.css" || file == "static/signin.css" {
+			continue // Built from the assets.
+		}
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for number, line := range strings.Split(string(raw), "\n") {
+			if found := sizes.FindString(line); found != "" {
+				t.Errorf("%s:%d: %q must use a --np-text-* token", file, number+1, found)
+			}
+		}
+	}
+	tokens, err := os.ReadFile("assets/tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range regexp.MustCompile(`--np-text-[a-z]+: (\d+)px`).FindAllStringSubmatch(string(tokens), -1) {
+		if size, _ := strconv.Atoi(step[1]); size < 12 {
+			t.Errorf("tokens.css: %s is under 12px", step[0])
+		}
+	}
+}
+
+// Dates, sizes and prices come from the display package and from
+// static/format.js, so one event never reads two ways.
+func TestDatesAndSizesUseTheSharedFormats(t *testing.T) {
+	own := regexp.MustCompile(`\.Format\("[^"]*Jan|\.Format\("2006-01-02 15|toLocaleDateString|toLocaleTimeString|new Date\([^)]*\)\.toLocaleString|Intl\.DateTimeFormat|\d [KMG]iB|formatPrice|%d MB"`)
+	for _, pattern := range []string{"*.templ", "*.go", "static/*.js", "../http/*.go", "../quota/*.go"} {
+		files, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			if strings.HasSuffix(file, "_templ.go") || strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for number, line := range strings.Split(string(raw), "\n") {
+				if found := own.FindString(line); found != "" {
+					t.Errorf("%s:%d: %q must use the shared date, size or price format", file, number+1, found)
 				}
 			}
 		}
@@ -516,32 +633,19 @@ func TestComponentSystemCascadeAndTypographyGuardrails(t *testing.T) {
 		t.Error("assets/input.css must size and align .np-pill .np-icon")
 	}
 
-	unlayeredBtnLines := []string{}
-	for _, line := range strings.Split(css, "\n") {
-		if strings.Contains(line, ".np-routed button:not(") || strings.Contains(line, ".np-routed select, .np-routed button:not(") {
-			unlayeredBtnLines = append(unlayeredBtnLines, line)
+	// Every rule belongs to a layer: an unlayered rule silently beats all others.
+	depth, layered := 0, false
+	for number, line := range strings.Split(css, "\n") {
+		text := strings.TrimSpace(line)
+		if depth == 0 && strings.HasSuffix(text, "{") {
+			layered = strings.HasPrefix(text, "@layer") || strings.HasPrefix(text, "@theme") || strings.HasPrefix(text, "@font-face") || strings.HasPrefix(text, "@keyframes") || strings.HasPrefix(text, "@property")
+		} else if depth == 0 && strings.Contains(text, "{") {
+			layered = false
 		}
-	}
-	if len(unlayeredBtnLines) != 2 {
-		t.Fatalf("expected 2 unlayered .np-routed button override rules, found %d", len(unlayeredBtnLines))
-	}
-	for _, line := range unlayeredBtnLines {
-		if !strings.Contains(line, ":not(.np-btn-sm)") {
-			t.Errorf("unlayered button rule must exclude .np-btn-sm: %s", line)
+		if depth == 0 && strings.Contains(text, "{") && !layered && !strings.HasPrefix(text, "/*") {
+			t.Errorf("assets/input.css:%d: rule outside a cascade layer: %s", number+1, text)
 		}
-		if !strings.Contains(line, ":not([data-np-list-sort])") {
-			t.Errorf("unlayered button rule must exclude [data-np-list-sort]: %s", line)
-		}
-		if !strings.Contains(line, ":not([data-np-domain-view])") {
-			t.Errorf("unlayered button rule must exclude [data-np-domain-view]: %s", line)
-		}
-	}
-
-	if n9 := strings.Count(css, "font-size: 9px;"); n9 != 0 {
-		t.Errorf("assets/input.css must have 0 font-size: 9px rules, found %d", n9)
-	}
-	if n10 := strings.Count(css, "font-size: 10px;"); n10 > 1 {
-		t.Errorf("assets/input.css may keep at most 1 font-size: 10px rule (collapsed rail counter badge), found %d", n10)
+		depth += strings.Count(line, "{") - strings.Count(line, "}")
 	}
 
 	mailCSS, err := os.ReadFile("static/mail.css")
@@ -590,7 +694,7 @@ func TestPHPRuntimeInventoryUsesUnifiedPrimitives(t *testing.T) {
 	for _, want := range []string{
 		`class="np-subpage-bar"`,
 		`class="np-back-link"`,
-		`icons.svg#arrow-left`,
+		iconRef("arrow-left"),
 		`All tools and settings`,
 		`<h1 id="settings-focus-title">PHP Runtime Inventory</h1>`,
 		`class="np-tag-disclosure"`,
@@ -676,52 +780,17 @@ func TestSiblingInventoryEmptyStatesAvoidOrphanTables(t *testing.T) {
 	}
 }
 
-func TestSubscriptionTableLayoutPreventsStatusCollisionAndDuplicateEmail(t *testing.T) {
-	admin := auth.SessionUser{Role: auth.RoleAdmin, Email: "admin@nakpanel.test"}
-	data := dashboard.Data{
-		Subscriptions: []types.SubscriptionSummary{
-			{
-				ID:               1,
-				SubscriptionName: "Legacy Unlimited subscription",
-				PlanName:         "Legacy Unlimited",
-				CustomerName:     "admin@nakpanel.test",
-				CustomerEmail:    "admin@nakpanel.test",
-				Status:           "active",
-				ComplianceStatus: "compliant",
-			},
-		},
+func TestSubscriptionRowNamesTheCustomerOnce(t *testing.T) {
+	data := dashboard.Data{Subscriptions: []types.SubscriptionSummary{{
+		ID: 1, SubscriptionName: "Main hosting", PlanName: "Unlimited", Status: "active", ComplianceStatus: "compliant",
+		CustomerName: "owner@example.test", CustomerEmail: "owner@example.test",
+	}}}
+	html := renderDrawerComponent(t, subscriptionTable(data.Subscriptions, true, WorkspaceView{Route: "subscriptions"}))
+	if got := strings.Count(html, ">owner@example.test<"); got != 1 {
+		t.Errorf("the customer is shown %d times, want once when the name is the email address", got)
 	}
-	var buf bytes.Buffer
-	if err := routedSubscriptions(admin, data, WorkspaceView{Route: "subscriptions"}).Render(context.Background(), &buf); err != nil {
-		t.Fatal(err)
-	}
-	html := buf.String()
-	if !strings.Contains(html, `class="np-subscription-status-stack"`) {
-		t.Error("subscription status cell must wrap pills inside .np-subscription-status-stack")
-	}
-	subStart := strings.Index(html, `class="np-subscription-subscriber"`)
-	if subStart < 0 {
-		t.Fatal("missing .np-subscription-subscriber")
-	}
-	subEnd := strings.Index(html[subStart:], "</span>")
-	subSnippet := html[subStart : subStart+subEnd]
-	if got := strings.Count(subSnippet, "admin@nakpanel.test"); got != 1 {
-		t.Errorf("expected admin@nakpanel.test once in .np-subscription-subscriber when CustomerName == CustomerEmail, found %d in %q", got, subSnippet)
-	}
-
-	cssBytes, err := os.ReadFile("assets/input.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-	css := string(cssBytes)
-	for _, want := range []string{
-		".np-subscription-status-stack",
-		"width: 180px;",
-		"width: 116px;",
-	} {
-		if !strings.Contains(css, want) {
-			t.Errorf("assets/input.css missing %q", want)
-		}
+	if strings.Contains(html, "np-status-pill") {
+		t.Error("an active subscription within its limits must not carry a status pill")
 	}
 }
 
@@ -752,7 +821,7 @@ func TestSubscriptionDetailSubpagesUseUnifiedPrimitivesAndCleanEmptyStates(t *te
 	}
 
 	overviewHTML := renderTab("overview")
-	for _, want := range []string{`class="np-subpage-bar"`, `class="np-back-link"`, `All subscriptions`, `np-empty-block`} {
+	for _, want := range []string{`class="np-subpage-bar"`, `class="np-back-link"`, `All subscriptions`, `np-empty-state`} {
 		if !strings.Contains(overviewHTML, want) {
 			t.Errorf("subscription overview missing %q", want)
 		}
@@ -767,17 +836,35 @@ func TestSubscriptionDetailSubpagesUseUnifiedPrimitivesAndCleanEmptyStates(t *te
 	}
 
 	mailHTML := renderTab("mail")
-	if !strings.Contains(mailHTML, "np-empty-block") || strings.Contains(mailHTML, `<p class="np-empty">No domains are hosted by this subscription.</p>`) {
-		t.Error("empty Mail tab must render .np-empty-block instead of bare .np-empty paragraph")
+	if !strings.Contains(mailHTML, "np-empty-state") || strings.Contains(mailHTML, `<p class="np-empty">This subscription has no websites yet.</p>`) {
+		t.Error("empty Mail tab must render .np-empty-state instead of bare .np-empty paragraph")
 	}
 
 	accessHTML := renderTab("access")
-	if !strings.Contains(accessHTML, `<div class="np-panel-actions"><a class="np-primary-link"`) {
+	if !strings.Contains(accessHTML, `<div class="np-panel-actions"><a class="np-btn np-btn-primary"`) {
 		t.Error("Account Access tab must wrap primary dialog actions in .np-panel-actions")
 	}
 
 	tasksHTML := renderTab("tasks")
-	if strings.Contains(tasksHTML, `<p class="np-empty">Add a hosted domain before creating a scheduled task.</p>`) {
-		t.Error("empty Scheduled Tasks tab must not emit duplicate bare .np-empty paragraph outside .np-empty-block")
+	if strings.Contains(tasksHTML, `<p class="np-empty">Add a website before creating a scheduled task.</p>`) {
+		t.Error("empty Scheduled Tasks tab must not emit duplicate bare .np-empty paragraph outside .np-empty-state")
+	}
+}
+
+// Phones take every control size from one token and one rule, so a feature
+// style cannot leave a target below 44px.
+func TestPhoneTouchTargetsComeFromOneRule(t *testing.T) {
+	css := string(appCSS)
+	start := strings.LastIndex(css, "@layer touch{")
+	if start < 0 {
+		t.Fatal("static/app.css has no touch layer")
+	}
+	for _, want := range []string{"max-width:760px", "min-height:var(--np-control-h)", "min-width:var(--np-control-h)"} {
+		if !strings.Contains(css[start:], want) {
+			t.Errorf("touch layer is missing %q", want)
+		}
+	}
+	if !strings.Contains(css, "--np-control-h:44px") {
+		t.Error("phones must raise --np-control-h to 44px")
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/provision"
@@ -134,8 +133,7 @@ func (s *Server) handleUpdateMailSettings(w http.ResponseWriter, r *http.Request
 	} else if update.SmarthostHost != "" || update.SmarthostUsername != "" {
 		sensitiveChange = true
 	}
-	if sensitiveChange && !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required", http.StatusPreconditionRequired)
+	if sensitiveChange && !s.confirmPassword(w, r, user) {
 		return
 	}
 	view, err := s.mail.UpdateMailSettings(r.Context(), user, update)
@@ -162,8 +160,7 @@ func (s *Server) handleReconfigureMail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Mail management is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required", http.StatusPreconditionRequired)
+	if !s.confirmPassword(w, r, user) {
 		return
 	}
 	if err := s.mail.ReconfigureMail(r.Context(), user); err != nil {
@@ -187,8 +184,7 @@ func (s *Server) handleRestartMail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Server service management is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if !s.sessions.RecentlyAuthenticated(user, 10*time.Minute) {
-		http.Error(w, "Recent authentication is required", http.StatusPreconditionRequired)
+	if !s.confirmPassword(w, r, user) {
 		return
 	}
 	operationID, err := newServerAdminOperationID()

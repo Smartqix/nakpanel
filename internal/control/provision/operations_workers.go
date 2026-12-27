@@ -91,7 +91,26 @@ func (m *OperationsManager) RequestVerification(ctx context.Context, a auth.Sess
 	_, err = m.queue.Insert(ctx, VerifyIssueArgs{IssueID: id}, nil)
 	return err
 }
+
+// closeAbandonedArchives ends backups and restores that nothing works on any
+// more, for example because the panel was stopped in the middle. Without it they
+// would look busy for ever and block the next restore of the same website.
+func (m *OperationsManager) closeAbandonedArchives(ctx context.Context) error {
+	const unattended = ` AND created_at<now()-interval '5 minutes' AND NOT EXISTS(SELECT 1 FROM river_job job WHERE job.kind=$1 AND job.args->>$2=work.id::text AND job.finalized_at IS NULL
+ AND (job.state<>'running' OR job.attempted_by[array_upper(job.attempted_by,1)]=$3 OR job.attempted_at>now()-interval '5 minutes'))`
+	if _, err := m.db.ExecContext(ctx, `UPDATE restore_runs work SET status='failed',last_error='the panel lost track of this restore',updated_at=now()
+ WHERE status='pending' AND NOT nakpanel_subscription_ending((SELECT subscription_id FROM backups WHERE id=work.backup_id))`+unattended, "restore_backup", "restore_id", m.queue.ID()); err != nil {
+		return err
+	}
+	_, err := m.db.ExecContext(ctx, `UPDATE backups work SET status='failed',last_error='the panel lost track of this backup',updated_at=now()
+ WHERE status='pending' AND NOT nakpanel_subscription_ending(subscription_id)`+unattended, "create_backup", "backup_id", m.queue.ID())
+	return err
+}
+
 func (m *OperationsManager) SweepChecks(ctx context.Context) error {
+	if err := m.closeAbandonedArchives(ctx); err != nil {
+		return err
+	}
 	if err := m.DetectConditions(ctx); err != nil {
 		return err
 	}

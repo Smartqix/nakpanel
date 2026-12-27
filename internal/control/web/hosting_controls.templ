@@ -12,7 +12,7 @@ templ requestFilterField(name, selected string, permitted bool) {
  <option value="waf" selected?={selected=="waf"}>Firewall · Strict plus OWASP CRS</option>
  }
  </select>
- <span class="np-form-help">Strict allows GET, HEAD, POST and OPTIONS only. Check API clients before enabling. The firewall also inspects request bodies up to 12.5 MiB and rejects larger requests.</span>
+ <span class="np-form-help">Strict allows GET, HEAD, POST and OPTIONS only. Check API clients before enabling. The firewall also inspects request bodies up to 12.5 MB and rejects larger requests.</span>
  </label>
 }
 
@@ -25,12 +25,13 @@ templ hostingAccess(enabled bool) {
 }
 
 templ hostingControls(data dashboard.Data) {
- <div class="np-settings-focus-head">
+	{{ useScripts(ctx, "plan-sync.js") }}
+ <div class="np-routed-page-head">
  <div><h1 id="settings-focus-title">Hosting controls</h1><p>Compare plan permissions and open a group to edit its settings. Locked and custom subscriptions can differ.</p></div>
- <a class="np-primary-link" href="/service-plans/new">@icon("plus")<span>Create plan</span></a>
+ <a class="np-btn np-btn-primary" href="/service-plans/new">@icon("plus")<span>Create plan</span></a>
  </div>
  if data.PlanLoadError!="" {
- <p class="np-notice" role="alert">Service plans could not be loaded. Try again before changing permissions.</p>
+ <p class="np-notice np-notice-fail" role="alert">Service plans could not be loaded. Try again before changing permissions.</p>
  } else if len(data.Plans)==0 {
  <p class="np-empty">Create a hosting plan to assign services.</p>
  } else {
@@ -38,11 +39,11 @@ templ hostingControls(data dashboard.Data) {
  <div class="np-hosting-toolbar">
  <label hidden data-np-plan-search>Find a plan<input type="search" placeholder="Plan or provider" aria-controls="hosting-plan-list"/></label>
  <nav class="np-row-actions" aria-label="Manage plans">
- <a class="np-secondary-link" href="/sites/new">Add website</a>
- <a class="np-secondary-link" href="/tools-settings/components">Runtime readiness</a>
- <a class="np-secondary-link" href="/service-plans">Service plans</a>
- <a class="np-secondary-link" href="/service-plans?type=addon">Add-on plans</a>
- <a class="np-secondary-link" href="/service-plans?type=reseller">Reseller plans</a>
+ <a class="np-btn np-btn-secondary" href="/sites/new">Add website</a>
+ <a class="np-btn np-btn-secondary" href="/tools-settings/components">Runtime readiness</a>
+ <a class="np-btn np-btn-secondary" href="/service-plans">Service plans</a>
+ <a class="np-btn np-btn-secondary" href="/service-plans?type=addon">Add-on plans</a>
+ <a class="np-btn np-btn-secondary" href="/service-plans?type=reseller">Reseller plans</a>
  </nav>
  </div>
  <div class="np-table-wrap"><table id="hosting-plan-list" class="np-table np-hosting-controls" aria-label="Hosting plan permissions">
@@ -113,13 +114,13 @@ templ hostingControls(data dashboard.Data) {
  <h2>Website request filtering</h2>
  <p>Standard blocks sensitive configuration, database dumps, script requests in WordPress uploads and uncommon proxy methods. Strict also blocks XML-RPC, vendor paths and methods outside GET, HEAD, POST and OPTIONS.</p>
  <p>Set the minimum under Advanced in a service plan. A website can use a stronger filter in Web Server settings. For request inspection, install the nginx ModSecurity module and OWASP Core Rule Set. Grant the firewall in Services, then choose Firewall in Advanced to require it for every site.</p>
- <div class="np-row-actions"><a class="np-secondary-link" href="/sites">Choose website</a><a class="np-secondary-link" href="/tools-settings/security#malware">Scan website files</a></div>
+ <div class="np-row-actions"><a class="np-btn np-btn-secondary" href="/sites">Choose website</a><a class="np-btn np-btn-secondary" href="/tools-settings/security#malware">Scan website files</a></div>
  </div></section>
  <section class="np-panel"><div class="np-card-body">
  <h2>Service prerequisites</h2>
  <p>DNSSEC signing is enabled per primary zone in DNS settings. Wildcard certificates also require a site-specific DNS challenge key on the server. Review coverage in SSL/TLS before changing a plan.</p>
  <p>PostgreSQL needs a separate hosting cluster. Network management needs WordPress Toolkit and backups. Server operators enable native hosting before publishing apps. WordPress updates need a recovery point. Incremental backups require a separate provider repository.</p>
- <div class="np-row-actions"><a class="np-secondary-link" href="/tools-settings/components">Check components</a><a class="np-secondary-link" href="/tools-settings/backups">Manage backups</a><a class="np-secondary-link" href="/tools-settings/migration">Website migration</a></div>
+ <div class="np-row-actions"><a class="np-btn np-btn-secondary" href="/tools-settings/components">Check components</a><a class="np-btn np-btn-secondary" href="/tools-settings/backups">Manage backups</a><a class="np-btn np-btn-secondary" href="/tools-settings/migration">Website migration</a></div>
  </div></section>
 }
 

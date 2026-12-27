@@ -106,7 +106,7 @@ func (s *Service) identity(ctx context.Context, tx *sql.Tx, actor *auth.SessionU
 	var active bool
 	query := `SELECT site.domain,site.username,site.desired_status='active' AND subscription.status='active' AND customer.status='active'
 AND (customer.reseller_id IS NULL OR EXISTS(SELECT 1 FROM reseller_accounts ra JOIN reseller_subscriptions rs ON rs.reseller_id=ra.id AND rs.status='active' WHERE ra.id=customer.reseller_id AND ra.status='active'))
-AND NOT EXISTS(SELECT 1 FROM billing_accounts billing WHERE billing.subscription_id=subscription.id AND billing.provisioning_state IN ('terminating','terminated'))
+AND NOT nakpanel_subscription_ending(subscription.id)
 FROM sites site JOIN subscriptions subscription ON subscription.id=site.subscription_id JOIN customers customer ON customer.id=subscription.customer_id
 WHERE site.id=$1`
 	args := []any{siteID}

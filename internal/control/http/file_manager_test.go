@@ -63,7 +63,7 @@ func TestFileManagerDisablesMutationsWhenAgentIsUnavailable(t *testing.T) {
 	addAuthenticatedCookie(req, cookie)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "data-np-file-unavailable") || !strings.Contains(rec.Body.String(), "File Manager unavailable") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "data-np-file-unavailable") || !strings.Contains(rec.Body.String(), "Files are unavailable") {
 		t.Fatalf("unavailable page=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
@@ -138,7 +138,7 @@ func TestFileManagerWorkspaceRendersPleskStyleControls(t *testing.T) {
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: reader, FileManager: files})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 
-	for path, marker := range map[string]string{"/sites/7": "File Manager", "/sites/7/files": "Upload files", "/sites/7/files/edit?path=index.php": "data-np-code-editor"} {
+	for path, marker := range map[string]string{"/sites/7": "Files", "/sites/7/files": "Upload files", "/sites/7/files/edit?path=index.php": "data-np-code-editor"} {
 		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+path, nil)
 		addAuthenticatedCookie(req, cookie)
 		rec := httptest.NewRecorder()
@@ -151,10 +151,7 @@ func TestFileManagerWorkspaceRendersPleskStyleControls(t *testing.T) {
 	addAuthenticatedCookie(pageReq, cookie)
 	pageRec := httptest.NewRecorder()
 	handler.ServeHTTP(pageRec, pageReq)
-	for _, marker := range []string{"public_html", "index.php", "Permissions", "Create ZIP archive", "/assets/ace/ace.js"} {
-		if marker == "/assets/ace/ace.js" {
-			continue
-		}
+	for _, marker := range []string{"public_html", "index.php", "Permissions", "Create ZIP archive"} {
 		if !strings.Contains(pageRec.Body.String(), marker) {
 			t.Fatalf("file manager marker %q missing", marker)
 		}

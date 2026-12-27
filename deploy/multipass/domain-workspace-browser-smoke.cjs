@@ -49,35 +49,16 @@ async function screenshot(page,label) {await page.screenshot({path:path.join(out
   const siteForm=page.locator('[data-np-v2-create-site-form]');
   await siteForm.locator('[name=domain]').waitFor({state:'visible'});
   assert.equal(await siteForm.locator('[name=website_type]').inputValue(),'php');
-  await layout(page,'add domain desktop');
-  await page.getByRole('link',{name:'Back to websites'}).click();
+  await layout(page,'add website desktop');
+  await page.getByRole('link',{name:'All websites'}).click();
   await page.waitForURL(url=>url.pathname==='/sites');
-  // Quick PHP setup still opens the shared drawer from the command palette.
-  await page.keyboard.press('Control+k');
-  await page.locator('[data-np-palette-input]').fill('Quick PHP setup');
-  await page.getByRole('option',{name:/Quick PHP setup/}).click();
-  const sharedDialog=page.locator('#site-dialog');
-  await sharedDialog.waitFor({state:'visible'});
-  assert.equal(new URL(page.url()).pathname,'/sites','quick setup navigated away');
-  assert.ok((await sharedDialog.boundingBox()).width<=640,'shared creation drawer too wide');
-  const closeDrawer=sharedDialog.getByRole('button',{name:'Close add domain'});
-  const desktopClose=await closeDrawer.boundingBox();
-  assert.ok(desktopClose.height>=40&&desktopClose.width>=40,'shared drawer Close too small on desktop');
-  await page.setViewportSize({width:390,height:844});
-  const mobileClose=await closeDrawer.boundingBox();
-  assert.ok(mobileClose.height>=44&&mobileClose.width>=44,'shared drawer Close loses its mobile touch target');
-  await page.keyboard.press('Escape');
-  await sharedDialog.waitFor({state:'hidden'});
-  await page.setViewportSize({width:1440,height:1000});
   const search=page.locator('[data-np-list-search]');
-  for(const [view,item] of [['cards','[data-np-domain-card]'],['table','[data-np-list-row]']]){
-    await page.locator('[data-np-domain-view="'+view+'"]').click();
-    await search.fill(parent);
-    await page.locator(item).filter({hasText:parent}).first().waitFor({state:'visible'});
-    await search.fill('does-not-exist-qa');
-    await page.locator(item+':visible').first().waitFor({state:'hidden'});
-    await search.fill('');
-  }
+  const rows=page.locator('[data-np-list-row]');
+  await search.fill(parent);
+  await rows.filter({hasText:parent}).first().waitFor({state:'visible'});
+  await search.fill('does-not-exist-qa');
+  await page.locator('[data-np-list-row]:visible').first().waitFor({state:'hidden'});
+  await search.fill('');
   await page.goto(base+'/sites/'+rootID);
   await layout(page,'root desktop');await screenshot(page,'02-domain-desktop');
   assert.equal(await page.locator('.np-domain-status-strip').count(),1);
@@ -178,6 +159,6 @@ async function screenshot(page,label) {await page.screenshot({path:path.join(out
   await screenshot(page,'08-removal-mobile');
   await page.keyboard.press('Escape');
   assert.deepEqual(errors,[]);
-  console.log('PASS: Add domain, Quick PHP setup, card/table search, root/child, parent context, validation, focus, Escape, mobile drawer, short-view footer, default retention and removal gate.');
+  console.log('PASS: Add website, card/table search, root/child, parent context, validation, focus, Escape, mobile drawer, short-view footer, default retention and removal gate.');
   await browser.close();
 })().catch(async error=>{if(browser)await browser.close();console.error(error);process.exitCode=1;});

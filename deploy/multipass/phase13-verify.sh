@@ -64,7 +64,7 @@ curl -sk --fail -c "${tmpdir}/admin.cookies" -b "${tmpdir}/admin.cookies" -L \
 curl -sk --fail -b "${tmpdir}/admin.cookies" "https://${VM_IP}:7443/subscriptions" > "${tmpdir}/subscriptions.html"
 # Phase 29 note: the subscriptions list column was renamed Resources -> Usage
 # in the workspace source; the gate follows the rendered intent.
-for marker in 'Add subscription' 'Change Plan' 'Change Subscriber' 'Service Plans' 'data-np-subscription-filter' 'data-np-subscription-row' 'data-np-subscription-check' 'Usage'; do
+for marker in 'Add subscription' 'Change plan' 'Change customer' 'Service plans' 'data-np-list-search' 'data-np-list-row' 'data-np-bulk-check' 'Usage'; do
   assert_contains "${tmpdir}/subscriptions.html" "${marker}"
 done
 
@@ -117,12 +117,12 @@ post_as reseller phase13-change-subscriber subscriptions/bulk-subscriber -d "sub
 wait_for_value 'transactional subscriber transfer' "SELECT s.customer_id||':'||d.customer_id FROM subscriptions s JOIN sites d ON d.subscription_id=s.id WHERE s.id=${subscription_id}" "${target_customer_id}:${target_customer_id}"
 
 curl -sk --fail -b "${tmpdir}/reseller.cookies" "https://${VM_IP}:7443/subscriptions/${subscription_id}" > "${tmpdir}/subscription.html"
-for marker in 'Websites &amp; Domains' 'phase12-reseller.test' '?tab=hosting' '?tab=php' '?tab=dns' '?tab=ssl' '?tab=databases' '?tab=backups'; do
+for marker in 'Websites' 'phase12-reseller.test' '?tab=php' '?tab=dns' '?tab=ssl' '?tab=databases' '?tab=backups'; do
   assert_contains "${tmpdir}/subscription.html" "${marker}"
 done
 for tab in overview hosting php dns ssl databases backups; do
   curl -sk --fail -b "${tmpdir}/reseller.cookies" "https://${VM_IP}:7443/sites/${site_id}?tab=${tab}" > "${tmpdir}/site-${tab}.html"
-  assert_contains "${tmpdir}/site-${tab}.html" 'np-domain-tabs'
+  assert_contains "${tmpdir}/site-${tab}.html" 'np-domain-primary-nav'
 done
 
 post_as reseller phase13-php "sites/${site_id}/php" -d 'desired_status=active' -d 'desired_php_version=8.4' -d 'desired_https_redirect=false'
@@ -164,7 +164,7 @@ curl -sk --fail -c "${tmpdir}/client.cookies" -b "${tmpdir}/client.cookies" -L \
   "https://${VM_IP}:7443/login" > "${tmpdir}/client.html"
 curl -sk --fail -b "${tmpdir}/client.cookies" "https://${VM_IP}:7443/subscriptions" > "${tmpdir}/client-subscriptions.html"
 assert_contains "${tmpdir}/client-subscriptions.html" 'Phase12 Synced'
-if grep -Fq 'Change Subscriber' "${tmpdir}/client-subscriptions.html"; then echo 'client exposed provider subscription actions' >&2; exit 1; fi
+if grep -Fq 'Change customer' "${tmpdir}/client-subscriptions.html"; then echo 'client exposed provider subscription actions' >&2; exit 1; fi
 client_bulk_status="$(curl -sk -o /dev/null -w '%{http_code}' -b "${tmpdir}/client.cookies" -H "X-Nakpanel-CSRF: $(csrf_token "${tmpdir}/client.cookies")" -d "subscription_id=${subscription_id}" -d 'status=active' "https://${VM_IP}:7443/subscriptions/bulk-status")"
 [[ "${client_bulk_status}" == '403' ]] || { echo "client bulk status returned ${client_bulk_status}, want 403" >&2; exit 1; }
 csrf_status="$(curl -sk -o /dev/null -w '%{http_code}' -b "${tmpdir}/reseller.cookies" -d "subscription_id=${subscription_id}" -d 'status=active' "https://${VM_IP}:7443/subscriptions/bulk-status")"

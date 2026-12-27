@@ -1,12 +1,12 @@
 package web
 
 templ serverOverview() {
-	<div class="np-settings-focus-head">
+	<div class="np-routed-page-head">
 		<div>
 			<h1 id="settings-focus-title">Server overview</h1>
 			<p data-np-server-inventory-copy>Checking host inventory…</p>
 		</div>
-		<div class="np-service-head-actions">
+		<div class="np-page-actions">
 			<span class="np-pill np-pill-susp" data-np-server-inventory-state>checking</span>
 			@serverRefresh()
 		</div>
@@ -50,16 +50,17 @@ templ serverOverview() {
 }
 
 templ serverRefresh() {
-	<button type="button" class="np-secondary-button np-service-refresh" data-np-service-refresh>
+	<button type="button" class="np-btn np-btn-secondary np-service-refresh" data-np-service-refresh>
 		@icon("refresh-cw")
 		<span data-np-service-refresh-label>Refresh</span>
 	</button>
 }
 
 templ serverAuthorizationForm() {
+	{{ useScripts(ctx, "reauth.js") }}
 	<form class="np-settings-reauth" method="post" action="/tools-settings/reauthenticate" data-np-reauth-form data-np-full-nav>
 		<label><span>Administrator password</span><input type="password" name="password" autocomplete="current-password" required/></label>
-		<button type="submit" class="np-secondary-button">Authorize for 10 minutes</button>
+		<button type="submit" class="np-btn np-btn-secondary">Authorize for 10 minutes</button>
 		<p class="np-notice" data-np-reauth-status role="status" aria-live="polite" hidden></p>
 	</form>
 }
@@ -75,12 +76,13 @@ templ serverAuthorization(title, summary string) {
 }
 
 templ managedServices() {
-	<div class="np-settings-focus-head">
+	{{ useScripts(ctx, "reauth.js") }}
+	<div class="np-routed-page-head">
 		<div>
 			<h1 id="settings-focus-title">Managed Services</h1>
 			<p><span data-np-service-host>Waiting for inventory</span> · Checked <span data-np-service-checked>—</span></p>
 		</div>
-		<div class="np-service-head-actions">
+		<div class="np-page-actions">
 			<span class="np-pill np-pill-susp" data-np-server-inventory-state>checking</span>
 			@serverRefresh()
 		</div>
@@ -97,14 +99,14 @@ templ managedServices() {
 }
 
 templ serverUpdates() {
-	<div class="np-settings-focus-head">
+	<div class="np-routed-page-head">
 		<div>
 			<h1 id="settings-focus-title">System Updates</h1>
 			<p data-np-update-checked>Checking repository data…</p>
 		</div>
 		<div class="np-update-head-actions">
 			<span class="np-pill np-pill-susp" data-np-update-state>checking</span>
-			<button type="button" class="np-secondary-button np-update-refresh" data-np-update-refresh>
+			<button type="button" class="np-btn np-btn-secondary np-update-refresh" data-np-update-refresh>
 				@icon("refresh-cw")
 				<span data-np-update-refresh-label>Refresh inventory</span>
 			</button>
@@ -121,13 +123,13 @@ templ serverUpdates() {
 			<strong data-np-php-update-count></strong>
 			<p>PHP packages are maintained separately to protect running websites. Review the installed versions and extensions before scheduling maintenance.</p>
 		</div>
-		<a class="np-secondary-button" href="/tools-settings/php">Review PHP runtimes</a>
+		<a class="np-btn np-btn-secondary" href="/tools-settings/php">Review PHP runtimes</a>
 	</div>
 	<p class="np-notice" data-np-update-operation role="status" aria-live="polite" hidden></p>
 	<section class="np-update-inventory" aria-labelledby="update-inventory-title">
 		<header class="np-update-inventory-head">
 			<div><h2 id="update-inventory-title">Available packages</h2><p data-np-update-summary>Loading update inventory...</p></div>
-			<button type="button" class="np-secondary-button" data-np-update-dry-run disabled>
+			<button type="button" class="np-btn np-btn-secondary" data-np-update-dry-run disabled>
 				@icon("activity")
 				Simulate all eligible updates
 			</button>
@@ -158,7 +160,7 @@ templ serverUpdates() {
 					<tbody data-np-update-packages><tr><td colspan="5">Loading update inventory...</td></tr></tbody>
 				</table>
 			</div>
-			<p class="np-update-empty" data-np-update-empty hidden>No packages match this filter.</p>
+			<p class="np-empty" data-np-update-empty hidden>No packages match this filter.</p>
 		</div>
 	</section>
 	<section class="np-host-section" data-np-update-approval hidden>
@@ -175,18 +177,19 @@ templ serverUpdates() {
 			<p>Services may restart. Confirm your administrator password before installing.</p>
 			<div class="np-host-install-controls">
 				<label><span>Type <strong>INSTALL UPDATES</strong> to confirm</span><input name="confirmation" autocomplete="off" required/></label>
-				<button type="submit" class="np-danger-button" data-np-update-install disabled data-np-confirm="Install the selected updates? Package services may restart.">Install updates</button>
+				<button type="submit" class="np-btn np-btn-danger" data-np-update-install disabled data-np-confirm="Install the selected updates? Package services may restart.">Install updates</button>
 			</div>
 		</form>
 	</section>
 }
 
 templ securityPolicy() {
-	<div class="np-settings-focus-head">
+	{{ useScripts(ctx, "server-security.js") }}
+	<div class="np-routed-page-head">
 		<div><h1 id="settings-focus-title">Security Policy</h1><p>Review network access, login protection and current bans.</p></div>
 		<span class="np-pill np-pill-susp" data-np-security-state>checking</span>
 	</div>
-	<p class="np-notice" data-np-security-smtp-warning hidden>SMTP is not configured. Login and backup alerts are only available in the panel.</p>
+	<p class="np-notice np-notice-pend" data-np-security-smtp-warning hidden>SMTP is not configured. Login and backup alerts are only available in the panel.</p>
 	<p class="np-notice" data-np-security-action-state role="status" hidden></p>
 	<section class="np-host-section" id="firewall" tabindex="-1">
 		<h2>
@@ -197,8 +200,8 @@ templ securityPolicy() {
 			<p data-np-security-op-copy></p>
 			<label>Operation ID<input type="text" name="operation_id" readonly/></label>
 			<div class="np-settings-actions">
-				<button type="button" class="np-secondary-button" data-np-security-op-confirm>Confirm</button>
-				<button type="button" class="np-danger-button" data-np-security-op-revert>Revert now</button>
+				<button type="button" class="np-btn np-btn-secondary" data-np-security-op-confirm>Confirm</button>
+				<button type="button" class="np-btn np-btn-danger" data-np-security-op-revert>Revert now</button>
 			</div>
 		</form>
 		<dl class="np-host-facts">
@@ -233,13 +236,13 @@ templ securityPolicy() {
 		</div>
 		<div class="np-host-security-controls" data-np-security-controls hidden>
 			@serverAuthorization("Protected security controls", "Authorize changes")
-			<button type="button" class="np-secondary-button" data-np-security-fail2ban-defaults>Apply default Fail2ban policy</button>
+			<button type="button" class="np-btn np-btn-secondary" data-np-security-fail2ban-defaults>Apply default Fail2ban policy</button>
 		</div>
 	</section>
 }
 
 templ hostOperations() {
-	<div class="np-settings-focus-head">
+	<div class="np-routed-page-head">
 		<div><h1 id="settings-focus-title">Host Operations</h1><p data-np-server-inventory-copy>Checking host inventory…</p></div>
 		<span class="np-pill np-pill-susp" data-np-server-inventory-state>checking</span>
 	</div>
@@ -252,7 +255,7 @@ templ hostOperations() {
 			</h2>
 			<p>The panel and all hosted services will be unavailable while the server restarts.</p>
 		</div>
-		<button type="button" class="np-secondary-button" data-np-power-action="reboot">Reboot host</button>
+		<button type="button" class="np-btn np-btn-secondary" data-np-power-action="reboot">Reboot host</button>
 	</section>
 	<section class="np-host-section np-host-power np-host-shutdown">
 		<div>
@@ -262,9 +265,9 @@ templ hostOperations() {
 			</h2>
 			<p>The server will stay offline. You need access to a separate management console to power it on again.</p>
 		</div>
-		<button type="button" class="np-danger-button" data-np-power-action="shutdown">Shut down host</button>
+		<button type="button" class="np-btn np-btn-danger" data-np-power-action="shutdown">Shut down host</button>
 	</section>
-	<p class="np-host-note">Both operations require recent administrator authorization and typed confirmation. Each operation is recorded in the audit log.</p>
+	<p class="np-host-note">Both operations require recent administrator sign-in and a typed confirmation. Each operation is recorded in the audit log.</p>
 	<dialog class="np-dialog" id="host-power-dialog" data-np-dialog aria-labelledby="host-power-title" aria-describedby="host-power-copy">
 		<div class="np-dialog-head">
 			<div><h2 id="host-power-title" data-np-power-title>Confirm host operation</h2><p id="host-power-copy" data-np-power-copy></p></div>
@@ -277,8 +280,8 @@ templ hostOperations() {
 			<input type="hidden" name="action"/>
 			<label>Typed confirmation<input name="confirmation" autocomplete="off" required data-np-power-confirmation/></label>
 			<label class="np-check" data-np-power-oob><input type="checkbox" name="out_of_band_acknowledged" value="true"/> I have an out-of-band path to power this host on again.</label>
-			<p class="np-notice" data-np-operation-error role="alert" hidden></p>
-			<div class="np-dialog-actions"><button type="button" class="np-secondary-button" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-danger-button">Queue operation</button></div>
+			<p class="np-notice np-notice-fail" data-np-operation-error role="alert" hidden></p>
+			<div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close autofocus>Cancel</button><button type="submit" class="np-btn np-btn-danger">Queue operation</button></div>
 		</form>
 	</dialog>
 }

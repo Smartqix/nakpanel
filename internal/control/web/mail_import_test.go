@@ -31,7 +31,7 @@ func TestMailImportRenderAndBrowserFixtures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, label := range []string{"Import mail", "Source IMAP hostname", "Destination mailbox password", "/assets/mail-import.js", "data-mail-import-count"} {
+			for _, label := range []string{"Import mail", "Source IMAP hostname", "Destination mailbox password", AssetURL("mail-import.js"), "data-mail-import-count"} {
 				if !strings.Contains(output.String(), label) {
 					t.Fatalf("missing %s", label)
 				}

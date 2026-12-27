@@ -132,7 +132,7 @@ type backupRemovalQuerier interface {
 func loadBackupRemoval(ctx context.Context, q backupRemovalQuerier, subscriptionID int64, ids []int64, lock bool) (types.BackupRemovalPreview, error) {
 	p := types.BackupRemovalPreview{SubscriptionID: subscriptionID}
 	query := `SELECT b.id,b.customer_id,b.target_name,b.size_bytes,b.created_at,b.status,b.site_id IS NULL,b.archive_path,b.checksum_sha256,
- EXISTS(SELECT 1 FROM restore_runs restore WHERE restore.backup_id=b.id AND restore.status='pending')
+ EXISTS(SELECT 1 FROM restore_runs restore WHERE (restore.backup_id=b.id OR restore.safety_backup_id=b.id) AND restore.status='pending')
  OR EXISTS(SELECT 1 FROM wordpress_operations operation WHERE operation.backup_id=b.id)
  OR EXISTS(SELECT 1 FROM river_job job WHERE job.kind IN('restore_backup','create_backup') AND job.args->>'backup_id'=b.id::text AND job.state IN('available','pending','retryable','running','scheduled'))
  OR EXISTS(SELECT 1 FROM site_removal_operations operation WHERE operation.state<>'completed' AND operation.snapshot->'backups' @> jsonb_build_array(jsonb_build_object('id',b.id)))

@@ -42,6 +42,7 @@ func TestScopedPasswordGuardRejectsInactiveOrMismatchedTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	mock.ExpectExec(`SELECT pg_advisory_xact_lock`).WithArgs(int64(7)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(`deletion_requested_at IS NOT NULL`).WithArgs(int64(7)).WillReturnRows(sqlmock.NewRows([]string{"deleting"}).AddRow(false))
 	mock.ExpectQuery(`SELECT provisioning_state`).WithArgs(int64(7)).WillReturnError(sql.ErrNoRows)
 	mock.ExpectQuery(`SELECT d.id FROM databases d`).WithArgs(int64(30), int64(7)).WillReturnError(sql.ErrNoRows)
 	mock.ExpectRollback()

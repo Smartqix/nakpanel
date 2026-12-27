@@ -164,7 +164,7 @@ func (m *Manager) Stage(ctx context.Context, actor auth.SessionUser, siteID int6
 	n, err := io.Copy(file, io.LimitReader(input, (128<<20)+1))
 	closeErr := file.Close()
 	if err != nil || closeErr != nil || n > 128<<20 {
-		return types.StageMaildirResult{}, errors.New("Maildir archive must be at most 128 MiB")
+		return types.StageMaildirResult{}, errors.New("Maildir archive must be at most 128 MB")
 	}
 	var result types.StageMaildirResult
 	err = callAgent(ctx, factory.Agent, types.OpStageMaildir, types.StageMaildirReq{SubscriptionID: workspace.SubscriptionID, UploadID: id}, &result)

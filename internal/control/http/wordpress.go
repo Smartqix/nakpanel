@@ -65,7 +65,7 @@ func (s *Server) handleInstallWordPress(w http.ResponseWriter, r *http.Request) 
 	})
 	adminPassword = ""
 	if err != nil {
-		s.writeWordPressError(w, r, actor, siteID, err, "WordPress installation could not be queued")
+		s.writeWordPressError(w, r, actor, siteID, err, "WordPress installation could not be started")
 		return
 	}
 	s.writeWordPressSuccess(w, r, actor, siteID, http.StatusAccepted, "wordpress-install-queued", map[string]any{
@@ -122,7 +122,7 @@ func (s *Server) handleWordPressOperation(w http.ResponseWriter, r *http.Request
 	})
 	password = ""
 	if err != nil {
-		s.writeWordPressError(w, r, actor, siteID, err, "WordPress operation could not be queued")
+		s.writeWordPressError(w, r, actor, siteID, err, "WordPress operation could not be started")
 		return
 	}
 	s.writeWordPressSuccess(w, r, actor, siteID, http.StatusAccepted, "wordpress-operation-queued", map[string]any{
@@ -168,7 +168,7 @@ func (s *Server) handleUninstallWordPress(w http.ResponseWriter, r *http.Request
 		CreateBackup: createBackup, DeleteDatabase: deleteDatabase, ConfirmDomain: confirmDomain,
 	})
 	if err != nil {
-		s.writeWordPressError(w, r, actor, siteID, err, "WordPress uninstall could not be queued")
+		s.writeWordPressError(w, r, actor, siteID, err, "WordPress uninstall could not be started")
 		return
 	}
 	s.writeWordPressSuccess(w, r, actor, siteID, http.StatusAccepted, "wordpress-uninstall-queued", map[string]any{

@@ -14,11 +14,11 @@ import (
 func TestSiteRemovalContextualPrimaryAndChildActions(t *testing.T) {
 	for _, primary := range []bool{true, false} {
 		var html bytes.Buffer
-		if err := siteRemovalActions(dashboard.Site{ID: 7, ParentSiteID: 1, Domain: "child.test"}, primary, WorkspaceView{SupportCustomerID: 88}).Render(context.Background(), &html); err != nil {
+		if err := siteRowMenu(dashboard.Site{ID: 7, ParentSiteID: 1, Domain: "child.test"}, primary, WorkspaceView{SupportCustomerID: 88}).Render(context.Background(), &html); err != nil {
 			t.Fatal(err)
 		}
 		if primary {
-			if !strings.Contains(html.String(), "Primary website") || strings.Contains(html.String(), "data-np-removal-open") {
+			if !strings.Contains(html.String(), "main website of its subscription") || strings.Contains(html.String(), "data-np-removal-open") {
 				t.Fatal(html.String())
 			}
 		} else if !strings.Contains(html.String(), "Remove subdomain") || !strings.Contains(html.String(), "/support/customers/88/sites/7/removal") {
@@ -81,7 +81,7 @@ func TestSiteRemovalRetainedBackupDownloadAndExplicitReplacement(t *testing.T) {
 	if err := backupRecoveryActions(backup, sites, WorkspaceView{SupportCustomerID: 88}).Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"/support/customers/88/backups/9/download", `name="target_site_id"`, "Select the replacement website", "Restore to replacement"} {
+	for _, want := range []string{"/support/customers/88/backups/9/download", `name="target_site_id"`, `name="target_site_id" value="8"`, "This replaces", "All website files of addon.test"} {
 		if !strings.Contains(html.String(), want) {
 			t.Fatal("missing", want)
 		}

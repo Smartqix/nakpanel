@@ -53,9 +53,9 @@ func (r *fakePhase6Repository) CreateAdminerToken(ctx context.Context, ownerID i
 	return types.AdminerSSO{Token: "adminer-token", ExpiresAtUnix: 1770000000}, nil
 }
 
-func (r *fakePhase6Repository) RestoreBackup(ctx context.Context, ownerID int64, backupID int64) (int64, error) {
+func (r *fakePhase6Repository) RestoreBackup(ctx context.Context, ownerID int64, req types.RestoreRequest) (int64, error) {
 	r.restoreOwnerID = ownerID
-	r.restoreBackupID = backupID
+	r.restoreBackupID = req.BackupID
 	return 105, nil
 }
 
@@ -80,7 +80,7 @@ func TestManagerPhase6ActionsRequireAdmin(t *testing.T) {
 	if _, err := manager.CreateAdminerToken(context.Background(), client); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("CreateAdminerToken error = %v, want ErrForbidden", err)
 	}
-	if _, err := manager.RestoreBackup(context.Background(), client, 7); !errors.Is(err, ErrForbidden) {
+	if _, err := manager.RestoreBackup(context.Background(), client, types.RestoreRequest{BackupID: 7}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("RestoreBackup error = %v, want ErrForbidden", err)
 	}
 	if repo.backupReq.Domain != "" || repo.webmailDomain != "" || repo.dnsDomain != "" || repo.reconcileOwnerID != 0 || repo.adminerOwnerID != 0 || repo.restoreOwnerID != 0 {
@@ -131,7 +131,7 @@ func TestManagerPhase6ActionsNormalizeAndForwardAdminRequests(t *testing.T) {
 	if err != nil || token.Token != "adminer-token" {
 		t.Fatalf("CreateAdminerToken token=%#v err=%v, want adminer-token nil", token, err)
 	}
-	if id, err := manager.RestoreBackup(context.Background(), admin, 7); err != nil || id != 105 {
+	if id, err := manager.RestoreBackup(context.Background(), admin, types.RestoreRequest{BackupID: 7}); err != nil || id != 105 {
 		t.Fatalf("RestoreBackup id=%d err=%v, want 105 nil", id, err)
 	}
 

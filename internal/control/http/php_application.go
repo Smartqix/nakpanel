@@ -220,7 +220,7 @@ func (s *Server) handleQueuePHPDeployment(w http.ResponseWriter, r *http.Request
 	}
 	deployment, err := s.phpApplications.QueueDeployment(r.Context(), actor, siteID, controlphpapp.DeploymentInput{MigrationBackupID: backupID, CacheLaravelRoutes: r.PostForm.Get("cache_laravel_routes") == "confirmed", RequestedRevision: revision, RunMigrations: r.PostForm.Get("run_migrations") == "confirmed"})
 	if err != nil {
-		s.writePHPApplicationError(w, r, err, "PHP deployment could not be queued")
+		s.writePHPApplicationError(w, r, err, "PHP deployment could not be started")
 		return
 	}
 	s.recordAudit(r.Context(), actor, 0, 0, "php.deployment.http_queued", "php_deployment", deployment.ID, nil)
@@ -243,7 +243,7 @@ func (s *Server) handleQueuePHPRollback(w http.ResponseWriter, r *http.Request) 
 	}
 	deployment, err := s.phpApplications.QueueRollback(r.Context(), actor, siteID, deploymentID)
 	if err != nil {
-		s.writePHPApplicationError(w, r, err, "PHP rollback could not be queued")
+		s.writePHPApplicationError(w, r, err, "PHP rollback could not be started")
 		return
 	}
 	s.recordAudit(r.Context(), actor, 0, 0, "php.deployment.http_rollback_queued", "php_deployment", deployment.ID, nil)
@@ -433,7 +433,7 @@ func (s *Server) handleReconcilePHPApplication(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if err := s.phpApplications.RequestReconcile(r.Context(), actor, siteID); err != nil {
-		s.writePHPApplicationError(w, r, err, "PHP application reconciliation could not be queued")
+		s.writePHPApplicationError(w, r, err, "Could not check the PHP application")
 		return
 	}
 	s.recordAudit(r.Context(), actor, 0, 0, "php.application.http_reconcile_queued", "site", siteID, nil)

@@ -55,7 +55,7 @@ func (s *Server) stageMigration(w http.ResponseWriter, r *http.Request) {
 	}
 	header := r.MultipartForm.File["archive"][0]
 	if header.Size < 1 || header.Size > 32<<20 || header.Size > s.files.UploadMaxBytes() {
-		fail("Choose a ZIP up to 32 MiB within the server’s file upload limit.")
+		fail("Choose a ZIP up to 32 MB within the server’s file upload limit.")
 		return
 	}
 	f, err := header.Open()
