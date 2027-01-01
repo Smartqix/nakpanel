@@ -65,8 +65,10 @@ func classifyPlanField(path string) types.PlanEnforcementKind {
 	}
 	switch path {
 	case "php.allowed_versions", "mail.enabled", "mail.dkim", "mail.webmail",
-		"dns.dnssec", "dns.enabled", "access.ftps_enabled", "backups.enabled", "valkey.enabled":
+		"dns.dedicated_ip", "dns.dnssec", "dns.enabled", "access.ftps_enabled", "backups.enabled", "valkey.enabled":
 		return types.PlanEnforcementServicePermission
+	case "mail.external_recipients_per_hour":
+		return types.PlanEnforcementHardLimit
 	case "mail.autoresponders":
 		return types.PlanEnforcementManagementPermission
 	case "schema_version", "mail.catch_all",
@@ -91,6 +93,9 @@ func planFieldLabel(path string) string {
 }
 
 func planFieldDescription(path string) string {
+	if path == "mail.external_recipients_per_hour" {
+		return "Authenticated SMTP submissions share a customer limit across mailboxes and domains. The lowest active mail plan limit applies."
+	}
 	switch classifyPlanField(path) {
 	case types.PlanEnforcementHardLimit:
 		return "Provisioning is blocked when current usage reaches this limit."
@@ -105,6 +110,12 @@ func planFieldDescription(path string) string {
 	default:
 		return "Stored for compatibility; not currently enforced as a sellable entitlement."
 	}
+}
+
+// WordPressDatabaseAllowed checks the two resources reserved by each new install.
+// Usage is checked separately against the selected subscription.
+func WordPressDatabaseAllowed(p types.HostingPolicy) bool {
+	return p.Permissions.Databases && p.Resources.MaxDatabases != 0 && p.Resources.MaxDatabaseUsers != 0
 }
 
 // ValidatePlanCapabilities returns deterministic, user-safe readiness issues.
@@ -173,6 +184,12 @@ func ValidatePlanCapabilities(policy types.HostingPolicy, capabilities types.Run
 	if policy.Permissions.WordPressToolkit {
 		if policy.Resources.MaxWordPressSites == 0 {
 			issues = append(issues, capabilityIssue("wordpress_capacity_zero", "resources.max_wordpress_sites", "WordPress Toolkit is enabled but allows zero installations. Set a positive installation limit or Unlimited."))
+		}
+		if !policy.Permissions.Hosting || policy.Resources.MaxSites == 0 {
+			issues = append(issues, capabilityIssue("wordpress_hosting_required", "permissions.hosting", "Enable web hosting and allow at least one website for WordPress."))
+		}
+		if !WordPressDatabaseAllowed(policy) {
+			issues = append(issues, capabilityIssue("wordpress_database_capacity", "resources.max_databases", "WordPress needs a database and a database user. Increase both limits under Resources."))
 		}
 		if !capabilities.WPCLIAvailable {
 			issues = append(issues, capabilityIssue("wp_cli_unavailable", "permissions.wordpress_toolkit", "WP-CLI is unavailable; WordPress Toolkit cannot be delivered."))

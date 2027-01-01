@@ -19,9 +19,11 @@ templ dnsSettingsFocus(view WorkspaceView) {
 			<nav class="np-tabs" role="tablist" aria-label="DNS settings sections">
 				<a id="dns-tab-records" href="#dns-record-template" role="tab" data-np-dns-settings-tab="records" aria-controls="dns-record-template">@icon("layers")<span>Records</span></a>
 				<a id="dns-tab-policy" href="#dns-policy" role="tab" data-np-dns-settings-tab="policy" aria-controls="dns-policy">@icon("settings")<span>SOA &amp; Nameservers</span></a>
-				<a id="dns-tab-sync" href="#dns-sync" role="tab" data-np-dns-settings-tab="sync" aria-controls="dns-sync">@icon("activity")<span>Apply &amp; History</span></a>
+				<a id="dns-tab-addresses" href="#dns-addresses" role="tab" data-np-dns-settings-tab="addresses" aria-controls="dns-addresses">@icon("server")<span>IP addresses</span></a>
+    <a id="dns-tab-sync" href="#dns-sync" role="tab" data-np-dns-settings-tab="sync" aria-controls="dns-sync">@icon("activity")<span>Apply &amp; History</span></a>
 			</nav>
-			<section class="np-dns-template-section" id="dns-record-template" role="tabpanel" aria-labelledby="dns-tab-records" data-np-dns-settings-panel="records" data-np-dns-workspace>
+			@hostingAddresses(view,view.DNSSettings.Addresses)
+   <section class="np-dns-template-section" id="dns-record-template" role="tabpanel" aria-labelledby="dns-tab-records" data-np-dns-settings-panel="records" data-np-dns-workspace>
 				<header class="np-dns-template-head">
 					<div><h2>Zone Records Template</h2><p>Custom and external mail records are preserved.</p></div>
 					<span class="np-dns-result-count" data-np-dns-result-count role="status" aria-live="polite">{ dnsRecordCountLabel(dnsTemplateRowCount(template)) }</span>

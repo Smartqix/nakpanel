@@ -243,7 +243,7 @@ AND ($2::bigint = 0 OR b.site_id = $2) ORDER BY b.created_at DESC, b.id DESC LIM
 	if err != nil {
 		return data, err
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT z.id,z.domain,z.address,z.ipv6_address,z.serial,z.status,z.zone_path,
+	rows, err = s.db.QueryContext(ctx, `SELECT z.id,z.domain,z.address,z.ipv6_address,COALESCE(NULLIF(z.service_address,''),z.address),z.serial,z.status,z.zone_path,
 z.last_error,z.created_at,z.site_id,COALESCE(z.parent_zone_id,0),z.mode,z.dnssec_enabled,
 array_to_string(z.upstream_primaries,E'\n'),
 array_to_string(COALESCE(z.transfer_cidrs,revision.transfer_cidrs),E'\n'),
@@ -268,7 +268,7 @@ ORDER BY z.created_at DESC LIMIT 100`, userID)
 	defer rows.Close()
 	for rows.Next() {
 		var z dashboard.DNSZone
-		if err := rows.Scan(&z.ID, &z.Domain, &z.Address, &z.IPv6Address, &z.Serial,
+		if err := rows.Scan(&z.ID, &z.Domain, &z.Address, &z.IPv6Address, &z.ServiceAddress, &z.Serial,
 			&z.Status, &z.ZonePath, &z.LastError, &z.CreatedAt, &z.SiteID, &z.ParentZoneID,
 			&z.Mode, &z.DNSSEC, &z.UpstreamPrimaries, &z.TransferCIDRs, &z.TemplateRevision,
 			&z.TemplateStatus, &z.DesiredRevision, &z.AppliedRevision,

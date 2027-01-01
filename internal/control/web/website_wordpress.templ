@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
 	controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -17,7 +18,29 @@ templ domainWordPress(item dashboard.Site, subscription types.SubscriptionSummar
 		<div><span>WP-CLI boundary</span><strong>Subscription account</strong></div>
 	</section>
 	if !workspace.Available {
-		<section class="np-panel"><p class="np-notice np-notice-fail">{ workspace.Reason }</p><p class="np-muted">The provider must update and synchronize the service plan before WordPress operations are available.</p></section>
+		<section class="np-panel">
+			<p class="np-notice np-notice-fail">{ workspace.Reason }</p>
+			if workspace.Reason == controlwordpress.ErrDisabled.Error() {
+				if view.ShowHostingControls && view.SupportCustomerID == 0 {
+					<p>For this website, review the subscription and its overrides. A shared plan change can also affect other linked subscriptions. Allow Toolkit, an installation slot, a database and a database user, then check synchronization.</p>
+					<div class="np-button-row">
+						<a class="np-btn np-btn-secondary" href={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"?tab=resources") }>Review subscription</a>
+						if subscription.PlanID > 0 {
+							<a class="np-btn np-btn-secondary" href={ templ.SafeURL("/service-plans/"+formatJobID(subscription.PlanID)+"?tab=services#plan-wordpress") }>Review plan</a>
+						}
+						<a class="np-btn np-btn-secondary" href="/service-plans/new?preset=wordpress">Create WordPress plan</a>
+					</div>
+				} else {
+					<p>Ask your provider to enable WordPress Toolkit, allow an installation and check database capacity on this subscription.</p>
+				}
+			} else if workspace.Reason == controlwordpress.ErrInactive.Error() {
+				<p>Check the website and subscription status before retrying.</p>
+			}
+		</section>
+	}
+	{{ canInstall := workspace.Available && controlpolicy.WordPressDatabaseAllowed(workspace.Policy) }}
+	if workspace.Available && !canInstall && (workspace.Instance == nil || workspace.Instance.ObservedState == "removed") {
+		<p class="np-notice np-notice-pend">A new installation needs a database and a database user. Check the limits on this subscription before installing.</p>
 	}
 	if workspace.Available && workspace.Instance == nil {
 		<section class="np-panel">
@@ -25,12 +48,20 @@ templ domainWordPress(item dashboard.Site, subscription types.SubscriptionSummar
 				if workspace.Reason != "" {
 					<p class="np-notice np-notice-fail">{ workspace.Reason }</p>
 				}
-				<div class="np-button-row"><button class="np-btn np-btn-primary" type="button" data-np-dialog-open="wordpress-install-dialog">Install WordPress</button><form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>@csrfInput(view)<input type="hidden" name="action" value="discover"/><button type="submit" class="np-btn np-btn-secondary">Discover installation</button></form></div></div>
+				<div class="np-button-row">
+					if canInstall {
+						<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="wordpress-install-dialog">Install WordPress</button>
+					}
+					<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>@csrfInput(view)<input type="hidden" name="action" value="discover"/><button type="submit" class="np-btn np-btn-secondary">Discover installation</button></form>
+				</div>
+			</div>
 		</section>
-		@wordpressInstallDialog(item,view)
 	}
 	if workspace.Instance != nil && workspace.Instance.ObservedState == "removed" {
-		@domainWordPressRemoved(item, *workspace.Instance, workspace.Operations, view)
+		@domainWordPressRemoved(item, *workspace.Instance, workspace.Operations, view, canInstall)
+	}
+	if canInstall && (workspace.Instance == nil || workspace.Instance.ObservedState == "removed") {
+		@wordpressInstallDialog(item,view)
 	}
 	if workspace.Instance != nil && workspace.Instance.DesiredState == "absent" && workspace.Instance.ObservedState != "removed" {
 		@domainWordPressRemoving(*workspace.Instance, view)
@@ -57,7 +88,7 @@ templ domainWordPressRemoving(instance controlwordpress.Instance, view Workspace
 	</section>
 }
 
-templ domainWordPressRemoved(item dashboard.Site, instance controlwordpress.Instance, operations []controlwordpress.Operation, view WorkspaceView) {
+templ domainWordPressRemoved(item dashboard.Site, instance controlwordpress.Instance, operations []controlwordpress.Operation, view WorkspaceView, canInstall bool) {
 	<section class="np-panel">
 		<div class="np-empty-state"><span class="np-empty-icon">@icon("package-open")</span><h2>WordPress removed</h2><p>The website domain and hosting configuration are preserved. The document root now contains the Nakpanel placeholder.</p>
 			if removal := latestWordPressRemoval(operations); removal != nil {
@@ -72,10 +103,14 @@ templ domainWordPressRemoved(item dashboard.Site, instance controlwordpress.Inst
 					}
 				</div>
 			}
-			<div class="np-button-row"><button class="np-btn np-btn-primary" type="button" data-np-dialog-open="wordpress-install-dialog">Install WordPress again</button><a class="np-btn np-btn-secondary" href={ wordpressTabURL(view,item.ID,"activity") }>View operation history</a></div>
+			<div class="np-button-row">
+				if canInstall {
+					<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="wordpress-install-dialog">Install WordPress again</button>
+				}
+				<a class="np-btn np-btn-secondary" href={ wordpressTabURL(view,item.ID,"activity") }>View operation history</a>
+			</div>
 		</div>
 	</section>
-	@wordpressInstallDialog(item,view)
 }
 
 templ domainWordPressIncomplete(item dashboard.Site, instance controlwordpress.Instance, view WorkspaceView) {

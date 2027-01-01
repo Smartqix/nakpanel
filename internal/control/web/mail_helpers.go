@@ -511,3 +511,8 @@ const mailNotInPlan = "Not in the plan"
 func mailRowsAvailable(rows []mailDomainRow) bool {
 	return slices.ContainsFunc(rows, func(row mailDomainRow) bool { return row.State != mailNotInPlan })
 }
+
+type MailCheck struct {
+	Name, Detail string
+	OK           bool
+}

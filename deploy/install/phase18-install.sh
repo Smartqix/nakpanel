@@ -38,7 +38,7 @@ fi
 chmod 0600 /etc/stalwart/tls/key.pem
 chmod 0644 /etc/stalwart/tls/cert.pem
 
-# Read-only directory role: Stalwart may only SELECT the stalwart_* views.
+# Stalwart can read directory views and reserve a single external recipient.
 PG_PASSWORD="$(cat /etc/stalwart/pg-password)"
 sudo -u postgres psql -v ON_ERROR_STOP=1 -d nakpanel <<SQL
 DO \$\$
@@ -55,7 +55,7 @@ SQL
 # View grants only apply once the phase 18 migration has created them.
 sudo -u postgres psql -d nakpanel -tAc "SELECT COUNT(*) FROM pg_views WHERE viewname IN ('stalwart_accounts','stalwart_emails','stalwart_domains')" | grep -qx '3' && \
   sudo -u postgres psql -v ON_ERROR_STOP=1 -d nakpanel -c \
-    'GRANT SELECT ON stalwart_accounts, stalwart_emails, stalwart_domains TO stalwart_directory;'
+    'GRANT SELECT ON stalwart_accounts, stalwart_emails, stalwart_domains TO stalwart_directory; GRANT EXECUTE ON FUNCTION nakpanel_reserve_mail_recipient(text) TO stalwart_directory;'
 
 # Install the verified upstream webmail release on the internal PHP runtime.
 export DEBIAN_FRONTEND=noninteractive

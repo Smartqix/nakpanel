@@ -21,8 +21,8 @@ func wordpressRenderData() dashboard.Data {
 func wordpressPolicy() types.HostingPolicy {
 	return types.HostingPolicy{
 		SchemaVersion: 4,
-		Permissions:   types.HostingPermissionPolicy{Hosting: true, WordPressToolkit: true},
-		Resources:     types.HostingResourcePolicy{MaxWordPressSites: 3},
+		Permissions:   types.HostingPermissionPolicy{Hosting: true, Databases: true, WordPressToolkit: true},
+		Resources:     types.HostingResourcePolicy{MaxWordPressSites: 3, MaxDatabases: 3, MaxDatabaseUsers: 3},
 	}
 }
 

@@ -25,7 +25,7 @@ func TestMissingSubdomainAddressRecordsCreatesOnlyAbsentAddresses(t *testing.T) 
 	}
 }
 
-func TestAutoConfigureSubdomainDNSDetectsConflictInLegacyParentZone(t *testing.T) {
+func TestAutoConfigureSiteDNSDetectsConflictInLegacyParentZone(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatal(err)
@@ -41,15 +41,15 @@ func TestAutoConfigureSubdomainDNSDetectsConflictInLegacyParentZone(t *testing.T
 	mock.ExpectQuery(`SELECT host,record_type,value`).WithArgs(int64(9), "blog").
 		WillReturnRows(sqlmock.NewRows([]string{"host", "record_type", "value"}).AddRow("blog", "CNAME", "other.example.test"))
 	mock.ExpectRollback()
-	if err := repo.AutoConfigureSubdomainDNS(context.Background(), 2); err == nil || !strings.Contains(err.Error(), "conflict") {
-		t.Fatalf("AutoConfigureSubdomainDNS error = %v, want conflict", err)
+	if err := repo.AutoConfigureSiteDNS(context.Background(), 2); err == nil || !strings.Contains(err.Error(), "conflict") {
+		t.Fatalf("AutoConfigureSiteDNS error = %v, want conflict", err)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestAutoConfigureSubdomainDNSSkipsSecondaryZone(t *testing.T) {
+func TestAutoConfigureSiteDNSSkipsSecondaryZone(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestAutoConfigureSubdomainDNSSkipsSecondaryZone(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "domain", "mode", "address", "ipv6_address", "serial", "desired_revision", "serial_format"}).
 			AddRow(int64(9), "example.test", "secondary", "192.0.2.10", "", int64(123), int64(3), "unix"))
 	mock.ExpectRollback()
-	if err := repo.AutoConfigureSubdomainDNS(context.Background(), 2); err != nil {
+	if err := repo.AutoConfigureSiteDNS(context.Background(), 2); err != nil {
 		t.Fatal(err)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {

@@ -93,6 +93,7 @@ type DNSSyncRun struct {
 }
 
 type DNSTemplateView struct {
+	Addresses        HostingAddresses    `json:"-"`
 	Template         DNSTemplateRevision `json:"template"`
 	RecentRuns       []DNSSyncRun        `json:"recent_runs"`
 	Preview          *DNSSyncRun         `json:"preview,omitempty"`

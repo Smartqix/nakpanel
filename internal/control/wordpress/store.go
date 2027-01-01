@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/types"
@@ -78,6 +79,9 @@ WHERE subscription.id=$1`, subscriptionID).Scan(&subscriptionStatus, &customerSt
 	}
 	if !policy.Permissions.WordPressToolkit || policy.Resources.MaxWordPressSites == 0 {
 		return ErrDisabled
+	}
+	if !controlpolicy.WordPressDatabaseAllowed(policy) {
+		return ErrDatabaseLimit
 	}
 	var used int
 	if err := s.db.QueryRowContext(ctx, wordpressUsageCountSQL, subscriptionID, int64(0)).Scan(&used); err != nil {
@@ -228,6 +232,9 @@ func (s *SQLStore) ReserveInstall(ctx context.Context, actorID int64, identity S
 	policy, err := s.lockAndValidateSite(ctx, tx, identity)
 	if err != nil {
 		return Instance{}, Operation{}, err
+	}
+	if !controlpolicy.WordPressDatabaseAllowed(policy) {
+		return Instance{}, Operation{}, ErrDatabaseLimit
 	}
 	instance, loadErr := loadInstance(tx.QueryRowContext(ctx, instanceSelect+` WHERE instance.site_id=$1 FOR UPDATE OF instance`, identity.SiteID))
 	if errors.Is(loadErr, sql.ErrNoRows) {

@@ -35,7 +35,7 @@ test('sync row labels never claim a pending service is fully applied', () => {
 
 test('hosting requirements identify missing controls without changing the form', () => {
   const a = {nodejs:true, postgresql:true, wordpress_multisite:true, incremental_backups:true, wildcard_tls:true,dnssec:true};
-  const limits = {cpu_percent:0, memory_limit_mb:63, max_tasks:7, max_database_users:0, max_databases:1};
+  const limits = {max_sites:1, cpu_percent:0, memory_limit_mb:63, max_tasks:7, max_database_users:0, max_databases:1};
   const issues = ui.requirements(a,limits,'waf');
   for (const text of ['Toolkit','incremental','PostgreSQL','CPU','hosting','SSL/TLS','DNSSEC','firewall']) {
     assert.ok(issues.some(message => message.includes(text)), text);
@@ -47,4 +47,11 @@ test('hosting requirements identify missing controls without changing the form',
     assert.deepEqual(ui.requirements(ready,{...limits,cpu_percent:allowed,memory_limit_mb:allowed<0?-1:64,max_tasks:allowed<0?-1:8,max_database_users:allowed},'waf'),[]);
   }
   assert.deepEqual(ui.requirements({}, {}, 'strict'),[]);
+});
+
+test('WordPress warns about missing hosting or database capacity', () => {
+  const warnings = ui.requirements({wordpress_toolkit:true}, {max_databases:1}, '');
+  assert.match(warnings.join(' '), /hosting.*database user/);
+  assert.deepEqual(ui.requirements({wordpress_toolkit:true, hosting_enabled:true},
+    {max_sites:1, max_databases:1, max_database_users:-1}, ''), []);
 });

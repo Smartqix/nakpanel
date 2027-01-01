@@ -55,10 +55,9 @@ func missingSubdomainAddressRecords(existing []types.DNSRecord, label, address, 
 	return missing, nil
 }
 
-// AutoConfigureSubdomainDNS adds an address under an authoritative parent
-// zone only after the child site is active. External or secondary DNS remains
-// the provider's responsibility.
-func (r *SQLPhase6Repository) AutoConfigureSubdomainDNS(ctx context.Context, siteID int64) error {
+// Configure DNS only after the site is active. Shared-zone children use the
+// parent addresses. Root and separate zones use the hosting address pool.
+func (r *SQLPhase6Repository) AutoConfigureSiteDNS(ctx context.Context, siteID int64) error {
 	if r.db == nil || r.river == nil {
 		return errors.New("subdomain DNS repository is not configured")
 	}
@@ -75,7 +74,7 @@ FROM sites WHERE id=$1 AND status='active' FOR UPDATE`, siteID).
 		return fmt.Errorf("load active subdomain: %w", err)
 	}
 	if !parentID.Valid || mode != "parent" {
-		return nil
+		return r.initializeHostingDNS(ctx, tx, siteID, domain)
 	}
 	var zoneID, previousSerial, desiredRevision int64
 	var parentDomain, zoneMode, address, ipv6, serialFormat string

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nakroteck/nakpanel/internal/control/provision"
 	"github.com/nakroteck/nakpanel/internal/site"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -21,6 +22,7 @@ var (
 )
 
 type expansionContext struct {
+	service   string
 	domain    string
 	subdomain string
 	hostname  string
@@ -202,6 +204,7 @@ func expandPlaceholders(value string, values expansionContext) string {
 	for old, replacement := range replacements {
 		value = strings.ReplaceAll(value, old, replacement)
 	}
+	value = provision.ExpandServiceAddress(value, values.service)
 	value = regexp.MustCompile(`<ip\.[a-z0-9_-]+>`).ReplaceAllString(value, values.ipv4)
 	value = regexp.MustCompile(`<ipv6\.[a-z0-9_-]+>`).ReplaceAllString(value, values.ipv6)
 	return value

@@ -56,6 +56,9 @@ func apply(base types.HostingPolicy, patch []byte, scope Scope) (types.HostingPo
 		return types.HostingPolicy{}, err
 	}
 	if scope == ScopeSite {
+		if mail, ok := patchValue["mail"].(map[string]any); ok && mail["external_recipients_per_hour"] != nil {
+			return types.HostingPolicy{}, errors.New("set the sending limit on the subscription, not a website")
+		}
 		// A site override saved before a plan change must never bypass a higher
 		// minimum. Losing optional CRS access retains the built-in strict rules.
 		if web, ok := patchValue["web"].(map[string]any); ok {
@@ -180,6 +183,9 @@ func decodeStrict(data []byte, target any) error {
 }
 
 func Validate(p types.HostingPolicy) error {
+	if p.Mail.ExternalRecipientsPerHour < 0 || p.Mail.ExternalRecipientsPerHour > 1000000 {
+		return errors.New("external recipients per hour must be between 0 and 1000000")
+	}
 	if p.Web.RequestFilter == "waf" && !p.Permissions.WAF {
 		return errors.New("enable the ModSecurity permission before requiring the web application firewall")
 	}
@@ -482,6 +488,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		{"request_terminate_timeout_seconds", child.PHP.RequestTerminateSecs, ceiling.PHP.RequestTerminateSecs},
 		{"opcache_memory_mb", child.PHP.OPcacheMemoryMB, ceiling.PHP.OPcacheMemoryMB},
 		{"mailbox_quota_mb", child.Mail.MailboxQuotaMB, ceiling.Mail.MailboxQuotaMB},
+		{"external_recipients_per_hour", child.Mail.ExternalRecipientsPerHour, ceiling.Mail.ExternalRecipientsPerHour},
 		{"valkey_memory_mb", child.Valkey.MemoryMB, ceiling.Valkey.MemoryMB},
 		{"valkey_max_clients", child.Valkey.MaxClients, ceiling.Valkey.MaxClients},
 		{"valkey_idle_timeout_seconds", child.Valkey.IdleTimeoutSeconds, ceiling.Valkey.IdleTimeoutSeconds},
@@ -509,6 +516,7 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		{"mail webmail", child.Mail.Webmail, ceiling.Mail.Webmail},
 		{"DNS service", child.DNS.Enabled, ceiling.DNS.Enabled},
 		{"DNSSEC", child.DNS.DNSSEC, ceiling.DNS.DNSSEC},
+		{"Dedicated IP", child.DNS.DedicatedIP, ceiling.DNS.DedicatedIP},
 		{"FTPS service", child.Access.FTPSEnabled, ceiling.Access.FTPSEnabled},
 		{"Valkey service", child.Valkey.Enabled, ceiling.Valkey.Enabled},
 	} {

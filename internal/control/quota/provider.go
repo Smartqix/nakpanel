@@ -530,6 +530,7 @@ func composeHostingPolicyAddon(base, addon types.HostingPolicy) (types.HostingPo
 	base.Mail.CatchAll = base.Mail.CatchAll || addon.Mail.CatchAll
 	base.Mail.DMARCPolicy = strongerDMARCPolicy(base.Mail.DMARCPolicy, addon.Mail.DMARCPolicy)
 	base.DNS.Enabled = base.DNS.Enabled || addon.DNS.Enabled
+	base.DNS.DedicatedIP = base.DNS.DedicatedIP || addon.DNS.DedicatedIP
 	base.DNS.DNSSEC = base.DNS.DNSSEC || addon.DNS.DNSSEC
 	base.DNS.DefaultTTL = highestLimit(base.DNS.DefaultTTL, addon.DNS.DefaultTTL)
 	base.Access.SFTPOnly = base.Access.SFTPOnly || addon.Access.SFTPOnly
@@ -1036,6 +1037,7 @@ func resellerHostingPolicyFromLegacy(p types.ResellerPlan) types.HostingPolicy {
 	policy.Mail.Webmail = true
 	policy.DNS.Enabled = true
 	policy.DNS.DNSSEC = true
+	policy.DNS.DedicatedIP = true
 	policy.Access.FTPSEnabled = true
 	policy.Valkey.Enabled = true
 	policy.Valkey.MemoryMB = 0

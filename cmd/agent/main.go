@@ -74,6 +74,16 @@ func main() {
 		ManagementURL: os.Getenv("NAKPANEL_STALWART_URL"),
 		Reloader:      reloader,
 	})
+	if os.Getenv("NAKPANEL_AUTO_SERVICE_TLS") == "true" {
+		directory := os.Getenv("NAKPANEL_ACME_DIRECTORY_URL")
+		serviceIssuer := ops.NewACMEHTTP01Issuer(ops.ACMEHTTP01IssuerOptions{
+			DirectoryURL: directory, AllowPrivateChallenges: ops.IsLocalACMEDirectory(directory),
+			AccountKeyPath: "/etc/nakpanel/service-tls/acme/account.key", Email: os.Getenv("NAKPANEL_ACME_EMAIL"),
+		})
+		if err := ops.StartServiceCertificates(ctx, identityRegistry, webmailProvisioner, mailProvisioner, serviceIssuer); err != nil {
+			log.Printf("automatic service certificates disabled: %v", err)
+		}
+	}
 	hostingToolkit := ops.NewHostingToolkitProvisioner(ops.HostingToolkitOptions{
 		FTPSPublicAddress: os.Getenv("NAKPANEL_FTPS_PUBLIC_ADDRESS"),
 		FTPSTLSCertPath:   os.Getenv("NAKPANEL_FTPS_TLS_CERT"),

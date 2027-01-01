@@ -85,7 +85,7 @@ func mailDNSRequirements(domain mailDomainRow, desired []types.DNSRecord) string
 func (w *ConfigureMailWorker) mailDNSNotice(ctx context.Context, domain mailDomainRow, desired []types.DNSRecord) (string, error) {
 	var zoneID int64
 	var zoneDomain, address string
-	err := w.db.QueryRowContext(ctx, `SELECT zone.id,zone.domain,zone.address FROM sites site
+	err := w.db.QueryRowContext(ctx, `SELECT zone.id,zone.domain,COALESCE(NULLIF(zone.service_address,''),zone.address) FROM sites site
 LEFT JOIN sites parent ON parent.id=site.parent_site_id
 JOIN dns_zones zone ON zone.site_id=CASE WHEN site.dns_zone_mode='parent' AND parent.id IS NOT NULL THEN parent.id ELSE site.id END
 WHERE site.id=$1 AND site.domain=$2 AND zone.mode='primary'`, domain.SiteID, domain.Domain).Scan(&zoneID, &zoneDomain, &address)

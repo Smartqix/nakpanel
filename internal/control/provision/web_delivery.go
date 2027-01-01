@@ -67,3 +67,46 @@ func guardDeliveryTx(ctx context.Context, tx *sql.Tx, req types.CreateSiteReq) (
 	}
 	return id, nil
 }
+
+// ProvisionMailOnly runs after hosting and DNS initialization. A retry must
+// never re-enable a mailbox domain that an operator has since disabled.
+func (r *SQLPhase6Repository) ProvisionMailOnly(ctx context.Context, siteID, subscriptionID int64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	p, err := quota.EffectiveSubscriptionPolicyTx(ctx, tx, subscriptionID)
+	if err != nil {
+		return err
+	}
+	if !p.Permissions.Mail || !p.Mail.Enabled || p.Resources.MaxMailboxes == 0 {
+		return quota.ErrExceeded
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO mail_domains(subscription_id,site_id,domain,enabled,dkim_enabled,dmarc_policy)
+ SELECT s.subscription_id,s.id,s.domain,true,$3,COALESCE(NULLIF($4,''),'none')
+ FROM sites s JOIN subscriptions sub ON sub.id=s.subscription_id
+ WHERE s.id=$1 AND s.subscription_id=$2 AND s.web_mode='mail' AND s.removal_state='none' AND s.status='active' AND sub.status='active'
+ ON CONFLICT(domain) DO NOTHING`, siteID, subscriptionID, p.Mail.DKIM, p.Mail.DMARCPolicy)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		var same bool
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM mail_domains WHERE site_id=$1 AND subscription_id=$2)`, siteID, subscriptionID).Scan(&same); err != nil {
+			return err
+		}
+		if !same {
+			return errors.New("mail domain is unavailable for this subscription")
+		}
+		return nil
+	}
+	if _, err = quota.EnqueueSubscriptionConvergenceTx(ctx, tx, r.river, subscriptionID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

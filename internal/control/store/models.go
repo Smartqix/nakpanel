@@ -363,6 +363,7 @@ type DnsZone struct {
 	SoaOverride       pqtype.NullRawMessage
 	TransferCidrs     []pqtype.CIDR
 	DnssecEnabled     bool
+	ServiceAddress    string
 }
 
 type FtpAccount struct {
@@ -425,6 +426,12 @@ type GitWebhookDelivery struct {
 	RepositoryID int64
 	DeliveryID   string
 	ReceivedAt   time.Time
+}
+
+type HostingAddress struct {
+	Address        pqtype.Inet
+	SubscriptionID sql.NullInt64
+	IsDefault      bool
 }
 
 type IncrementalBackupSchedule struct {
@@ -517,6 +524,7 @@ type MailDomain struct {
 	UpdatedAt         time.Time
 	DeleteRequested   bool
 	EffectiveEnabled  bool
+	DkimPublicRecord  string
 }
 
 type MailImport struct {
@@ -572,6 +580,27 @@ type MailImportMessage struct {
 	TargetUidValidity int64
 	State             string
 	LastError         string
+}
+
+type MailSending struct {
+	CustomerID  int64
+	Paused      bool
+	WindowStart time.Time
+	Accepted    int32
+	Refused     int64
+}
+
+type MailSendingLimit struct {
+	CustomerID  int64
+	HourlyLimit interface{}
+}
+
+type MailSendingStatus struct {
+	CustomerID  int64
+	HourlyLimit interface{}
+	Paused      bool
+	Accepted    int32
+	Refused     int32
 }
 
 type MailSetting struct {

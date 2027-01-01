@@ -197,6 +197,8 @@ type SiteUsage struct {
 }
 
 type MailDomain struct {
+	Sending          types.MailSendingStatus
+	DKIMPublicRecord string
 	ID               int64
 	SubscriptionID   int64
 	SiteID           int64
@@ -327,6 +329,7 @@ type WebmailHost struct {
 }
 
 type DNSZone struct {
+	ServiceAddress          string
 	DNSSEC                  bool `json:"dnssec,omitempty"`
 	ID                      int64
 	Domain                  string

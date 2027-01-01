@@ -41,6 +41,16 @@ func Validate(domain string, bundle Bundle) (Result, error) {
 	return (Validator{}).Validate(domain, bundle)
 }
 
+// ValidateFullChain accepts an installed PEM file containing the leaf followed by
+// intermediates. Keep the separate upload fields strict.
+func (v Validator) ValidateFullChain(domain string, fullchain, key []byte) (Result, error) {
+	leaf, chain := pem.Decode(fullchain)
+	if leaf == nil {
+		return Result{}, errors.New("missing certificate in full chain")
+	}
+	return v.Validate(domain, Bundle{CertificatePEM: pem.EncodeToMemory(leaf), ChainPEM: chain, PrivateKeyPEM: key})
+}
+
 func (v Validator) Validate(domain string, bundle Bundle) (Result, error) {
 	domain = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
 	if domain == "" {

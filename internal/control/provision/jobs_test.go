@@ -28,7 +28,7 @@ type recordingSubdomainDNS struct {
 	onCall func()
 }
 
-func (d *recordingSubdomainDNS) AutoConfigureSubdomainDNS(_ context.Context, siteID int64) error {
+func (d *recordingSubdomainDNS) AutoConfigureSiteDNS(_ context.Context, siteID int64) error {
 	if d.onCall != nil {
 		d.onCall()
 	}

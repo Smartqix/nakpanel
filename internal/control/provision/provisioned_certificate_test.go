@@ -110,3 +110,15 @@ func TestProvisionedCertificateChallengeDelayKeepsPendingAndStopsAtDeadline(t *t
 		}
 	}
 }
+
+func TestAutomaticSetupRetryWaitsForNextSweepWhenDNSIsPending(t *testing.T) {
+	args := IssueCertArgs{SiteID: 7, AfterProvisioning: true, Automated: true}
+	agent := &fakeAgentCertificateClient{resp: types.Response{ErrorCode: types.ErrorACMEChallengePending, Error: "Check public DNS"}}
+	status := &recordingTLSStatusStore{}
+	setup := &fakeCertificateSetup{state: ProvisionedCertificateState{Ready: true, Args: args}}
+	err := NewIssueCertWorker(agent, status).WithProvisioningSetup(setup).Work(context.Background(), &river.Job[IssueCertArgs]{JobRow: &rivertype.JobRow{CreatedAt: time.Now()}, Args: args})
+	var snooze *river.JobSnoozeError
+	if err == nil || errors.As(err, &snooze) || status.failedID != 7 || setup.enabled != 0 || !agent.req.ReuseExisting {
+		t.Fatalf("unexpected retry: %v %#v", err, status)
+	}
+}

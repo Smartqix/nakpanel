@@ -386,7 +386,7 @@ func (c *policySiteCreator) WebsitePolicy(_ context.Context, _ auth.SessionUser,
 	return c.policy, c.capabilities, c.policyErr
 }
 func allowedCreator() *policySiteCreator {
-	return &policySiteCreator{policy: types.HostingPolicy{SchemaVersion: 1, PHP: types.HostingPHPPolicy{AllowedVersions: []string{"8.3", "8.4", "8.5"}}, Permissions: types.HostingPermissionPolicy{TLS: true, Hosting: true, Git: true, ManagedPHPDeployments: true, Composer: true, WordPressToolkit: true, NodeJS: true, Python: true}, Resources: types.HostingResourcePolicy{MaxSites: 2, MaxDatabases: 1, MaxWordPressSites: 1, CPUPercent: 100, MemoryMB: 256, MaxTasks: 32}}, capabilities: types.RuntimeCapabilities{ACMEAvailable: true, PHPVersions: []string{"8.3", "8.4", "8.5"}, NodeAvailable: true, PythonAvailable: true}}
+	return &policySiteCreator{policy: types.HostingPolicy{SchemaVersion: 1, PHP: types.HostingPHPPolicy{AllowedVersions: []string{"8.3", "8.4", "8.5"}}, Permissions: types.HostingPermissionPolicy{TLS: true, Hosting: true, Databases: true, Git: true, ManagedPHPDeployments: true, Composer: true, WordPressToolkit: true, NodeJS: true, Python: true}, Resources: types.HostingResourcePolicy{MaxSites: 2, MaxDatabases: 1, MaxDatabaseUsers: 1, MaxWordPressSites: 1, CPUPercent: 100, MemoryMB: 256, MaxTasks: 32}}, capabilities: types.RuntimeCapabilities{WPCLIAvailable: true, ACMEAvailable: true, PHPVersions: []string{"8.3", "8.4", "8.5"}, NodeAvailable: true, PythonAvailable: true}}
 }
 
 func TestDomainHostingChoices(t *testing.T) {
@@ -567,4 +567,48 @@ func TestNativeCreationScopeAndLimits(t *testing.T) {
 func (c *fakeSiteCreator) WebsitePolicy(context.Context, auth.SessionUser, int64, int64, bool) (types.HostingPolicy, types.RuntimeCapabilities, error) {
 	f := allowedCreator()
 	return f.policy, f.capabilities, nil
+}
+
+func TestWordPressWebsiteChecksSelectedSubscriptionAndWPCLIBeforeCreation(t *testing.T) {
+	for _, missing := range []string{"WP-CLI", "database user", "Toolkit"} {
+		t.Run(missing, func(t *testing.T) {
+			creator := allowedCreator()
+			switch missing {
+			case "WP-CLI":
+				creator.capabilities.WPCLIAvailable = false
+			case "database user":
+				creator.policy.Resources.MaxDatabaseUsers = 0
+			case "Toolkit":
+				creator.policy.Permissions.WordPressToolkit = false
+			}
+			wp := &fakeWordPressService{}
+			handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{SiteCreator: creator, WordPress: wp})
+			cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
+			rec := postWebsiteForTest(t, handler, cookie, wordpressWebsiteForm())
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), missing) || creator.subscriptionID != 20 || creator.planID != 0 || len(creator.requests) != 0 || wp.preflightCalls != 0 || wp.called != "" {
+				t.Fatalf("failed gate: %d %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestWordPressPresetOnlyAppliesToNewHostingPlansByRequest(t *testing.T) {
+	data := wordpressHTTPDashboard()
+	data.Capabilities = allowedCreator().capabilities
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DashboardReader: &fakeDashboardReader{data: data}})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+	for path, want := range map[string]bool{
+		"/service-plans/new?preset=wordpress&tab=services": true,
+		"/service-plans/new":                               false,
+		"/service-plans/new?preset=wordpress&clone_from=7": false,
+		"/service-plans/addons/new?preset=wordpress":       false,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "https://panel.test"+path, nil)
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `name="allow_wordpress_toolkit" value="true" checked`) != want || strings.Contains(rec.Body.String(), "WordPress Starter") != want {
+			t.Errorf("%s status %d, expected preset=%t", path, rec.Code, want)
+		}
+	}
 }

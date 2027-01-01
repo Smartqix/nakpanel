@@ -134,7 +134,7 @@ post 303 plans -d plan_id=0 -d "name=$plan" -d 'description=Isolated application
     -d allow_logs=true -d php_opcache_enabled=true -d php_log_errors=true -d overuse_policy=block -d validity_days=-1 \
     -d allow_git=true -d allow_managed_php_deployments=true -d allow_php_workers=true -d max_php_workers=2 -d max_php_releases=5 -d allow_composer=true -d allow_composer_code_execution=true \
     -d allow_nodejs=true -d allow_python=true -d cpu_percent=150 -d memory_limit_mb=1024 -d max_tasks=128 \
-    -d allow_wordpress_toolkit=true -d max_wordpress_sites=2
+    -d allow_wordpress_toolkit=true -d max_wordpress_sites=2 -d max_database_users=4
 plan_id=$(db "SELECT id FROM plans WHERE name='$plan' AND reseller_id IS NULL")
 [[ "$plan_id" =~ ^[1-9][0-9]*$ ]]
 domain=wp-$run.test

@@ -51,6 +51,10 @@ func (m *Manager) View(ctx context.Context, previewID int64) (types.DNSTemplateV
 		return types.DNSTemplateView{}, err
 	}
 	view := types.DNSTemplateView{Template: template, RecentRuns: runs}
+	view.Addresses, err = m.hostingAddresses(ctx)
+	if err != nil {
+		return types.DNSTemplateView{}, err
+	}
 	view.ProviderDefaults = providerDefaults(template)
 	view.ProviderWarnings = providerWarnings(ctx, view.ProviderDefaults)
 	if previewID > 0 {
@@ -536,6 +540,7 @@ WHERE id=$1 AND zone_id=$2 AND template_record_key IS NOT NULL
 		return err
 	}
 	var wanted *types.DNSTemplateRecord
+	template.Records = provision.WithWebIPv6(template.Records)
 	for i := range template.Records {
 		if template.Records[i].StableKey == key {
 			wanted = &template.Records[i]
@@ -772,7 +777,7 @@ template_revision,template_status,desired_revision,applied_revision
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE dns_zones
-SET owner_user_id=$2,domain=$3,address=$4,ipv6_address=$5,mode=$7,
+SET owner_user_id=$2,domain=$3,address=$4,ipv6_address=$5,mode=$7,service_address=(SELECT COALESCE(NULLIF(service_address,''),address) FROM dns_zones WHERE id=$6),
     parent_zone_id=$6,status='pending',template_status='pending',last_error='',updated_at=now()
 WHERE id=$1`, childZoneID, ownerID, domain, address, ipv6, parentZoneID, childMode); err != nil {
 		return err
@@ -1071,6 +1076,7 @@ SET dns_template_adoption_completed=true,updated_at=now() WHERE id=$1`, siteID);
 }
 
 type zoneSnapshot struct {
+	ServiceAddress string
 	types.DNSZoneView
 	AuthoritativeSiteID int64
 	SuppressedKeys      map[int64]map[string]bool
@@ -1098,7 +1104,7 @@ func (z zoneSnapshot) expansionForSite(siteID int64) expansionContext {
 	}
 	return expansionContext{
 		domain: domain, subdomain: subdomain, hostname: z.Hostname,
-		ipv4: z.Address, ipv6: z.IPv6Address,
+		ipv4: z.Address, ipv6: z.IPv6Address, service: z.ServiceAddress,
 	}
 }
 
@@ -1134,7 +1140,7 @@ func compareZone(template types.DNSTemplateRevision, zone zoneSnapshot) zonePlan
 		}
 	}
 	wantedKeys := map[string]bool{}
-	for _, templateRecord := range template.Records {
+	for _, templateRecord := range provision.WithWebIPv6(template.Records) {
 		if zone.SuppressedKeys[zone.SiteID][templateRecord.StableKey] {
 			plan.item.OverrideCount++
 			continue
@@ -1595,7 +1601,7 @@ func (m *Manager) zoneByID(ctx context.Context, q interface {
 	var zone zoneSnapshot
 	var primariesJSON, cidrsJSON, soaJSON string
 	err := q.QueryRowContext(ctx, `SELECT zone.id,zone.site_id,COALESCE(zone.parent_zone_id,0),zone.domain,zone.address,
-zone.ipv6_address,zone.mode,zone.dnssec_enabled,COALESCE(array_to_json(zone.upstream_primaries)::text,'[]'),
+zone.ipv6_address,COALESCE(NULLIF(zone.service_address,''),zone.address),zone.mode,zone.dnssec_enabled,COALESCE(array_to_json(zone.upstream_primaries)::text,'[]'),
 COALESCE(array_to_json(zone.transfer_cidrs)::text,'[]'),COALESCE(zone.soa_override::text,'null'),
 	COALESCE(zone.template_revision,0),zone.template_status,zone.desired_revision,zone.applied_revision,
 	zone.status,zone.last_error,site.domain,COALESCE(parent.domain,''),
@@ -1604,7 +1610,7 @@ COALESCE(array_to_json(zone.transfer_cidrs)::text,'[]'),COALESCE(zone.soa_overri
 	    WHERE kind='server' AND resource_key='host'),''),zone.domain)
 FROM dns_zones zone JOIN sites site ON site.id=zone.site_id
 LEFT JOIN sites parent ON parent.id=site.parent_site_id WHERE zone.id=$1`, zoneID).Scan(
-		&zone.ID, &zone.SiteID, &zone.ParentZoneID, &zone.Domain, &zone.Address, &zone.IPv6Address,
+		&zone.ID, &zone.SiteID, &zone.ParentZoneID, &zone.Domain, &zone.Address, &zone.IPv6Address, &zone.ServiceAddress,
 		&zone.Mode, &zone.DNSSEC, &primariesJSON, &cidrsJSON, &soaJSON, &zone.TemplateRevision,
 		&zone.TemplateStatus, &zone.DesiredRevision, &zone.AppliedRevision, &zone.Status,
 		&zone.LastError, &zone.SiteDomain, &zone.ParentDomain, &zone.AdoptionCompleted, &zone.Hostname)

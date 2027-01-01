@@ -129,15 +129,15 @@ AND args->>'site_id'=site.id::text ORDER BY id DESC LIMIT 1) certificate ON true
 	}
 	switch {
 	case desired != "active":
-		result.State, result.Message = "failed", "The subdomain is suspended. Setup cannot complete."
+		result.State, result.Message = "failed", "The domain is suspended. Setup cannot complete."
 	case hostingState == "failed":
-		result.State, result.Message = "failed", "Hosting setup failed. Open the subdomain to review the error."
+		result.State, result.Message = "failed", "Hosting setup failed. Open the domain to review the error."
 	case dnsState == "failed":
-		result.State, result.Message = "failed", "DNS configuration failed. Open the subdomain's DNS settings to review it."
+		result.State, result.Message = "failed", "DNS configuration failed. Open the domain's DNS settings to review it."
 	case tls == "failed" && !(integrated && certificateRunning):
 		result.State, result.Message = "failed", "The website was created, but SSL issuance failed. Open SSL/TLS to review it."
 	case job == "retryable" || job == "discarded" || job == "cancelled":
-		result.State, result.Message = "failed", "Subdomain setup needs attention. Review the provisioning job in Activity."
+		result.State, result.Message = "failed", "Domain setup needs attention. Review the provisioning job in Activity."
 	case hostingState != "active" || job == "running" || job == "available" || job == "pending" || job == "scheduled":
 	case integrated && certificateRunning && (tls == "failed" || settings == "failed"):
 		result.Message = "Retrying SSL and HTTPS setup. Hosting remains available."
@@ -152,9 +152,9 @@ AND args->>'site_id'=site.id::text ORDER BY id DESC LIMIT 1) certificate ON true
 	case integrated && dnsState == "external":
 		result.Message = "Hosting is ready. Waiting for public DNS, SSL and HTTPS activation."
 	case dnsState == "external":
-		result.State, result.Message = "attention", "Hosting is ready. DNS is managed elsewhere; configure the address record at your DNS provider."
+		result.State, result.Message = "attention", "Hosting is ready. Review DNS settings or point the domain here at your DNS provider."
 	case dnsState == "missing":
-		result.State, result.Message = "attention", "Hosting is ready, but the subdomain's DNS address record is missing."
+		result.State, result.Message = "attention", "Hosting is ready, but the domain's DNS address record is missing."
 	case dnsState != "active":
 		result.Message = "Applying DNS configuration."
 	case tls == "pending":

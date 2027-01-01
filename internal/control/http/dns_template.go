@@ -16,6 +16,7 @@ import (
 )
 
 func (s *Server) registerDNSTemplateRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /tools-settings/dns/addresses", s.handleHostingAddresses)
 	mux.HandleFunc("GET /tools-settings/dns/domain-preview", s.handleDNSDomainPreview)
 	mux.HandleFunc("POST /tools-settings/dns/template/settings", s.handleDNSTemplateSettings)
 	mux.HandleFunc("POST /tools-settings/dns/template/provider", s.handleDNSProviderDefaults)

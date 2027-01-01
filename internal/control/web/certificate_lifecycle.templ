@@ -94,6 +94,9 @@ templ routedCertificates(user auth.SessionUser, sites []dashboard.Site, subscrip
 	{{ rows := certificateRows(sites, subscriptions, user, time.Now()) }}
 	{{ eligible := false }}
 	@pageHead("Hosting services", "SSL/TLS Certificates", "Certificates needing attention appear first. Select a domain to review DNS, renewal or installation.")
+	if user.Role==auth.RoleAdmin && view.SupportCustomerID==0 {
+		@serviceTLSOverview(view)
+	}
 	<section class="np-panel">
 		if len(rows)==0 {
 			<p class="np-empty">No domains with web hosting or forwarding.</p>
@@ -145,4 +148,58 @@ templ routedCertificates(user auth.SessionUser, sites []dashboard.Site, subscrip
 			}
 		}
 	</section>
+}
+
+templ serviceTLSOverview(view WorkspaceView) {
+	{{ status := view.ServiceTLS }}
+	<section class="np-data-panel">
+		<h2>Mail and webmail certificates</h2>
+		if status.Mail == "" {
+			<p class="np-form-help">Set the server’s mail and webmail TLS hostnames in the panel and agent environments. Use dedicated DNS names that point here.</p>
+		} else {
+			if status.Automatic {
+				<p class="np-form-help">Automatic ACME is requested. Keep public DNS pointed here and port 80 open for renewals.</p>
+			} else {
+				<p class="np-form-help">The operator manages service certificates separately from website SSL.</p>
+			}
+			if view.MailSettings.MailHostname!="" && view.MailSettings.MailHostname!=status.Mail {
+				<p class="np-notice np-notice-pend">The mail server name differs from the TLS hostname. Align both names before sharing client settings.</p>
+			}
+			<dl class="np-facts">
+				<div><dt>Mail</dt><dd>{ status.Mail }</dd></div>
+				if !status.MailExpiry.IsZero() {
+					<div><dt>Earliest mail expiry</dt><dd>{ formatDateLabel(status.MailExpiry) }</dd></div>
+				}
+				if !status.CheckedAt.IsZero() {
+					@serviceTLSCheck("IMAP TLS · 993",status.IMAP)
+					@serviceTLSCheck("SMTP TLS · 465",status.SMTPS)
+					@serviceTLSCheck("SMTP STARTTLS · 587",status.Submission)
+				}
+				if status.Webmail!="" {
+					<div><dt>Webmail</dt><dd>{ status.Webmail }</dd></div>
+					if !status.WebmailExpiry.IsZero() {
+						<div><dt>Webmail expiry</dt><dd>{ formatDateLabel(status.WebmailExpiry) }</dd></div>
+					}
+					if !status.CheckedAt.IsZero() {
+						@serviceTLSCheck("HTTPS login · 443",status.Login)
+					}
+				}
+			</dl>
+			if status.CheckedAt.IsZero() {
+				<p class="np-form-help">Waiting for a fresh check.</p>
+			} else {
+				<p class="np-form-help">Checked { formatTime(status.CheckedAt) }</p>
+			}
+		}
+	</section>
+}
+
+templ serviceTLSCheck(label string, ready bool) {
+	<div><dt>{ label }</dt><dd>
+		if ready {
+			@tonePill("Verified","ok")
+		} else {
+			@tonePill("Check failed","fail")
+		}
+	</dd></div>
 }

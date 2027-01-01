@@ -175,7 +175,7 @@ func (p *CertificateProvisioner) IssueCert(ctx context.Context, req types.IssueC
 			certificate, certErr := os.ReadFile(certPath)
 			key, keyErr := os.ReadFile(keyPath)
 			if certErr == nil && keyErr == nil {
-				if validated, validationErr := p.validator.Validate(req.Domain, certificates.Bundle{CertificatePEM: certificate, PrivateKeyPEM: key}); validationErr == nil && coversNames(validated.Leaf, certificateNames(plan)) {
+				if validated, validationErr := p.validator.ValidateFullChain(req.Domain, certificate, key); validationErr == nil && coversNames(validated.Leaf, certificateNames(plan)) {
 					expiresAt = validated.Leaf.NotAfter
 				}
 			}

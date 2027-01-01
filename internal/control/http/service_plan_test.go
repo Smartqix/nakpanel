@@ -13,7 +13,7 @@ import (
 
 func TestParsePlanAcceptsPleskStyleGroupedProperties(t *testing.T) {
 	form := url.Values{
-		"name": {"Business"}, "description": {"Managed hosting"}, "is_active": {"false", "true"},
+		"external_recipients_per_hour": {"75"}, "name": {"Business"}, "description": {"Managed hosting"}, "is_active": {"false", "true"},
 		"disk_mb": {"25"}, "disk_mb_unit": {"GB"}, "max_sites": {"5"},
 		"max_databases": {"10"}, "bandwidth_mb_unlimited": {"true"}, "max_mailboxes": {"0"},
 		"backup_retention_days": {"30"}, "php_max_children": {"8"}, "php_memory_mb": {"256"},
@@ -39,6 +39,9 @@ func TestParsePlanAcceptsPleskStyleGroupedProperties(t *testing.T) {
 	plan, err := parsePlan(req)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if plan.HostingPolicy.Mail.ExternalRecipientsPerHour != 75 {
+		t.Fatalf("sending allowance missing: %+v", plan.HostingPolicy.Mail)
 	}
 	if plan.HostingPolicy.Valkey.EvictionPolicy != "allkeys-lfu" || plan.HostingPolicy.Valkey.IdleTimeoutSeconds != 0 {
 		t.Fatalf("lost cache policy: %+v", plan.HostingPolicy.Valkey)

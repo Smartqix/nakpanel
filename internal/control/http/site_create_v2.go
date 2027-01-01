@@ -210,7 +210,7 @@ func (s *Server) finishWebsite(r *http.Request, actor auth.SessionUser, siteID i
 		result.Message = "Hosting is being prepared. Review your application package and verify its health before switching traffic."
 	case "dns", "mail":
 		result.Redirect += "?tab=" + input.Kind
-		result.Message = "Domain reserved. Configure " + map[string]string{"mail": "mail routing and mailboxes", "dns": "the DNS zone and delegation"}[input.Kind] + " next."
+		result.Message = map[string]string{"mail": "Setting up the mail domain. Verify delivery records and create a mailbox next.", "dns": "Preparing DNS. Review the zone and confirm delegation at your registrar."}[input.Kind]
 	case "alias", "forward":
 		result.Message = "Redirect reserved. Point the source domain to this server and verify HTTPS."
 	case "static":
@@ -267,10 +267,10 @@ func (s *Server) websiteGate(r *http.Request, actor auth.SessionUser, planID int
 	if native && (actor.Role != auth.RoleAdmin || s.nativeApps == nil || r.Form.Has("support_customer_id")) {
 		return "Native application setup requires a server administrator."
 	}
-	if planID == 0 && !native && kind != "git" && kind != "laravel" {
+	if planID == 0 && !native && kind != "git" && kind != "laravel" && kind != "wordpress" {
 		return ""
 	}
-	policy, caps, err := s.sites.WebsitePolicy(r.Context(), actor, planID, input.SubscriptionID, native)
+	policy, caps, err := s.sites.WebsitePolicy(r.Context(), actor, planID, input.SubscriptionID, native || kind == "wordpress")
 	if errors.Is(err, context.DeadlineExceeded) {
 		return websiteCreateMessage(err)
 	}

@@ -11,42 +11,60 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nakroteck/nakpanel/internal/certificates"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/site"
+	"github.com/nakroteck/nakpanel/internal/types"
 	"golang.org/x/net/html"
 )
 
 // Probe the operator-owned login page and the same local mail listeners used
 // by Roundcube. Dashboard reads never trigger a probe or supply a URL.
-func StartWebmailMonitor(ctx context.Context, db *sql.DB, host, peer string) func() string {
+func StartServiceTLSMonitor(ctx context.Context, db *sql.DB, host, peer string, automatic bool) func() types.ServiceTLSStatus {
 	host, peer = site.NormalizeDomain(host), site.NormalizeDomain(peer)
+	base := types.ServiceTLSStatus{Mail: peer, Webmail: host, Automatic: automatic}
 	if host == "" && peer == "" {
-		return nil
+		return func() types.ServiceTLSStatus { return base }
 	}
-	var successful atomic.Int64
+	var last atomic.Pointer[types.ServiceTLSStatus]
 	client := &http.Client{Timeout: 6 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	go func() {
 		ticker := time.NewTicker(5 * time.Minute)
 		defer ticker.Stop()
 		for ctx.Err() == nil {
-			detail := "Check the shared webmail and mail TLS hostnames."
+			status := base
+			if site.ValidateDomain(peer) == nil && net.ParseIP(peer) == nil {
+				for port, ready := range map[int]*bool{993: &status.IMAP, 587: &status.Submission, 465: &status.SMTPS} {
+					if cert, err := certificates.ProbeLocal(ctx, peer, port); err == nil {
+						*ready = true
+						if status.MailExpiry.IsZero() || cert.NotAfter.Before(status.MailExpiry) {
+							status.MailExpiry = cert.NotAfter
+						}
+					}
+				}
+			}
+			if site.ValidateDomain(host) == nil && net.ParseIP(host) == nil {
+				if cert, err := certificates.ProbeLocal(ctx, host, 443); err == nil {
+					status.WebmailExpiry = cert.NotAfter
+					status.Login = webmailLoginReady(ctx, client, "https://"+host+"/")
+				}
+			}
+			status.CheckedAt = time.Now()
+			last.Store(&status)
+			detail := ""
 			switch {
-			case site.ValidateDomain(host) != nil || site.ValidateDomain(peer) != nil || net.ParseIP(host) != nil || net.ParseIP(peer) != nil:
-			case !webmailLoginReady(ctx, client, "https://"+host+"/"):
+			case !status.IMAP:
+				detail = "IMAP TLS verification failed on port 993."
+			case !status.Submission:
+				detail = "SMTP STARTTLS verification failed on port 587."
+			case host != "" && !status.Login:
 				detail = "Shared webmail HTTPS or Roundcube login check failed."
-			case probeMailClientTLS(ctx, peer, 993) != nil:
-				detail = "Webmail IMAP TLS verification failed."
-			case probeMailClientTLS(ctx, peer, 587) != nil:
-				detail = "Webmail SMTP STARTTLS verification failed."
-			default:
-				detail = ""
+			case !status.SMTPS:
+				detail = "SMTP TLS verification failed on port 465."
+			case status.MailExpiry.Before(status.CheckedAt.Add(7*24*time.Hour)) || host != "" && status.WebmailExpiry.Before(status.CheckedAt.Add(7*24*time.Hour)):
+				detail = "A mail or webmail certificate expires within seven days. Check DNS and renewal."
 			}
-			if detail == "" {
-				successful.Store(time.Now().Unix())
-			} else {
-				successful.Store(0)
-			}
-			if err := serveradmin.SyncHealthAlert(ctx, db, "maintenance:webmail", "Webmail needs attention", detail); err != nil && ctx.Err() == nil {
+			if err := serveradmin.SyncHealthAlert(ctx, db, "maintenance:webmail", "Mail or webmail TLS needs attention", detail); err != nil && ctx.Err() == nil {
 				log.Printf("webmail monitor: %v", err)
 			}
 			select {
@@ -56,7 +74,13 @@ func StartWebmailMonitor(ctx context.Context, db *sql.DB, host, peer string) fun
 			}
 		}
 	}()
-	return func() string { return verifiedWebmail(host, successful.Load(), time.Now()) }
+	return func() types.ServiceTLSStatus {
+		current := last.Load()
+		if current == nil || verifiedWebmail(peer, current.CheckedAt.Unix(), time.Now()) == "" {
+			return base
+		}
+		return *current
+	}
 }
 
 func verifiedWebmail(host string, last int64, now time.Time) string {

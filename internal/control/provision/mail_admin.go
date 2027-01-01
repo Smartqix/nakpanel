@@ -125,3 +125,24 @@ func mailSettingsView(settings controlquota.MailSettings) types.MailSettingsView
 		OutboundRateLimit:   settings.OutboundRateLimit, QueueAlertThreshold: settings.QueueAlertThreshold,
 	}
 }
+
+type mailSendingStore interface {
+	MailSending(context.Context) ([]types.MailSendingStatus, error)
+	SetMailSendingPaused(context.Context, int64, int64, bool) error
+}
+
+func (m *Manager) MailSending(ctx context.Context, actor auth.SessionUser) ([]types.MailSendingStatus, error) {
+	store, ok := m.quotaStore.(mailSendingStore)
+	if actor.Role != auth.RoleAdmin || !ok {
+		return nil, ErrForbidden
+	}
+	return store.MailSending(ctx)
+}
+
+func (m *Manager) SetMailSendingPaused(ctx context.Context, actor auth.SessionUser, customerID int64, pause bool) error {
+	store, ok := m.quotaStore.(mailSendingStore)
+	if actor.Role != auth.RoleAdmin || actor.ID <= 0 || customerID <= 0 || !ok {
+		return ErrForbidden
+	}
+	return store.SetMailSendingPaused(ctx, actor.ID, customerID, pause)
+}

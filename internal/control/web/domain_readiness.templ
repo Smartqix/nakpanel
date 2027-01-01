@@ -1,0 +1,67 @@
+package web
+
+import (
+	"slices"
+
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ domainReadinessFact(label, href, state, detail string) {
+	<div>
+		<dt>{ label }</dt>
+		<dd>
+			if href != "" {
+				<a href={ templ.SafeURL(href) }>{ state }</a>
+			} else {
+				{ state }
+			}
+			if detail != "" {
+				<small>{ detail }</small>
+			}
+		</dd>
+	</div>
+}
+
+templ domainReadiness(item dashboard.Site, sub types.SubscriptionSummary, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
+	{{ tools := item.Delivery.DomainTools(actions.CanUseFileManager) }}
+	<section class="np-panel np-domain-facts" aria-label="Domain readiness">
+		<div class="np-panel-title"><h2>Domain readiness</h2></div>
+		<dl>
+			{{ dns, addresses := domainAddressReadiness(item, data) }}
+			@domainReadinessFact("DNS and IP addresses", domainToolURL(item.ID, "dns", view), dns, addresses)
+			if !item.Delivery.NoWebsite() {
+				<div>
+					<dt>SSL certificate</dt>
+					<dd>
+						<a href={ templ.SafeURL(domainToolURL(item.ID, "ssl", view)) }>{ domainTLSLabel(item) }</a>
+						if item.TLSStatus=="active" && item.TLSExpiresAt.Valid {
+							<small>Expires { formatNullableTime(item.TLSExpiresAt) } · { certificateRenewal(item) }</small>
+						}
+					</dd>
+				</div>
+			}
+			if item.Delivery.Mode == "" || slices.Contains(tools, "mail") {
+				{{ mail, detail := domainMailReadiness(item, sub, data) }}
+				@domainReadinessFact("Mail", domainToolURL(item.ID, "mail", view), mail, detail)
+			}
+			if item.Delivery.Mode == "" || slices.Contains(tools, "backups") {
+				if data.Phase6Error != "" {
+					@domainReadinessFact("Latest backup", domainToolURL(item.ID, "backups", view), "Status unavailable", "")
+				} else {
+					@domainReadinessFact("Latest backup", domainToolURL(item.ID, "backups", view), lastWebsiteBackup(data.Phase6.Backups, item), "")
+				}
+			}
+			if item.Delivery.Mode == "" {
+				{{ runtime, status := domainRuntimeReadiness(item, data) }}
+				@domainReadinessFact("PHP runtime", domainToolURL(item.ID, "php", view), runtime, status)
+				if actions.CanUseWordPress {
+					{{ wp, hint := domainWordPressReadiness(view.WordPress, data) }}
+					@domainReadinessFact("WordPress Toolkit", domainToolURL(item.ID, "wordpress", view), wp, hint)
+				} else {
+					@domainReadinessFact("WordPress Toolkit", "", "Unavailable", "")
+				}
+			}
+		</dl>
+	</section>
+}

@@ -105,7 +105,7 @@ WHERE md.enabled AND NOT md.delete_requested ORDER BY md.domain`)
 		if err != nil {
 			return err
 		}
-		body := fmt.Sprintf("%d outbound messages from %s are queued (alert threshold %d). The per-domain rate limit is throttling them; check the tenant's sites for compromise.", backlog, tenant.domain, settings.QueueAlertThreshold)
+		body := fmt.Sprintf("%d outbound messages from %s are queued (alert threshold %d). Review the delivery logs for delays and check mailboxes and sites for unusual activity.", backlog, tenant.domain, settings.QueueAlertThreshold)
 		var notificationID int64
 		if err = tx.QueryRowContext(ctx, `WITH recipient AS (
 SELECT id,login_user_id,reseller_id,email FROM customers WHERE id=$1

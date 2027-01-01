@@ -200,3 +200,67 @@ and a private password-file path as NAKPANEL_RULES_TEST_PASSWORD_FILE to
 TestStalwartMailRules in internal/control/mailrules. The test installs, edits,
 deactivates and deletes its own script. An external delivery test still
 requires a controlled recipient, independent DNS and sender authentication.
+
+## Phase 15 delivery diagnostics and customer sending limits
+
+**Websites → Mail → Check mail delivery** compares the domain's records at
+Cloudflare and Google DNS with the expected MX, mail service address, SPF,
+public DKIM key and DMARC policy. External DNS owners can expand the generated
+public key. A custom policy may be intentional. Review any differences before
+replacing records. The same check verifies the local IMAPS, SMTP TLS and SMTP
+STARTTLS endpoints. It runs on request and sends no messages.
+
+**Tools & Settings → Mail server settings → Check reverse DNS** compares the
+configured mail hostname with PTR answers for its public addresses. Verify
+that the provider uses the same source IP for outbound mail. A relay may use
+a different IP. The panel cannot establish inbound firewall reachability,
+outbound port 25 access or inbox placement from these checks.
+
+Set **External recipients per hour** under **Service plans → Resources** and
+synchronize subscriptions. Zero selects the default of 200. The lowest active
+mail subscription allowance applies to all of a customer's domains. An
+authenticated external SMTP recipient reservation consumes one slot even if
+the client later abandons the transaction. PostgreSQL serializes reservations
+by customer and resets usage at the next UTC hour. Stalwart refuses further
+external recipients until capacity is available. The existing sender-domain
+queue throttle still applies independently.
+
+The customer can see current usage in **Websites → Mail**. Administrators
+can review counts and refusals under **Mail server settings → Customer
+sending limits**. Pause a customer while investigating suspicious submissions
+and check the queue and delivery logs. Change compromised credentials, review
+forwarding rules and inspect websites before resuming. Each pause or resume
+writes an audit event. Resuming preserves usage. The control covers SMTP
+submissions through this Stalwart instance. Local recipients, existing queued
+mail, automatic forwarding and applications using another provider are outside
+this budget.
+
+### Authorized disposable VM verification
+
+1. Take a recovery backup. Apply migration 20270101000118 with the other
+   current migrations, then install the matching agent and panel. New installs
+   grant the directory role access in phase18-install.sh. Existing roles get
+   the function grant during migration. Check that the directory role can
+   execute nakpanel_reserve_mail_recipient(text) and cannot edit mail_sending.
+2. Choose **Rebuild mail configuration** in **Mail server settings**. Expect
+   a service restart when the configuration changes. Check Stalwart's startup
+   log for configuration or SQL errors and verify existing IMAP access.
+3. Create two test domains for one customer and another for a second customer.
+   Set a limit of two for the first. Verify delivery diagnostics with the
+   controlled DNS zones and confirm the DKIM key matches the published key.
+   With a trusted SMTP connection and a test mailbox on each domain, reserve
+   one external RCPT per domain using a controlled address. Use RSET before
+   DATA to avoid delivery. Expect the third external recipient to be refused.
+   Check the second customer remains independent, local delivery still works
+   and an unauthenticated connection cannot relay.
+4. Pause, resume and inspect the audit events, then verify the hourly reset.
+   In a separately authorized external delivery test, confirm the sending IP,
+   SPF, DKIM and DMARC results, inbound reply and webmail login. Keep existing
+   customer MX records in place pending acceptance.
+5. On failure, stop submissions and restore the matching database, binaries
+   and root-only Stalwart configuration from the recovery point. Confirm
+   directory access and existing messages before reopening mail.
+
+The integration uses the pinned Stalwart
+[recipient relay decision](https://github.com/stalwartlabs/mail-server/blob/v0.11.8/crates/smtp/src/inbound/rcpt.rs)
+and [SQL expression support](https://github.com/stalwartlabs/mail-server/blob/v0.11.8/crates/common/src/expr/functions/asynch.rs).

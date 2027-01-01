@@ -130,8 +130,8 @@ type SiteStatusStore interface {
 	MarkSiteFailed(ctx context.Context, id int64, message string) error
 }
 
-type SubdomainDNSConfigurer interface {
-	AutoConfigureSubdomainDNS(ctx context.Context, siteID int64) error
+type SiteDNSConfigurer interface {
+	AutoConfigureSiteDNS(ctx context.Context, siteID int64) error
 }
 
 type DatabaseStatusStore interface {
@@ -161,10 +161,10 @@ type CreateSiteWorker struct {
 
 	agent AgentSiteClient
 	sites SiteStatusStore
-	dns   SubdomainDNSConfigurer
+	dns   SiteDNSConfigurer
 }
 
-func NewCreateSiteWorker(agent AgentSiteClient, sites SiteStatusStore, dns ...SubdomainDNSConfigurer) *CreateSiteWorker {
+func NewCreateSiteWorker(agent AgentSiteClient, sites SiteStatusStore, dns ...SiteDNSConfigurer) *CreateSiteWorker {
 	worker := &CreateSiteWorker{
 		agent: agent,
 		sites: sites,
@@ -223,8 +223,19 @@ func (w *CreateSiteWorker) Work(ctx context.Context, job *river.Job[CreateSiteAr
 		}
 	}
 	if w.dns != nil {
-		if err := w.dns.AutoConfigureSubdomainDNS(ctx, job.Args.SiteID); err != nil {
-			return fmt.Errorf("configure subdomain DNS: %w", err)
+		if err := w.dns.AutoConfigureSiteDNS(ctx, job.Args.SiteID); err != nil {
+			return fmt.Errorf("configure site DNS: %w", err)
+		}
+		if req.Limits.Delivery.Mode == "mail" {
+			mail, ok := w.dns.(interface {
+				ProvisionMailOnly(context.Context, int64, int64) error
+			})
+			if !ok {
+				return errors.New("mail provisioning unavailable")
+			}
+			if err := mail.ProvisionMailOnly(ctx, req.SiteID, req.SubscriptionID); err != nil {
+				return fmt.Errorf("configure mail domain: %w", err)
+			}
 		}
 	}
 	return nil
@@ -433,7 +444,7 @@ func (w *IssueCertWorker) Work(ctx context.Context, job *river.Job[IssueCertArgs
 			return w.report(ctx, job.Args, nil)
 		}
 		if job.JobRow != nil && time.Since(job.CreatedAt) >= 15*time.Minute {
-			message := "Website created; SSL could not finish within 15 minutes. Check DNS and retry SSL."
+			message := "Website created. Check public DNS and port 80. Automatic SSL retries every six hours during the first week while renewal is enabled."
 			return w.failCertificate(ctx, job.Args, errors.New(message))
 		}
 		if !state.Ready {
@@ -465,7 +476,7 @@ func (w *IssueCertWorker) Work(ctx context.Context, job *river.Job[IssueCertArgs
 		return w.failCertificate(ctx, job.Args, err)
 	}
 	if !resp.OK {
-		if job.Args.AfterProvisioning && resp.ErrorCode == types.ErrorACMEChallengePending {
+		if job.Args.AfterProvisioning && !job.Args.Automated && resp.ErrorCode == types.ErrorACMEChallengePending {
 			return river.JobSnooze(10 * time.Second)
 		}
 		err := fmt.Errorf("agent issue_cert failed: %s", resp.Error)

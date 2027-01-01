@@ -26,11 +26,13 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		{"Host operations", "Reboot or shut down this server", "/tools-settings/operations", "power restart shutdown"},
 	}}
 	web := settingsGroup{"Web & DNS", "globe", []settingsTool{
-		{"DNS settings", "Record templates, nameservers and zone changes", "/tools-settings/dns", "bind soa axfr sync transfer dnssec signing"},
+		{"IP addresses", "Shared defaults, dedicated subscriptions and website routing", "/tools-settings/dns#dns-addresses", "ipv4 ipv6 network allocation dual stack"},
+  {"DNS settings", "Record templates, nameservers and zone changes", "/tools-settings/dns", "bind soa axfr sync transfer dnssec signing"},
 		{"PHP runtimes", "Compare extensions and manage APCu", "/tools-settings/php", "inventory fpm cli opcache apcu versions 8.3 8.4 8.5 8.6"},
 		{"Web server", "Inspect nginx in Managed services", "/tools-settings/services#service-web", "http hosting"},
 		{"Web statistics", "Report schedule, retention and visitor privacy", "/tools-settings/web-statistics", "analytics goaccess"},
 		{"Website applications", "Choose a website for WordPress, Laravel, native apps or staging", "/sites", "php laravel wordpress multisite archive restore network staging screenshot visual comparison git deployments workers node node.js python native zip dependencies vendor"},
+		{"Domain readiness", "Choose a website to review DNS, SSL, mail, PHP, WordPress and backups", "/sites", "overview hosting readiness address ip certificate"},
 		{"Scheduled tasks", "Choose a subscription to manage its tasks", "/subscriptions", "cron timers jobs"},
 	}}
 	security := settingsGroup{"Security", "shield", []settingsTool{
@@ -38,11 +40,11 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		{"Website malware scans", "Scan website files and review recent alerts", "/tools-settings/security#malware", "ClamAV antivirus security threats"},
 		{"Firewall & bans", "Review firewall rules and blocked addresses", "/tools-settings/security#firewall", "nftables fail2ban unban access"},
 		{"SSH access", "Inspect the SSH port and login policy", "/tools-settings/security#ssh", "terminal shell sftp root"},
-		{"SSL/TLS certificates", "Review certificates and renewals", "/certificates", "ssl tls acme https"},
+		{"SSL/TLS certificates", "Check website, mail and webmail certificates", "/certificates", "ssl tls acme https renewals imap smtp"},
 		{"Account security", "Manage passkeys, two-factor authentication and active sessions", "/account/2fa", "2fa totp authenticator recovery codes devices"},
 	}}
 	mail := settingsGroup{"Mail & databases", "mail", []settingsTool{
-		{"Mail server settings", "Delivery, SMTP relay and queue alerts", "/tools-settings/mail-server", "stalwart smarthost limits"},
+		{"Mail server settings", "Delivery, SMTP relay and queue alerts", "/tools-settings/mail-server", "stalwart smarthost limits customer sending abuse pause diagnostics reverse dns ptr"},
 		{"Mail queue & logs", "Inspect queued mail and delivery events", "/tools-settings/mail", "messages deferred retry journal"},
 		{"Hosted PostgreSQL", "Check the customer database service and plan requirements", "/tools-settings/components#postgresql", "postgres postgres18 pgsql 5447 hosting database"},
 		{"Website mail", "Choose a website to manage its mailboxes, aliases and forwarding", "/mail", "domain mail tenant autoresponders webmail"},
@@ -70,6 +72,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 		settingsTool{"Add a domain without a website", "Use it for DNS, mail, forwarding or as an alias", "/sites/new?type=dns", "domain alias forwarding"},
 		settingsTool{"Hosting controls", "Compare service permissions and security defaults by plan", "/tools-settings/hosting-controls", "customer subscription website domain application laravel postgresql nodejs node.js python wordpress toolkit multisite auto updates backups dnssec ssl wildcard tls filtering WAF migrations staging mail valkey git managed php scheduled tasks"},
 		settingsTool{"Service plans", "Manage hosting packages and plan defaults", "/service-plans", "policy permissions hosting plans add-on reseller customer subscription domain website application limits"},
+		settingsTool{"WordPress hosting plan", "Start a draft with Toolkit, a database and backups", "/service-plans/new?preset=wordpress", "wordpress starter php install wp-cli"},
 		settingsTool{"Resellers", "Manage branding, delegated access and allocations", "/resellers", "providers sender address branding hostname accent reseller notification"},
 		settingsTool{"Valkey cache", "Choose a subscription to manage its cache", "/subscriptions", "redis memory"},
 	)

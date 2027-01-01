@@ -337,7 +337,7 @@ func TestMailServerControlsRequireAdmin(t *testing.T) {
 	mail := &fakeMailManager{}
 	handler, _ := newTestHandlerWithOptions(t, auth.RoleClient, ServerOptions{MailManager: mail})
 	cookie := login(t, handler, "client@nakpanel.test", "NakpanelClient!2026")
-	for _, target := range []string{"https://panel.test/mail/status", "https://panel.test/settings/mail", "https://panel.test/settings/mail/reconfigure", "https://panel.test/settings/mail/restart"} {
+	for _, target := range []string{"https://panel.test/mail/status", "https://panel.test/settings/mail", "https://panel.test/settings/mail/reconfigure", "https://panel.test/settings/mail/restart", "https://panel.test/settings/mail/sending"} {
 		method := http.MethodPost
 		if strings.HasSuffix(target, "/status") {
 			method = http.MethodGet
@@ -432,7 +432,9 @@ func TestSupportCustomerFilterIncludesOnlyOwnedMailResources(t *testing.T) {
 }
 
 func TestDomainMailFigmaMailboxActions(t *testing.T) {
-	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{WebmailEndpoint: func() string { return "webmail.provider.test" }, DashboardReader: &fakeDashboardReader{data: mailWorkspaceData(true)}, Phase6Manager: &fakePhase6Manager{}})
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{ServiceTLS: func() types.ServiceTLSStatus {
+		return types.ServiceTLSStatus{Webmail: "webmail.provider.test", IMAP: true, Submission: true, Login: true}
+	}, DashboardReader: &fakeDashboardReader{data: mailWorkspaceData(true)}, Phase6Manager: &fakePhase6Manager{}})
 	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
 	req := httptest.NewRequest(http.MethodGet, "https://panel.test/sites/31?tab=mail", nil)
 	addAuthenticatedCookie(req, cookie)

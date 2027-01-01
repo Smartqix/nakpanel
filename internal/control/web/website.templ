@@ -33,6 +33,7 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 					@domainWorkspaceOverview(item,subscription,data,actions,view)
 				} else {
 					@deliveryOverview(item,actions,view)
+					@domainReadiness(item, subscription, data, actions, view)
 				}
 			} else if view.Tab == "hosting" {
 				<section class="np-panel np-domain-settings"><div class="np-panel-title"><h2>Hosting settings</h2>@statusPill(item.SettingsStatus)</div>

@@ -158,7 +158,7 @@ func main() {
 	defer closeDatabaseManager()
 	instantNav := strings.ToLower(strings.TrimSpace(os.Getenv("NAKPANEL_INSTANT_NAV")))
 	uiHandler := panelhttp.NewServer(authStore, sessionManager, panelhttp.ServerOptions{
-		WebmailEndpoint:            provision.StartWebmailMonitor(ctx, db, os.Getenv("NAKPANEL_WEBMAIL_TLS_HOSTNAME"), os.Getenv("NAKPANEL_MAIL_TLS_HOSTNAME")),
+		ServiceTLS:                 provision.StartServiceTLSMonitor(ctx, db, os.Getenv("NAKPANEL_WEBMAIL_TLS_HOSTNAME"), os.Getenv("NAKPANEL_MAIL_TLS_HOSTNAME"), os.Getenv("NAKPANEL_AUTO_SERVICE_TLS") == "true"),
 		DNSReplication:             serveradmin.StartDNSMonitor(ctx, db, os.Getenv("NAKPANEL_DNS_PRIMARY_IP"), os.Getenv("NAKPANEL_DNS_SECONDARY_IP")),
 		Operations:                 operationsStore,
 		SiteCreator:                siteManager,

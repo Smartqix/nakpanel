@@ -615,6 +615,20 @@ func (r *SQLPhase6Repository) ConfigureDNS(ctx context.Context, ownerID int64, d
 	if err != nil {
 		return 0, err
 	}
+	if err = LockHostingAddresses(ctx, tx); err != nil {
+		return 0, err
+	}
+	var allowed bool
+	if err = tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM hosting_addresses WHERE address=$1::inet AND subscription_id IS NOT NULL)`, address).Scan(&allowed); err != nil {
+		return 0, err
+	}
+	if !allowed {
+		return 0, errors.New("use a shared server address to initialize DNS, then assign the reserved IP in Tools & Settings")
+	}
+	return r.configureSiteDNS(ctx, tx, ownerID, site, address, "", address)
+}
+
+func (r *SQLPhase6Repository) configureSiteDNS(ctx context.Context, tx *sql.Tx, ownerID int64, site phase6Site, address, ipv6, service string) (int64, error) {
 	var parentSiteID sql.NullInt64
 	var siteZoneMode string
 	if err := tx.QueryRowContext(ctx, `SELECT parent_site_id,dns_zone_mode FROM sites WHERE id=$1`, site.id).
@@ -628,9 +642,9 @@ func (r *SQLPhase6Repository) ConfigureDNS(ctx context.Context, ownerID int64, d
 	subdomain := ""
 	if siteZoneMode == "parent" && parentSiteID.Valid {
 		var parentDomain string
-		err := tx.QueryRowContext(ctx, `SELECT zone.id,zone.domain FROM dns_zones zone
+		err := tx.QueryRowContext(ctx, `SELECT zone.id,zone.domain,zone.address,zone.ipv6_address,COALESCE(NULLIF(zone.service_address,''),zone.address) FROM dns_zones zone
 JOIN sites parent ON parent.id=zone.site_id WHERE parent.id=$1 FOR UPDATE OF zone`,
-			parentSiteID.Int64).Scan(&id, &parentDomain)
+			parentSiteID.Int64).Scan(&id, &parentDomain, &address, &ipv6, &service)
 		if err == nil {
 			zoneDomain = parentDomain
 			subdomain = strings.TrimSuffix(site.domain, "."+parentDomain)
@@ -658,18 +672,19 @@ FROM dns_template_state state JOIN dns_template_revisions revision ON revision.i
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO dns_zones(
 owner_user_id,site_id,domain,address,serial,status,last_error,mode,template_revision,
-template_status,desired_revision,applied_revision
-) VALUES($1,$2,$3,$4,$5,'pending','',$6,$7,'pending',1,0)
-ON CONFLICT (domain) DO UPDATE SET address=EXCLUDED.address,serial=EXCLUDED.serial,
-status='pending',desired_revision=dns_zones.desired_revision+1,last_error='',updated_at=now()
-RETURNING id`, ownerID, site.id, site.domain, address, serial, mode, templateRevision).Scan(&id); err != nil {
-			return 0, fmt.Errorf("upsert dns intent: %w", err)
+template_status,desired_revision,applied_revision,ipv6_address,service_address
+) VALUES($1,$2,$3,$4,$5,'pending','',$6,$7,'pending',1,0,$8,$9)
+ON CONFLICT(domain) DO NOTHING RETURNING id`, ownerID, site.id, site.domain, address, serial, mode, templateRevision, ipv6, service).Scan(&id); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return 0, errors.New("DNS zone already exists, use IP addresses to change website routing")
+			}
+			return 0, fmt.Errorf("initialize DNS zone: %w", err)
 		}
 		zoneDomain = site.domain
-		if err := instantiateDNSTemplateTx(ctx, tx, id, ownerSiteID, templateID, templateRevision, zoneDomain, "", address, ""); err != nil {
+		if err := instantiateDNSTemplateTx(ctx, tx, id, ownerSiteID, templateID, templateRevision, zoneDomain, "", address, ipv6, service); err != nil {
 			return 0, err
 		}
-		if err := ensureSystemDNSRecordsTx(ctx, tx, id, ownerSiteID, zoneDomain, address); err != nil {
+		if err := ensureSystemDNSRecordsTx(ctx, tx, id, ownerSiteID, zoneDomain, service); err != nil {
 			return 0, err
 		}
 	} else {
@@ -679,17 +694,20 @@ FROM dns_template_state state JOIN dns_template_revisions revision ON revision.i
 			Scan(&templateID, &templateRevision); err != nil {
 			return 0, err
 		}
-		if err := instantiateDNSTemplateTx(ctx, tx, id, ownerSiteID, templateID, templateRevision, zoneDomain, subdomain, address, ""); err != nil {
+		if err := instantiateDNSTemplateTx(ctx, tx, id, ownerSiteID, templateID, templateRevision, zoneDomain, subdomain, address, ipv6, service); err != nil {
 			return 0, err
 		}
 		if subdomain == "" {
-			if err := ensureSystemDNSRecordsTx(ctx, tx, id, ownerSiteID, zoneDomain, address); err != nil {
+			if err := ensureSystemDNSRecordsTx(ctx, tx, id, ownerSiteID, zoneDomain, service); err != nil {
 				return 0, err
 			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE sites
 SET dns_template_adoption_completed=true,updated_at=now() WHERE id=$1`, site.id); err != nil {
+		return 0, err
+	}
+	if err := r.EnqueueMailDNSRecheckTx(ctx, tx, id); err != nil {
 		return 0, err
 	}
 	if err := r.enqueueDNSZoneTx(ctx, tx, id, false); err != nil {
@@ -736,7 +754,7 @@ func instantiateDNSTemplateTx(
 	ctx context.Context,
 	tx *sql.Tx,
 	zoneID, ownerSiteID, templateID, templateRevision int64,
-	domain, subdomain, address, ipv6 string,
+	domain, subdomain, address, ipv6, service string,
 ) error {
 	rows, err := tx.QueryContext(ctx, `SELECT stable_key,scope,host_template,record_type,value_template,
 COALESCE(priority,0),COALESCE(weight,0),COALESCE(port,0),ttl
@@ -746,15 +764,10 @@ ORDER BY id`, templateID, zoneID, ownerSiteID)
 	if err != nil {
 		return err
 	}
-	type templateRecord struct {
-		key, scope, host, recordType, value string
-		priority, weight, port, ttl         int
-	}
-	var templateRecords []templateRecord
+	var templateRecords []types.DNSTemplateRecord
 	for rows.Next() {
-		var record templateRecord
-		if err := rows.Scan(&record.key, &record.scope, &record.host, &record.recordType,
-			&record.value, &record.priority, &record.weight, &record.port, &record.ttl); err != nil {
+		var record types.DNSTemplateRecord
+		if err := rows.Scan(&record.StableKey, &record.Scope, &record.HostTemplate, &record.Type, &record.ValueTemplate, &record.Priority, &record.Weight, &record.Port, &record.TTL); err != nil {
 			rows.Close()
 			return err
 		}
@@ -769,9 +782,9 @@ ORDER BY id`, templateID, zoneID, ownerSiteID)
 ),''),$1)`, domain).Scan(&hostname); err != nil {
 		return err
 	}
-	for _, templateRecord := range templateRecords {
-		key, scope, host, recordType, value := templateRecord.key, templateRecord.scope, templateRecord.host, templateRecord.recordType, templateRecord.value
-		priority, weight, port, ttl := templateRecord.priority, templateRecord.weight, templateRecord.port, templateRecord.ttl
+	for _, templateRecord := range WithWebIPv6(templateRecords) {
+		key, scope, host, recordType, value := templateRecord.StableKey, templateRecord.Scope, templateRecord.HostTemplate, templateRecord.Type, ExpandServiceAddress(templateRecord.ValueTemplate, service)
+		priority, weight, port, ttl := templateRecord.Priority, templateRecord.Weight, templateRecord.Port, templateRecord.TTL
 		if (scope == "root" && subdomain != "") || (scope == "subdomain" && subdomain == "") {
 			continue
 		}
@@ -810,7 +823,7 @@ ORDER BY id`, templateID, zoneID, ownerSiteID)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dns_records(
 zone_id,owner_site_id,host,record_type,value,priority,weight,port,ttl,origin,
 template_record_key,template_revision,locally_modified
-) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'template',$10,$11,false)
+) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,'template',$10,$11,false WHERE NOT EXISTS (SELECT 1 FROM dns_template_deletions WHERE zone_id=$1 AND owner_site_id=$2 AND template_record_key=$10)
 ON CONFLICT DO NOTHING`, zoneID, ownerSiteID, record.Host, record.Type, record.Value,
 			nullableDNSPriority(record), nullableDNSWeight(record), nullableDNSPort(record),
 			record.TTL, key, templateRevision); err != nil {

@@ -48,6 +48,14 @@ func TestZeroWordPressCapacityCannotReachPlanStore(t *testing.T) {
 		t.Fatalf("contradictory plan saved: %+v %v", store.saved, err)
 	}
 	plan.HostingPolicy.Resources.MaxWordPressSites = 5
+	plan.HostingPolicy.Permissions.Hosting = true
+	plan.HostingPolicy.Resources.MaxSites = 1
+	plan.HostingPolicy.Permissions.Databases = true
+	plan.HostingPolicy.Resources.MaxDatabases = 1
+	if _, err = manager.UpsertPlan(context.Background(), auth.SessionUser{ID: 1, Role: auth.RoleAdmin}, plan); err == nil || !strings.Contains(err.Error(), "database user") || store.saved.Name != "" {
+		t.Fatalf("missing database user reached plan store: %+v %v", store.saved, err)
+	}
+	plan.HostingPolicy.Resources.MaxDatabaseUsers = 1
 	if _, err = manager.UpsertPlan(context.Background(), auth.SessionUser{ID: 1, Role: auth.RoleAdmin}, plan); err != nil {
 		t.Fatal(err)
 	}

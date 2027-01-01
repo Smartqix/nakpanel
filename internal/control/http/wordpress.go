@@ -212,6 +212,9 @@ func (s *Server) writeWordPressError(w http.ResponseWriter, r *http.Request, act
 	case errors.Is(err, controlwordpress.ErrNotFound):
 		http.NotFound(w, r)
 		return
+	case errors.Is(err, controlwordpress.ErrDatabaseLimit):
+		notice = "wordpress-resource-limit"
+		message = "WordPress needs a database and a database user. Check the subscription limits."
 	case errors.Is(err, controlquota.ErrExceeded):
 		status = http.StatusBadRequest
 		notice = "wordpress-resource-limit"

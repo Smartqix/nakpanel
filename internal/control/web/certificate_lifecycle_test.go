@@ -120,3 +120,18 @@ func TestComponentMaintenanceFreshnessAndFailures(t *testing.T) {
 		t.Error("inspection errors must surface safely")
 	}
 }
+
+func TestServiceTLSStatusOnlyOnProviderCertificatePage(t *testing.T) {
+	view := WorkspaceView{ServiceTLS: types.ServiceTLSStatus{Mail: "mail.provider.test", Webmail: "webmail.provider.test", Automatic: true, CheckedAt: time.Now(), IMAP: true, Submission: true, Login: false}}
+	for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleClient, auth.RoleReseller} {
+		var out bytes.Buffer
+		if err := routedCertificates(auth.SessionUser{Role: role}, nil, nil, DashboardActions{}, view).Render(context.Background(), &out); err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range []string{"webmail.provider.test", "Automatic ACME", "SMTP STARTTLS", "Check failed", "Verified"} {
+			if strings.Contains(out.String(), part) != (role == auth.RoleAdmin) {
+				t.Fatalf("%s: %s", role, part)
+			}
+		}
+	}
+}

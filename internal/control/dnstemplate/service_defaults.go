@@ -30,7 +30,11 @@ func withServiceDefaults(zone zoneSnapshot, plan zonePlan) zonePlan {
 	}
 	candidate = append(candidate, plan.add...)
 	prefix := zone.expansionForSite(zone.SiteID).subdomain
-	desired := provision.DNSServiceDefaults(zone.Domain, zone.Address, prefix, candidate, zone.Services.FTPS, zone.Services.Webmail)
+	service := zone.ServiceAddress
+	if service == "" {
+		service = zone.Address
+	}
+	desired := provision.DNSServiceDefaults(zone.Domain, service, prefix, candidate, zone.Services.FTPS, zone.Services.Webmail)
 	var wanted []types.DNSRecord
 	for _, record := range desired {
 		baseHost := strings.TrimSuffix(record.Host, "."+prefix)

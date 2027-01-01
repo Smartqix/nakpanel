@@ -59,7 +59,10 @@ templ domainDNS(user auth.SessionUser, item dashboard.Site, policies []dashboard
 					<details class="np-dns-action-menu">
 						<summary class="np-icon-button" title="More DNS zone actions" aria-label="More DNS zone actions">@icon("ellipsis")<span class="np-sr-only">More actions</span></summary>
 						<div>
-							<a href="#dns-zone-advanced">@icon("settings")<span>Advanced zone settings</span></a>
+							if user.Role==auth.RoleAdmin {
+        <a href={ templ.SafeURL("/tools-settings/dns?site_id="+formatJobID(zone.SiteID)+"#dns-addresses") }>@icon("server")<span>Website IP addresses</span></a>
+       }
+       <a href="#dns-zone-advanced">@icon("settings")<span>Advanced zone settings</span></a>
 							<button type="button" class="is-danger" data-np-dialog-open={ "dns-zone-reset-"+formatJobID(item.ID) }>@icon("corner-up-left")<span>Reset zone</span></button>
 						</div>
 					</details>

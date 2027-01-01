@@ -1,0 +1,139 @@
+package web
+
+import "github.com/nakroteck/nakpanel/internal/types"
+
+templ hostingAddresses(view WorkspaceView, v types.HostingAddresses) {
+	<section class="np-dns-template-section" id="dns-addresses" role="tabpanel" aria-labelledby="dns-tab-addresses" data-np-dns-settings-panel="addresses">
+		<section class="np-dns-policy-block">
+			<header class="np-dns-template-head"><div><h2>Server IP addresses</h2><p>Register addresses already configured on this server. Choose a shared IPv4 default to create zones automatically for new sites with hosted DNS. IPv6 is optional.</p></div><a class="np-btn np-btn-secondary" href="/service-plans">Service plans</a></header>
+			if len(v.Available)>0 {
+				<form class="np-form np-dns-settings-form" method="post" action="/tools-settings/dns/addresses">
+					@csrfInput(view)
+					<input type="hidden" name="action" value="register"/>
+					<div class="np-dns-settings-fields">
+						<label>
+							Available address
+							<select name="ip" required>
+								for _, ip := range v.Available {
+									<option
+										value={ ip }
+									>
+										{ ip }
+									</option>
+								}
+							</select>
+						</label>
+						<label>
+							Allocation
+							<select name="subscription_id" required>
+								<option value="0">Shared across subscriptions</option>
+								for _,sub := range v.Subscriptions {
+									<option value={ formatJobID(sub.ID) }>Dedicated · #{ formatJobID(sub.ID) } { sub.Domain } · { sub.Plan }</option>
+								}
+							</select>
+						</label>
+					</div>
+					<div class="np-dns-policy-actions"><span>Use publicly routed addresses for public websites. Private addresses are for internal networks.</span><button class="np-btn np-btn-primary" type="submit">Register address</button></div>
+				</form>
+			} else {
+				<p class="np-muted">To add another address, configure it on the server and reload this page.</p>
+			}
+			if len(v.Pool)>0 {
+				<div class="np-table-wrap">
+					<table class="np-table">
+						<thead><tr><th>Address</th><th>Allocation</th><th>Zones</th><th>Actions</th></tr></thead>
+						<tbody>
+							for _,a := range v.Pool {
+								<tr>
+									<td data-label="Address">
+										<strong>{ a.IP }</strong>
+										if !a.Online {
+											<span class="np-pill np-pill-susp">Offline</span>
+										}
+									</td>
+									<td data-label="Allocation">
+										if a.Default {
+											<span class="np-pill np-pill-ok">Shared default</span>
+										} else if a.SubscriptionID>0 {
+											Dedicated · #{ formatJobID(a.SubscriptionID) }
+										} else {
+											Shared
+										}
+									</td>
+									<td data-label="Zones">{ formatPlanLimit(a.Uses) }</td>
+									<td data-label="Actions">
+										<div class="np-row-actions">
+											if a.Default {
+												@addressAction(view, a.IP, "clear", "Clear default")
+											} else {
+												if a.SubscriptionID==0&&a.Online {
+													@addressAction(view, a.IP, "default", "Make default")
+												}
+												if a.Uses==0 {
+													@addressAction(view, a.IP, "remove", "Remove")
+												} else if a.SubscriptionID>0 {
+													<span class="np-muted">In use</span>
+												}
+											}
+										</div>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+			<p class="np-form-help">Default changes affect future zones. Enable dedicated addresses in Service Plans → Defaults, then reserve one per family here. Mail and nameservers keep their service IPv4 address.</p>
+		</section>
+		<section class="np-dns-policy-block">
+			<header class="np-dns-template-head"><div><h2>Website routing</h2><p>Update managed website records and subdomains together. Existing customer overrides require review in DNS.</p></div></header>
+			if len(v.Zones)==0 {
+				<p class="np-muted">No primary zones are available for assignment.</p>
+			}
+			for _,z := range v.Zones {
+				<details class="np-dns-advanced-group" open?={ v.SelectedSite==z.SiteID }>
+					<summary>
+						{ z.Domain } · { z.IPv4 }
+						if z.IPv6!="" {
+							<span>· { z.IPv6 }</span>
+						}
+					</summary>
+					<div class="np-dns-policy-actions"><span>Subscription #{ formatJobID(z.SubscriptionID) } · Service IP { z.ServiceIP } · { z.Status }</span><a href={ templ.SafeURL("/sites/" + formatJobID(z.SiteID) + "?tab=dns") }>Review DNS</a></div>
+					if z.Status=="active"&&len(v.Pool)>0 {
+						<form class="np-form np-dns-settings-form" method="post" action="/tools-settings/dns/addresses">
+							@csrfInput(view)
+							<input type="hidden" name="action" value="assign"/>
+							<input type="hidden" name="site_id" value={ formatJobID(z.SiteID) }/>
+							<input type="hidden" name="expected_revision" value={ formatJobID(z.Revision) }/>
+							<div class="np-dns-settings-fields">
+								<label>Website IPv4<select name="ip" required><option value="">Choose IPv4</option>@addressOptions(v, z, false)
+</select></label>
+								<label>Website IPv6<select name="ipv6"><option value="">IPv4 only</option>@addressOptions(v, z, true)
+</select></label>
+							</div>
+							<div class="np-dns-policy-actions"><span>IPv4 only removes managed website AAAA records.</span><button class="np-btn np-btn-secondary" type="submit" data-np-confirm={ "Update website DNS for " + z.Domain + " and its shared-zone subdomains?" }>Apply addresses</button></div>
+						</form>
+					}
+				</details>
+			}
+		</section>
+	</section>
+}
+
+templ addressAction(view WorkspaceView, ip, action, label string) {
+	<form method="post" action="/tools-settings/dns/addresses">@csrfInput(view)
+<input type="hidden" name="action" value={ action }/><input type="hidden" name="ip" value={ ip }/><button class="np-btn np-btn-secondary" type="submit" data-np-confirm={ label + " for " + ip + "? Existing zones will stay unchanged." }>{ label }</button></form>
+}
+
+templ addressOptions(v types.HostingAddresses, z types.HostingZone, ipv6 bool) {
+	for _,a := range v.Pool {
+		if a.Online && (a.SubscriptionID==0||z.Dedicated&&a.SubscriptionID==z.SubscriptionID)&&isHostingV6(a.IP)==ipv6 {
+			<option value={ a.IP } selected?={ a.IP==z.IPv4||a.IP==z.IPv6 }>
+				{ a.IP }
+				if a.SubscriptionID!=0 {
+					· Dedicated
+				}
+			</option>
+		}
+	}
+}

@@ -19,15 +19,28 @@ templ mailDomainWorkspace(site dashboard.Site, subscription types.SubscriptionSu
 		}
 	</div>
 	if domain.Enabled && domain.EffectiveEnabled && view.SupportCustomerID==0 && (view.MailView=="" || view.MailView=="addresses") {
-        <details class="np-mail-settings-page">
+        if domain.Sending.Limit>0 {
+            <p class={ "np-notice", templ.KV("np-notice-pend",domain.Sending.Paused || domain.Sending.Accepted>=domain.Sending.Limit) }>
+                if domain.Sending.Paused {
+                    <strong>External SMTP sending is paused. Contact your provider.</strong>
+                } else {
+                    { "External SMTP recipients this hour · "+formatPlanLimit(domain.Sending.Accepted)+" of "+formatPlanLimit(domain.Sending.Limit)+" across your account. The allowance resets each UTC hour." }
+                }
+            </p>
+        }
+        <details class="np-mail-settings-page" id="delivery-checks" open?={ len(view.MailChecks)>0 }>
             <summary>Check mail delivery</summary>
             <p>Verify that MX points to your mail host, publish SPF, DKIM and DMARC, and ask the IP provider to match reverse DNS to the sending host.</p>
             if !domain.DKIM {
                 <p class="np-notice np-notice-pend">DKIM signing is off. Enable it in mail domain settings and publish the key before sending.</p>
             }
             <p>Send a message to an outside inbox. Check authentication results and reply to confirm both directions.</p>
-            if subscription.AllowDNS {
-                <a class="np-btn np-btn-secondary" data-np-no-prefetch href={ templ.SafeURL(domainToolURL(site.ID,"dns",view)+"&verify=public") }>Check public MX and mail records</a>
+            if domain.Status=="in_sync" {
+                if domain.DKIM && domain.DKIMPublicRecord!="" {
+                    <details><summary>{ "Public DKIM record for nak1._domainkey."+domain.Domain }</summary>@technicalDetails(domain.DKIMPublicRecord,true)</details>
+                }
+                <a class="np-btn np-btn-secondary" data-np-no-prefetch href={ templ.SafeURL(domainToolURL(site.ID,"mail",view)+"&verify=mail#delivery-checks") }>Check public MX and mail records</a>
+                @mailDeliveryResults(view.MailChecks)
             }
         </details>
     }
@@ -196,4 +209,27 @@ templ mailRuleForm(site dashboard.Site, subscription types.SubscriptionSummary, 
             </form>
         }
     </section>
+}
+
+templ mailDeliveryResults(checks []MailCheck) {
+    if len(checks)>0 {
+        <div class="np-table-wrap"><table class="np-table" aria-label="Mail diagnostic results">
+            <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Details</th></tr></thead>
+            <tbody>
+                for _,check:=range checks {
+                    <tr>
+                        <td data-label="Check">{ check.Name }</td>
+                        <td data-label="Result">
+                            if check.OK {
+                                @tonePill("Checked","ok")
+                            } else {
+                                @tonePill("Review","pend")
+                            }
+                        </td>
+                        <td data-label="Details">{ check.Detail }</td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
 }

@@ -102,8 +102,11 @@ FROM sites site JOIN subscriptions sub ON sub.id=site.subscription_id
 JOIN customers c ON c.id=site.customer_id JOIN subscription_entitlements e ON e.subscription_id=sub.id
 WHERE site.status='active' AND site.desired_status='active' AND site.removal_state='none'
 AND site.tls_status IN ('active','failed') AND site.tls_auto_renew=true
-AND site.tls_issuer='acme' AND site.tls_expires_at < now()+interval '30 days'
-AND site.tls_cert_path<>'' AND site.tls_key_path<>''
+AND site.tls_issuer='acme' AND (
+    (site.tls_expires_at < now()+interval '30 days' AND site.tls_cert_path<>'' AND site.tls_key_path<>'')
+ OR (site.ssl_setup_requested AND site.tls_status='failed' AND site.tls_expires_at IS NULL
+     AND site.tls_cert_path='' AND site.tls_key_path='' AND site.created_at > now()-interval '7 days')
+)
 AND sub.status='active' AND c.status='active' AND e.allow_tls=true`
 
 func (s *Service) renewCertificates(ctx context.Context) error {
@@ -151,7 +154,7 @@ func (s *Service) queueRenewal(ctx context.Context, siteID, actorID int64) error
 	// disabled renewal since discovery. Only use state read under the site lock.
 	a := provision.IssueCertArgs{SiteID: siteID, Automated: true, ActorUserID: actorID}
 	var documentRoot string
-	err = tx.QueryRowContext(ctx, `SELECT site.username,site.domain,site.php_version,site.document_root,site.tls_issuer,site.subscription_id,site.customer_id`+renewalCandidates+" AND site.id=$1", siteID).Scan(&a.Username, &a.Domain, &a.PHPVersion, &documentRoot, &a.Issuer, &a.SubscriptionID, &a.CustomerID)
+	err = tx.QueryRowContext(ctx, `SELECT site.username,site.domain,site.php_version,site.document_root,site.tls_issuer,site.subscription_id,site.customer_id,site.tls_expires_at IS NULL`+renewalCandidates+" AND site.id=$1", siteID).Scan(&a.Username, &a.Domain, &a.PHPVersion, &documentRoot, &a.Issuer, &a.SubscriptionID, &a.CustomerID, &a.AfterProvisioning)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

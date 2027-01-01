@@ -1049,6 +1049,7 @@ func (m *Manager) validatePlanReadiness(ctx context.Context, plan controlquota.P
 }
 
 func validatePlanReadinessWithCapabilities(plan controlquota.Plan, capabilities types.RuntimeCapabilities) []types.PlanCapabilityIssue {
+	capabilities.PHPVersions = controlquota.ReadyPHPVersions(capabilities)
 	issues := controlpolicy.ValidatePlanCapabilities(controlquota.EffectivePlanHostingPolicy(plan), capabilities)
 	if plan.SiteDiskQuotaMB > 0 && !capabilities.DiskQuota {
 		hasDiskIssue := false
@@ -1683,7 +1684,7 @@ func GenerateDatabasePassword() (string, error) {
 
 // WebsitePolicy checks the selected owner before resolving setup requirements.
 // Existing subscriptions use their own snapshot and overrides, never the current plan.
-func (m *Manager) WebsitePolicy(ctx context.Context, actor auth.SessionUser, planID, subscriptionID int64, native bool) (types.HostingPolicy, types.RuntimeCapabilities, error) {
+func (m *Manager) WebsitePolicy(ctx context.Context, actor auth.SessionUser, planID, subscriptionID int64, checkRuntime bool) (types.HostingPolicy, types.RuntimeCapabilities, error) {
 	var p types.HostingPolicy
 	var c types.RuntimeCapabilities
 	var err error
@@ -1714,7 +1715,7 @@ func (m *Manager) WebsitePolicy(ctx context.Context, actor auth.SessionUser, pla
 		}
 		p = controlquota.EffectivePlanHostingPolicy(plan)
 	}
-	if (native || planID > 0) && err == nil && m.capabilities != nil {
+	if (checkRuntime || planID > 0) && err == nil && m.capabilities != nil {
 		c, err = m.siteRuntime(ctx)
 	}
 	return p, c, err

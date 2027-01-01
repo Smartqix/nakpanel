@@ -183,6 +183,14 @@ type txtLookup interface {
 // Compare only the managed selector. Other DKIM selectors may coexist.
 func readMailPolicy(ctx context.Context, r txtLookup, domain string, expected map[string]string) string {
 	var results []string
+	for _, item := range checkMailPolicy(ctx, r, domain, expected, "zone") {
+		results = append(results, item.Name+" "+item.Detail)
+	}
+	return strings.Join(results, " · ")
+}
+
+func checkMailPolicy(ctx context.Context, r txtLookup, domain string, expected map[string]string, reference string) []web.MailCheck {
+	var results []web.MailCheck
 	for _, check := range []struct{ label, host, version string }{
 		{"SPF", domain, "v=spf1"}, {"DKIM (nak1)", "nak1._domainkey." + domain, ""}, {"DMARC", "_dmarc." + domain, "v=dmarc1"},
 	} {
@@ -206,12 +214,12 @@ func readMailPolicy(ctx context.Context, r txtLookup, domain string, expected ma
 		case len(records) > 1:
 			state = "multiple records"
 		case expected[check.host] != "":
-			state = "differs from zone"
+			state = "differs from " + reference
 			if records[0] == expected[check.host] {
-				state = "matches zone"
+				state = "matches " + reference
 			}
 		}
-		results = append(results, check.label+" "+state)
+		results = append(results, web.MailCheck{Name: check.label, Detail: state, OK: state == "matches "+reference})
 	}
-	return strings.Join(results, " · ")
+	return results
 }

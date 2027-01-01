@@ -47,7 +47,7 @@ func TestDeletedTemplateRecordLeavesSuppression(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if err = instantiateDNSTemplateTx(context.Background(), tx, zone, site, 1, 1, "deleted.example.test", "", "192.0.2.1", ""); err != nil {
+	if err = instantiateDNSTemplateTx(context.Background(), tx, zone, site, 1, 1, "deleted.example.test", "", "192.0.2.1", "", "192.0.2.1"); err != nil {
 		t.Fatal(err)
 	}
 	if err = tx.QueryRow(`SELECT count(*) FROM dns_records WHERE zone_id=$1 AND template_record_key='www-a'`, zone).Scan(&count); err != nil || count != 0 {

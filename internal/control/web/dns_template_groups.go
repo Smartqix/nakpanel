@@ -78,3 +78,4 @@ func dnsTemplateRowCount(template types.DNSTemplateRevision) int {
 	}
 	return count
 }
+func isHostingV6(ip string) bool { return strings.Contains(ip, ":") }

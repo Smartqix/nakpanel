@@ -21,7 +21,10 @@ import (
 var ErrSiteIdentityRemoved = errors.New("website identity has been removed or is being removed")
 var ErrSiteIdentityUnknown = errors.New("website identity must first be reconciled from current intent")
 
-type SiteIdentityRegistry struct{ root string }
+type SiteIdentityRegistry struct {
+	root         string
+	serviceNames []string
+}
 type siteIdentityRecord struct {
 	Identity    types.SiteIdentity `json:"identity"`
 	State       string             `json:"state"`
@@ -191,6 +194,11 @@ func compatibleIdentity(stored, supplied types.SiteIdentity) bool {
 	return stored.Domain == supplied.Domain && (supplied.SiteID == 0 || stored.SiteID == supplied.SiteID) && (supplied.SubscriptionID == 0 || stored.SubscriptionID == supplied.SubscriptionID) && (supplied.Username == "" || stored.Username == supplied.Username)
 }
 func (r *SiteIdentityRegistry) validateLease(id types.SiteIdentity, mode string, op, revision int64) error {
+	for _, name := range r.serviceNames {
+		if name == id.Domain {
+			return errors.New("hostname is reserved for a server service")
+		}
+	}
 	binding, err := r.readDomain(id.Domain)
 	if errors.Is(err, os.ErrNotExist) {
 		binding = domainIdentityRecord{}

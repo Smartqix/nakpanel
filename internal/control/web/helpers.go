@@ -136,12 +136,17 @@ type WorkspaceView struct {
 	StatusFilter          string
 	ProviderFilter        string
 	CloneFrom             int64
+	WordPressPlan         bool
 	Tab                   string
 	Drawer                string
 	FileManager           *FileManagerView
 	FileEditor            *FileEditorView
+	ServiceTLS            types.ServiceTLSStatus
 	MailSettings          types.MailSettingsView
 	MailSettingsError     string
+	MailSending           []types.MailSendingStatus
+	MailSendingError      bool
+	MailChecks            []MailCheck
 	MailView              string
 	MailEditID            int64
 	MailClient            types.MailClientProfile
@@ -1060,6 +1065,10 @@ func planTabClass(view WorkspaceView, tab string) string {
 func planTabURL(view WorkspaceView, tab string) string {
 	base := "/service-plans/new"
 	switch view.Route {
+	case "plan-new":
+		if view.WordPressPlan {
+			return base + "?preset=wordpress&tab=" + tab
+		}
 	case "plan-detail":
 		base = "/service-plans/" + strconv.FormatInt(view.DetailID, 10)
 	case "addon-new":
@@ -1107,7 +1116,17 @@ func planForCreate(plans []controlquota.Plan, view WorkspaceView, capabilities t
 			return source
 		}
 	}
-	return planEditorDefault(capabilities)
+	plan := planEditorDefault(capabilities)
+	if view.WordPressPlan && view.CloneFrom == 0 {
+		plan.Name = "WordPress Starter"
+		plan.Description = "One WordPress website with a managed MariaDB database, DNS, SSL and backups."
+		plan.MaxDatabases = 1
+		plan.HostingPolicy = controlquota.EffectivePlanHostingPolicy(plan)
+		plan.HostingPolicy.Permissions.WordPressToolkit = true
+		plan.HostingPolicy.Resources.MaxWordPressSites = 1
+		plan.HostingPolicy.Resources.MaxDatabaseUsers = 1
+	}
+	return plan
 }
 
 func addonEditorDefault() controlquota.Plan {

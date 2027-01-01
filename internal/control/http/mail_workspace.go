@@ -201,3 +201,30 @@ func (s *Server) handleRestartMail(w http.ResponseWriter, r *http.Request) {
 	s.recordAudit(r.Context(), user, 0, 0, "mail.restart_queued", "mail_server", 1, map[string]any{"operation_id": operationID})
 	http.Redirect(w, r, "/tools-settings/mail-server?notice=mail-restart-queued", http.StatusSeeOther)
 }
+
+type mailSendingManager interface {
+	MailSending(context.Context, auth.SessionUser) ([]types.MailSendingStatus, error)
+	SetMailSendingPaused(context.Context, auth.SessionUser, int64, bool) error
+}
+
+func (s *Server) handleMailSending(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PostFormValue("customer_id"), 10, 64)
+	action := r.PostFormValue("sending")
+	if err != nil || id < 1 || (action != "pause" && action != "resume") {
+		http.Error(w, "Choose a customer and a sending action.", http.StatusBadRequest)
+		return
+	}
+	if !s.confirmPassword(w, r, user) {
+		return
+	}
+	manager, ok := s.mail.(mailSendingManager)
+	if !ok || manager.SetMailSendingPaused(r.Context(), user, id, action == "pause") != nil {
+		http.Error(w, "Could not change sending for this customer.", http.StatusConflict)
+		return
+	}
+	http.Redirect(w, r, "/tools-settings/mail-server#customer-sending", http.StatusSeeOther)
+}

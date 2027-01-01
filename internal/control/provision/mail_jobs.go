@@ -216,8 +216,8 @@ WHERE id=$1 AND effective_enabled AND `+mailDomainIntentVersionSQL+`=$2`, domain
 			}
 		}
 		update, err := w.db.ExecContext(ctx, `UPDATE mail_domains domain
-SET effective_enabled=$2,convergence_status='in_sync',last_error=$3,updated_at=now()
-WHERE id=$1 AND `+mailDomainIntentVersionSQL+`=$4`, domain.ID, domain.Enabled, zoneNote, domain.IntentVersion)
+SET effective_enabled=$2,convergence_status='in_sync',last_error=$3,dkim_public_record=$5,updated_at=now()
+WHERE id=$1 AND `+mailDomainIntentVersionSQL+`=$4`, domain.ID, domain.Enabled, zoneNote, domain.IntentVersion, dkimRecords[domain.Domain])
 		if err != nil {
 			return err
 		}
@@ -261,7 +261,7 @@ func (w *ConfigureMailWorker) reconcileZoneRecords(ctx context.Context, domain m
 	defer tx.Rollback()
 	var zoneID, siteID int64
 	var address, zoneDomain string
-	if err = tx.QueryRowContext(ctx, `SELECT zone.id,site.id,zone.address,zone.domain
+	if err = tx.QueryRowContext(ctx, `SELECT zone.id,site.id,COALESCE(NULLIF(zone.service_address,''),zone.address),zone.domain
 FROM sites site LEFT JOIN sites parent ON parent.id=site.parent_site_id
 JOIN dns_zones zone ON zone.site_id=CASE WHEN site.dns_zone_mode='parent' AND parent.id IS NOT NULL THEN parent.id ELSE site.id END
 WHERE site.domain=$1 AND ($2::bigint=0 OR site.id=$2) AND zone.mode='primary'

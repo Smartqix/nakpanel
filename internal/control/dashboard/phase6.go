@@ -132,7 +132,7 @@ func (s *SQLPhase6Store) listWebmail(ctx context.Context) ([]WebmailHost, error)
 }
 
 func (s *SQLPhase6Store) listDNS(ctx context.Context) ([]DNSZone, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT zone.id,zone.domain,zone.address,zone.ipv6_address,zone.serial,
+	rows, err := s.db.QueryContext(ctx, `SELECT zone.id,zone.domain,zone.address,zone.ipv6_address,COALESCE(NULLIF(zone.service_address,''),zone.address),zone.serial,
 zone.status,zone.zone_path,zone.last_error,zone.created_at,zone.site_id,COALESCE(zone.parent_zone_id,0),
 zone.mode,zone.dnssec_enabled,array_to_string(zone.upstream_primaries,E'\n'),
 array_to_string(COALESCE(zone.transfer_cidrs,revision.transfer_cidrs),E'\n'),
@@ -156,7 +156,7 @@ ORDER BY zone.created_at DESC,zone.id DESC LIMIT 100`)
 	var zones []DNSZone
 	for rows.Next() {
 		var zone DNSZone
-		if err := rows.Scan(&zone.ID, &zone.Domain, &zone.Address, &zone.IPv6Address, &zone.Serial,
+		if err := rows.Scan(&zone.ID, &zone.Domain, &zone.Address, &zone.IPv6Address, &zone.ServiceAddress, &zone.Serial,
 			&zone.Status, &zone.ZonePath, &zone.LastError, &zone.CreatedAt, &zone.SiteID,
 			&zone.ParentZoneID, &zone.Mode, &zone.DNSSEC, &zone.UpstreamPrimaries, &zone.TransferCIDRs,
 			&zone.TemplateRevision, &zone.TemplateStatus, &zone.DesiredRevision, &zone.AppliedRevision,

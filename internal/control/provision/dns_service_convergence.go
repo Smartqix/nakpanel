@@ -22,7 +22,7 @@ func (r *SQLPhase6Repository) ReconcileSiteDNS(ctx context.Context, siteID int64
 	defer tx.Rollback()
 	var zoneID int64
 	var siteDomain, domain, address, mode string
-	err = tx.QueryRowContext(ctx, `SELECT zone.id,site.domain,zone.domain,zone.address,zone.mode
+	err = tx.QueryRowContext(ctx, `SELECT zone.id,site.domain,zone.domain,COALESCE(NULLIF(zone.service_address,''),zone.address),zone.mode
 FROM sites site LEFT JOIN sites parent ON parent.id=site.parent_site_id
 JOIN dns_zones zone ON zone.site_id=CASE WHEN site.dns_zone_mode='parent' AND parent.id IS NOT NULL THEN parent.id ELSE site.id END
 WHERE site.id=$1 AND site.removal_state='none' FOR UPDATE OF zone`, siteID).Scan(&zoneID, &siteDomain, &domain, &address, &mode)

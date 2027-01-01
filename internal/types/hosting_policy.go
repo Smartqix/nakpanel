@@ -128,21 +128,23 @@ type HostingPHPPolicy struct {
 }
 
 type HostingMailPolicy struct {
-	Enabled        bool   `json:"enabled"`
-	MailboxQuotaMB int    `json:"mailbox_quota_mb"`
-	DKIM           bool   `json:"dkim"`
-	DMARCPolicy    string `json:"dmarc_policy"`
-	SpamFilter     bool   `json:"spam_filter"`
-	Webmail        bool   `json:"webmail"`
-	Autoresponders bool   `json:"autoresponders"`
-	CatchAll       bool   `json:"catch_all"`
+	ExternalRecipientsPerHour int    `json:"external_recipients_per_hour"`
+	Enabled                   bool   `json:"enabled"`
+	MailboxQuotaMB            int    `json:"mailbox_quota_mb"`
+	DKIM                      bool   `json:"dkim"`
+	DMARCPolicy               string `json:"dmarc_policy"`
+	SpamFilter                bool   `json:"spam_filter"`
+	Webmail                   bool   `json:"webmail"`
+	Autoresponders            bool   `json:"autoresponders"`
+	CatchAll                  bool   `json:"catch_all"`
 }
 
 type HostingDNSPolicy struct {
-	Enabled    bool   `json:"enabled"`
-	Mode       string `json:"mode"`
-	DefaultTTL int    `json:"default_ttl"`
-	DNSSEC     bool   `json:"dnssec"`
+	DedicatedIP bool   `json:"dedicated_ip,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	Mode        string `json:"mode"`
+	DefaultTTL  int    `json:"default_ttl"`
+	DNSSEC      bool   `json:"dnssec"`
 }
 
 type HostingAccessPolicy struct {

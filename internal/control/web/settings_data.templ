@@ -280,14 +280,15 @@ templ mailServerSettings(view WorkspaceView) {
 				<fieldset>
 					<legend>Delivery limits</legend>
 					<div class="np-data-fields">
-						<label>Outbound rate limit<input name="outbound_rate_limit" value={ view.MailSettings.OutboundRateLimit } placeholder="100/1h" required/></label>
-						<label>Queue alert threshold<input type="number" min="0" name="queue_alert_threshold" value={ formatPlanLimit(view.MailSettings.QueueAlertThreshold) } required/></label>
+						<label>Queue rate per sender domain<input name="outbound_rate_limit" value={ view.MailSettings.OutboundRateLimit } placeholder="100/1h" required/></label>
+						<label>Queue alert threshold<input type="number" min="1" name="queue_alert_threshold" value={ formatPlanLimit(view.MailSettings.QueueAlertThreshold) } required/></label>
 					</div>
 				</fieldset>
 				<div class="np-data-actions"><button type="reset" class="np-btn np-btn-secondary" data-np-dirty-reset>Discard changes</button><button type="submit" class="np-btn np-btn-primary" data-np-dirty-submit>@icon("save") Save mail settings</button></div>
 			</form>
 			<aside aria-label="Mail service">
-				<section class="np-data-panel" data-np-mail-status>
+				@serviceTLSOverview(view)
+                <section class="np-data-panel" data-np-mail-status>
 					<header><h2>Stalwart Mail</h2><span class="np-pill np-pill-susp" data-np-mail-state>Checking</span></header>
 					<dl>
 						<div><dt>Version</dt><dd data-np-mail-version>—</dd></div>
@@ -314,9 +315,10 @@ templ mailServerSettings(view WorkspaceView) {
 						</div>
 					</form>
 				</section>
-			</aside>
-		</div>
-	}
+            </aside>
+        </div>
+        @mailSendingPanel(view)
+    }
 }
 
 templ databaseAdministration(view WorkspaceView) {
@@ -382,4 +384,53 @@ templ databaseEditDialog(view WorkspaceView, action, title string) {
 			</div>
 		</form>
 	</dialog>
+}
+
+templ mailSendingPanel(view WorkspaceView) {
+    <section class="np-data-panel" id="mail-identity">
+        <h2>Check the sending hostname</h2>
+        <p>Compare the mail hostname with its public addresses and PTR records. Confirm your provider allows outbound port 25 or configure a relay. These checks do not send mail.</p>
+        <a class="np-btn np-btn-secondary" data-np-no-prefetch href="/tools-settings/mail-server?verify=mail#mail-identity">Check reverse DNS</a>
+        @mailDeliveryResults(view.MailChecks)
+    </section>
+    <section class="np-data-panel" id="customer-sending">
+        <h2>Customer sending limits</h2>
+        <p>External SMTP recipient attempts share one allowance per customer. Counts reset at the start of each UTC hour. Change the limit in the service plan and synchronize the subscription.</p>
+        <p>Pausing blocks new external SMTP submissions across all the customer’s domains. Incoming mail, queued messages and forwarding continue. Review the queue and secure any compromised mailboxes before resuming.</p>
+        if view.MailSendingError {
+            <p class="np-notice np-notice-fail">Customer sending limits could not be loaded.</p>
+        } else if len(view.MailSending)==0 {
+            <p class="np-empty">No active mail domains.</p>
+        } else {
+            <div class="np-table-wrap"><table class="np-table" aria-label="Customer sending limits">
+                <thead><tr><th scope="col">Customer</th><th scope="col">Recipients this hour</th><th scope="col">Refused</th><th scope="col">Sending</th></tr></thead>
+                <tbody>
+                    for _,row:=range view.MailSending {
+                        <tr>
+                            <td data-label="Customer"><a href={ templ.SafeURL("/customers/"+formatJobID(row.CustomerID)) }>{ row.Customer }</a></td>
+                            <td data-label="Recipients this hour">{ formatPlanLimit(row.Accepted)+" of "+formatPlanLimit(row.Limit) }</td>
+                            <td data-label="Refused">{ formatPlanLimit(row.Refused) }</td>
+                            <td data-label="Sending">
+                                if row.Paused {
+                                    @tonePill("Paused","pend")
+                                } else if row.Accepted>=row.Limit {
+                                    @tonePill("Limit reached","pend")
+                                }
+                                <form class="np-form" method="post" action="/settings/mail/sending">
+                                    @csrfInput(view)
+                                    <input type="hidden" name="customer_id" value={ formatJobID(row.CustomerID) }/>
+                                    @passwordConfirmField(view)
+                                    if row.Paused {
+                                        <button class="np-btn np-btn-secondary" type="submit" name="sending" value="resume" data-np-confirm={ "Resume external SMTP sending for "+row.Customer+"? The hourly limit still applies." }>Resume sending</button>
+                                    } else {
+                                        <button class="np-btn np-btn-danger" type="submit" name="sending" value="pause" data-np-confirm={ "Pause external SMTP sending for all domains owned by "+row.Customer+"?" }>Pause sending</button>
+                                    }
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    </section>
 }

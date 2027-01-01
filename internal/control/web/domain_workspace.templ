@@ -200,6 +200,7 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 	@domainGuide(item, data, actions, view)
 	<div class="np-domain-overview-layout">
 		<div class="np-domain-main-tools">
+			@domainReadiness(item, subscription, data, actions, view)
 			@domainFacts(item, data, actions, view)
 			if item.ParentSiteID > 0 {
 				<div class="np-domain-parent-context">
@@ -236,8 +237,6 @@ templ domainWorkspaceOverview(item dashboard.Site, subscription types.Subscripti
 	</div>
 }
 
-// domainFacts is what someone checks first: is it up, is it secure, is it
-// backed up, and which PHP and folder does it use.
 templ domainFacts(item dashboard.Site, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
 	<section class="np-panel np-domain-facts" aria-label="Website summary">
 		<div class="np-panel-title">
@@ -253,18 +252,8 @@ templ domainFacts(item dashboard.Site, data dashboard.Data, actions DashboardAct
 				<dt>Last successful check</dt>
 				<dd>@websiteCheckTime(item.LastSuccessfulWebsiteCheck)</dd>
 			</div>
-			<div>
-				<dt>SSL certificate</dt>
-				<dd>
-					<a href={ templ.SafeURL(domainToolURL(item.ID, "ssl", view)) }>{ domainTLSLabel(item) }</a>
-					if item.TLSStatus=="active" && item.TLSExpiresAt.Valid {
-						<small>Expires { formatNullableTime(item.TLSExpiresAt) } · { certificateRenewal(item) }</small>
-					}
-				</dd>
-			</div>
 			@domainReleaseFact(item, data, view)
 			<div><dt>HTTPS redirect</dt><dd>{ yesNo(item.HTTPSRedirect) }</dd></div>
-			<div><dt>Latest backup</dt><dd><a href={ templ.SafeURL(domainToolURL(item.ID,"backups",view)) }>{ lastWebsiteBackup(data.Phase6.Backups,item) }</a></dd></div>
 			if usage, ok := usageForSite(data.SubscriptionServices.SiteUsage,item.ID); ok {
 				<div><dt>Site files</dt><dd>{ formatBytes(usage.DocumentRootBytes) }</dd></div>
 				<div><dt>Traffic this month</dt><dd>{ formatBytes(usage.TrafficBytes) }</dd></div>

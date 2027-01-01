@@ -27,7 +27,9 @@ func TestPlanContractClassifiesEveryHostingPolicyLeaf(t *testing.T) {
 		"permissions.mail":                    types.PlanEnforcementServicePermission,
 		"permissions.php_settings":            types.PlanEnforcementManagementPermission,
 		"php.default_version":                 types.PlanEnforcementCreationDefault,
+		"mail.external_recipients_per_hour":   types.PlanEnforcementHardLimit,
 		"mail.autoresponders":                 types.PlanEnforcementManagementPermission,
+		"dns.dedicated_ip":                    types.PlanEnforcementServicePermission,
 		"dns.dnssec":                          types.PlanEnforcementServicePermission,
 		"permissions.managed_php_deployments": types.PlanEnforcementServicePermission,
 		"resources.max_php_releases":          types.PlanEnforcementHardLimit,
@@ -99,8 +101,8 @@ func TestValidatePlanCapabilitiesAcceptsNativeValkey(t *testing.T) {
 
 func TestValidatePlanCapabilitiesRequiresWordPressRuntime(t *testing.T) {
 	policy := types.HostingPolicy{SchemaVersion: 4,
-		Resources:   types.HostingResourcePolicy{MaxWordPressSites: 1},
-		Permissions: types.HostingPermissionPolicy{WordPressToolkit: true},
+		Resources:   types.HostingResourcePolicy{MaxWordPressSites: 1, MaxSites: 1, MaxDatabases: 1, MaxDatabaseUsers: 1},
+		Permissions: types.HostingPermissionPolicy{Hosting: true, Databases: true, WordPressToolkit: true},
 	}
 	issues := ValidatePlanCapabilities(policy, types.RuntimeCapabilities{})
 	codes := map[string]bool{}
@@ -117,7 +119,8 @@ func TestValidatePlanCapabilitiesRequiresWordPressRuntime(t *testing.T) {
 
 func TestWordPressPlanCannotAdvertiseZeroInstallations(t *testing.T) {
 	policy := types.HostingPolicy{SchemaVersion: 5,
-		Permissions: types.HostingPermissionPolicy{WordPressToolkit: true}}
+		Resources:   types.HostingResourcePolicy{MaxSites: 1, MaxDatabases: 1, MaxDatabaseUsers: 1},
+		Permissions: types.HostingPermissionPolicy{Hosting: true, Databases: true, WordPressToolkit: true}}
 	capabilities := types.RuntimeCapabilities{WPCLIAvailable: true, PHPVersions: []string{"8.4"}}
 	issues := ValidatePlanCapabilities(policy, capabilities)
 	found := false
@@ -157,6 +160,7 @@ func TestOptionalHostingControls(t *testing.T) {
 			t.Error(c)
 		}
 	}
+	p.Permissions.Hosting, p.Resources.MaxSites = true, 1
 	p.Permissions.Databases = true
 	p.Resources.MaxDatabases, p.Resources.MaxDatabaseUsers = 1, 1
 	p.Permissions.WordPressToolkit, p.Permissions.Backups = true, true
@@ -181,5 +185,28 @@ func TestOptionalHostingControls(t *testing.T) {
 	}
 	if ValidateSiteWithin(base, site) == nil {
 		t.Error("weakened mandatory WAF")
+	}
+}
+
+func TestMailSendingPolicyBounds(t *testing.T) {
+	plan := Upgrade(testPolicy())
+	plan.Mail.ExternalRecipientsPerHour = 50
+	if err := Validate(plan); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{-1, 1000001} {
+		candidate := plan
+		candidate.Mail.ExternalRecipientsPerHour = n
+		if Validate(candidate) == nil {
+			t.Fatalf("accepted %d", n)
+		}
+	}
+	candidate := plan
+	candidate.Mail.ExternalRecipientsPerHour = 51
+	if ValidateWithin(candidate, plan) == nil {
+		t.Fatal("delegated plan exceeded limit")
+	}
+	if _, err := Resolve(plan, nil, []byte(`{"mail":{"external_recipients_per_hour":500}}`)); err == nil {
+		t.Fatal("site can override customer limit")
 	}
 }

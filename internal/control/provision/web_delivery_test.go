@@ -122,3 +122,30 @@ func TestFinalDomainAndDatabaseSlot(t *testing.T) {
 		})
 	}
 }
+
+func TestMailOnlyProvisioningPreservesOperatorChanges(t *testing.T) {
+	db, service, _, fixture := removalServiceFixture(t)
+	id := fixture.SiteID
+	_, err := db.Exec(`UPDATE subscription_entitlements SET hosting_policy=jsonb_set(jsonb_set(hosting_policy,'{permissions,mail}','true'),'{mail}','{"enabled":true,"dkim":true,"dmarc_policy":"quarantine"}') WHERE subscription_id=1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`UPDATE sites SET web_mode='mail' WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewSQLPhase6Repository(db, service.river)
+	ctx := context.Background()
+	if err = repo.ProvisionMailOnly(ctx, id, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("UPDATE mail_domains SET enabled=false WHERE site_id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.ProvisionMailOnly(ctx, id, 1); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err = db.QueryRow(`SELECT NOT enabled AND dkim_enabled AND dmarc_policy='quarantine' FROM mail_domains WHERE site_id=$1`, id).Scan(&ok); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}

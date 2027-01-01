@@ -2,6 +2,8 @@ package web
 
 import (
 	"encoding/json"
+
+	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -35,8 +37,14 @@ func WebsiteBlock(kind string, p types.HostingPolicy, c types.RuntimeCapabilitie
 			return warnings[0] + " Check the resource limits."
 		}
 	case "wordpress":
-		if !p.Permissions.WordPressToolkit || p.Resources.MaxWordPressSites == 0 || p.Resources.MaxDatabases == 0 {
-			return "WordPress needs the toolkit, a WordPress slot and a database. Check your hosting package."
+		if !p.Permissions.WordPressToolkit || p.Resources.MaxWordPressSites == 0 {
+			return "This subscription needs WordPress Toolkit and at least one installation slot. Check the service plan and subscription overrides."
+		}
+		if !controlpolicy.WordPressDatabaseAllowed(p) {
+			return "WordPress needs a MariaDB database and a database user. Check the resource limits."
+		}
+		if !c.WPCLIAvailable {
+			return "WP-CLI is unavailable. Ask the server administrator to check Server components."
 		}
 	case "git", "laravel":
 		if !p.Permissions.Git {

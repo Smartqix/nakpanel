@@ -193,3 +193,18 @@ func parseCertificate(t *testing.T, der []byte) *x509.Certificate {
 	}
 	return certificate
 }
+
+func TestInstalledFullChainIncludesIntermediateWithoutRelaxingUploads(t *testing.T) {
+	chain := newTestChain(t, "mail.example.test", []string{"mail.example.test"}, 24*time.Hour)
+	validator := Validator{Roots: chain.roots, Now: func() time.Time { return chain.now }}
+	full := append(chain.bundle.CertificatePEM, chain.bundle.ChainPEM...)
+	if _, err := validator.ValidateFullChain("mail.example.test", full, chain.bundle.PrivateKeyPEM); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validator.ValidateFullChain("mail.example.test", chain.bundle.CertificatePEM, chain.bundle.PrivateKeyPEM); err == nil {
+		t.Fatal("missing intermediate accepted")
+	}
+	if _, err := validator.Validate("mail.example.test", Bundle{CertificatePEM: full, PrivateKeyPEM: chain.bundle.PrivateKeyPEM}); err == nil {
+		t.Fatal("leaf field accepted a chain")
+	}
+}

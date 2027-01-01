@@ -376,6 +376,13 @@ secret = "secret"
 description = "description"
 quota = "quota"
 
+[session.auth]
+must-match-sender = true
+
+[session.rcpt]
+relay = [ { if = "!is_empty(authenticated_as)", then = "sql_query('nakpanel', 'SELECT nakpanel_reserve_mail_recipient($1)', authenticated_as)" },
+          { else = false } ]
+
 [directory."nakpanel".cache]
 ttl.positive = "30s"
 ttl.negative = "5s"

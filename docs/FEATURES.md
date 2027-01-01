@@ -55,6 +55,14 @@ Current development capabilities; platform and release limits are in
 - WordPress 7.1 compatibility on Classic PHP, including trusted custom TLS,
   WP-CLI 2.12.0, backups containing files and tracked MariaDB data, clean
   permalinks, media, cron, sessions, and OPcache.
+- **Service plans → Create WordPress plan** opens a WordPress Starter draft for
+  one Classic PHP website, one Toolkit installation, one MariaDB database and
+  one database user. Review quotas and activate the plan before assigning it.
+  Choosing the preset leaves existing plans and subscriptions unchanged.
+- **Websites → Overview → Domain readiness** links to DNS, SSL, mail, backups,
+  PHP and WordPress according to the hosting mode. Address checks compare
+  local A and AAAA records with the zone's configured IPs. Use the DNS and SSL
+  tools to verify public answers and the certificate served to visitors.
 - A domain-scoped WordPress Toolkit for entitled Classic PHP sites, with
   guided installation, discovery, inventory, checksum verification,
   maintenance mode, hardening, password reset, and backup-gated core,

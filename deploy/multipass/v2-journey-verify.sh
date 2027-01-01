@@ -104,7 +104,7 @@ if [[ -z "${PLAN_ID}" ]]; then
   -d 'default_php_version=8.4' -d 'php_max_children=4' -d 'php_memory_mb=256' \
   -d 'hosting_enabled=true' -d 'allow_tls=true' -d 'allow_backups=true' \
   -d 'allow_php_settings=true' -d 'allow_logs=true' -d 'php_opcache_enabled=true' \
-  -d 'php_log_errors=true' -d 'allow_wordpress_toolkit=true' -d 'max_wordpress_sites=2' \
+  -d 'php_log_errors=true' -d 'allow_wordpress_toolkit=true' -d 'max_wordpress_sites=2' -d 'max_database_users=2' \
   -d 'overuse_policy=block' -d 'validity_days=-1')"
   [[ "${status}" == 303 ]] || fail "plan creation returned ${status}"
   PLAN_ID="$(db "SELECT id FROM plans WHERE name='${PLAN_NAME}'")"

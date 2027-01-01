@@ -14,7 +14,13 @@ import (
 func (s *Server) loadMailClientWorkspace(w http.ResponseWriter, r *http.Request, actor auth.SessionUser, data dashboard.Data, view *web.WorkspaceView) bool {
 	view.MailView = strings.TrimSpace(r.URL.Query().Get("mail_view"))
 	switch view.MailView {
-	case "", "addresses", "aliases", "settings", "create-address", "create-alias", "webmail", "enable-domain":
+	case "", "addresses":
+		if view.SupportCustomerID == 0 && r.URL.Query().Get("verify") == "mail" && !isPrefetchRequest(r) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			s.loadMailDeliveryChecks(r, actor, data, view)
+		}
+		return true
+	case "aliases", "settings", "create-address", "create-alias", "webmail", "enable-domain":
 		return true
 	case "connection", "rules", "edit-address", "edit-alias":
 	default:

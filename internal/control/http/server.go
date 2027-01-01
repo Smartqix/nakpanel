@@ -252,7 +252,7 @@ type FileManagerService interface {
 
 type ServerOptions struct {
 	SiteHook                   *sitehook.Worker
-	WebmailEndpoint            func() string
+	ServiceTLS                 func() types.ServiceTLSStatus
 	DNSReplication             func(string, int64) (string, bool)
 	DisableInstantNav          bool
 	SiteCreator                SiteCreator
@@ -289,7 +289,7 @@ type ServerOptions struct {
 
 type Server struct {
 	siteHook           *sitehook.Worker
-	WebmailEndpoint    func() string
+	ServiceTLS         func() types.ServiceTLSStatus
 	DNSReplication     func(string, int64) (string, bool)
 	disableInstantNav  bool
 	users              UserStore
@@ -332,7 +332,7 @@ func NewServer(users UserStore, sessions *auth.SessionManager, options ...Server
 	return &Server{
 		siteHook:          opts.SiteHook,
 		disableInstantNav: opts.DisableInstantNav,
-		users:             users, WebmailEndpoint: opts.WebmailEndpoint, DNSReplication: opts.DNSReplication,
+		users:             users, ServiceTLS: opts.ServiceTLS, DNSReplication: opts.DNSReplication,
 		sessions:           sessions,
 		sites:              opts.SiteCreator,
 		databases:          opts.DatabaseCreator,
@@ -402,6 +402,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /restores", s.handleRestoreBackup)
 	mux.HandleFunc("POST /webmail", s.handleConfigureWebmail)
 	mux.HandleFunc("POST /settings/mail", s.handleUpdateMailSettings)
+	mux.HandleFunc("POST /settings/mail/sending", s.handleMailSending)
 	mux.HandleFunc("POST /settings/mail/reconfigure", s.handleReconfigureMail)
 	mux.HandleFunc("POST /settings/mail/restart", s.handleRestartMail)
 	mux.HandleFunc("POST /tools-settings/inventory/refresh", s.handleRefreshServerInventory)
@@ -655,6 +656,9 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		}
 		data.Notice, data.NoticeKind = workspaceNotice(w, r)
 		view := web.WorkspaceView{Route: route, Title: dashboardTitle(user.Role), CSRFToken: csrfToken(r)}
+		if user.Role == auth.RoleAdmin && s.ServiceTLS != nil && (route == "certificates" || r.URL.Path == "/tools-settings/mail-server") {
+			view.ServiceTLS = s.ServiceTLS()
+		}
 		s.applyRemovalNotice(r, user, &data, 0)
 		if raw := r.PathValue("id"); raw != "" {
 			view.DetailID, err = strconv.ParseInt(raw, 10, 64)
@@ -685,6 +689,7 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		view.StatusFilter = strings.TrimSpace(r.URL.Query().Get("status"))
 		view.ProviderFilter = strings.TrimSpace(r.URL.Query().Get("provider"))
 		view.CloneFrom = parseQueryInt64(r, "clone_from")
+		view.WordPressPlan = route == "plan-new" && view.CloneFrom == 0 && r.URL.Query().Get("preset") == "wordpress"
 		view.Tab = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tab")))
 		view.Drawer = workspaceDrawerID(r.URL.Query().Get("drawer"))
 		if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
@@ -731,11 +736,14 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 				view.MailSettings, err = s.mail.MailSettings(r.Context(), user)
 				if err != nil {
 					view.MailSettingsError = "Mail settings could not be loaded."
+				} else {
+					s.loadMailServerChecks(r, user, &view)
 				}
 			}
 		}
 		if route == "tools-settings" && view.SettingsFocus == "dns" && user.Role == auth.RoleAdmin && s.dnsTemplates != nil {
 			view.DNSSettings, err = s.dnsTemplates.View(r.Context(), parseQueryInt64(r, "run"))
+			view.DNSSettings.Addresses.SelectedSite = parseQueryInt64(r, "site_id")
 			if err != nil {
 				view.DNSSettingsError = "DNS settings could not be loaded."
 			}
@@ -1349,8 +1357,8 @@ func (s *Server) loadDashboard(ctx context.Context, user auth.SessionUser) (dash
 
 func (s *Server) loadDashboardSections(ctx context.Context, user auth.SessionUser, sections dashboard.LoadSection) (data dashboard.Data, err error) {
 	defer func() {
-		if err == nil && s.WebmailEndpoint != nil {
-			data.VerifiedWebmail = s.WebmailEndpoint()
+		if err == nil && s.ServiceTLS != nil {
+			data.VerifiedWebmail = s.ServiceTLS().VerifiedLogin()
 		}
 	}()
 	started := time.Now()
@@ -3477,6 +3485,7 @@ func (s *Server) handleUpsertResellerPlan(w http.ResponseWriter, r *http.Request
 		p.HostingPolicy.PHP.DefaultVersion = p.HostingPolicy.PHP.AllowedVersions[0]
 	}
 	applyBroadProviderRuntimeCeilings(&p.HostingPolicy)
+	p.HostingPolicy.DNS.DedicatedIP = parseFormBool(r, "dedicated_ip")
 	p.HostingPolicy.DNS.DNSSEC = parseFormBool(r, "dnssec")
 	saved, err := s.quotas.UpsertResellerPlan(r.Context(), user, p)
 	if err != nil {
@@ -4203,6 +4212,7 @@ var noticeCatalogue = map[string]noticeEntry{
 	"dns-soa-saved":               {"SOA template saved.", dashboard.NoticeSuccess},
 	"dns-subdomain-mode-saved":    {"Subdomain zone placement saved.", dashboard.NoticeSuccess},
 	"dns-sync-started":            {"DNS synchronisation started.", dashboard.NoticeSuccess},
+	"ip-saved":                    {"Hosting address settings saved.", dashboard.NoticeSuccess},
 	"dns-template-saved":          {"DNS template saved.", dashboard.NoticeSuccess},
 	"dns-template-started":        {"DNS template application started.", dashboard.NoticeSuccess},
 	"dns-template-reset":          {"DNS template reset to defaults.", dashboard.NoticeSuccess},
@@ -4500,7 +4510,7 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 			OPcacheMemoryMB:      parseFormIntDefault(r, "php_opcache_memory_mb", 128),
 		},
 		Mail: types.HostingMailPolicy{Enabled: parseFormBool(r, "allow_mail"), DKIM: plan.Presets.Mail.DKIM, DMARCPolicy: plan.Presets.Mail.DMARCPolicy, SpamFilter: plan.Presets.Mail.SpamFilter, Webmail: plan.Presets.Mail.WebmailEnabled, Autoresponders: parseFormBool(r, "mail_autoresponders"), CatchAll: parseFormBool(r, "mail_catch_all")},
-		DNS:  types.HostingDNSPolicy{Enabled: plan.AllowDNS, Mode: dnsMode, DefaultTTL: plan.Presets.DNS.DefaultTTL, DNSSEC: parseFormBool(r, "dnssec")},
+		DNS:  types.HostingDNSPolicy{Enabled: plan.AllowDNS, Mode: dnsMode, DefaultTTL: plan.Presets.DNS.DefaultTTL, DedicatedIP: parseFormBool(r, "dedicated_ip"), DNSSEC: parseFormBool(r, "dnssec")},
 		Access: types.HostingAccessPolicy{
 			ShellMode: formStringDefault(r, "shell_mode", "disabled"),
 			SFTPOnly:  true, SSHIdleTimeoutMins: parseFormIntDefault(r, "ssh_idle_timeout_minutes", 30),
@@ -4523,7 +4533,8 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 		"max_php_workers": &plan.HostingPolicy.Resources.MaxPHPWorkers, "max_php_releases": &plan.HostingPolicy.Resources.MaxPHPReleases,
 		"max_wordpress_sites":     &plan.HostingPolicy.Resources.MaxWordPressSites,
 		"request_rate_per_second": &plan.HostingPolicy.Web.RequestRatePerSecond, "request_burst": &plan.HostingPolicy.Web.RequestBurst,
-		"mailbox_quota_mb": &plan.HostingPolicy.Mail.MailboxQuotaMB,
+		"mailbox_quota_mb":             &plan.HostingPolicy.Mail.MailboxQuotaMB,
+		"external_recipients_per_hour": &plan.HostingPolicy.Mail.ExternalRecipientsPerHour,
 	} {
 		value, parseErr := parsePlanLimitDefault(r, name, 0)
 		if parseErr != nil {

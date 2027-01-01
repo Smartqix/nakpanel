@@ -10,7 +10,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -750,6 +749,7 @@ type WebmailProvisioner struct {
 	phpGroup            string
 	reloader            SiteServiceReloader
 	mailTLSHostname     string
+	autoTLS             bool
 	tlsHostname         string
 	tlsCertPath         string
 	tlsKeyPath          string
@@ -800,6 +800,16 @@ func (p *WebmailProvisioner) ConfigureWebmail(ctx context.Context, req types.Con
 	if err != nil {
 		return types.ConfigureWebmailResult{}, err
 	}
+	if p.autoTLS {
+		if normalized.Hostname == p.mailTLSHostname {
+			return types.ConfigureWebmailResult{}, errors.New("hostname is reserved for the mail server")
+		}
+		if normalized.Hostname == p.tlsHostname {
+			// The shared endpoint belongs to the operator and has no tenant-controlled paths.
+			route := serviceTLSRoute(normalized.Hostname)
+			return types.ConfigureWebmailResult{Hostname: normalized.Hostname, ConfigPath: route, EnabledPath: route}, nil
+		}
+	}
 	rendered, err := p.renderWebmailConfig(normalized, false, "", "")
 	if err != nil {
 		return types.ConfigureWebmailResult{}, err
@@ -826,11 +836,7 @@ func (p *WebmailProvisioner) ConfigureWebmail(ctx context.Context, req types.Con
 				return types.ConfigureWebmailResult{}, errors.New("webmail TLS key is unavailable")
 			}
 			defer clear(key)
-			leaf, chain := pem.Decode(cert)
-			if leaf == nil {
-				return types.ConfigureWebmailResult{}, errors.New("invalid webmail TLS certificate")
-			}
-			if _, err = certificates.Validate(normalized.Hostname, certificates.Bundle{CertificatePEM: pem.EncodeToMemory(leaf), ChainPEM: chain, PrivateKeyPEM: key}); err != nil {
+			if _, err = (certificates.Validator{}).ValidateFullChain(normalized.Hostname, cert, key); err != nil {
 				return types.ConfigureWebmailResult{}, fmt.Errorf("validate webmail TLS: %w", err)
 			}
 			rendered, err = p.renderWebmailConfig(normalized, true, p.tlsCertPath, p.tlsKeyPath)
@@ -959,14 +965,14 @@ func renderWebmailNginxConfig(req types.ConfigureWebmailReq, shared string) stri
 }
 
 func renderWebmailTLSNginxConfig(req types.ConfigureWebmailReq, certPath, keyPath string) string {
-	return renderWebmailTLSNginxConfigWithSocket(req, certPath, keyPath, distroPHPRuntime("8.5").ManagedSocket)
+	return renderWebmailTLSNginxConfigWithSocket(req, certPath, keyPath, distroPHPRuntime("8.5").ManagedSocket, "")
 }
-func renderWebmailTLSNginxConfigWithSocket(req types.ConfigureWebmailReq, certPath, keyPath, socket string) string {
+func renderWebmailTLSNginxConfigWithSocket(req types.ConfigureWebmailReq, certPath, keyPath, socket, challenge string) string {
 	return fmt.Sprintf(`server {
     listen 80;
     listen [::]:80;
     server_name %[1]s;
-    return 301 https://%[1]s$request_uri;
+%[6]s    location / { return 301 https://%[1]s$request_uri; }
 }
 server {
     listen 443 ssl;
@@ -988,7 +994,7 @@ server {
         fastcgi_pass unix:%[5]s;
     }
 }
-`, req.Hostname, req.RoundcubeRoot, certPath, keyPath, socket)
+`, req.Hostname, req.RoundcubeRoot, certPath, keyPath, socket, challenge)
 }
 
 func (p *WebmailProvisioner) internalRuntime() (PHPRuntimeDescriptor, error) {
@@ -1007,7 +1013,7 @@ func (p *WebmailProvisioner) renderWebmailConfig(req types.ConfigureWebmailReq, 
 		return "", err
 	}
 	if tls {
-		return renderWebmailTLSNginxConfigWithSocket(req, cert, key, runtime.ManagedSocket), nil
+		return renderWebmailTLSNginxConfigWithSocket(req, cert, key, runtime.ManagedSocket, ""), nil
 	}
 	return renderWebmailNginxConfig(req, p.tlsHostname), nil
 }

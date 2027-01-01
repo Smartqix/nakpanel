@@ -68,3 +68,11 @@ type MailQueueQueryResult struct {
 	Truncated bool               `json:"truncated"`
 	CheckedAt time.Time          `json:"checked_at"`
 }
+
+// MailSendingStatus contains aggregate SMTP recipient counts only.
+type MailSendingStatus struct {
+	CustomerID               int64
+	Customer                 string
+	Paused                   bool
+	Limit, Accepted, Refused int
+}
