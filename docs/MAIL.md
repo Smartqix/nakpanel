@@ -264,3 +264,14 @@ this budget.
 The integration uses the pinned Stalwart
 [recipient relay decision](https://github.com/stalwartlabs/mail-server/blob/v0.11.8/crates/smtp/src/inbound/rcpt.rs)
 and [SQL expression support](https://github.com/stalwartlabs/mail-server/blob/v0.11.8/crates/common/src/expr/functions/asynch.rs).
+
+### Spam rules on Stalwart 0.11.8
+
+Nakpanel sets `spam-filter.resource` to the upstream [2.0.5 TOML release](https://github.com/stalwartlabs/spam-filter/releases/tag/v2.0.5).
+The upstream latest release no longer provides that file format. Stalwart
+imports the rules on first successful startup and keeps their version and
+lookup tables in its settings database. Regenerating the mail configuration
+does not replace those tables. Check the service journal after setup for
+`config.build-error` or a failed spam filter fetch. Verify the server can
+reach the release asset over HTTPS before retrying mail configuration.
+Requalify the rules with the mail server on version changes.

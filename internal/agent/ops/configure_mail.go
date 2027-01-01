@@ -316,16 +316,21 @@ func (p *MailProvisioner) ensureDKIMKey(domain string) (string, error) {
 	return "v=DKIM1; h=sha256; k=rsa; p=" + base64.StdEncoding.EncodeToString(spki), nil
 }
 
-// renderConfig emits the complete Stalwart v0.11 configuration. Every key is
-// declared local so this file — not Stalwart's internal settings store — is
-// the single source of truth, matching the panel's config-generation
-// invariant. Same intent renders byte-identical output.
+// renderConfig emits the complete Stalwart v0.11 configuration. Every key
+// owned by the panel stays local. Stalwart stores imported spam rules
+// and their lookup tables together in its internal settings store.
 func (p *MailProvisioner) renderConfig(req types.ConfigureMailReq) string {
 	var b strings.Builder
 	b.WriteString("# Managed by nakpanel (configure_mail). Do not edit: regenerated from panel intent.\n\n")
 	b.WriteString("[config]\n")
-	b.WriteString(`local-keys = ["store.*", "directory.*", "tracer.*", "cache.*", "!server.blocked-ip.*", "!server.allowed-ip.*", "server.*", "certificate.*", "config.local-keys.*", "authentication.fallback-admin.*", "storage.*", "lookup.*", "signature.*", "auth.*", "session.*", "queue.*", "remote.*", "report.*"]` + "\n\n")
+	b.WriteString(`local-keys = ["store.*", "directory.*", "tracer.*", "cache.*", "!server.blocked-ip.*", "!server.allowed-ip.*", "server.*", "certificate.*", "config.local-keys.*", "authentication.fallback-admin.*", "storage.*", "spam-filter.resource", "signature.*", "auth.*", "session.*", "queue.*", "remote.*", "report.*"]` + "\n\n")
 
+	// The upstream latest release now ships JSON. Stalwart 0.11.8
+	// imports TOML and persists its version after the first successful load.
+	b.WriteString(`[spam-filter]
+resource = "https://github.com/stalwartlabs/spam-filter/releases/download/v2.0.5/spam-filter.toml"
+
+`)
 	fmt.Fprintf(&b, "[server]\nhostname = %s\n\n", tomlString(req.Hostname))
 	b.WriteString(`[server.listener."smtp"]
 bind = ["[::]:25"]

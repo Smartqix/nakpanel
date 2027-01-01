@@ -183,18 +183,24 @@ func TestConfigureMailRendersExpectedSections(t *testing.T) {
 		`tls.allow-invalid-certs = false`,
 		`auth.username = "relay-user"`,
 		`[queue.limiter.outbound."sender-domain"]`,
-        `must-match-sender = true`,
-        `relay = [ { if = "!is_empty(authenticated_as)", then = "sql_query('nakpanel', 'SELECT nakpanel_reserve_mail_recipient($1)', authenticated_as)" },`,
-        `{ else = false } ]`,
+		`must-match-sender = true`,
+		`relay = [ { if = "!is_empty(authenticated_as)", then = "sql_query('nakpanel', 'SELECT nakpanel_reserve_mail_recipient($1)', authenticated_as)" },`,
+		`{ else = false } ]`,
 		`rate = "100/1h"`,
 		`[signature."rsa-alpha.test"]`,
 		`selector = "nak1"`,
 		`[authentication.fallback-admin]`,
 		`local-keys = ["store.*"`,
+		`"spam-filter.resource"`,
+		`[spam-filter]
+resource = "https://github.com/stalwartlabs/spam-filter/releases/download/v2.0.5/spam-filter.toml"`,
 	} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("rendered config is missing %q:\n%s", want, rendered)
 		}
+	}
+	if strings.Contains(rendered, `"lookup.*"`) {
+		t.Fatal("imported spam lookups must survive panel configuration regeneration")
 	}
 	if strings.Contains(rendered, "PRIVATE KEY") {
 		t.Fatal("rendered config must reference DKIM keys via file macros, never inline them")
