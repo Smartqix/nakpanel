@@ -229,7 +229,7 @@ func subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) tem
 		ctx = templ.ClearChildren(ctx)
 		initialPlan, hasInitialPlan := firstActivePlan(data.Plans)
 		hasCustomers := len(data.Customers) > 0
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<p class=\"np-notice np-notice-fail\" data-np-onboarding-error role=\"alert\" hidden></p><section class=\"np-panel np-onboarding-section\"><div class=\"np-onboarding-section-head\"><h2>Customer</h2><p>Assign this subscription to an existing customer or create a new account.</p></div><div class=\"np-segmented\"><label><input type=\"radio\" name=\"customer_mode\" value=\"existing\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<p class=\"np-notice np-notice-fail\" data-np-onboarding-error role=\"alert\" hidden></p><section class=\"np-panel np-onboarding-section\"><div class=\"np-onboarding-section-head\"><h2>Customer</h2><p>Assign this subscription to an existing customer or create a new account.</p></div><div class=\"np-segmented\"><label class=\"np-check\"><input type=\"radio\" name=\"customer_mode\" value=\"existing\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -245,7 +245,7 @@ func subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) tem
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, ">Existing customer</label> <label><input type=\"radio\" name=\"customer_mode\" value=\"new\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, ">Existing customer</label> <label class=\"np-check\"><input type=\"radio\" name=\"customer_mode\" value=\"new\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -265,7 +265,7 @@ func subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) tem
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "><input type=\"search\" class=\"np-customer-filter\" placeholder=\"Filter customers by ID, name, company, or email...\" autocomplete=\"off\" aria-label=\"Filter customers\" data-np-customer-filter> <label>Customer <select name=\"customer_id\" data-np-customer-select><option value=\"\">Select customer</option> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "><input type=\"search\" class=\"np-customer-filter\" placeholder=\"ID, name, company or email\" autocomplete=\"off\" aria-label=\"Filter customers\" data-np-customer-filter> <label>Customer <select name=\"customer_id\" data-np-customer-select><option value=\"\">Select customer</option> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

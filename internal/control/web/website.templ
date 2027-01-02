@@ -22,10 +22,15 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 			@domainNavigation(item.ID,item.Domain,item.Delivery,view.Tab,view,actions.CanUseFileManager)
 			<div data-np-nav-scope-body data-np-site-scope={ formatJobID(item.ID) }>
 			if !removalBusy(item) && item.Delivery.Mode=="" && view.DeploymentGuide!="" && view.Tab!="overview" {
- @guideReturn(item.ID,view)
- }
- if removalBusy(item) {
-    <section class="np-panel"><h2>Website removal is { item.RemovalState }</h2><p>Hosting tools are unavailable while this approved removal is incomplete. Databases and backups remain under the subscription.</p><a class="np-btn np-btn-secondary" href={ templ.SafeURL(removalActionPath(item,view)) }>View removal progress</a></section>
+				@guideReturn(item.ID,view)
+			}
+			if removalBusy(item) {
+				<section class="np-panel">
+					<div class="np-panel-title">
+						<div><h2>Website removal is { item.RemovalState }</h2><span class="np-muted">Hosting tools are unavailable while this approved removal is incomplete. Databases and backups remain under the subscription.</span></div>
+						<a class="np-btn np-btn-secondary" href={ templ.SafeURL(removalActionPath(item,view)) }>View removal progress</a>
+					</div>
+				</section>
 			} else if data.ServiceLoadError != "" && siteServiceTab(view.Tab) {
 				<p class="np-notice np-notice-fail">The settings for this subscription could not be loaded, so changes are paused. Reload the page to try again.</p>
 			} else if view.Tab == "overview" {
@@ -43,6 +48,11 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 							@csrfInput(view)
 							<input type="hidden" name="inline_toggle" value="https_redirect"/>
 							<label class="np-switch"><input type="checkbox" name="desired_https_redirect" value="true" checked?={ item.DesiredHTTPSRedirect } disabled?={ item.TLSStatus!="active" || (user.Role!=auth.RoleAdmin && !subscription.AllowTLS) }/><span>Redirect HTTP to HTTPS</span></label>
+							if user.Role!=auth.RoleAdmin && !subscription.AllowTLS {
+								<span class="np-form-help">Your subscription does not allow HTTPS changes.</span>
+							} else if item.TLSStatus!="active" {
+								<span class="np-form-help"><a href={ templ.SafeURL(domainToolURL(item.ID,"ssl",view)) }>Set up SSL/TLS</a> before enabling this redirect.</span>
+							}
 							<span class="np-inline-status" data-np-inline-status aria-live="polite"></span>
 							<button type="submit" class="np-btn np-btn-secondary np-inline-fallback-submit" disabled?={ item.TLSStatus!="active" || (user.Role!=auth.RoleAdmin && !subscription.AllowTLS) }>Save HTTPS redirect</button>
 						</form>
@@ -51,7 +61,7 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 						<input type="hidden" name="preserve_https_redirect" value="true"/>
 						<label>Website status<select name="desired_status"><option value="active" selected?={ item.DesiredStatus=="active" }>Active</option><option value="suspended" selected?={ item.DesiredStatus=="suspended" }>Suspended</option></select></label>
 						if !item.Delivery.NoWebsite() && !item.Delivery.Redirect() {
-							<div class="np-readonly-field"><span>Document root</span><code>{ item.DocumentRoot }</code></div>
+							<div class="np-readonly-field"><span>Document root</span><code>{ displayFallback(item.DocumentRoot,"Not reported") }</code></div>
 						}
 						<button class="np-btn np-btn-primary" type="submit">Save changes</button>
 					</form>
@@ -160,7 +170,7 @@ templ domainWebServer(item dashboard.Site, data dashboard.Data, view WorkspaceVi
 		<section class="np-settings-summary">
 			<div><span>Configuration</span><strong>{ policyInheritanceLabel(sitePolicyScopeCustomized(policyView,"web")) }</strong></div>
 			<div><span>Status</span>@statusPill(item.SettingsStatus)</div>
-			<div><span>Document root</span><code>{ item.DocumentRoot }</code></div>
+			<div><span>Document root</span><code>{ displayFallback(item.DocumentRoot,"Not reported") }</code></div>
 		</section>
 		<form class="np-settings-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/policy") } data-np-site-policy-builder data-np-dirty-guard data-np-dirty="false">
 			@csrfInput(view)<input type="hidden" name="policy_patch" value="{}" data-np-policy-patch/>
@@ -232,14 +242,17 @@ templ domainPHPSettings(user auth.SessionUser, item dashboard.Site, subscription
 								}
 							</select></label></div>
 						}
-						<div class="np-panel-actions">
-							if policyView.EffectivePolicy.Permissions.Logs {
-								<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID,"logs",view)+"?source=php_fpm") }>@icon("file-code")<span>PHP-FPM logs</span></a>
-							}
-							if item.SettingsStatus=="pending" || item.SettingsStatus=="running" || item.SettingsStatus=="failed" {
-								<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID,"php",view)) }>@icon("refresh-cw")<span>Refresh status</span></a>
-							}
-						</div>
+						{{ refresh := item.SettingsStatus=="pending" || item.SettingsStatus=="running" || item.SettingsStatus=="failed" }}
+						if policyView.EffectivePolicy.Permissions.Logs || refresh {
+							<div class="np-panel-actions">
+								if policyView.EffectivePolicy.Permissions.Logs {
+									<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID,"logs",view)+"?source=php_fpm") }>@icon("file-code")<span>PHP-FPM logs</span></a>
+								}
+								if refresh {
+									<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID,"php",view)) }>@icon("refresh-cw")<span>Refresh status</span></a>
+								}
+							</div>
+						}
 					</div>
 				</section>
 				<details class="np-php-advanced"><summary>Advanced PHP settings</summary><div class="np-php-tuning">
@@ -414,27 +427,27 @@ templ domainStaging(item dashboard.Site, subscription types.SubscriptionSummary,
 	} else if len(stagingTargets(data.Sites,item)) == 0 {
 		<p class="np-empty">Add a second website to this subscription, or activate an existing one, to use staging.</p>
 	} else {
-		@toolkitComparison()
-        <section class="np-panel">
-			<form class="np-form np-action-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/staging") }>
+		<section class="np-panel">
+			<div class="np-panel-title"><h2>Source website · { item.Domain }</h2></div>
+			<form class="np-form np-staging-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/staging") }>
 				@csrfInput(view)
 				<div class="np-form-grid">
-					<p class="np-form-help">Source website <strong>{ item.Domain }</strong></p>
-                    <label>Target website<select name="target_site_id" required>
-                        <option value="" selected disabled>Choose a destination</option>
+					<label>Target website<select name="target_site_id" required>
+						<option value="" selected disabled>Choose a destination</option>
 						for _, target := range stagingTargets(data.Sites,item) {
 							<option value={ formatJobID(target.ID) }>{ target.Domain }</option>
 						}
 					</select></label>
-					<label>Operation<select name="direction"><option value="copy_to_staging">Copy this website to the target</option><option value="promote">Promote this website to the target</option></select></label>
-					<label class="np-check"><input type="checkbox" name="include_database" value="true"/>Copy paired MariaDB databases</label>
+					<label>Operation<select name="direction"><option value="copy_to_staging">Copy to staging</option><option value="promote">Promote to target</option></select></label>
 					<label>Confirm the destination<input name="confirm_domain" autocomplete="off" required maxlength="253" placeholder="Type the target domain"/></label>
 				</div>
-				<p class="np-form-help">The transfer overwrites matching files and preserves the target’s .env and wp-config.php. Database transfer pairs databases by creation order and can overwrite live orders, accounts and posts. Pause writes and verify backups first.</p>
-				<p class="np-form-help">WordPress staging requires two healthy single-site Toolkit installations with one managed database each. Check the database option to copy the content and rewrite the website address. WordPress Toolkit refreshes the destination inventory after the transfer.</p>
-                <button class="np-btn np-btn-primary" type="submit" data-np-confirm="Overwrite matching files and any selected databases on the confirmed destination?">Queue staging operation</button>
+				<label class="np-check"><input type="checkbox" name="include_database" value="true"/>Copy paired MariaDB databases</label>
+				<p class="np-form-help">WordPress requires two healthy single-site Toolkit installations with one managed database each. Select the database option to copy content and rewrite the website address. The Toolkit refreshes the destination inventory after the transfer.</p>
+				<p class="np-notice np-notice-pend">The transfer overwrites matching files but keeps the destination’s .env and wp-config.php. Databases are paired by creation order. Copying them can overwrite live orders, accounts and posts. Pause writes and verify backups first.</p>
+				<button class="np-btn np-btn-primary" type="submit" data-np-confirm="Overwrite matching files and any selected databases on the confirmed destination?">Queue staging operation</button>
 			</form>
 		</section>
+		@toolkitComparison()
 	}
 	<section class="np-panel"><div class="np-panel-title"><h2>Operation history</h2></div>
 		if operations := stagingForSite(data.SubscriptionServices.Staging,item.ID); len(operations)==0 {
@@ -460,15 +473,24 @@ templ domainStaging(item dashboard.Site, subscription types.SubscriptionSummary,
 }
 
 templ domainBackups(user auth.SessionUser, item dashboard.Site, subscription types.SubscriptionSummary, backups []dashboard.Backup, runs []dashboard.RestoreRun, actions DashboardActions, view WorkspaceView) {
+	{{ full := websiteBackupLimitReached(subscription) }}
+	{{ active := item.Status=="active" && subscription.Status=="active" && !subscription.Deleting && !removalBusy(item) }}
+	{{ canCreate := active && actions.CanUsePhase6 && subscription.AllowBackups && !full }}
 	@pageSectionHead("Backups", "Create and restore recovery points for this website.")
 	<section class="np-panel np-domain-settings"><div class="np-panel-title"><div><h2>Recovery points</h2><span class="np-muted">{ formatPlanLimit(storedBackups(backups)) } stored for { item.Domain }</span></div>
-		if actions.CanUsePhase6 && (user.Role==auth.RoleAdmin || subscription.AllowBackups) {
+		if canCreate {
 			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open={ "backup-create-dialog-"+formatJobID(item.ID) }>@icon("plus")<span>Create backup</span></button>
 		}
 	</div>
 		<dl class="np-domain-db-summary"><div><dt>Recovery points</dt><dd>{ formatPlanLimit(storedBackups(backups)) }</dd><dd><small>this website</small></dd></div><div><dt>Subscription usage</dt><dd>{ formatQuotaCompactCount(subscription.BackupsUsed,subscription.MaxBackups,true) }</dd><dd><small>{ formatBytes(subscription.BackupBytesUsed) } stored</small></dd></div><div><dt>Plan retention</dt><dd>{retentionLabel(subscription.BackupRetentionDays)}</dd><dd><small>Rotation · {rotationLabel(view,subscription.BackupRetentionDays,subscription.AllowBackups)}</small></dd></div></dl>
 		if user.Role!=auth.RoleAdmin && !subscription.AllowBackups {
 			<p class="np-notice">Backup and restore are disabled by this subscription.</p>
+		} else if !active {
+			<p class="np-notice">Backup and restore require an active website and subscription.</p>
+		} else if !subscription.AllowBackups {
+			<p class="np-notice">This subscription does not allow new backups.</p>
+		} else if full {
+			<p class="np-notice np-notice-pend">The subscription’s backup allowance is full. Free space or increase the allowance before creating another backup. <a href={ subscriptionTabPath(view,subscription.ID,"backups") }>Manage subscription backups</a></p>
 		}
 		@restoreRuns(runs, view)
 		if len(backups)==0 {
@@ -477,14 +499,14 @@ templ domainBackups(user auth.SessionUser, item dashboard.Site, subscription typ
 			<div class="np-object-list">
 				for _,backup:=range backups {
 					<div class="np-object-row np-backup-row"><span class="np-object-icon">@icon("archive")</span><span><strong>{ formatTime(backup.CreatedAt) }</strong><small>{ formatBytes(backup.SizeBytes) }</small></span>@statusPill(backupRecoveryLabel(backup))
-					if canRestoreBackup(backup) && (user.Role==auth.RoleAdmin || subscription.AllowBackups) {
+					if active && item.DesiredStatus=="active" && canRestoreBackup(backup) && (user.Role==auth.RoleAdmin || subscription.AllowBackups) {
 						@restoreAction(restoreOfferForBackup(backup, nil), view)
 					}
 					</div>
 				}
 			</div>
 		}
-		if actions.CanUsePhase6 && (user.Role==auth.RoleAdmin || subscription.AllowBackups) {
+		if canCreate {
 			<dialog class="np-dialog" id={ "backup-create-dialog-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "backup-create-title-"+formatJobID(item.ID) }><div class="np-dialog-head"><div><h2 id={ "backup-create-title-"+formatJobID(item.ID) }>Create recovery point</h2><p>Queue a full website backup for { item.Domain }.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action="/backups">@csrfInput(view)<input type="hidden" name="subscription_id" value={ formatJobID(item.SubscriptionID) }/><input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="domain" value={ item.Domain }/><p class="np-form-help">The backup counts against the subscription’s backup count and storage limits.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create backup</button></div></form></dialog>
 		}
 	</section>

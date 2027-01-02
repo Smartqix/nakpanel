@@ -29,7 +29,7 @@ templ domainSSL(user auth.SessionUser, item dashboard.Site, policies []dashboard
  <p class="np-notice">This plan allows wildcard certificates. ACME issues and renews coverage for { item.Domain } and { "*."+item.Domain } after the server operator enrolls the DNS challenge. Unenrolled sites continue using HTTP verification.</p>
  }
  <dl class="np-facts">
-			<div><dt>Issuer</dt><dd>{ displayFallback(item.TLSIssuer,"Not issued") }</dd></div>
+			<div><dt>Issuer</dt><dd>{ certificateIssuerLabel(item.TLSIssuer) }</dd></div>
 			<div><dt>Recorded expiry</dt><dd>{ displayFallback(formatNullableTime(item.TLSExpiresAt),"Unknown") }</dd></div>
 			<div>
 				<dt>ACME auto-renewal</dt>
@@ -92,28 +92,48 @@ templ domainSSL(user auth.SessionUser, item dashboard.Site, policies []dashboard
 
 templ routedCertificates(user auth.SessionUser, sites []dashboard.Site, subscriptions []types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
 	{{ rows := certificateRows(sites, subscriptions, user, time.Now()) }}
-	{{ eligible := false }}
-	@pageHead("Hosting services", "SSL/TLS Certificates", "Certificates needing attention appear first. Select a domain to review DNS, renewal or installation.")
-	if user.Role==auth.RoleAdmin && view.SupportCustomerID==0 {
-		@serviceTLSOverview(view)
+	{{ useScripts(ctx, "lists.js") }}
+	{{ eligible := actions.CanIssueCertificate && canIssueAnyCertificate(rows) }}
+	@pageHead("Hosting services", "SSL/TLS certificates", "Select a domain to check DNS, manage renewals or install a certificate.") {
+		if eligible {
+			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="issue-certificate">@icon("plus")<span>Issue certificate</span></button>
+		}
 	}
-	<section class="np-panel">
+	<section class="np-panel np-certificate-list" data-np-list data-np-list-address data-np-list-noun="domains" data-np-list-noun-one="domain" aria-label="Website certificates">
 		if len(rows)==0 {
 			<p class="np-empty">No domains with web hosting or forwarding.</p>
 		} else {
+			@listToolbar("Search domains", countNoun(len(rows),"domain","domains"),"","") {
+				@listFilter("Filter by status","All statuses","status","",certificateStatusOptions(rows))
+			}
 			<div class="np-table-wrap">
-				<table class="np-table">
-					<thead><tr><th scope="col">Domain</th><th scope="col">Status</th><th scope="col">Issuer</th><th scope="col">Expires</th><th scope="col">Renewal</th></tr></thead>
-					<tbody>
+				<table class="np-table np-list-table">
+					<thead><tr>@listSort("Domain","name")@listSort("Status","status")<th scope="col">Issuer</th>@listSort("Expires","expiry")<th scope="col">Renewal</th></tr></thead>
+					<tbody data-np-list-body>
 						for _, row :=range rows {
 							{{ item := row.Site }}
-							{{ eligible = eligible || row.CanIssue }}
-							<tr>
-								<td data-label="Domain"><a href={ templ.SafeURL(domainToolURL(item.ID, "ssl", view)) }>{ item.Domain }</a></td>
-								<td data-label="Status">@tonePill(row.Review.Label, row.Review.Tone)
-</td>
-								<td data-label="Issuer">{ displayFallback(item.TLSIssuer,"Not issued") }</td>
-								<td data-label="Expires">{ displayFallback(formatNullableTime(item.TLSExpiresAt),"Unknown") }</td>
+							<tr data-np-list-row data-name={ item.Domain } data-status={ row.filterStatus() } data-expiry={ item.TLSExpiresAt.Time.UTC().Format(time.RFC3339) }>
+								<td data-label="Domain">
+									<a class="np-certificate-domain" href={ templ.SafeURL(domainToolURL(item.ID, "ssl", view)) }>{ item.Domain }</a>
+									if row.Suspension!="" {
+										<span class="np-muted">{ row.Suspension }</span>
+									}
+								</td>
+								<td data-label="Status">
+									if row.Suspension!="" && row.Review.Label=="Not secured" {
+										<span class="np-muted">{ row.Review.Label }</span>
+									} else {
+										@tonePill(row.Review.Label, row.Review.Tone)
+									}
+								</td>
+								<td data-label="Issuer">{ certificateIssuerLabel(item.TLSIssuer) }</td>
+								<td data-label="Expires">
+									if item.TLSIssuer=="" && !item.TLSExpiresAt.Valid {
+										—
+									} else {
+										{ displayFallback(formatNullableTime(item.TLSExpiresAt),"Unknown") }
+									}
+								</td>
 								<td data-label="Renewal">
 									if item.TLSIssuer=="acme" && item.TLSAutoRenew && item.TLSExpiresAt.Valid {
 										ACME enabled
@@ -128,11 +148,22 @@ templ routedCertificates(user auth.SessionUser, sites []dashboard.Site, subscrip
 					</tbody>
 				</table>
 			</div>
-			if actions.CanIssueCertificate && eligible {
-				<form class="np-form np-action-form" method="post" action="/certificates">
-					@csrfInput(view)
-					<label>
-						Domain
+			@listFoot("No domains match these filters.")
+		}
+	</section>
+	if user.Role==auth.RoleAdmin && view.SupportCustomerID==0 {
+		@serviceTLSOverview(view)
+	}
+	if eligible {
+		<dialog class="np-dialog" id="issue-certificate" data-np-dialog aria-labelledby="issue-certificate-title">
+			<header class="np-dialog-head">
+				<h2 id="issue-certificate-title">Issue certificate</h2>
+				<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close">@icon("x")</button>
+			</header>
+			<form method="post" action="/certificates" data-np-issue-certificate>
+				@csrfInput(view)
+				<div class="np-dialog-body">
+					<label>Domain
 						<select name="domain" required>
 							<option value="">Choose a domain</option>
 							for _,row:=range rows {
@@ -143,63 +174,82 @@ templ routedCertificates(user auth.SessionUser, sites []dashboard.Site, subscrip
 						</select>
 					</label>
 					<label>Issuer<select name="issuer" required><option value="">Choose an issuer</option><option value="acme">ACME</option><option value="local-self-signed">Local self-signed (testing only)</option></select></label>
-					<button class="np-btn np-btn-primary" type="submit" data-np-confirm="Replace the selected website’s certificate? Self-signed certificates cause browser warnings.">Issue certificate</button>
-				</form>
-			}
-		}
-	</section>
+					<p class="np-form-help">ACME requires public DNS and HTTP access. Browsers warn visitors about self-signed certificates.</p>
+				</div>
+				<footer class="np-dialog-foot">
+					<button class="np-btn np-btn-secondary" type="button" data-np-dialog-close>Cancel</button>
+					<button class="np-btn np-btn-primary" type="submit" data-np-confirm="Replace the selected website’s certificate?">Issue certificate</button>
+				</footer>
+			</form>
+		</dialog>
+	}
 }
 
 templ serviceTLSOverview(view WorkspaceView) {
 	{{ status := view.ServiceTLS }}
-	<section class="np-data-panel">
-		<h2>Mail and webmail certificates</h2>
-		if status.Mail == "" {
-			<p class="np-form-help">Set the server’s mail and webmail TLS hostnames in the panel and agent environments. Use dedicated DNS names that point here.</p>
-		} else {
-			if status.Automatic {
-				<p class="np-form-help">Automatic ACME is requested. Keep public DNS pointed here and port 80 open for renewals.</p>
+	<section class="np-panel np-service-tls">
+		<div class="np-panel-title">
+			<h2>Mail and webmail certificates</h2>
+			if status.Mail!="" {
+				if status.CheckedAt.IsZero() {
+					<span class="np-muted">Waiting for a fresh check.</span>
+				} else {
+					<span class="np-muted">Checked { formatTime(status.CheckedAt) }</span>
+				}
+			}
+		</div>
+		<div class="np-service-tls-body">
+			if status.Mail == "" {
+				<p>Set the mail and webmail TLS hostnames in the panel and agent environments. Use dedicated DNS names that point here.</p>
 			} else {
-				<p class="np-form-help">The operator manages service certificates separately from website SSL.</p>
-			}
-			if view.MailSettings.MailHostname!="" && view.MailSettings.MailHostname!=status.Mail {
-				<p class="np-notice np-notice-pend">The mail server name differs from the TLS hostname. Align both names before sharing client settings.</p>
-			}
-			<dl class="np-facts">
-				<div><dt>Mail</dt><dd>{ status.Mail }</dd></div>
-				if !status.MailExpiry.IsZero() {
-					<div><dt>Earliest mail expiry</dt><dd>{ formatDateLabel(status.MailExpiry) }</dd></div>
+				if status.Automatic {
+					<p>Automatic ACME is requested. Keep public DNS pointed here and port 80 open for renewals.</p>
+				} else {
+					<p>Manage these service certificates separately from website SSL.</p>
 				}
-				if !status.CheckedAt.IsZero() {
-					@serviceTLSCheck("IMAP TLS · 993",status.IMAP)
-					@serviceTLSCheck("SMTP TLS · 465",status.SMTPS)
-					@serviceTLSCheck("SMTP STARTTLS · 587",status.Submission)
+				if view.MailSettings.MailHostname!="" && view.MailSettings.MailHostname!=status.Mail {
+					<p class="np-notice np-notice-pend">The mail server name differs from the TLS hostname. Align both names before sharing client settings.</p>
 				}
-				if status.Webmail!="" {
-					<div><dt>Webmail</dt><dd>{ status.Webmail }</dd></div>
-					if !status.WebmailExpiry.IsZero() {
-						<div><dt>Webmail expiry</dt><dd>{ formatDateLabel(status.WebmailExpiry) }</dd></div>
+				<div class="np-service-tls-grid">
+					<div>
+						<h3>Mail</h3>
+						<strong>{ status.Mail }</strong>
+						if !status.MailExpiry.IsZero() {
+							<span>Earliest expiry · { formatDateLabel(status.MailExpiry) }</span>
+						}
+						if !status.CheckedAt.IsZero() {
+							<ul>
+								@serviceTLSCheck("IMAP TLS · 993",status.IMAP)
+								@serviceTLSCheck("SMTP TLS · 465",status.SMTPS)
+								@serviceTLSCheck("SMTP STARTTLS · 587",status.Submission)
+							</ul>
+						}
+					</div>
+					if status.Webmail!="" {
+						<div>
+							<h3>Webmail</h3>
+							<strong>{ status.Webmail }</strong>
+							if !status.WebmailExpiry.IsZero() {
+								<span>Expires · { formatDateLabel(status.WebmailExpiry) }</span>
+							}
+							if !status.CheckedAt.IsZero() {
+								<ul>@serviceTLSCheck("HTTPS login · 443",status.Login)</ul>
+							}
+						</div>
 					}
-					if !status.CheckedAt.IsZero() {
-						@serviceTLSCheck("HTTPS login · 443",status.Login)
-					}
-				}
-			</dl>
-			if status.CheckedAt.IsZero() {
-				<p class="np-form-help">Waiting for a fresh check.</p>
-			} else {
-				<p class="np-form-help">Checked { formatTime(status.CheckedAt) }</p>
+				</div>
 			}
-		}
+		</div>
 	</section>
 }
 
 templ serviceTLSCheck(label string, ready bool) {
-	<div><dt>{ label }</dt><dd>
+	<li>
+		<span>{ label }</span>
 		if ready {
 			@tonePill("Verified","ok")
 		} else {
 			@tonePill("Check failed","fail")
 		}
-	</dd></div>
+	</li>
 }

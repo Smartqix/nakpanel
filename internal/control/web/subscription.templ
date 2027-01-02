@@ -40,7 +40,7 @@ templ routedSubscriptionDetail(user auth.SessionUser, data dashboard.Data, actio
 				} else if view.Tab == "tasks" {
 					@subscriptionTasksPanel(subscription, data, view)
 				} else if view.Tab == "backups" {
-					@backupManagerPanel(subscription, data, view)
+					@backupManagerPanel(subscription, data, actions, view)
 				} else if view.Tab == "activity" {
 					@subscriptionActivityPanel(subscription, data, view)
 				} else {
@@ -114,7 +114,7 @@ templ subscriptionObjectHead(user auth.SessionUser, subscription types.Subscript
 						@subscriptionSyncButton(subscription,view,"Synchronize now")
 					}
 				}
-				if actions.CanCreateSite && view.Tab!="backups" && !subscription.Deleting {
+				if actions.CanCreateSite && subscription.Status == "active" && !subscription.Deleting && (subscription.MaxSites < 0 || subscription.DomainsUsed < subscription.MaxSites) && view.Tab != "backups" && view.Tab != "delete" && (view.Tab != "overview" || len(sitesForSubscription(data.Sites, subscription.ID)) > 0) {
 					<a class="np-btn np-btn-primary" href={ templ.SafeURL(siteCreateChoicePath(WorkspaceView{SupportCustomerID: view.SupportCustomerID, SelectedSubscription: subscription.ID}, "php")) }>@icon("plus")<span>Add website</span></a>
 				}
 			</div>
@@ -224,9 +224,6 @@ templ subscriptionPropertiesRail(user auth.SessionUser, subscription types.Subsc
 							}
 							<small>Revision { formatPlanLimit(subscription.PlanRevision) } · { subscriptionProviderLabel(subscription) }</small>
 						</div>
-						if provider && !subscription.Deleting {
-							<a class="np-btn np-btn-secondary" href={ subscriptionTabPath(view, subscription.ID, "resources") } aria-label="Change service plan">Change</a>
-						}
 					</dd>
 				</div>
 				<div>
@@ -439,24 +436,32 @@ templ subscriptionDomainsPanel(subscription types.SubscriptionSummary, data dash
 		<div class="np-panel-title">
 			<div><h2>Websites</h2><span class="np-muted">Everything hosted under this subscription · { formatQuotaCompactCount(subscription.DomainsUsed, subscription.MaxSites, true) } domains used</span></div>
 		</div>
+		{{ atLimit := subscription.MaxSites >= 0 && subscription.DomainsUsed >= subscription.MaxSites }}
 		if len(sites) == 0 {
 			@emptyState("globe", "This subscription has no websites yet", "A website gives this subscription its document root, PHP pool, DNS zone and certificate.") {
-				if actions.CanCreateSite {
+				if actions.CanCreateSite && subscription.Status == "active" && !atLimit {
 					<a class="np-btn np-btn-primary" href={ templ.SafeURL(siteCreateChoicePath(WorkspaceView{SupportCustomerID:view.SupportCustomerID,SelectedSubscription:subscription.ID},"php")) }>@icon("plus")<span>Add the first website</span></a>
 				}
 			}
 		} else {
 			@websiteTable(sites, data.Sites, data.Subscriptions, data, actions, view, false)
-			if subscription.MaxSites >= 0 && subscription.DomainsUsed >= subscription.MaxSites {
-				<p class="np-detail-footnote">
-					You have used { formatPlanLimit(subscription.DomainsUsed) } of { formatPlanLimit(subscription.MaxSites) } websites.
-					if view.ProviderView {
-						Remove one, or raise the limit to add another. <a href={ subscriptionTabPath(view,subscription.ID,"resources") }>Change limits</a>
+		}
+		if atLimit {
+			<p class="np-detail-footnote">
+				<span>
+					if subscription.MaxSites == 0 {
+						This subscription does not include website hosting.
 					} else {
-						Remove one, or ask your hosting provider for a larger plan.
+						You have used { formatPlanLimit(subscription.DomainsUsed) } of { formatPlanLimit(subscription.MaxSites) } domains.
 					}
-				</p>
-			}
+					if !view.ProviderView {
+						Ask your hosting provider for a larger plan.
+					}
+				</span>
+				if view.ProviderView {
+					<a href={ subscriptionTabPath(view,subscription.ID,"resources") }>Change limits</a>
+				}
+			</p>
 		}
 	</section>
 }
@@ -706,7 +711,19 @@ templ subscriptionCachePanel(subscription types.SubscriptionSummary, data dashbo
 			}
 		}
 		if unavailable {
-			<p class="np-notice np-notice-pend">Ask your provider to check Valkey access and the subscription limits. A cache needs at least 16 MB of memory, one client, 1% CPU and eight processes.</p>
+			<div class="np-notice np-notice-pend">
+				<p>
+					if view.ProviderView {
+						Check Valkey access and limits in the service plan.
+					} else {
+						Ask your provider to check Valkey access and the subscription limits.
+					}
+					A cache needs at least 16 MB of memory, one client, 1% CPU and eight processes.
+				</p>
+				if view.ProviderView && subscription.PlanID > 0 {
+					<a class="np-btn np-btn-secondary" href={ templ.SafeURL("/service-plans/"+formatPlanID(subscription.PlanID)+"?tab=services") }>Review services</a>
+				}
+			</div>
 		} else if configured {
 			<details class="np-disclosure"><summary>Cache configuration</summary>
 				@valkeyConfigurationForms(subscription,view,siteID,boundedCacheForm(instance,policy),true,policy)
@@ -867,11 +884,19 @@ templ subscriptionMailPanel(subscription types.SubscriptionSummary, data dashboa
 				<h2 id="np-mail-gate">Mail is not included in this plan</h2>
 				if mailboxLimit == 0 {
 					<p><strong>{ displayFallback(subscription.PlanName,"Custom") } allows no mailboxes</strong>, so no mailbox, alias or forwarder can be created for these domains. DNS for each domain is unaffected and still editable.</p>
+				} else if view.ProviderView {
+					<p>Enable mail hosting in the subscription settings or synchronize a plan that includes mail. Existing mail resources and DNS are preserved.</p>
 				} else {
 					<p>Mail is disabled by the effective subscription hosting policy. Contact your provider to enable and synchronize mail service. Existing mail resources and DNS are preserved.</p>
 				}
 			</div>
-			<a class="np-btn np-btn-secondary" href={ subscriptionTabPath(view, subscription.ID, "resources") }>Raise the mailbox limit</a>
+			<a class="np-btn np-btn-secondary" href={ subscriptionTabPath(view, subscription.ID, "resources") }>
+				if view.ProviderView {
+					Review subscription settings
+				} else {
+					View limits
+				}
+			</a>
 		</section>
 	}
 	<section class="np-panel">

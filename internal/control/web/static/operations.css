@@ -30,10 +30,17 @@
 .np-op-attempt,.np-op-receipt,.np-op-confirm{padding:16px;margin:16px 0;border:1px solid var(--np-border);border-radius:var(--np-radius-sm)}
 .np-op-receipt{background:var(--np-ok-bg);border-color:var(--np-ok-border)}
 .np-op-confirm{background:var(--np-pend-bg);border-color:var(--np-pend-border)}
-.np-op-confirm label{display:block;margin:16px 0}
-.np-op-preferences{max-width:720px;padding:24px}
-.np-op-preferences label{margin:24px 0}
-.np-op-preferences label:has(input[type=checkbox]){flex-direction:row;align-items:center}
+.np-op-tabs{flex-wrap:wrap;row-gap:0}
+.np-op-status + .np-op-preferences{margin-top:16px}
+.np-op-preferences{max-width:720px}
+.np-op-preferences .np-card-body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;justify-items:start;padding:16px;overflow-wrap:anywhere}
+.np-op-preferences p{margin:0}
+.np-op-preferences p:empty{display:none}
+.np-op-preferences label:not(.np-check){width:min(100%,320px)}
+.np-op-preferences select{width:100%;min-width:0}
+.np-op-confirm label{margin:16px 0}
+.np-op-confirm label,.np-op-preferences .np-check{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;font-size:var(--np-text-body)}
+:is(.np-op-confirm,.np-op-preferences,.np-local-help) input[type="checkbox"]{flex:none;width:18px;height:18px;min-height:18px;min-width:18px;padding:0;margin:0;accent-color:var(--np-primary)}
 .np-op-actions{flex-wrap:wrap}
 .np-op-summary>p{padding:0 20px 20px}
 .np-op-title:focus-visible,.np-op-top button:focus-visible,.np-op-dialog button:focus-visible{outline:2px solid var(--np-primary-ink);outline-offset:2px}
@@ -142,7 +149,6 @@
 
 .np-local-help { border-top: 1px solid var(--np-border); display: grid; gap: 10px; padding: 12px 0 16px; }
 .np-local-help .np-check { cursor: pointer; font-size: var(--np-text-secondary); font-weight: 600; }
-.np-local-help .np-check input { width: 18px; height: 18px; margin: 0; }
 .np-local-help small { color: var(--np-muted); line-height: 1.5; }
 .np-local-help select { max-width: 100%; min-width: 0; }
 .np-local-help [role="status"] { background: var(--np-surface); border: 1px solid var(--np-border); border-radius: var(--np-radius-sm); padding: 12px; margin: 0; overflow-wrap: anywhere; }

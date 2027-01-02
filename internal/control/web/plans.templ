@@ -12,12 +12,14 @@ templ routedPlans(data dashboard.Data, user auth.SessionUser, view WorkspaceView
 	@pageHead("Account management", "Service plans", "Define reusable hosting resources, permissions and service presets.") {
 			if planListType(view) == "hosting" {
 				<a class="np-btn np-btn-secondary" href="/service-plans/new?preset=wordpress">Create WordPress plan</a>
-				<a class="np-btn np-btn-primary" href="/service-plans/new">Create plan</a>
+				if len(data.Plans) > 0 {
+					<a class="np-btn np-btn-primary" href="/service-plans/new">Create plan</a>
+				}
 			}
-			if planListType(view) == "addon" {
+			if planListType(view) == "addon" && len(data.AddonPlans) > 0 {
 				<a class="np-btn np-btn-primary" href="/service-plans/addons/new">Add an Add-on</a>
 			}
-			if user.Role == auth.RoleAdmin && planListType(view) == "reseller" {
+			if user.Role == auth.RoleAdmin && planListType(view) == "reseller" && len(data.ResellerPlans) > 0 {
 				<a class="np-btn np-btn-primary" href="/service-plans/resellers/new">Add Reseller Plan</a>
 			}
 	}
@@ -265,12 +267,31 @@ templ routedPlanEditor(plan controlquota.Plan, data dashboard.Data, view Workspa
 		@planDeleteForm(plan, view)
 	}
 	if plan.ID > 0 {
-		<section class="np-plan-summary"><div><span>Lifecycle</span>@statusPill(planLifecycleStatus(plan))</div><div><span>Readiness</span><strong data-np-plan-readiness>{ stateLabel(planReadinessLabel(plan)) }</strong></div><div><span>Revision</span><strong>{ formatPlanID(int64(plan.Revision)) }</strong></div><div><span>Subscriptions</span><strong>{ formatPlanID(int64(planSubscriptionCount(plan.ID, data.Subscriptions))) }</strong></div><div><span>Synchronization</span><strong>{ planSyncLabel(plan.ID, data.Subscriptions) }</strong></div><div><span>Provider</span><strong>{ planProvider(plan, data.Resellers) }</strong></div></section>
+		<section class="np-plan-summary">
+			if addon {
+				<div><span>Availability</span>@statusPill(planActiveStatus(plan.IsActive))</div>
+				<div><span>Subscriptions</span><strong>{ formatPlanID(int64(addonSubscriptionCount(plan.ID, data.Subscriptions))) }</strong></div>
+			} else {
+				<div><span>Lifecycle</span>@statusPill(planLifecycleStatus(plan))</div>
+				<div><span>Readiness</span><strong data-np-plan-readiness>{ stateLabel(planReadinessLabel(plan)) }</strong></div>
+				<div><span>Subscriptions</span><strong>{ formatPlanID(int64(planSubscriptionCount(plan.ID, data.Subscriptions))) }</strong></div>
+				<div><span>Synchronization</span><strong>{ planSyncLabel(plan.ID, data.Subscriptions) }</strong></div>
+			}
+			<div><span>Revision</span><strong>{ formatPlanID(int64(plan.Revision)) }</strong></div>
+			<div><span>Provider</span><strong>{ planProvider(plan, data.Resellers) }</strong></div>
+		</section>
 		if !addon {
 			<section class="np-panel" data-np-plan-sync data-plan-id={ formatPlanID(plan.ID) }>
 				<div class="np-panel-title"><h2>Subscription synchronization</h2><button type="button" class="np-btn np-btn-secondary" data-np-sync-refresh>@icon("refresh-cw")<span>Refresh status</span></button></div>
 				<p role="status" aria-live="polite" data-np-sync-summary>{ planSyncLabel(plan.ID, data.Subscriptions) }</p>
-				<div class="np-object-list" data-np-sync-rows></div>
+				if planSubscriptionCount(plan.ID, data.Subscriptions) > 3 {
+					<details class="np-disclosure">
+						<summary>View individual subscriptions</summary>
+						<div class="np-object-list" data-np-sync-rows></div>
+					</details>
+				} else {
+					<div class="np-object-list" data-np-sync-rows></div>
+				}
 			</section>
 		}
 	}
@@ -286,7 +307,13 @@ templ routedPlanEditor(plan controlquota.Plan, data dashboard.Data, view Workspa
 		<nav class="np-tabs" aria-label="Plan properties">
 			@planEditorTabLink(view,"overview","Overview") @planEditorTabLink(view,"resources","Resources") @planEditorTabLink(view,"services","Services") @planEditorTabLink(view,"customer-permissions","Customer Permissions") @planEditorTabLink(view,"defaults","Defaults") @planEditorTabLink(view,"advanced","Advanced")
 		</nav>
-		<section class="np-plan-property-panel" data-np-plan-panel="overview" hidden?={ planEditorTab(view) != "overview" }><div class="np-property-head"><div><h2>Plan contract</h2><p>Name the offer, control assignment availability, and record why this revision exists.</p></div><span class="np-contract-badge" data-np-enforcement="service_permission">Lifecycle controlled</span></div><div class="np-plan-general-grid"><label>{ planEditorNameLabel(addon) }<input name="name" value={ plan.Name } required maxlength="120"/></label>
+		<section class="np-plan-property-panel" data-np-plan-panel="overview" hidden?={ planEditorTab(view) != "overview" }><div class="np-property-head">
+			if addon {
+				<div><h2>Add-on details</h2><p>Name the add-on and choose whether it is available for new assignments.</p></div>
+			} else {
+				<div><h2>Plan contract</h2><p>Name the offer, control assignment availability, and record why this revision exists.</p></div><span class="np-contract-badge" data-np-enforcement="service_permission">Lifecycle controlled</span>
+			}
+		</div><div class="np-plan-general-grid"><label>{ planEditorNameLabel(addon) }<input name="name" value={ plan.Name } required maxlength="120"/></label>
 			if !addon {
 				<label>
 					{ "Monthly price, " + planCurrency(data) }

@@ -184,3 +184,11 @@ func siteSecondLine(all []dashboard.Site, site dashboard.Site, subscriptions []t
 	}
 	return strings.Join(parts, " · ")
 }
+
+func databaseEngineOptions(databases []dashboard.Database) []listOption {
+	values := make([]string, 0, len(databases))
+	for _, database := range databases {
+		values = append(values, databaseEngineLabel(database.Engine))
+	}
+	return presentOptions(values, sameLabel)
+}

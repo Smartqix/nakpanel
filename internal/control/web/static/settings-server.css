@@ -92,6 +92,7 @@
   .np-runtime-maintenance > div { flex: 1 1 320px; }
   .np-runtime-maintenance p { margin: 4px 0 0; font-size: var(--np-text-secondary); }
   .np-runtime-maintenance[hidden], [data-np-update-approval][hidden] { display: none; }
+  .np-settings-focus .np-update-head-actions { align-items: center; flex-wrap: wrap; }
   .np-settings-focus .np-update-inventory { margin-top: 12px; }
   .np-settings-focus .np-update-toolbar { grid-template-columns: minmax(0, 1fr) minmax(120px, 175px) auto auto; }
   .np-settings-focus .np-update-inventory-head { flex-wrap: wrap; }

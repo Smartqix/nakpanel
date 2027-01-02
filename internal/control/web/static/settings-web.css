@@ -49,7 +49,7 @@
     text-align: left;
     font-size: var(--np-text-secondary);
   }
-  .np-extension-matrix th:first-child { width: 31%; }
+  .np-extension-matrix th:first-child { width: 31%; padding-inline-start: 10px; }
   .np-extension-matrix td[data-state="Missing"] { color: var(--np-danger); font-weight: 600; }
   .np-extension-matrix td[data-state="Unknown"] { color: var(--np-muted); }
   .np-extension-matrix thead { background: var(--np-surface-2); }

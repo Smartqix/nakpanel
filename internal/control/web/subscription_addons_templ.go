@@ -36,7 +36,7 @@ func subscriptionAddons(subscription types.SubscriptionSummary, data dashboard.D
 		ctx = templ.ClearChildren(ctx)
 		choices := addonChoices(data.AddonPlans, subscription)
 		if subscription.SyncMode == "custom" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<p class=\"np-muted\">Custom subscriptions use their own saved limits, so add-ons cannot be attached.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<p class=\"np-card-body np-muted\">Custom subscriptions use their own saved limits, so add-ons cannot be attached.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

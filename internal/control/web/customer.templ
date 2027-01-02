@@ -11,6 +11,7 @@ import (
 templ routedCustomerDetail(data dashboard.Data, user auth.SessionUser, actions DashboardActions, view WorkspaceView) {
 	if customer, ok := customerByID(data.Customers, view.DetailID); ok {
 		{{ provider := view.SupportCustomerID == 0 && (user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller) }}
+		{{ subscriptions := subscriptionsForCustomer(data.Subscriptions, customer.ID) }}
 		@subpageBar("/customers", "All customers", displayCustomer(customer))
 		@pageHead("Customer", displayCustomer(customer), customer.Email) {
 			if provider {
@@ -64,7 +65,7 @@ templ routedCustomerDetail(data dashboard.Data, user auth.SessionUser, actions D
 				if provider {
 					<a href={ templ.SafeURL("/subscriptions/new?customer_id=" + formatJobID(customer.ID)) } data-np-dialog-open="subscription-onboarding-dialog" data-np-dialog-prefill={ "{\"customer_id\":" + formatJobID(customer.ID) + "}" }>Add subscription</a>
 				}
-			</div>@subscriptionUsageRows(subscriptionsForCustomer(data.Subscriptions, customer.ID), true, view)</section>
+			</div>@subscriptionUsageRows(subscriptions, view)</section>
 		</div>
 		<section class="np-panel">
 			<div class="np-panel-title"><h2>Websites</h2></div>
@@ -79,7 +80,7 @@ templ routedCustomerDetail(data dashboard.Data, user auth.SessionUser, actions D
 			<section class="np-panel"><div class="np-panel-title"><h2>Panel login</h2></div><form class="np-form np-action-form" method="post" action="/customers/login">@csrfInput(view)<input type="hidden" name="customer_id" value={ formatJobID(customer.ID) }/><label>Email<input type="email" name="email" value={ customer.Email } required/></label><label>Temporary password<input type="password" name="password" autocomplete="new-password" minlength="12" required/><small>Use at least 12 characters.</small></label><button class="np-btn np-btn-primary" type="submit">Enable login</button></form></section>
 		}
 		if provider {
-			@customerDeletePanel(customer, subscriptionsForCustomer(data.Subscriptions, customer.ID), view)
+			@customerDeletePanel(customer, subscriptions, view)
 			@customerEditDialog(customer, view)
 		}
 	} else {
@@ -122,17 +123,9 @@ templ customerDialog(view WorkspaceView) {
 	</dialog>
 }
 
-templ subscriptionUsageRows(items []types.SubscriptionSummary, details bool, view WorkspaceView) {
+templ subscriptionUsageRows(items []types.SubscriptionSummary, view WorkspaceView) {
 	if len(items) == 0 {
-		@emptyState("card", "No active subscriptions", "A subscription assigns a service plan to a customer and holds their websites, databases and mailboxes.") {
-			if view.SupportCustomerID == 0 {
-				if view.Route == "customer-detail" && view.DetailID > 0 {
-					<a class="np-btn np-btn-primary" href={ templ.SafeURL("/subscriptions/new?customer_id=" + formatJobID(view.DetailID)) } data-np-dialog-open="subscription-onboarding-dialog" data-np-dialog-prefill={ "{\"customer_id\":" + formatJobID(view.DetailID) + "}" }>Add subscription</a>
-				} else {
-					<a class="np-btn np-btn-primary" href="/subscriptions/new" data-np-dialog-open="subscription-onboarding-dialog">Add subscription</a>
-				}
-			}
-		}
+		@emptyState("card", "No subscriptions yet", "A subscription assigns a service plan to a customer and holds their websites, databases and mailboxes.")
 	} else {
 		<div class="np-usage-list">
 			for _, item := range items {

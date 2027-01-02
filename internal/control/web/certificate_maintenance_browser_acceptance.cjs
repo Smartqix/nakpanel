@@ -7,7 +7,7 @@ assert.equal(base.hostname, '127.0.0.1');
 (async () => {
  const browser = await chromium.launch({ executablePath: process.env.NP_CHROME_BINARY, headless: true });
  try {
-  for (const width of [390, 1024, 1440]) for (const theme of ['dark', 'light']) {
+  for (const width of [320, 390, 768, 1024, 1440]) for (const theme of ['dark', 'light']) {
    const page = await browser.newPage({viewport:{width,height:900}, colorScheme:theme});
    page.setDefaultTimeout(5000);
    const errors = [];
@@ -25,6 +25,41 @@ assert.equal(base.hostname, '127.0.0.1');
    assert.equal(await page.locator('select[name="issuer"]').inputValue(), '');
    assert.equal(await page.locator('select[name="domain"]').inputValue(), '');
    await fits();
+   const inventory = page.getByRole('region', {name:'Website certificates'});
+   const geometry = await page.locator('.np-service-tls').evaluate(panel => {
+    const card = panel.getBoundingClientRect(), heading = panel.querySelector('h2').getBoundingClientRect();
+    return [heading.left-card.left, heading.top-card.top, card.top-panel.previousElementSibling.getBoundingClientRect().bottom];
+   });
+   assert.ok(geometry.every(px=>px>=8), 'Certificate panels need insets and separation at ' + width + 'px ' + geometry);
+   assert.equal(await page.locator('.np-service-tls li').count(),4);
+   assert.ok(await inventory.locator('.np-table-wrap').evaluate(w=>w.scrollWidth<=w.clientWidth+1));
+   const rows = inventory.locator('[data-np-list-row]:visible');
+   assert.match(await rows.last().innerText(), /Website suspended/);
+   await inventory.getByLabel('Filter by status').selectOption('Suspended');
+   assert.equal(await rows.count(),1);
+   await inventory.getByRole('searchbox').fill('missing');
+   await inventory.getByText('No domains match these filters.').waitFor();
+   await inventory.getByRole('button',{name:'Clear filters'}).click();
+   assert.equal(await rows.count(),4);
+   const openIssue = page.locator('[data-np-dialog-open="issue-certificate"]');
+   await openIssue.press('Enter');
+   const issue = page.getByRole('dialog',{name:'Issue certificate'});
+   const submit = issue.getByRole('button',{name:'Issue certificate'});
+   await submit.click();
+   assert.equal(await page.locator('[data-np-confirmation-copy]').isVisible(),false);
+   assert.equal(await issue.locator('[value="paused.example.test"]').count(),0);
+   await issue.locator('[name=domain]').selectOption('example.test');
+   await issue.locator('[name=issuer]').selectOption('local-self-signed');
+   await submit.click();
+   const copy = page.locator('[data-np-confirmation-copy]');
+   await copy.waitFor();
+   assert.match(await copy.innerText(),/self-signed.*example\.test/);
+   await page.locator('[data-np-confirmation-cancel]').press('Enter');
+   await issue.getByRole('button',{name:'Cancel'}).click();
+   await openIssue.press('Enter');
+   assert.equal(await issue.locator('[name=domain]').inputValue(),'');
+   assert.equal(await issue.locator('[name=issuer]').inputValue(),'');
+   await page.keyboard.press('Escape');
    await page.locator('a[href="/sites/7?tab=ssl"]').first().press('Enter');
    const tls = page.locator('[data-np-tls-workspace]');
    await tls.getByText('Request failed', {exact:true}).waitFor();

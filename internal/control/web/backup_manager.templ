@@ -30,17 +30,23 @@ templ BackupRemovalContent(view WorkspaceView, model BackupRemovalView) {
 	</form>
 }
 
-templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
+templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
 	{{ useScripts(ctx, "backups.js") }}
 	{{ backups:=subscriptionBackupsForID(data.Phase6.Backups,subscription.ID) }}
-	{{ sites:=sitesForSubscription(data.Sites,subscription.ID) }}
+	{{ sites:=backupTargets(data.Sites,subscription.ID) }}
+	{{ full := websiteBackupLimitReached(subscription) }}
+	{{ canCreate := actions.CanUsePhase6 && subscription.AllowBackups && subscription.Status=="active" && !full && len(sites)>0 }}
 	<section class="np-panel np-backup-manager" data-np-backup-manager data-np-backup-subscription={ formatJobID(subscription.ID) }>
-		<div class="np-panel-title"><div><h2>Backup Manager</h2><span class="np-muted">{ backupCountLabel(subscription.BackupsUsed) } · { formatBytes(subscription.BackupBytesUsed) } stored</span></div><button class="np-btn np-btn-primary" type="button" data-np-dialog-open="np-backup-create-dialog">@icon("plus")<span>Back Up Now</span></button></div>
-  if view.IncrementalAdmin && view.SupportCustomerID==0 {
-    <a class="np-btn np-btn-secondary" href="/tools-settings/backups#incremental" data-np-full-nav>@icon("archive") Incremental backup schedules</a>
-  }
+		<div class="np-panel-title"><div><h2>Backup Manager</h2><span class="np-muted">{ backupCountLabel(subscription.BackupsUsed) } · { formatBytes(subscription.BackupBytesUsed) } stored</span></div>
+			if canCreate {
+				<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="np-backup-create-dialog">@icon("plus")<span>Back Up Now</span></button>
+			}
+		</div>
 		<p class="np-backup-compliance"><span>Compliance:</span>
 			@compliancePill(subscription)
+			if view.IncrementalAdmin && view.SupportCustomerID==0 {
+				<a class="np-btn np-btn-secondary" href="/tools-settings/backups#incremental" data-np-full-nav>@icon("archive") Incremental backup schedules</a>
+			}
 		</p>
 		<p class="np-backup-preservation">@icon("shield-check")<span>
  <strong>Rotation · {rotationLabel(view,subscription.BackupRetentionDays,subscription.AllowBackups)}</strong> · Plan retention · {retentionLabel(subscription.BackupRetentionDays)}<br/>
@@ -55,22 +61,28 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
  <a href="/tools-settings/backups#rotation" data-np-full-nav>Manage rotation</a>
  }
  </span></p>
-		if subscription.MaxBackups>=0 && subscription.BackupsUsed>subscription.MaxBackups {
+		if full && subscription.MaxBackups>=0 && subscription.BackupsUsed>subscription.MaxBackups && subscription.OverusePolicy!=types.PlanOveruseNormal && subscription.OverusePolicy!=types.PlanOveruseNotify {
 			<p class="np-notice np-notice-fail">This subscription holds more than its plan allows. Backups { formatPlanLimit(subscription.BackupsUsed) } against a limit of { formatPlanLimit(subscription.MaxBackups) }. Remove some, or raise the limit, before you back up again.</p>
+		} else if !subscription.AllowBackups {
+			<p class="np-muted">This plan does not allow new backups.</p>
+		} else if full {
+			<p class="np-notice np-notice-pend">The backup count or storage limit has been reached. Remove an older backup or increase the plan allowance before creating another.</p>
+		} else if subscription.Status!="active" || len(sites)==0 {
+			<p class="np-muted">An active subscription and website are required to create a backup.</p>
 		}
 		@restoreRuns(restoresForSubscription(data.Phase6.Restores, subscription.ID), view)
 		<p class="np-notice" role="status" aria-live="polite" data-np-backup-progress hidden></p>
-		<noscript>
-			<details class="np-backup-native-create"><summary>Back Up Now</summary>
-				<form method="post" action="/backups">@csrfInput(view)<input type="hidden" name="subscription_id" value={ formatJobID(subscription.ID) }/><input type="hidden" name="return_to" value="subscription-backups"/><label>Website<select name="domain" required><option value="">Select a website</option>
-					for _,site:=range sites {
-						if site.Status=="active" {
-						<option value={ site.Domain }>{ site.Domain }</option>
+		if canCreate {
+			<noscript>
+				<details class="np-backup-native-create"><summary>Back Up Now</summary>
+					<form method="post" action="/backups">@csrfInput(view)<input type="hidden" name="subscription_id" value={ formatJobID(subscription.ID) }/><input type="hidden" name="return_to" value="subscription-backups"/><label>Website<select name="domain" required><option value="">Select a website</option>
+						for _,site:=range sites {
+							<option value={ site.Domain }>{ site.Domain }</option>
 						}
-					}
-				</select></label><button type="submit" class="np-btn np-btn-primary">Create backup</button></form>
-			</details>
-		</noscript>
+					</select></label><button type="submit" class="np-btn np-btn-primary">Create backup</button></form>
+				</details>
+			</noscript>
+		}
 		if len(backups) > 0 || subscription.BackupsUsed > 0 {
 			<form id="np-backup-selection" method="get" action={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(subscription.ID)+"/backups/remove")) } data-np-backup-selection>
 				<div class="np-backup-toolbar"><label class="np-backup-search"><span class="np-sr-only">Search backups</span><input type="search" placeholder="Search backups" data-np-backup-search/></label><label><span class="np-sr-only">Filter backup domain</span><select aria-label="Filter backup domain" data-np-backup-domain><option value="">All domains</option>
@@ -130,25 +142,29 @@ templ backupManagerPanel(subscription types.SubscriptionSummary, data dashboard.
 				}
 			</nav>
 		}
+		if canCreate {
+			<dialog class="np-dialog np-backup-dialog" id="np-backup-create-dialog" aria-labelledby="np-backup-create-title" data-np-dialog>
+				<header class="np-dialog-head"><div><h2 id="np-backup-create-title">Back Up Now</h2><p>Capture one website and its linked databases.</p></div><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close backup creation">@icon("x")</button></header>
+				<form method="post" action="/backups" data-np-backup-create-form>@csrfInput(view)<input type="hidden" name="subscription_id" value={ formatJobID(subscription.ID) }/><input type="hidden" name="return_to" value="subscription-backups"/><div class="np-dialog-body"><label>Website<select name="domain" required><option value="">Select a website</option>
+					for _,site:=range sites {
+						<option value={ site.Domain }>{ site.Domain }</option>
+					}
+				</select></label><p class="np-form-help">Your plan's backup and storage limits apply. Manual backups stay until you remove them. Scheduled backups follow the rotation policy.</p><p class="np-notice np-notice-fail" role="alert" data-np-backup-error hidden></p></div><footer class="np-dialog-foot"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button type="submit" class="np-btn np-btn-primary">Create backup</button></footer></form>
+			</dialog>
+		}
 	</section>
-	<dialog class="np-dialog np-backup-dialog" id="np-backup-create-dialog" aria-labelledby="np-backup-create-title" data-np-dialog>
-		<header class="np-dialog-head"><div><h2 id="np-backup-create-title">Back Up Now</h2><p>Capture one website and its linked databases.</p></div><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close backup creation">@icon("x")</button></header>
-		<form method="post" action="/backups" data-np-backup-create-form>@csrfInput(view)<input type="hidden" name="subscription_id" value={ formatJobID(subscription.ID) }/><input type="hidden" name="return_to" value="subscription-backups"/><div class="np-dialog-body"><label>Website<select name="domain" required><option value="">Select a website</option>
-			for _,site:=range sites {
-				if site.Status=="active" {
-					<option value={ site.Domain }>{ site.Domain }</option>
-				}
-			}
-		</select></label><p class="np-form-help">Your plan's backup and storage limits apply. Manual backups stay until you remove them. Scheduled backups follow the rotation policy.</p><p class="np-notice np-notice-fail" role="alert" data-np-backup-error hidden></p></div><footer class="np-dialog-foot"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button type="submit" class="np-btn np-btn-primary">Create backup</button></footer></form>
-	</dialog>
 }
 
 templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscriptions []types.SubscriptionSummary, actions DashboardActions, view WorkspaceView) {
 	{{ useScripts(ctx, "lists.js") }}
+	{{ groups := backupTargetGroups(sites, subscriptions) }}
 	@pageHead("Hosting services", "Backups", "Download a backup or restore an earlier version of a website.") {
-		if actions.CanUsePhase6 {
+		if actions.CanUsePhase6 && len(groups)>0 {
 			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="website-backup-create">@icon("plus")<span>Create backup</span></button>
 		}
+	}
+	if actions.CanUsePhase6 && len(groups)==0 {
+		<p class="np-notice">No websites are available for a new backup. Check the website status, plan permissions and backup limits.</p>
 	}
 	@restoreRuns(data.Restores, view)
 	<section class="np-panel np-backup-inventory" data-np-list data-np-list-address data-np-list-noun="backups" data-np-list-noun-one="backup" aria-label="Website backups">
@@ -206,7 +222,7 @@ templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscript
 			</div>
 		}
 	</section>
-	if actions.CanUsePhase6 {
+	if actions.CanUsePhase6 && len(groups)>0 {
 		<dialog class="np-dialog np-backup-dialog" id="website-backup-create" data-np-dialog aria-labelledby="website-backup-title">
 			<header class="np-dialog-head">
 				<h2 id="website-backup-title">Create backup</h2>
@@ -215,8 +231,20 @@ templ routedBackups(data dashboard.Phase6Data, sites []dashboard.Site, subscript
 			<form method="post" action="/backups">
 				@csrfInput(view)
 				<div class="np-dialog-body">
-					@subscriptionSelect(subscriptions)
-					<label>Domain<input name="domain" placeholder="example.com" required/></label>
+					<input type="hidden" name="subscription_id" value=""/>
+					<label>Website
+						<select name="domain" required data-np-backup-target>
+							<option value="">Select a website</option>
+							for _, group := range groups {
+								<optgroup label={ subscriptionSelectLabel(group.Subscription) }>
+									for _, domain := range group.Domains {
+										<option value={ domain } data-subscription-id={ formatJobID(group.Subscription.ID) }>{ domain }</option>
+									}
+								</optgroup>
+							}
+						</select>
+					</label>
+					<p class="np-form-help">Only active websites with available backup space are listed.</p>
 				</div>
 				<footer class="np-dialog-foot">
 					<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button>

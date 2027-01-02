@@ -44,6 +44,19 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
   assert.equal(await pref.locator('select').isDisabled(),true);assert.equal(await pref.locator('button[type=submit]').isDisabled(),true);assert.equal(await policy.locator('input[name=enabled]').isDisabled(),true);
   release();await pref.locator('select:enabled').waitFor();await policy.locator('input[name=enabled]:enabled').waitFor();
   assert.equal(await pref.locator('select').inputValue(),'digest');
+  const current=page.getByRole('navigation',{name:'Activity views'}).locator('[aria-current="page"]');
+  assert.equal(await current.innerText(),'Preferences');
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:844});
+   const [tab,checkbox,label]=await Promise.all([current.boundingBox(),policy.locator('[name=enabled]').boundingBox(),policy.locator('label').boundingBox()]);
+   assert.ok(tab.x>=0 && tab.x+tab.width<=width,'Active preferences link clipped at '+width);
+   assert.ok(checkbox.width===18 && checkbox.height===18 && label.height>=44,'Policy checkbox or label size at '+width);
+   for(const form of [pref,policy]){
+    const edges=await form.evaluate(el=>[...el.querySelectorAll('h2,p:not(:empty),label,button')].map(child=>child.getBoundingClientRect().left-el.getBoundingClientRect().left));
+    assert.ok(Math.min(...edges)>=12 && Math.max(...edges)-Math.min(...edges)<=4,'Misaligned preferences at '+width);
+   }
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Preferences overflow at '+width);
+  }
   await pref.locator('select').selectOption('off');await policy.locator('button[type=submit]').click();await policy.getByText('Server policy saved.',{exact:true}).waitFor();
   assert.equal(await pref.locator('select').inputValue(),'off','policy reload overwrote personal edits');
   assert.deepEqual(errors,[]);

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1435,9 +1436,19 @@ func addonProvider(addon types.AddonPlan, resellers []types.Reseller) string {
 	return planProvider(controlquota.Plan{ResellerID: addon.ResellerID}, resellers)
 }
 
+func addonSubscriptionCount(addonID int64, subscriptions []types.SubscriptionSummary) int {
+	count := 0
+	for _, subscription := range subscriptions {
+		if slices.Contains(subscription.AddonIDs, addonID) {
+			count++
+		}
+	}
+	return count
+}
+
 func addonAsPlan(addon types.AddonPlan) controlquota.Plan {
 	e := addon.Entitlements
-	return controlquota.Plan{ID: addon.ID, Name: addon.Name, Description: addon.Description, DiskMB: e.DiskMB,
+	return controlquota.Plan{ID: addon.ID, ResellerID: addon.ResellerID, Name: addon.Name, Description: addon.Description, DiskMB: e.DiskMB,
 		MaxSites: e.MaxSites, MaxDatabases: e.MaxDatabases, BandwidthMB: e.BandwidthMB,
 		MaxMailboxes: e.MaxMailboxes, AllowSSH: e.AllowSSH, AllowDNS: e.AllowDNS,
 		BackupRetentionDays: e.BackupRetentionDays, PHPAllowlist: e.PHPAllowlist,
@@ -1522,7 +1533,10 @@ func planEditorSubmitLabel(plan controlquota.Plan, addon bool) string {
 
 func planEditorSaveTitle(plan controlquota.Plan, addon bool) string {
 	if plan.ID == 0 {
-		return "Create new revision source"
+		if addon {
+			return "New add-on"
+		}
+		return "New hosting plan"
 	}
 	if addon {
 		return "Save add-on revision"
@@ -1535,7 +1549,7 @@ func planEditorSaveHint(plan controlquota.Plan, addon bool) string {
 		return "Limits are validated against provider capacity before saving."
 	}
 	if addon {
-		return "Subscriptions using this add-on are being updated."
+		return "Saving updates subscriptions that use this add-on."
 	}
 	return "Locked and custom subscriptions are not changed."
 }

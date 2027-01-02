@@ -48,6 +48,7 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 		MaxClients: 32, IdleTimeoutSeconds: 300, CPUPercent: 25, ProcessLimit: 64,
 	}}
 	data.Subscriptions[0].AllowBackups = true
+	data.Subscriptions[0].MaxBackups, data.Subscriptions[0].BackupStorageMB = 24, 4096
 	data.Subscriptions[0].MaxDomainAliases = 2
 	data.Subscriptions[0].MaxMailboxes = 10
 	data.SubscriptionUsage = []types.SubscriptionUsage{{SubscriptionID: 20, DiskBytes: 1932735283, Complete: true, CollectedAt: time.Now()}}
@@ -151,6 +152,12 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			view.ServerPulse = &types.ServerInventory{Services: []types.ManagedService{{ID: "web", DisplayName: "nginx", Available: true, ActiveState: "inactive"}, {ID: "panel", DisplayName: "Nakpanel", Available: true, ActiveState: "active"}, {ID: "time_sync", DisplayName: "Chrony", Available: true, ActiveState: "active"}}}
 		} else if r.URL.Path == "/certificates" {
 			view.Route = "certificates"
+			view.ServiceTLS = types.ServiceTLSStatus{Mail: "mail.example.test", Webmail: "webmail.example.test", CheckedAt: time.Now(), MailExpiry: time.Now().AddDate(0, 2, 0), WebmailExpiry: time.Now().AddDate(0, 2, 0), IMAP: true, SMTPS: true, Submission: true, Login: true}
+		} else if r.URL.Path == "/tools-settings/readiness" {
+			view.Route, view.SettingsFocus = "tools-settings", "readiness"
+		} else if r.URL.Path == "/tools-settings/dns" {
+			view.Route, view.SettingsFocus = "tools-settings", "dns"
+			view.DNSSettings.Template = types.DNSTemplateRevision{ID: 1, Revision: 2}
 		} else if r.URL.Path == "/tools-settings/updates" {
 			view.Route, view.SettingsFocus = "tools-settings", "updates"
 		} else if r.URL.Path == "/tools-settings/backups" {
@@ -174,6 +181,16 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			actor.Role = auth.RoleReseller
 		}
 		pageData, pageActions := data, actions
+		if r.URL.Path == "/databases" {
+			view.Route = "databases"
+			pageData.Databases = []dashboard.Database{
+				{ID: 61, SiteID: 1, SubscriptionID: 20, Name: "sample_app", User: "sample_login", Engine: "pgsql", Status: "active"},
+				{ID: 62, SiteID: 7, SubscriptionID: 20, Name: "sample_blog", User: "blog_login", Engine: "mariadb", Status: "active"},
+			}
+		}
+		if view.Route == "certificates" {
+			pageData.Sites = append(append([]dashboard.Site(nil), data.Sites...), dashboard.Site{ID: 50, Domain: "paused.example.test", SubscriptionID: 20, Status: "suspended"})
+		}
 		if r.URL.Path == "/customers/88" {
 			view.Route, view.DetailID = "customer-detail", 88
 			pageData.Customers = []types.Customer{{ID: 88, DisplayName: "Example customer", Email: "owner@example.test", Status: "active"}}
@@ -196,6 +213,7 @@ func TestDomainWorkspaceBrowserPreview(t *testing.T) {
 			view.Route = "backups"
 			if r.URL.Path == "/subscriptions/20" {
 				view.Route, view.DetailID = "subscription-detail", 20
+				view.IncrementalAdmin = actor.Role == auth.RoleAdmin
 			}
 			if r.URL.Query().Get("role") == "support" {
 				view.SupportCustomerID, view.SupportCustomerName = 88, "Example customer"

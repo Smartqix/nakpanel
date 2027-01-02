@@ -569,7 +569,7 @@ func TestSubscriptionOnboardingEdgeCasesAndSupportViewLinks(t *testing.T) {
 	}
 
 	// 3. Support view customer detail omits Add subscription & /support/.../subscriptions/new 404 link;
-	// non-support customer detail attaches drawer opener + prefill to empty state
+	// normal customer detail has one prefilled drawer opener, including the empty state
 	custData := dashboard.Data{
 		Customers: []types.Customer{{ID: 88, Email: "owner@example.test", DisplayName: "Alice Owner", Status: "active"}},
 	}
@@ -578,9 +578,9 @@ func TestSubscriptionOnboardingEdgeCasesAndSupportViewLinks(t *testing.T) {
 		t.Fatalf("support view customer detail must not render Add subscription links")
 	}
 	normalCustHTML := renderDrawerComponent(t, routedCustomerDetail(custData, admin, DashboardActions{}, WorkspaceView{Route: "customer-detail", DetailID: 88}))
-	if strings.Count(normalCustHTML, `data-np-dialog-open="subscription-onboarding-dialog"`) != 2 ||
-		strings.Count(normalCustHTML, `data-np-dialog-prefill="{&#34;customer_id&#34;:88}"`) != 2 {
-		t.Fatalf("customer detail header and empty state must both wire onboarding drawer + customer_id prefill")
+	if strings.Count(normalCustHTML, `data-np-dialog-open="subscription-onboarding-dialog"`) != 1 ||
+		strings.Count(normalCustHTML, `data-np-dialog-prefill="{&#34;customer_id&#34;:88}"`) != 1 {
+		t.Fatalf("customer detail must have one onboarding action with customer_id prefill")
 	}
 }
 

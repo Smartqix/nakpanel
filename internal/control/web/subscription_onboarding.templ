@@ -72,11 +72,11 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
 			<p>Assign this subscription to an existing customer or create a new account.</p>
 		</div>
 		<div class="np-segmented">
-			<label><input type="radio" name="customer_mode" value="existing" disabled?={ !hasCustomers } checked?={ hasCustomers && !view.NewCustomer }/>Existing customer</label>
-			<label><input type="radio" name="customer_mode" value="new" checked?={ !hasCustomers || view.NewCustomer }/>New customer</label>
+			<label class="np-check"><input type="radio" name="customer_mode" value="existing" disabled?={ !hasCustomers } checked?={ hasCustomers && !view.NewCustomer }/>Existing customer</label>
+			<label class="np-check"><input type="radio" name="customer_mode" value="new" checked?={ !hasCustomers || view.NewCustomer }/>New customer</label>
 		</div>
 		<div class="np-onboarding-fields" data-np-customer-mode="existing" hidden?={ !hasCustomers || view.NewCustomer }>
-			<input type="search" class="np-customer-filter" placeholder="Filter customers by ID, name, company, or email..." autocomplete="off" aria-label="Filter customers" data-np-customer-filter/>
+			<input type="search" class="np-customer-filter" placeholder="ID, name, company or email" autocomplete="off" aria-label="Filter customers" data-np-customer-filter/>
 			<label>Customer
 				<select name="customer_id" data-np-customer-select>
 					<option value="">Select customer</option>

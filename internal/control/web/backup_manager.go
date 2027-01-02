@@ -1,12 +1,13 @@
 package web
 
 import (
-	"github.com/nakroteck/nakpanel/internal/control/dashboard"
-	"github.com/nakroteck/nakpanel/internal/types"
 	"net/url"
 	"sort"
 	"strconv"
 	"time"
+
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/types"
 )
 
 type BackupRemovalView struct {
@@ -110,4 +111,39 @@ func backupSearchText(item dashboard.Backup) string {
 		kind = "Scheduled"
 	}
 	return formatTime(item.CreatedAt) + " " + formatBytes(item.SizeBytes) + " " + backupStatusLabel(item.Status) + " " + kind
+}
+
+func backupTargets(sites []dashboard.Site, subscriptionID int64) []dashboard.Site {
+	var active []dashboard.Site
+	for _, site := range sites {
+		if site.SubscriptionID == subscriptionID && backupTargetAvailable(site) {
+			active = append(active, site)
+		}
+	}
+	return active
+}
+
+type backupTargetGroup struct {
+	Subscription types.SubscriptionSummary
+	Domains      []string
+}
+
+func backupTargetGroups(sites []dashboard.Site, subscriptions []types.SubscriptionSummary) []backupTargetGroup {
+	byID := make(map[int64][]string)
+	for _, site := range sites {
+		if backupTargetAvailable(site) {
+			byID[site.SubscriptionID] = append(byID[site.SubscriptionID], site.Domain)
+		}
+	}
+	var groups []backupTargetGroup
+	for _, sub := range subscriptions {
+		if sub.Status == "active" && sub.AllowBackups && !websiteBackupLimitReached(sub) && len(byID[sub.ID]) > 0 {
+			groups = append(groups, backupTargetGroup{sub, byID[sub.ID]})
+		}
+	}
+	return groups
+}
+
+func backupTargetAvailable(site dashboard.Site) bool {
+	return site.Status == "active" && site.DesiredStatus != "suspended" && !removalBusy(site)
 }

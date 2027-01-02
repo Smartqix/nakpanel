@@ -10,8 +10,14 @@ import (
 templ gitWorkspace(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
 	{{ useScripts(ctx, "git.js") }}
  <div class="np-git" data-np-git data-status-url={ workspacePath(view,"/sites/"+formatJobID(item.ID)+"/git/status") }>
-  <div class="np-git-heading"><div><h2>Git</h2><p>Repository and website deployment</p></div></div>
-  if policy, found := policyForSite(data.SubscriptionServices.SitePolicies,item.ID); !found {
+  {{ policy, found := policyForSite(data.SubscriptionServices.SitePolicies,item.ID) }}
+  <div class="np-git-heading">
+   <div><h2>Git</h2><p>Repository and website deployment</p></div>
+   if found && policy.Permissions.Git {
+    <button type="button" class="np-btn np-btn-secondary" data-git-refresh>@icon("refresh-cw") Refresh status</button>
+   }
+  </div>
+  if !found {
    <p class="np-notice np-notice-fail">Git policy is unavailable.</p>
   } else if !policy.Permissions.Git {
    <p class="np-notice">Git deployment is disabled by this subscription policy.</p>
@@ -19,13 +25,13 @@ templ gitWorkspace(item dashboard.Site, subscription types.SubscriptionSummary, 
    if item.Delivery.Mode=="" && policy.Permissions.ManagedPHPDeployments {
    <p class="np-notice"><strong>Deploying Laravel?</strong> Choose No deployment in Git settings and pull the reviewed commit. Open <a href={templ.SafeURL(guideURL(item.ID,"applications",view))}>Applications</a> to select the Laravel profile, add secrets and deploy. Keep the project root outside public_html.</p>
    }
-   <p class="np-git-message" data-git-message role="status" aria-live="polite"></p><button type="button" class="np-btn np-btn-secondary" data-git-refresh>Refresh status</button>
+   <p class="np-git-message" data-git-message role="status" aria-live="polite"></p>
    <nav class="np-tabs" aria-label="Git workspace" data-git-tabs><a href="#git-overview">Overview</a><a href="#git-deployments">Deployments</a><a href="#git-history">Commit History</a><a href="#git-settings">Settings</a></nav>
    if repository, found := gitForSite(data.SubscriptionServices.Git,item.ID); found && gitConnectionVisible(repository) {
     @gitConnected(item,subscription,repository,data,view)
    } else {
     <section id="git-overview" data-git-panel>
-@emptyState("git-branch", "No repository connected", "Published website files are kept when a repository is removed.") {
+@emptyState("git-branch", "No repository connected", "Connect a repository to review commits and deploy changes to this website.") {
 <button class="np-btn np-btn-primary" type="button" data-np-dialog-open="git-connect">Add repository</button>
 }
 </section>

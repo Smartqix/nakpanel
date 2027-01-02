@@ -53,3 +53,26 @@ The first pass established page coverage and sampled interactions. For this foll
 - The checks used light and dark themes and widths from 320 to 1440 pixels. The device matrix varies by workflow. Additional mobile checks covered dialog bounds, Escape, keyboard focus return and automated accessibility rules. Mail checks covered 14 mobile states.
 - Asset generation, the full Go suite, Go vet, all 417 JavaScript tests and the Git whitespace check passed. The three initially failing JavaScript fixtures were updated to supply the shared form validation helper and the dialog lookup used by the application.
 - The follow-up used isolated fixtures for protected operations. It did not test real mail delivery, alter hosted DNS, restart real services, restore live data, apply packages, provision every application, or repeat the entire Multipass matrix on the changed build. No push or deployment was performed.
+
+## Follow-up after the SSL screenshot
+
+This pass started from `16e122a`. The earlier review missed a real spacing defect. The live provider certificate heading and timestamp were only one pixel from their card border. The website table touched that card. The earlier checks for overflow, accessible names and successful navigation could all pass with this layout.
+
+### Findings and fixes
+
+| Area | What changed |
+| --- | --- |
+| Website and service certificates | The searchable website list comes first. Suspended websites stay visible below active ones with their suspension reason. Mail and webmail each group the hostname, expiry and protocol checks. The issue dialog checks required fields and names the domain and issuer before confirmation. Reopening clears the selection. |
+| Settings and Activity | The mobile Plan checks heading had collapsed to zero width. It now wraps normally. Updated checkboxes, preference navigation and System Updates status badges. |
+| Website tools | Wrapped status and application navigation, adjusted staging, Git and PHP controls, and improved guidance for unavailable HTTPS and backup actions. |
+| Customers, subscriptions and service plans | Removed duplicate create actions, repaired narrow limit fields and clarified mail and Valkey availability. Add-on details now use the reseller owner and add-on assignments. An unrelated hosting plan with the same numeric ID could previously supply incorrect subscription information. |
+| Backups | Aligned the schedule action with the manager controls. The global picker pairs each eligible website with its subscription. Website, subscription and WordPress views use the same count and storage checks. Available recovery history remains accessible. |
+| Databases and lists | Added database search, sorting and engine filters. Tablet layouts keep list controls and row actions within the workspace. |
+
+### Verification and limits
+
+- The production check was read-only and focused on the certificate page and the two suspended test sites. Neither site was deleted. No hosted changes were made.
+- On a disposable Ubuntu 26.04 Multipass clone, Chrome visited 126 requested URLs at 320, 390, 768 and 1440 pixels. The final pass made 504 viewport checks, including intentional redirects. It found no page overflow, failed navigations or overlapping adjacent controls under the measured conditions.
+- The scan also inspected 363 disclosure instances and 149 dialog samples across routes at mobile and desktop widths. These counts include repeated components. Measured flags on 12 routes involved overlays, menu positioning and fieldset legends. Separate checks opened row menus and modal dialogs, including the animated database drawer after its transition. Certificate paging and backup selection across two subscriptions were exercised on the VM without submitting either action.
+- Three parallel reviews covered accounts and plans, website tools, and settings. Local browser fixtures covered keyboard interaction, light and dark themes, cancellation, error handling and restricted states. All 15 browser acceptance scripts passed. A mail preview server initially reported a broken pipe when Chrome canceled navigation. It now separates template rendering from response writes. The browser and preview tests both passed on rerun.
+- Generation, the full Go suite, Go vet, 417 JavaScript tests and the Git whitespace check passed. These checks sample workflows. They do not establish complete live coverage of every permission, dataset or external service. No release was pushed or deployed during this follow-up.

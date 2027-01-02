@@ -62,6 +62,17 @@
   .np-settings-page :is(input, select, textarea) { max-width: 100%; }
   .np-settings-page :is(h1,h2,h3,p,dd,td,code,summary) { overflow-wrap: anywhere; }
   .np-settings-page .np-subpage-bar { margin-bottom: 18px; }
+  .np-settings-focus #plans .np-panel-title { flex-wrap: wrap; gap: 8px 16px; }
+  .np-settings-focus #plans .np-panel-title > div:first-child { flex: 1 1 24rem; }
+  .np-settings-focus #plans .np-page-actions { flex: 0 1 auto; gap: 0 16px; }
+  .np-settings-focus #plans .np-page-actions a { flex: none; }
+  .np-settings-focus .np-check:not([hidden]) {
+    display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: var(--np-control-h);
+  }
+  .np-settings-focus .np-check:not([hidden]) input[type="checkbox"] {
+    flex: none; width: 18px; height: 18px; min-height: 18px; min-width: 18px;
+    padding: 0; margin: 0; accent-color: var(--np-primary);
+  }
   .np-settings-focus .np-extension-grid :is(.np-form, .np-form label) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

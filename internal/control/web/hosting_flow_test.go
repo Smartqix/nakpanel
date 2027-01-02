@@ -101,3 +101,91 @@ func TestSubscriptionLockedPlanChangesExplainImpact(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountInventoriesHaveOneCreateActionWhenEmpty(t *testing.T) {
+	admin := auth.SessionUser{Role: auth.RoleAdmin}
+	view := WorkspaceView{Route: "customer-detail", DetailID: 88}
+	data := dashboard.Data{Customers: []types.Customer{{ID: 88, Status: "active"}}}
+	for name, html := range map[string]string{
+		"customer":      renderDrawerComponent(t, routedCustomers(dashboard.Data{}, WorkspaceView{})),
+		"reseller":      renderDrawerComponent(t, routedResellers(dashboard.Data{}, WorkspaceView{})),
+		"subscription":  renderDrawerComponent(t, routedSubscriptions(admin, dashboard.Data{}, WorkspaceView{})),
+		"hosting plan":  renderDrawerComponent(t, routedPlans(dashboard.Data{}, admin, WorkspaceView{})),
+		"add-on":        renderDrawerComponent(t, routedPlans(dashboard.Data{}, admin, WorkspaceView{PlanType: "addon"})),
+		"reseller plan": renderDrawerComponent(t, routedPlans(dashboard.Data{}, admin, WorkspaceView{PlanType: "reseller"})),
+	} {
+		page, _, _ := strings.Cut(html, "<dialog")
+		if got := strings.Count(page, "np-btn-primary"); got != 1 {
+			t.Errorf("empty %s list has %d primary actions, want 1", name, got)
+		}
+	}
+	for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleReseller, auth.RoleClient} {
+		html := renderDrawerComponent(t, routedCustomerDetail(data, auth.SessionUser{Role: role}, DashboardActions{}, view))
+		want := 1
+		if role == auth.RoleClient {
+			want = 0
+		}
+		if got := strings.Count(html, `data-np-dialog-open="subscription-onboarding-dialog"`); got != want {
+			t.Errorf("customer detail for %s has %d subscription actions, want %d", role, got, want)
+		}
+	}
+}
+
+func TestSubscriptionWebsiteActionsRespectCurrentAllowance(t *testing.T) {
+	data := detailFixture()
+	for _, test := range []struct {
+		state   string
+		limit   int
+		wantAdd bool
+	}{
+		{"active", 1, false}, {"active", 2, true}, {"active", -1, true}, {"suspended", 2, false}, {"cancelled", 2, false},
+	} {
+		data.Subscriptions[0].Status = test.state
+		data.Subscriptions[0].MaxSites = test.limit
+		html := renderIntegratedSubscription(t, data, auth.RoleAdmin, "overview", 0)
+		if strings.Contains(html, ">Add website</span>") != test.wantAdd {
+			t.Errorf("wrong website action for %s, limit %d", test.state, test.limit)
+		}
+	}
+	data.Subscriptions[0].Status = "active"
+	data.Subscriptions[0].DomainsUsed = 0
+	data.Sites = nil
+	html := renderIntegratedSubscription(t, data, auth.RoleAdmin, "overview", 0)
+	if !strings.Contains(html, "Add the first website") || strings.Contains(html, ">Add website</span>") {
+		t.Error("empty subscription should show only the first website action")
+	}
+}
+
+func TestSubscriptionServiceGuidanceUsesProviderScope(t *testing.T) {
+	data := detailFixture()
+	for _, provider := range []bool{true, false} {
+		view := WorkspaceView{Route: "subscription-detail", DetailID: 42, ProviderView: provider}
+		cache := renderDrawerComponent(t, subscriptionCachePanel(data.Subscriptions[0], data, view, 0))
+		mail := renderDrawerComponent(t, subscriptionMailPanel(data.Subscriptions[0], data, view))
+		if strings.Contains(cache, "Ask your provider") == provider || strings.Contains(cache, `href="/service-plans/10?tab=services"`) != provider {
+			t.Errorf("wrong Valkey guidance for provider=%v", provider)
+		}
+		if strings.Contains(mail, "View limits") == provider || strings.Contains(mail, "Review subscription settings") != provider {
+			t.Errorf("wrong mail action for provider=%v", provider)
+		}
+	}
+}
+
+func TestAddonEditorUsesActualAttachmentsAndOwner(t *testing.T) {
+	data := dashboard.Data{
+		Resellers:     []types.Reseller{{ID: 9, DisplayName: "Example provider"}},
+		AddonPlans:    []types.AddonPlan{{ID: 10, ResellerID: 9, Name: "Storage", IsActive: true}},
+		Subscriptions: []types.SubscriptionSummary{{PlanID: 10, SyncStatus: "out_of_sync"}, {PlanID: 11, AddonIDs: []int64{10}}, {PlanID: 12, AddonIDs: []int64{10, 11}}},
+	}
+	html := renderDrawerComponent(t, routedAddonDetail(data, WorkspaceView{Route: "addon-detail", DetailID: 10}))
+	for _, wanted := range []string{"Add-on details", "<span>Subscriptions</span><strong>2</strong>", "<span>Provider</span><strong>Example provider</strong>"} {
+		if !strings.Contains(html, wanted) {
+			t.Errorf("add-on missing %s", wanted)
+		}
+	}
+	for _, forbidden := range []string{"<span>Synchronization</span>", "data-np-plan-readiness", "Lifecycle controlled", "data-np-plan-sync"} {
+		if strings.Contains(html, forbidden) {
+			t.Errorf("unrelated hosting plan metadata on add-on page: %s", forbidden)
+		}
+	}
+}

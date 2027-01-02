@@ -920,6 +920,8 @@ func TestAdminDashboardRendersPhase6Operations(t *testing.T) {
 	createdAt := time.Date(2026, 7, 7, 13, 0, 0, 0, time.UTC)
 	reader := &fakeDashboardReader{
 		data: dashboard.Data{
+			Sites:         []dashboard.Site{{ID: 5, Domain: "example.test", Status: "active", SubscriptionID: 20}},
+			Subscriptions: []types.SubscriptionSummary{{ID: 20, Status: "active", AllowBackups: true, MaxBackups: 24, BackupStorageMB: 4096}},
 			Phase6: dashboard.Phase6Data{
 				Backups: []dashboard.Backup{{
 					ID:          1,
@@ -2614,7 +2616,7 @@ func TestRoutedAdminWorkspacePagesAndDetailNavigation(t *testing.T) {
 		Sites:         []dashboard.Site{{ID: 7, Domain: "owned.test", Username: "owned", DocumentRoot: "/home/owned/domains/owned.test/public_html", PHPVersion: "8.3", Status: "active", CustomerID: 88, SubscriptionID: 20}},
 		Databases:     []dashboard.Database{{ID: 8, Name: "owned_db", User: "owned_user", Engine: "mariadb", Status: "active", CustomerID: 88, SubscriptionID: 20, SiteID: 7}},
 		Customers:     []types.Customer{{ID: 88, Email: "owner@test", DisplayName: "Owner", Status: "active"}},
-		Subscriptions: []types.SubscriptionSummary{{ID: 20, CustomerID: 88, CustomerName: "Owner", SubscriptionName: "Owned hosting", PlanID: 10, PlanName: "Business", Status: "active", MaxSites: 5, MaxDatabases: 5, DatabasesUsed: 1}},
+		Subscriptions: []types.SubscriptionSummary{{ID: 20, CustomerID: 88, CustomerName: "Owner", SubscriptionName: "Owned hosting", PlanID: 10, PlanName: "Business", Status: "active", MaxSites: 5, MaxDatabases: 5, DatabasesUsed: 1, AllowBackups: true, MaxBackups: 5, BackupStorageMB: 4096}},
 		Plans:         []controlquota.Plan{{ID: 10, Name: "Business", IsActive: true, DiskMB: 1024, MaxSites: 5, MaxDatabases: 5, MaxBackups: 5}},
 		Resellers:     []types.Reseller{{ID: 91, Email: "provider@test", DisplayName: "Provider", Status: "active", PlanName: "Agency"}},
 		ResellerPlans: []types.ResellerPlan{{ID: 92, Name: "Agency", IsActive: true, MaxCustomers: 10}},

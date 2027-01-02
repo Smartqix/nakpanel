@@ -479,6 +479,11 @@
   function openDialog(id, trigger) {
     var dialog = document.getElementById(id);
     if (!dialog || !dialog.showModal) return false;
+    if (id === "issue-certificate" || id === "website-backup-create") {
+      var form = dialog.querySelector("form");
+      form.reset();
+      if (id === "website-backup-create") form.elements.subscription_id.value = "";
+    }
     runDialogStep("reset", dialog, trigger);
     dialogs.prefill(dialog, trigger);
     if (trigger && trigger.dataset && trigger.dataset.npSubscriptionId) {
@@ -621,6 +626,9 @@
   document.addEventListener("change", function (event) {
     var target = event.target;
     if (!target || !target.matches) return;
+    if (target.matches("[data-np-backup-target]")) {
+      target.form.elements.subscription_id.value = target.selectedOptions[0].dataset.subscriptionId || "";
+    }
     if (target.matches("[data-np-subscription-nav]") && target.value) {
       if (ui.navigate) ui.navigate(target.value);
       else window.location.assign(target.value);

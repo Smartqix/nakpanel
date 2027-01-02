@@ -13,7 +13,7 @@ import (
 func wordpressRenderData() dashboard.Data {
 	return dashboard.Data{
 		Sites:         []dashboard.Site{{ID: 7, Domain: "owned.test", Status: "active", DesiredStatus: "active", CustomerID: 88, SubscriptionID: 20}},
-		Subscriptions: []types.SubscriptionSummary{{ID: 20, CustomerID: 88, SubscriptionName: "Production", PlanName: "WordPress Pro", Status: "active"}},
+		Subscriptions: []types.SubscriptionSummary{{ID: 20, CustomerID: 88, SubscriptionName: "Production", PlanName: "WordPress Pro", Status: "active", AllowBackups: true, MaxBackups: 2, BackupStorageMB: 4096}},
 		Customers:     []types.Customer{{ID: 88, Status: "active"}},
 	}
 }
@@ -356,5 +356,28 @@ func TestWordPressToolkitNavigationAndPermissions(t *testing.T) {
 	ws.Instance.DesiredState = "absent"
 	if body = render("activity"); !strings.Contains(body, "Operation history") || !strings.Contains(body, "WordPress overview") {
 		t.Fatal("removed site lost access to operation history")
+	}
+}
+
+func TestWordPressRecoveryBackupUsesSubscriptionOverusePolicy(t *testing.T) {
+	data := wordpressRenderData()
+	sub := &data.Subscriptions[0]
+	sub.BackupsUsed = sub.MaxBackups
+	ws := controlwordpress.Workspace{Available: true, Policy: wordpressPolicy(), Instance: &controlwordpress.Instance{
+		ID: 9, SiteID: 7, SubscriptionID: 20, DatabaseID: 41, InstalledVersion: "7.1", DesiredState: "present", ObservedState: "healthy",
+	}}
+	render := func() string {
+		return renderPhase30Page(t, data, WorkspaceView{Route: "site-detail", DetailID: 7, Tab: "wordpress", WordPressTab: "plugins", WordPress: &ws})
+	}
+	if body := render(); !strings.Contains(body, "backup allowance is full") || strings.Contains(body, "Back up and install") {
+		t.Error("a full backup allowance must block plugin installs")
+	}
+	sub.OverusePolicy = types.PlanOveruseNotify
+	if body := render(); strings.Contains(body, "backup allowance is full") || !strings.Contains(body, "Back up and install") {
+		t.Error("soft backup count limit should still allow plugin installs")
+	}
+	sub.BackupBytesUsed = int64(sub.BackupStorageMB) << 20
+	if body := render(); !strings.Contains(body, "backup allowance is full") || strings.Contains(body, "Back up and install") {
+		t.Error("storage limit applies even with a soft backup count limit")
 	}
 }

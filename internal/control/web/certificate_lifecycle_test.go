@@ -135,3 +135,25 @@ func TestServiceTLSStatusOnlyOnProviderCertificatePage(t *testing.T) {
 		}
 	}
 }
+
+func TestSuspendedCertificatesRemainVisibleButNeverOffered(t *testing.T) {
+	data, _ := domainDesignFixture()
+	actor := auth.SessionUser{Role: auth.RoleAdmin}
+	for _, scope := range []string{"site", "desired", "subscription"} {
+		suspended := data.Sites[1]
+		suspended.SubscriptionID = 51
+		sub := types.SubscriptionSummary{ID: 51, Status: "active"}
+		switch scope {
+		case "site":
+			suspended.Status = "suspended"
+		case "desired":
+			suspended.DesiredStatus = "suspended"
+		case "subscription":
+			sub.Status = "suspended"
+		}
+		rows := certificateRows([]dashboard.Site{suspended, data.Sites[0]}, append(data.Subscriptions, sub), actor, time.Now())
+		if len(rows) != 2 || rows[1].Site.ID != suspended.ID || rows[1].filterStatus() != "Suspended" || rows[1].CanIssue || rows[1].Review.Label != "Request failed" {
+			t.Fatalf("%s suspension not reflected in inventory", scope)
+		}
+	}
+}

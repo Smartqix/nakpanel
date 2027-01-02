@@ -1,6 +1,9 @@
 package web
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/a-h/templ"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
@@ -42,6 +47,20 @@ func TestMailWorkspaceBrowserPreview(t *testing.T) {
 		if r.Method == http.MethodPost {
 			http.Redirect(w, r, "/sites/1?tab=mail&fixture_validation_error=1", http.StatusSeeOther)
 			return
+		}
+		// Navigation can cancel speculative requests. Keep template errors
+		// separate from writing to a browser that has already left the page.
+		render := func(component templ.Component) {
+			var body bytes.Buffer
+			if err := component.Render(r.Context(), &body); err != nil {
+				if errors.Is(err, context.Canceled) && r.Context().Err() == context.Canceled {
+					return
+				}
+				t.Error(err)
+				http.Error(w, "Render failed", http.StatusInternalServerError)
+				return
+			}
+			_, _ = w.Write(body.Bytes())
 		}
 		pageData := data
 		if r.URL.Query().Get("fixture_validation_error") == "1" {
@@ -79,22 +98,16 @@ func TestMailWorkspaceBrowserPreview(t *testing.T) {
 			}
 			view.MailClient = types.MailClientProfile{Hostname: "mail.example.test", IMAPTLS: true, SMTPTLS: true, SMTPSTARTTLS: true, CheckedAt: time.Now()}
 			if r.Header.Get("X-Nakpanel-Mail") == "connection" {
-				if err := MailClientContent(view).Render(r.Context(), w); err != nil {
-					t.Error(err)
-				}
+				render(MailClientContent(view))
 				return
 			}
 		}
 		user := auth.SessionUser{Role: auth.RoleAdmin, Email: "admin@example.test"}
 		if r.Header.Get("X-Nakpanel-Fragment") == "main" {
-			if err := RoutedFragment("Mail", user, pageData, actions, view).Render(r.Context(), w); err != nil {
-				t.Error(err)
-			}
+			render(RoutedFragment("Mail", user, pageData, actions, view))
 			return
 		}
-		if err := RoutedDashboardPage("Mail", user, pageData, actions, view).Render(r.Context(), w); err != nil {
-			t.Error(err)
-		}
+		render(RoutedDashboardPage("Mail", user, pageData, actions, view))
 	})
 	server := httptest.NewServer(mux)
 	defer server.Close()

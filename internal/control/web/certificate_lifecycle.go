@@ -72,9 +72,10 @@ func certificateBlocker(item dashboard.Site, sub types.SubscriptionSummary, admi
 }
 
 type certificateRow struct {
-	Site     dashboard.Site
-	Review   certificateReview
-	CanIssue bool
+	Site       dashboard.Site
+	Review     certificateReview
+	CanIssue   bool
+	Suspension string
 }
 
 func certificateRows(sites []dashboard.Site, subscriptions []types.SubscriptionSummary, user auth.SessionUser, now time.Time) []certificateRow {
@@ -87,11 +88,56 @@ func certificateRows(sites []dashboard.Site, subscriptions []types.SubscriptionS
 		if item.Delivery.NoWebsite() {
 			continue
 		}
-		rows = append(rows, certificateRow{item, reviewCertificate(item, now), certificateBlocker(item, byID[item.SubscriptionID], user.Role == auth.RoleAdmin) == ""})
+		sub := byID[item.SubscriptionID]
+		row := certificateRow{Site: item, Review: reviewCertificate(item, now), CanIssue: certificateBlocker(item, sub, user.Role == auth.RoleAdmin) == ""}
+		if sub.Status == "suspended" {
+			row.Suspension = "Subscription suspended"
+		} else if item.Status == "suspended" || item.DesiredStatus == "suspended" {
+			row.Suspension = "Website suspended"
+		}
+		rows = append(rows, row)
 	}
 	rank := map[string]int{"fail": 0, "pend": 1, "run": 2, "ok": 3}
 	slices.SortFunc(rows, func(a, b certificateRow) int {
+		if (a.Suspension == "") != (b.Suspension == "") {
+			if a.Suspension == "" {
+				return -1
+			}
+			return 1
+		}
 		return cmp.Or(cmp.Compare(rank[a.Review.Tone], rank[b.Review.Tone]), a.Site.TLSExpiresAt.Time.Compare(b.Site.TLSExpiresAt.Time), cmp.Compare(a.Site.Domain, b.Site.Domain))
 	})
 	return rows
+}
+
+func (row certificateRow) filterStatus() string {
+	if row.Suspension != "" {
+		return "Suspended"
+	}
+	return row.Review.Label
+}
+
+func certificateStatusOptions(rows []certificateRow) []listOption {
+	values := make([]string, 0, len(rows))
+	for _, row := range rows {
+		values = append(values, row.filterStatus())
+	}
+	return presentOptions(values, sameLabel)
+}
+
+func canIssueAnyCertificate(rows []certificateRow) bool {
+	return slices.ContainsFunc(rows, func(row certificateRow) bool { return row.CanIssue })
+}
+
+func certificateIssuerLabel(issuer string) string {
+	switch issuer {
+	case "acme":
+		return "ACME"
+	case "local-self-signed":
+		return "Self-signed"
+	case "custom":
+		return "Custom"
+	default:
+		return displayFallback(issuer, "Not issued")
+	}
 }

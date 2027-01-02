@@ -8,7 +8,7 @@ import (
 templ subscriptionAddons(subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
 	{{ choices := addonChoices(data.AddonPlans, subscription) }}
 	if subscription.SyncMode == "custom" {
-		<p class="np-muted">Custom subscriptions use their own saved limits, so add-ons cannot be attached.</p>
+		<p class="np-card-body np-muted">Custom subscriptions use their own saved limits, so add-ons cannot be attached.</p>
 	} else if hasVisibleAddons(choices) {
 		<form class="np-form np-action-form np-addon-form" method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/addons") } data-np-addon-form>
 			@csrfInput(view)

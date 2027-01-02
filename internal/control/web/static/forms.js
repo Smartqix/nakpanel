@@ -143,6 +143,17 @@
   document.addEventListener('click', function (event) {
     var bulk = event.target.closest && event.target.closest('[data-np-confirm-template]');
     if (bulk) bulkConfirmation(bulk);
+    var issue = event.target.closest && event.target.closest('[data-np-issue-certificate] [data-np-confirm]');
+    if (issue && issue.form) {
+      if (!issue.form.reportValidity()) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      var fields = issue.form.elements;
+      var issuer = fields.issuer.value === 'acme' ? 'an ACME certificate' : 'a self-signed certificate that browsers will flag';
+      issue.setAttribute('data-np-confirm', 'Issue ' + issuer + ' for ' + fields.domain.value + '? This replaces any existing certificate.');
+    }
   }, true);
   function start() {
     mount(document);

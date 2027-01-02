@@ -38,50 +38,57 @@ templ databaseRowActions(database dashboard.Database, actions DashboardActions, 
 // databaseList is the cross-website inventory. New databases are created on the
 // website that uses them, where the plan limit and engine choices are known.
 templ databaseList(databases []dashboard.Database, sites []dashboard.Site, actions DashboardActions, view WorkspaceView) {
-	{{ useScripts(ctx, "databases.js") }}
+	{{ useScripts(ctx, "databases.js", "lists.js") }}
 	if len(databases) == 0 {
 		@emptyState("database", "No databases yet", "Open a website and choose Databases to create one for it.") {
 			<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view, "/sites")) }>Choose a website</a>
 		}
 	} else {
-		<div class="np-table-wrap np-database-list" data-np-db-support={ formatJobID(view.SupportCustomerID) }>
-			<table class="np-table">
-				<thead><tr><th scope="col">Database</th><th scope="col">Website</th><th scope="col">User</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead>
-				<tbody>
-					for _, database := range databases {
-						<tr>
-							<td data-label="Database"><span><strong class="np-table-value">{ database.Name }</strong><small>{ databaseEngineLabel(database.Engine) }</small></span></td>
-							<td data-label="Website">
-								if database.SiteID > 0 {
-									<a href={ templ.SafeURL(domainToolURL(database.SiteID, "databases", view)) }>{ siteDomain(sites, database.SiteID) }</a>
-								} else {
-									<span class="np-muted">Not linked to a website</span>
-								}
-							</td>
-							<td data-label="User"><span class="np-table-value">{ database.User }</span></td>
-							<td data-label="Status">
-								@statusPill(database.Status)
-								if database.LastError != "" {
-									@failureNote("create_database", database.LastError, view)
-								}
-							</td>
-							<td data-label="Actions">
-								<div class="np-row-actions">
-									if database.Status == "active" {
-										if database.Engine != "pgsql" && actions.CanCreateDatabase && view.ManagerReady {
-											<form method="post" action={ templ.SafeURL("/databases/" + formatJobID(database.ID) + "/manager") } target="_blank" rel="noopener">@csrfInput(view)<button type="submit" class="np-btn np-btn-secondary">@icon("external-link")<span>Open phpMyAdmin</span></button></form>
-										}
-										<button type="button" class="np-btn np-btn-secondary" data-np-db-connection={ formatJobID(database.ID) } aria-label={ "Connection details for " + database.Name }>Connection details</button>
-									}
+		<div data-np-list data-np-list-address?={ view.Route == "databases" } data-np-list-noun="databases" data-np-list-noun-one="database">
+			@listToolbar("Search databases",countNoun(len(databases),"database","databases"),"","") {
+				@listFilter("Filter by engine","All engines","engine","",databaseEngineOptions(databases))
+			}
+			<div class="np-table-wrap np-database-list" data-np-db-support={ formatJobID(view.SupportCustomerID) }>
+				<table class="np-table np-list-table">
+					<thead><tr>@listSort("Database","name")@listSort("Website","website")@listSort("User","user")@listSort("Status","status")<th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead>
+					<tbody data-np-list-body>
+						for _, database := range databases {
+							{{ website := siteDomain(sites, database.SiteID) }}
+							<tr data-np-list-row data-name={ database.Name } data-website={ website } data-user={ database.User } data-status={ database.Status } data-engine={ databaseEngineLabel(database.Engine) }>
+								<td data-label="Database"><span><strong class="np-table-value">{ database.Name }</strong><small>{ databaseEngineLabel(database.Engine) }</small></span></td>
+								<td data-label="Website">
 									if database.SiteID > 0 {
-										<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(database.SiteID, "databases", view)) } aria-label={ "Manage " + database.Name }>Manage</a>
+										<a href={ templ.SafeURL(domainToolURL(database.SiteID, "databases", view)) }>{ website }</a>
+									} else {
+										<span class="np-muted">Not linked to a website</span>
 									}
-								</div>
-							</td>
-						</tr>
-					}
-				</tbody>
-			</table>
+								</td>
+								<td data-label="User"><span class="np-table-value">{ database.User }</span></td>
+								<td data-label="Status">
+									@statusPill(database.Status)
+									if database.LastError != "" {
+										@failureNote("create_database", database.LastError, view)
+									}
+								</td>
+								<td data-label="Actions">
+									<div class="np-row-actions">
+										if database.Status == "active" {
+											if database.Engine != "pgsql" && actions.CanCreateDatabase && view.ManagerReady {
+												<form method="post" action={ templ.SafeURL("/databases/" + formatJobID(database.ID) + "/manager") } target="_blank" rel="noopener">@csrfInput(view)<button type="submit" class="np-btn np-btn-secondary">@icon("external-link")<span>Open phpMyAdmin</span></button></form>
+											}
+											<button type="button" class="np-btn np-btn-secondary" data-np-db-connection={ formatJobID(database.ID) } aria-label={ "Connection details for " + database.Name }>Connection details</button>
+										}
+										if database.SiteID > 0 {
+											<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(database.SiteID, "databases", view)) } aria-label={ "Manage " + database.Name }>Manage</a>
+										}
+									</div>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			@listFoot("No databases match these filters.")
 		</div>
 		@databaseConnectionDialog()
 	}
@@ -111,16 +118,6 @@ templ databaseConnectionDialog() {
    </div>
   </div>
  </dialog>
-}
-
-templ subscriptionSelect(subscriptions []types.SubscriptionSummary) {
-	if len(subscriptions) > 0 {
-		<label>Subscription <select name="subscription_id">
-			for _, subscription := range subscriptions {
-				<option value={ formatJobID(subscription.ID) }>{ subscriptionSelectLabel(subscription) }</option>
-			}
-		</select></label>
-	}
 }
 
 templ domainDatabases(item dashboard.Site, subscription types.SubscriptionSummary, databases []dashboard.Database, actions DashboardActions, view WorkspaceView) {

@@ -79,7 +79,13 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw Error('L
         await activate(page.getByRole('button', {name: 'Create backup'}));
         const create = page.locator('#website-backup-create');
         assert.ok(await create.locator('[name=domain]').isVisible());
+        assert.equal(await create.locator('[name=subscription_id]').inputValue(), '');
+        await create.locator('[name=domain]').selectOption('example.test');
         assert.equal(await create.locator('[name=subscription_id]').inputValue(), '20');
+        await close(create);
+        await activate(page.getByRole('button', {name: 'Create backup'}));
+        assert.equal(await create.locator('[name=domain]').inputValue(), '');
+        assert.equal(await create.locator('[name=subscription_id]').inputValue(), '');
         await close(create);
         await activate(rows.first().getByRole('link', {name: /Browse files/}));
         const files = page.locator('.np-backup-files li');
@@ -102,6 +108,12 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw Error('L
         await activate(back);
         await page.waitForURL('**/backups');
         await page.goto(new URL('/subscriptions/20?tab=backups',base).href);
+        const manager = page.locator('[data-np-backup-manager]');
+        await activate(manager.getByRole('button',{name:'Back Up Now'}));
+        await page.locator('#np-backup-create-dialog[open]').waitFor();
+        await page.keyboard.press('Escape');
+        const inset = await manager.evaluate(m => m.querySelector('a[href$="#incremental"]').getBoundingClientRect().left-m.getBoundingClientRect().left);
+        assert.ok(inset>=10);
         await activate(page.locator('[data-backup-id="1"] .np-backup-browse'));
         await fileSearch.fill('index.php');
         await fileSearch.press('Enter');

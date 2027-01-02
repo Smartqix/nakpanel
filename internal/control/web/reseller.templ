@@ -9,7 +9,7 @@ templ routedResellerDetail(data dashboard.Data, view WorkspaceView) {
 	if reseller, ok := resellerByID(data.Resellers, view.DetailID); ok {
 		@subpageBar("/resellers", "All resellers", reseller.DisplayName)
 		@pageHead("Reseller", reseller.DisplayName, "Their account, limits and customers.")
-		<div class="np-routed-grid"><section class="np-panel"><div class="np-panel-title"><h2>Account</h2>@statusPill(reseller.Status)</div><dl class="np-facts"><div><dt>Email</dt><dd>{ reseller.Email }</dd></div><div><dt>Company</dt><dd>{ reseller.Company }</dd></div><div><dt>Reseller plan</dt><dd>{ reseller.PlanName }</dd></div><div><dt>Customers</dt><dd>{ formatJobID(int64(len(customersForReseller(data.Customers,reseller.ID)))) }</dd></div></dl><form method="post" action="/resellers/status">@csrfInput(view)<input type="hidden" name="reseller_id" value={ formatJobID(reseller.ID) }/><input type="hidden" name="status" value={ oppositeCustomerStatus(types.Customer{Status:reseller.Status}) }/><button type="submit" class="np-btn np-btn-secondary" data-np-confirm={ resellerStatusWarning(reseller, len(customersForReseller(data.Customers,reseller.ID))) }>{ customerStatusAction(types.Customer{Status:reseller.Status}) } reseller</button></form></section>
+		<div class="np-routed-grid"><section class="np-panel"><div class="np-panel-title"><h2>Account</h2>@statusPill(reseller.Status)</div><dl class="np-facts"><div><dt>Email</dt><dd>{ reseller.Email }</dd></div><div><dt>Company</dt><dd>{ displayFallback(reseller.Company, "—") }</dd></div><div><dt>Reseller plan</dt><dd>{ displayFallback(reseller.PlanName, "No plan assigned") }</dd></div><div><dt>Customers</dt><dd>{ formatJobID(int64(len(customersForReseller(data.Customers,reseller.ID)))) }</dd></div></dl><form class="np-panel-actions" method="post" action="/resellers/status">@csrfInput(view)<input type="hidden" name="reseller_id" value={ formatJobID(reseller.ID) }/><input type="hidden" name="status" value={ oppositeCustomerStatus(types.Customer{Status:reseller.Status}) }/><button type="submit" class="np-btn np-btn-secondary" data-np-confirm={ resellerStatusWarning(reseller, len(customersForReseller(data.Customers,reseller.ID))) }>{ customerStatusAction(types.Customer{Status:reseller.Status}) } reseller</button></form></section>
 		<section class="np-panel"><div class="np-panel-title"><h2>Panel branding</h2></div>
 <form class="np-card-body np-form" method="post" action={ templ.SafeURL("/resellers/"+formatJobID(reseller.ID)+"/branding") }>
  @csrfInput(view)
@@ -48,12 +48,14 @@ templ routedMyResources(data dashboard.Data, view WorkspaceView) {
 		<section class="np-panel">
 			<div class="np-panel-title"><h2>{ plan.Name }</h2>@statusPill(planActiveStatus(plan.IsActive))</div>
 			@allowanceTable(resellerAllowance(plan, data))
-			<p class="np-muted">“Sold” adds up the limits of your customers' active subscriptions, even when they use less.</p>
-			if plan.AllowCustomPlans {
-				<p class="np-muted">You can create your own service plans.</p>
-			} else {
-				<p class="np-muted">You sell the service plans your provider set up. Creating your own is not included.</p>
-			}
+			<div class="np-card-body">
+				<p class="np-muted">“Sold” adds up the limits of your customers' active subscriptions, even when they use less.</p>
+				if plan.AllowCustomPlans {
+					<p class="np-muted">You can create your own service plans.</p>
+				} else {
+					<p class="np-muted">You sell the service plans your provider set up. Creating your own is not included.</p>
+				}
+			</div>
 		</section>
 	}
 }

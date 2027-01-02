@@ -83,10 +83,12 @@ templ usageCount(used, limit int, noun string) {
 templ routedCustomers(data dashboard.Data, view WorkspaceView) {
 	{{ useScripts(ctx, "lists.js") }}
 	@pageHead("Account management", "Customers", "People and companies you host websites for.") {
-		<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="customer-dialog">
-			@icon("plus")
-			<span>Add customer</span>
-		</button>
+		if len(data.Customers) > 0 {
+			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="customer-dialog">
+				@icon("plus")
+				<span>Add customer</span>
+			</button>
+		}
 	}
 	if len(data.Customers) == 0 {
 		<section class="np-panel">
@@ -161,7 +163,7 @@ templ routedSubscriptions(user auth.SessionUser, data dashboard.Data, view Works
 	{{ useScripts(ctx, "lists.js") }}
 	{{ provider := user.Role != auth.RoleClient && view.SupportCustomerID == 0 }}
 	@pageHead("Account management", "Subscriptions", "Each subscription links a customer to a plan and holds their websites, databases and mailboxes.") {
-		if provider {
+		if provider && len(data.Subscriptions) > 0 {
 			<a class="np-btn np-btn-primary" href="/subscriptions/new" data-np-dialog-open="subscription-onboarding-dialog">
 				@icon("plus")
 				<span>Add subscription</span>
@@ -282,10 +284,12 @@ templ subscriptionTable(items []types.SubscriptionSummary, selectable bool, view
 templ routedResellers(data dashboard.Data, view WorkspaceView) {
 	{{ useScripts(ctx, "lists.js") }}
 	@pageHead("Account management", "Resellers", "Providers who manage their own plans, customers and subscriptions on this server.") {
-		<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="reseller-dialog">
-			@icon("plus")
-			<span>Add reseller</span>
-		</button>
+		if len(data.Resellers) > 0 {
+			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="reseller-dialog">
+				@icon("plus")
+				<span>Add reseller</span>
+			</button>
+		}
 	}
 	if len(data.Resellers) == 0 {
 		<section class="np-panel">

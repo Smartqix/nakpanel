@@ -152,7 +152,7 @@ func domainWordPressInstalled(item dashboard.Site, instance controlwordpress.Ins
 		}
 		ctx = templ.ClearChildren(ctx)
 		tab := wordpressTab(view.WordPressTab)
-		full := (subscription.MaxBackups > 0 && subscription.BackupsUsed >= subscription.MaxBackups) || (subscription.BackupStorageMB > 0 && subscription.BackupBytesUsed >= int64(subscription.BackupStorageMB)*1024*1024)
+		full := websiteBackupLimitReached(subscription)
 		canBackup := !full && instance.DatabaseID > 0 && controlpolicy.WordPressUpdateBackupsAllowed(workspace.Policy)
 		busy := wordpressRunning(workspace.Operations)
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<div class=\"np-wordpress-commandbar\"><div><span class=\"np-muted\">WordPress Toolkit</span><div class=\"np-wp-title\"><h2>")

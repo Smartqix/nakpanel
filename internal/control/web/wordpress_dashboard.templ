@@ -24,7 +24,7 @@ templ wordpressFields(view WorkspaceView) {
 
 templ domainWordPressInstalled(item dashboard.Site, instance controlwordpress.Instance, workspace controlwordpress.Workspace, view WorkspaceView, subscription types.SubscriptionSummary, backups []dashboard.Backup) {
 	{{ tab := wordpressTab(view.WordPressTab) }}
-	{{ full := (subscription.MaxBackups > 0 && subscription.BackupsUsed >= subscription.MaxBackups) || (subscription.BackupStorageMB > 0 && subscription.BackupBytesUsed >= int64(subscription.BackupStorageMB)*1024*1024) }}
+	{{ full := websiteBackupLimitReached(subscription) }}
 	{{ canBackup := !full && instance.DatabaseID > 0 && controlpolicy.WordPressUpdateBackupsAllowed(workspace.Policy) }}
 	{{ busy := wordpressRunning(workspace.Operations) }}
 	<div class="np-wordpress-commandbar">

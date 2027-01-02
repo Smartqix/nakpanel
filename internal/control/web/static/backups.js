@@ -67,12 +67,6 @@
     ui.lifecycle.unmount(root);
     root.replaceWith(next);
     ui.lifecycle.mount(next);
-    var oldDialog=document.getElementById('np-backup-create-dialog'),nextDialog=parsed.querySelector('#np-backup-create-dialog');
-    if(oldDialog&&nextDialog){
-      ui.lifecycle.unmount(oldDialog);
-      oldDialog.replaceWith(nextDialog);
-      ui.lifecycle.mount(nextDialog);
-    }
     var nextSearch=next.querySelector('[data-np-backup-search]'),nextDomain=next.querySelector('[data-np-backup-domain]');
     if(nextSearch)nextSearch.value=query;if(nextDomain)nextDomain.value=domain;
     next.querySelectorAll('[data-np-backup-check]').forEach(function(b){b.checked=selected.includes(b.value)&&!b.disabled;});filter();
