@@ -14,6 +14,12 @@ assert.equal(base.hostname, '127.0.0.1');
       page.on('pageerror', e => errors.push(e.message));
       page.on('request', r => { if (r.method() === 'POST') errors.push('Unexpected POST'); });
       await page.goto(new URL('/sites/1?tab=dns',base).href);
+      if (width === 320) {
+        const meta = page.locator('.np-dns-record-mobile-meta:visible');
+        assert.ok(await meta.count());
+        assert.ok(await meta.evaluateAll(rows => rows.every(row =>
+          row.scrollWidth <= row.clientWidth && row.clientWidth > row.parentElement.clientWidth / 2)));
+      }
       const search = page.locator('[data-np-dns-search]');
       await search.fill('nothing.test');
       assert.ok(await page.locator('[data-np-dns-filter-empty]').isVisible());

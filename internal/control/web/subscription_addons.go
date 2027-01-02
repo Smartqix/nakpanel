@@ -2,6 +2,7 @@ package web
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -39,4 +40,31 @@ func addonChoices(items []types.AddonPlan, subscription types.SubscriptionSummar
 
 func hasVisibleAddons(choices []addonChoice) bool {
 	return slices.ContainsFunc(choices, func(choice addonChoice) bool { return !choice.Hidden })
+}
+
+// Show only the limits that ComposeEntitlements adds to the base plan.
+// Permissions and limits that take the higher value are shown in the editor.
+func addonResourceSummary(e types.SubscriptionEntitlements) string {
+	var parts []string
+	add := func(limit int, description string) {
+		if limit > 0 {
+			parts = append(parts, "+"+description)
+		} else if limit < 0 {
+			parts = append(parts, description)
+		}
+	}
+	add(e.DiskMB, formatPlanLimitMB(e.DiskMB)+" disk")
+	add(e.MaxSites, countNoun(e.MaxSites, "domain", "domains"))
+	add(e.MaxSubdomains, countNoun(e.MaxSubdomains, "subdomain", "subdomains"))
+	add(e.MaxDomainAliases, countNoun(e.MaxDomainAliases, "domain alias", "domain aliases"))
+	add(e.MaxDatabases, countNoun(e.MaxDatabases, "database", "databases"))
+	add(e.MaxMailboxes, countNoun(e.MaxMailboxes, "mailbox", "mailboxes"))
+	add(e.MaxFTPAccounts, countNoun(e.MaxFTPAccounts, "FTP account", "FTP accounts"))
+	add(e.BandwidthMB, formatPlanLimitMB(e.BandwidthMB)+" traffic")
+	add(e.MaxBackups, countNoun(e.MaxBackups, "backup slot", "backup slots"))
+	add(e.BackupStorageMB, formatPlanLimitMB(e.BackupStorageMB)+" backup storage")
+	if len(parts) == 0 {
+		return "See add-on details"
+	}
+	return strings.Join(parts, " · ")
 }

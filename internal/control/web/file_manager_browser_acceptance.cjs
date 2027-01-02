@@ -7,7 +7,7 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw Error('L
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.NP_CHROME_BINARY });
   try {
-    for (const viewport of [{width: 1440, height: 900}, {width: 1440, height: 540}, {width: 390, height: 844}]) {
+    for (const viewport of [{width: 1440, height: 900}, {width: 1440, height: 540}, {width: 1024, height: 900}, {width: 390, height: 844}]) {
       const mobile = viewport.width === 390;
       const page = await browser.newPage({ viewport, hasTouch: mobile, isMobile: mobile });
       const errors = [];
@@ -15,6 +15,11 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw Error('L
       await page.goto(new URL('/sites/9/files', base).href);
       await page.evaluate(() => document.fonts.ready);
       const trigger = page.getByLabel('Actions for index.html');
+      if (viewport.width === 1024) {
+        const wrap = page.locator('.np-file-table-wrap');
+        assert.ok(await wrap.evaluate(w => w.scrollWidth === w.clientWidth));
+        assert.ok(await trigger.evaluate(t => t.getBoundingClientRect().right <= innerWidth));
+      }
       const menu = page.locator('.np-file-menu:popover-open');
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });

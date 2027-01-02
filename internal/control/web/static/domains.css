@@ -103,8 +103,8 @@ details.np-domain-menu-up>.np-domain-actions-menu,details.np-domain-menu-up>.np-
 .np-dialog.np-domain-create-dialog .np-dialog-head>button,.np-dialog.np-site-removal-dialog .np-dialog-head>button { flex-shrink: 0; height: 44px; min-height: 44px; position: static; width: 44px; }
 :is(.np-dialog.np-domain-create-dialog,.np-dialog.np-site-removal-dialog,.np-domain-tools-dialog)>.np-dialog-head>div { min-width: 0; }
 :is(.np-dialog.np-domain-create-dialog,.np-dialog.np-site-removal-dialog,.np-domain-tools-dialog)>.np-dialog-head :is(h2,p) { overflow-wrap: anywhere; }
-.np-dialog.np-domain-create-dialog>.np-dialog-form,.np-dialog.np-site-removal-dialog>.np-removal-form { display: flex; flex: 1 1 auto; flex-direction: column; gap: 0; min-height: 0; overflow: hidden; padding: 0; }
-.np-domain-form-body { display: grid; flex: 1 1 auto; gap: 22px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px; }
+.np-dialog.np-domain-create-dialog>.np-dialog-form,.np-dialog.np-site-removal-dialog>.np-removal-form { align-items: stretch; display: flex; flex-wrap: nowrap; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 0; min-height: 0; overflow: hidden; padding: 0; }
+.np-domain-form-body { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; flex: 1 1 auto; gap: 22px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px; }
 .np-domain-form-body>label,.np-domain-form-body>.np-domain-form-field { color: var(--np-ink); display: grid; font-size: var(--np-text-body); font-weight: 600; gap: 8px; margin: 0; min-width: 0; }
 .np-domain-form-body input:not([type=checkbox]),.np-domain-form-body select { background: var(--np-surface); border: 1px solid var(--np-border-control); border-radius: var(--np-radius-md, 6px); color: var(--np-ink); font-size: var(--np-text-body); font-weight: 400; min-height: 44px; min-width: 0; padding: 10px 12px; width: 100%; }
 .np-domain-form-body .np-check { align-items: flex-start; display: flex; gap: 10px; min-height: 44px; }
@@ -180,6 +180,7 @@ details.np-domain-menu-up>.np-domain-actions-menu,details.np-domain-menu-up>.np-
   .np-dialog.np-domain-create-dialog>.np-dialog-head,.np-dialog.np-site-removal-dialog>.np-dialog-head { gap: 12px; padding: 16px; }
   .np-domain-form-body,.np-dialog.np-site-removal-dialog .np-removal-body { gap: 20px; padding: 16px; }
   .np-dialog.np-domain-create-dialog .np-dialog-actions,.np-dialog.np-site-removal-dialog .np-dialog-actions { flex-wrap: nowrap; padding: 16px; }
+  .np-dialog.np-domain-create-dialog .np-dialog-actions>button { min-width: 0; width: auto; white-space: normal; overflow-wrap: anywhere; }
   .np-dialog.np-domain-create-dialog .np-dialog-actions>button:last-child { flex: 1; }
   .np-dialog.np-site-removal-dialog .np-dialog-actions>button { min-width: 0; overflow-wrap: anywhere; }
 }

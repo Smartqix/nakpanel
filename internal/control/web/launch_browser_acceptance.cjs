@@ -14,6 +14,23 @@ assert.equal(base.hostname, '127.0.0.1');
    page.on('pageerror', e => errors.push(e.message));
    await page.addInitScript(t=>localStorage.setItem('np-theme', t),theme);
    const go = path => page.goto(new URL(path,base).href);
+   await go('/sites/1');
+   for (const size of [320, width]) {
+    await page.setViewportSize({width:size,height:620});
+    await page.locator('[data-np-dialog-open="subdomain-dialog-1"]').click();
+    const dialog = page.locator('#subdomain-dialog-1[open]');
+    await dialog.waitFor();
+    const buttons = dialog.locator('form[data-np-create-subdomain-form] > .np-dialog-actions button');
+    assert.equal(await buttons.count(), 2);
+    assert.ok(await buttons.evaluateAll(items => items.every(button => {
+     const box = button.getBoundingClientRect();
+     return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
+       button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })), 'subdomain form actions must stay reachable at '+size);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+   }
+   await page.setViewportSize({width,height:900});
    await go('/customers/88');
    const usage = page.locator('.np-detail-grid .np-usage-list a');
    await usage.waitFor();

@@ -69,7 +69,8 @@ func TestPlanDeletionBrowserPreview(t *testing.T) {
 				data.Plans = append(data.Plans, plan)
 			}
 		}
-		view := WorkspaceView{Route: "service-plans", CSRFToken: "fixture-token", InstantNavDisabled: r.URL.Query().Get("native") == "1"}
+		data.AddonPlans = []types.AddonPlan{{ID: 8, Name: "Additional backup capacity", Description: "Keep more backups for this subscription", IsActive: true, Entitlements: types.SubscriptionEntitlements{MaxBackups: 16}}}
+		view := WorkspaceView{Route: "service-plans", PlanType: r.URL.Query().Get("type"), CSRFToken: "fixture-token", InstantNavDisabled: r.URL.Query().Get("native") == "1"}
 		if r.URL.Path == "/service-plans/43" {
 			view.Route = "plan-detail"
 			view.DetailID = 43

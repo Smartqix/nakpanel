@@ -1039,7 +1039,7 @@
     resize: vertical;
   }
 
-  @media (max-width: 900px) {
+  @media (max-width: 1180px) {
     .np-file-toolbar { align-items: stretch; flex-direction: column; }
     .np-file-toolbar-actions { padding-bottom: 2px; }
     .np-file-toolbar-actions button { flex: none; }
@@ -1070,6 +1070,9 @@
     .np-file-table th:nth-child(4) { width: 80px; }
     .np-file-table th:last-child { width: 50px; }
     .np-file-foot { align-items: flex-start; flex-direction: column; }
+  }
+
+  @media (max-width: 900px) {
     .np-editor-toolbar { align-items: flex-start; flex-direction: column; }
     .np-editor-toolbar > div { width: 100%; }
     .np-editor-toolbar > div:last-child { flex-wrap: wrap; justify-content: flex-end; }
@@ -1888,13 +1891,15 @@
 
     .np-plan-list-panel .np-table tr {
       display: grid;
-      grid-template-columns: 28px minmax(0, 1fr) auto;
+      grid-template-columns: 28px minmax(0, 1fr) fit-content(45%);
       gap: 8px 10px;
       padding: 14px;
     }
 
     .np-plan-list-panel .np-table td {
       display: block;
+      min-width: 0;
+      overflow-wrap: anywhere;
       grid-column: 2 / -1;
       padding: 0;
     }
@@ -1953,6 +1958,17 @@
     .np-plan-list-panel .np-table td:last-child {
       grid-column: 3;
       grid-row: 1;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .np-plan-list-panel .np-table tr {
+      grid-template-columns: 28px minmax(0, 1fr);
+    }
+
+    .np-plan-list-panel .np-table tr td:nth-child(n+2) {
+      grid-column: 2;
+      grid-row: auto;
     }
   }
 
@@ -3991,7 +4007,8 @@
     .np-domain-filterbar select { max-width: none; width: 100%; }
     .np-dns-result-count { min-width: 0; text-align: left; }
     .np-domain-dns-table .np-dns-secondary-cell { display: none; }
-    .np-dns-record-mobile-meta { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .np-dns-record-mobile-meta .np-dns-origin { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .np-dns-record-mobile-meta { grid-column: 1 / -1; min-width: 0; align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     .np-dns-record-mobile-meta > span:first-child { color: var(--np-faint); font-size: var(--np-text-label); font-weight: 500; }
     .np-dns-advanced-workspace > summary { grid-template-columns: 32px minmax(0,1fr) 18px; padding: 12px 16px; }
     .np-dns-advanced-workspace > summary > .np-dns-advanced-state { display: none; }
@@ -4034,7 +4051,7 @@
   }
 
   @media (max-width: 1024px) {
-    .np-table-wrap {
+    .np-table-wrap:not(.np-file-table-wrap) {
       overflow: visible;
     }
 

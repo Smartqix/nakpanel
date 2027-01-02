@@ -6,6 +6,12 @@ if (!['localhost','127.0.0.1','[::1]'].includes(base.hostname)) throw Error('Loo
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.NP_CHROME_BINARY,headless:true});
   try {
+    const addons = await browser.newPage({viewport:{width:320,height:780}});
+    await addons.goto(new URL('/service-plans?type=addon',base).href);
+    await addons.evaluate(() => document.fonts.ready);
+    assert.ok((await addons.locator('.np-plan-name').boundingBox()).width > 160);
+    assert.equal((await addons.locator('.np-resource-summary').innerText()).trim(), '+16 backup slots');
+    await addons.close();
     for (const scenario of [{width:1440,native:false},{width:390,native:false},{width:1440,native:true}]) {
       const page = await browser.newPage({viewport:{width:scenario.width,height:1000},reducedMotion:'reduce'});
       const errors=[];

@@ -42,3 +42,19 @@ func TestAddonFormStartsFromWhatIsAttached(t *testing.T) {
 		t.Error("a retired add-on needs a warning before removal")
 	}
 }
+
+func TestAddonResourceSummary(t *testing.T) {
+	for _, tc := range []struct {
+		limits types.SubscriptionEntitlements
+		want   string
+	}{
+		{types.SubscriptionEntitlements{MaxBackups: 16}, "+16 backup slots"},
+		{types.SubscriptionEntitlements{MaxSites: 1, MaxDatabases: 2, MaxMailboxes: -1}, "+1 domain · +2 databases · unlimited mailboxes"},
+		{types.SubscriptionEntitlements{BackupStorageMB: 100}, "+100 MB backup storage"},
+		{types.SubscriptionEntitlements{AllowSSH: true, BackupRetentionDays: 14}, "See add-on details"},
+	} {
+		if got := addonResourceSummary(tc.limits); got != tc.want {
+			t.Errorf("addonResourceSummary() = %q, want %q", got, tc.want)
+		}
+	}
+}
