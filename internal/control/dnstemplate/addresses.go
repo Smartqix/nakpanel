@@ -80,12 +80,15 @@ func (m *Manager) ChangeHostingAddress(ctx context.Context, c types.HostingAddre
 	if !validIP(c.IP, false) && !validIP(c.IP, true) {
 		return errors.New("select a server IP address")
 	}
-	online, err := provision.HostingInterfaces()
-	if err != nil {
-		return err
-	}
-	if c.Action != "remove" && (!slices.Contains(online, c.IP) || c.IPv6 != "" && !slices.Contains(online, c.IPv6)) {
-		return errors.New("select an address currently bound to this server")
+	// A default must remain clearable after the provider removes its IP.
+	if c.Action != "remove" && c.Action != "clear" {
+		online, err := provision.HostingInterfaces()
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(online, c.IP) || c.IPv6 != "" && !slices.Contains(online, c.IPv6) {
+			return errors.New("select an address currently bound to this server")
+		}
 	}
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -193,7 +196,8 @@ func (m *Manager) assignZone(ctx context.Context, tx *sql.Tx, c types.HostingAdd
 func websiteAddressPlan(z zoneSnapshot, t types.DNSTemplateRevision, ip, v6 string) (zonePlan, error) {
 	p := zonePlan{update: map[int64]types.DNSRecord{}}
 	managed := map[string]bool{}
-	for _, r := range provision.WithWebIPv6(t.Records) {
+	records := provision.WithWebIPv6(t.Records)
+	for _, r := range records {
 		if (r.ValueTemplate == "<ip.web>" && r.Type == "A") || (r.ValueTemplate == "<ipv6.web>" && r.Type == "AAAA") {
 			managed[r.StableKey] = true
 		}
@@ -251,17 +255,41 @@ func websiteAddressPlan(z zoneSnapshot, t types.DNSTemplateRevision, ip, v6 stri
 		if v6 == "" || has6[r.Host] {
 			continue
 		}
-		key := "web6-" + r.TemplateRecordKey
-		if r.Origin == "system" {
-			key = ""
+		if r.Origin == "template" {
+			// Use the same key and TTL as template creation and sync. A
+			// manually defined companion takes precedence over a derived one.
+			expansion := z.expansionForSite(r.OwnerSiteID)
+			expansion.ipv6 = v6
+			var companion types.DNSRecord
+			for _, rule := range records {
+				if rule.Type != "AAAA" || rule.ValueTemplate != "<ipv6.web>" {
+					continue
+				}
+				expanded, omit, err := expandTemplateRecord(rule, expansion)
+				if err != nil {
+					return p, err
+				}
+				if !omit && expanded.Host == r.Host {
+					if companion.TemplateRecordKey != "" {
+						return p, errors.New("review duplicate website AAAA rules in the DNS template")
+					}
+					companion = expanded
+				}
+			}
+			if companion.TemplateRecordKey == "" {
+				return p, errors.New("review the website AAAA rule in the DNS template before assigning IPv6")
+			}
+			if z.SuppressedKeys[r.OwnerSiteID][companion.TemplateRecordKey] {
+				return p, errors.New("restore the deleted website AAAA record before assigning IPv6")
+			}
+			companion.OwnerSiteID = r.OwnerSiteID
+			r = companion
+		} else {
+			r.ID = 0
+			r.TemplateRecordKey = ""
+			r.Type = "AAAA"
+			r.Value = v6
 		}
-		if z.SuppressedKeys[r.OwnerSiteID][key] {
-			return p, errors.New("restore the deleted website AAAA record before assigning IPv6")
-		}
-		r.ID = 0
-		r.TemplateRecordKey = key
-		r.Type = "AAAA"
-		r.Value = v6
 		p.add = append(p.add, r)
 	}
 	return p, nil

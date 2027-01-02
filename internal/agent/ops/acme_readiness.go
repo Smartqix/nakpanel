@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+var errChallengeProofMismatch = errors.New("HTTP challenge does not return the expected proof")
+
 var acmeChallengeTokenRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 type http01ChallengeProbe struct {
@@ -71,7 +73,7 @@ func (p http01ChallengeProbe) Check(ctx context.Context, domain, path, expected 
 		response.Body.Close()
 		transport.CloseIdleConnections()
 		if readErr != nil || response.StatusCode != http.StatusOK || len(body) > 2048 || string(body) != expected {
-			return errors.New("HTTP challenge does not return the expected proof")
+			return errChallengeProofMismatch
 		}
 	}
 	return nil

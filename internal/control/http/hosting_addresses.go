@@ -26,6 +26,15 @@ func (s *Server) handleHostingAddresses(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	change := types.HostingAddressChange{Action: r.PostForm.Get("action"), IP: strings.TrimSpace(r.PostForm.Get("ip")), IPv6: strings.TrimSpace(r.PostForm.Get("ipv6"))}
+	if change.Action == "assign" {
+		switch change.IPv6 {
+		case "":
+			formFailure(w, r, "Choose a website IPv6 address or select IPv4 only")
+			return
+		case "none":
+			change.IPv6 = ""
+		}
+	}
 	for key, target := range map[string]*int64{"subscription_id": &change.SubscriptionID, "site_id": &change.SiteID, "expected_revision": &change.Revision} {
 		if raw := r.PostForm.Get(key); raw != "" {
 			n, err := strconv.ParseInt(raw, 10, 64)

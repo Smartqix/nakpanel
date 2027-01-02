@@ -189,3 +189,16 @@ func renderDNSPage(t *testing.T, data dashboard.Data, view WorkspaceView) string
 	}
 	return body.String()
 }
+
+func TestOfflineIPv6RequiresRoutingChoice(t *testing.T) {
+	var b bytes.Buffer
+	v := types.HostingAddresses{Pool: []types.HostingAddress{{IP: "192.0.2.1", Online: true}, {IP: "2001:db8::1"}}, Zones: []types.HostingZone{{SiteID: 42, Domain: "pool.test", Status: "active", IPv4: "192.0.2.1", IPv6: "2001:db8::1"}}}
+	if err := hostingAddresses(WorkspaceView{}, v).Render(context.Background(), &b); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{`name="ipv6" required`, `value="" disabled selected`, "2001:db8::1 is unavailable", `value="none">IPv4 only`} {
+		if !strings.Contains(b.String(), part) {
+			t.Errorf("missing %s", part)
+		}
+	}
+}

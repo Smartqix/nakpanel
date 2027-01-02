@@ -21,7 +21,7 @@ func TestManagedAddresses(t *testing.T) {
 	if !validIP("192.0.2.1", false) || !validIP("2001:db8::1", true) {
 		t.Fatal("valid IP rejected")
 	}
-	z := zoneSnapshot{DNSZoneView: types.DNSZoneView{SiteID: 4, Address: "192.0.2.1", Records: []types.DNSRecord{
+	z := zoneSnapshot{DNSZoneView: types.DNSZoneView{SiteID: 4, Domain: "pool.test", Address: "192.0.2.1", Records: []types.DNSRecord{
 		{ID: 1, OwnerSiteID: 4, Host: "@", Origin: "template", Type: "A", Value: "192.0.2.1", TemplateRecordKey: "apex-a"},
 		{ID: 2, OwnerSiteID: 4, Host: "mail", Origin: "system", Type: "A", Value: "192.0.2.1"},
 		{ID: 3, OwnerSiteID: 5, Host: "blog", Origin: "system", Type: "A", Value: "192.0.2.1"},
@@ -121,5 +121,44 @@ func TestHostingAddressLifecyclePostgreSQL(t *testing.T) {
 	change.Action = "remove"
 	if err = m.ChangeHostingAddress(ctx, change); err == nil {
 		t.Fatal("removal allowed while service IP is in use")
+	}
+}
+
+func TestClearOfflineDefault(t *testing.T) {
+	db := removaldb.New(t, "")
+	const ip = "2001:db8:aaaa:bbbb::77"
+	if _, err := db.Exec("INSERT INTO hosting_addresses(address,is_default) VALUES($1,true)", ip); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(db, nil)
+	change := types.HostingAddressChange{IP: ip, Action: "clear"}
+	if err := m.ChangeHostingAddress(t.Context(), change); err != nil {
+		t.Fatal(err)
+	}
+	change.Action = "default"
+	if err := m.ChangeHostingAddress(t.Context(), change); err == nil {
+		t.Fatal("made an offline address the default")
+	}
+	change.Action = "remove"
+	if err := m.ChangeHostingAddress(t.Context(), change); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRoutingRespectsExplicitIPv6Template(t *testing.T) {
+	z := zoneSnapshot{DNSZoneView: types.DNSZoneView{Domain: "pool.test", SiteID: 1, Address: "192.0.2.1", Records: []types.DNSRecord{
+		{ID: 1, OwnerSiteID: 1, Host: "@", Origin: "template", Type: "A", Value: "192.0.2.1", TemplateRecordKey: "web", TTL: 600},
+	}}}
+	tmpl := types.DNSTemplateRevision{Records: []types.DNSTemplateRecord{
+		{StableKey: "web", Scope: "root", HostTemplate: "@", Type: "A", ValueTemplate: "<ip.web>", TTL: 600},
+		{StableKey: "custom-key", Scope: "root", HostTemplate: "@", Type: "AAAA", ValueTemplate: "<ipv6.web>", TTL: 900},
+	}}
+	plan, err := websiteAddressPlan(z, tmpl, z.Address, "2001:db8::1")
+	if err != nil || len(plan.add) != 1 || plan.add[0].TemplateRecordKey != "custom-key" || plan.add[0].TTL != 900 {
+		t.Fatalf("lost template identity: %+v %v", plan.add, err)
+	}
+	z.SuppressedKeys = map[int64]map[string]bool{1: {"custom-key": true}}
+	if _, err := websiteAddressPlan(z, tmpl, z.Address, "2001:db8::1"); err == nil {
+		t.Fatal("recreated suppressed record")
 	}
 }

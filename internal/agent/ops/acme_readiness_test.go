@@ -67,3 +67,49 @@ func TestHTTP01PreflightRejectsNonPublicAddressesWithoutDialing(t *testing.T) {
 		}
 	}
 }
+
+func TestACMEPreflightAllowsNginxReload(t *testing.T) {
+	root := t.TempDir()
+	client := &fakeACMEProtocolClient{certDER: testCertificateDER(t, "example.test", time.Now().Add(time.Hour))}
+	checks := 0
+	issuer := NewACMEHTTP01Issuer(ACMEHTTP01IssuerOptions{Client: client, ChallengeChecker: func(ctx context.Context, domain, path, want string) error {
+		checks++
+		if checks == 1 {
+			return errChallengeProofMismatch
+		}
+		return nil
+	}})
+	if _, err := issuer.Issue(t.Context(), ACMEIssueRequest{Domain: "example.test", Docroot: root, CertPath: filepath.Join(root, "cert.pem"), KeyPath: filepath.Join(root, "key.pem")}); err != nil || !client.accepted || checks != 3 {
+		t.Fatalf("checks %d, accepted %t, error %v", checks, client.accepted, err)
+	}
+}
+
+func TestACMEPreflightMismatchDoesNotOrder(t *testing.T) {
+	for _, cancelled := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(t.Context())
+		root := t.TempDir()
+		client := &fakeACMEProtocolClient{}
+		checks := 0
+		var first string
+		issuer := NewACMEHTTP01Issuer(ACMEHTTP01IssuerOptions{Client: client, ChallengeChecker: func(ctx context.Context, domain, path, want string) error {
+			checks++
+			if checks == 1 {
+				first = path
+			} else if path != first {
+				t.Fatal("probe changed during reload")
+			}
+			if cancelled {
+				cancel()
+			}
+			return errChallengeProofMismatch
+		}})
+		_, err := issuer.Issue(ctx, ACMEIssueRequest{Domain: "example.test", Docroot: root, CertPath: filepath.Join(root, "cert.pem"), KeyPath: filepath.Join(root, "key.pem")})
+		cancel()
+		if client.registered || client.accepted {
+			t.Fatal("contacted CA before proof succeeded")
+		}
+		if cancelled && (!errors.Is(err, context.Canceled) || checks != 1) || !cancelled && (!errors.Is(err, types.ErrACMEChallengePending) || checks != 4) {
+			t.Fatalf("cancelled %t, checks %d err %v", cancelled, checks, err)
+		}
+	}
+}

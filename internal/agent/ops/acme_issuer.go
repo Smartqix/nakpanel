@@ -75,6 +75,25 @@ func NewACMEHTTP01Issuer(opts ACMEHTTP01IssuerOptions) *ACMEHTTP01Issuer {
 	}
 }
 
+// Nginx reloads asynchronously. Its old workers can briefly answer the
+// probe for a new virtual host. Retry the same proof before creating any
+// ACME order. DNS and transport failures use the normal scheduled retry.
+func (i *ACMEHTTP01Issuer) preflight(ctx context.Context, name, path, proof string) error {
+	err := i.challengeChecker(ctx, name, path, proof)
+	for _, delay := range [...]time.Duration{150 * time.Millisecond, 350 * time.Millisecond, time.Second} {
+		if !errors.Is(err, errChallengeProofMismatch) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+		err = i.challengeChecker(ctx, name, path, proof)
+	}
+	return err
+}
+
 func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACMEIssueResult, error) {
 	if req.Domain == "" {
 		return ACMEIssueResult{}, errors.New("domain is required")
@@ -105,11 +124,14 @@ func (i *ACMEHTTP01Issuer) Issue(ctx context.Context, req ACMEIssueRequest) (ACM
 			return ACMEIssueResult{}, err
 		}
 		for _, name := range names {
-			if err = i.challengeChecker(ctx, name, path, string(proof)); err != nil {
+			if err = i.preflight(ctx, name, path, string(proof)); err != nil {
 				break
 			}
 		}
 		_ = os.Remove(probeFile)
+		if ctx.Err() != nil {
+			return ACMEIssueResult{}, ctx.Err()
+		}
 		if err != nil {
 			return ACMEIssueResult{}, fmt.Errorf("%w: %v", types.ErrACMEChallengePending, err)
 		}

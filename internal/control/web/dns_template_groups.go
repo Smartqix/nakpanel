@@ -79,3 +79,19 @@ func dnsTemplateRowCount(template types.DNSTemplateRevision) int {
 	return count
 }
 func isHostingV6(ip string) bool { return strings.Contains(ip, ":") }
+
+func canAssignHostingIP(a types.HostingAddress, z types.HostingZone) bool {
+	return a.Online && (a.SubscriptionID == 0 || z.Dedicated && a.SubscriptionID == z.SubscriptionID)
+}
+
+func missingHostingIPv6(v types.HostingAddresses, z types.HostingZone) bool {
+	if z.IPv6 == "" {
+		return false
+	}
+	for _, a := range v.Pool {
+		if a.IP == z.IPv6 && canAssignHostingIP(a, z) {
+			return false
+		}
+	}
+	return true
+}

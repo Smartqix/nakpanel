@@ -108,10 +108,21 @@ templ hostingAddresses(view WorkspaceView, v types.HostingAddresses) {
 							<div class="np-dns-settings-fields">
 								<label>Website IPv4<select name="ip" required><option value="">Choose IPv4</option>@addressOptions(v, z, false)
 </select></label>
-								<label>Website IPv6<select name="ipv6"><option value="">IPv4 only</option>@addressOptions(v, z, true)
+								<label>Website IPv6<select name="ipv6" required>
+									if missingHostingIPv6(v,z) {
+										<option value="" disabled selected>{ z.IPv6 } is unavailable</option>
+									}
+									<option value="none">IPv4 only</option>
+									@addressOptions(v, z, true)
 </select></label>
 							</div>
-							<div class="np-dns-policy-actions"><span>IPv4 only removes managed website AAAA records.</span><button class="np-btn np-btn-secondary" type="submit" data-np-confirm={ "Update website DNS for " + z.Domain + " and its shared-zone subdomains?" }>Apply addresses</button></div>
+							<div class="np-dns-policy-actions">
+								if missingHostingIPv6(v,z) {
+									<span>Choose a replacement IPv6 address or select IPv4 only to remove the managed AAAA records.</span>
+								} else {
+									<span>IPv4 only removes managed website AAAA records.</span>
+								}
+								<button class="np-btn np-btn-secondary" type="submit" data-np-confirm={ "Update website DNS for " + z.Domain + " and its shared-zone subdomains?" }>Apply addresses</button></div>
 						</form>
 					}
 				</details>
@@ -127,7 +138,7 @@ templ addressAction(view WorkspaceView, ip, action, label string) {
 
 templ addressOptions(v types.HostingAddresses, z types.HostingZone, ipv6 bool) {
 	for _,a := range v.Pool {
-		if a.Online && (a.SubscriptionID==0||z.Dedicated&&a.SubscriptionID==z.SubscriptionID)&&isHostingV6(a.IP)==ipv6 {
+		if canAssignHostingIP(a,z) && isHostingV6(a.IP)==ipv6 {
 			<option value={ a.IP } selected?={ a.IP==z.IPv4||a.IP==z.IPv6 }>
 				{ a.IP }
 				if a.SubscriptionID!=0 {
