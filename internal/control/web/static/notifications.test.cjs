@@ -23,7 +23,7 @@ test('preview anchors to a wrapped topbar and stays inside narrow or short viewp
  const p=notificationPopoverPosition({right:700,bottom:200},{width:720,height:300});assert.equal(p.maxHeight,80);
 });
 test('badge caps visuals but exposes the exact unread count',()=>{
- assert.deepEqual(notificationBadge(123),{text:'99+',label:'Notifications, 123 unread',hidden:false});
+ assert.deepEqual(notificationBadge(123),{text:'99+',label:'Notifications, 99+ unread (123 total)',hidden:false});
  assert.deepEqual(notificationBadge(0),{text:'',label:'Notifications',hidden:true});
 });
 test('preview never inherits inbox search, cursor or filters',()=>{
@@ -66,8 +66,10 @@ test('clearing a retried error returns focus to the notification view',()=>{
  assert.equal(error.hidden,true);assert.equal(root.ownerDocument.activeElement,root.querySelector('.np-notification-message'));
 });
 
-test('read updates remove the stale server-rendered unread announcement',()=>{
+test('notification names include the summary and stop announcing unread once read',()=>{
  const root=tree(),view=createNotificationView(root,{identity:'one',density:'compact'});view.render([notice(1)],{identity:'one'});
- const label=new Element('span',root.ownerDocument);label.className='np-sr-only';label.textContent='Unread';root.querySelector('.np-notification-message').append(label);
+ const message=root.querySelector('.np-notification-message'),label=message.querySelector('.np-sr-only');
+ assert.equal(label.hidden,false);assert.equal(message.getAttribute('aria-label'),null);
+ assert.equal(message.querySelector('.np-notification-summary').textContent,'Safe summary');
  view.render([{...notice(1),read_at:'2026-10-28T14:40:00Z'}],{identity:'one',force:true});assert.equal(label.hidden,true);
 });

@@ -785,7 +785,7 @@ func twoFactorSection(user auth.SessionUser, view WorkspaceView) templ.Component
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, ">Regenerate recovery codes</button></form><form class=\"np-form np-login-form\" method=\"post\" action=\"/account/2fa/disable\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, " data-np-confirm=\"Replace your recovery codes? All previous codes will stop working. Save the new set when it appears.\">Regenerate recovery codes</button></form><form class=\"np-form np-login-form\" method=\"post\" action=\"/account/2fa/disable\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -793,7 +793,7 @@ func twoFactorSection(user auth.SessionUser, view WorkspaceView) templ.Component
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "<label>Current code <input type=\"text\" name=\"code\" inputmode=\"numeric\" maxlength=\"6\"></label> <label>Or a recovery code <input type=\"text\" name=\"recovery_code\" placeholder=\"XXXXX-XXXXX\"></label> <button type=\"submit\" class=\"np-btn np-btn-danger\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "<label>Current code <input type=\"text\" name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"6\"></label> <label>Or a recovery code <input type=\"text\" name=\"recovery_code\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"XXXXX-XXXXX\"></label> <button type=\"submit\" class=\"np-btn np-btn-danger\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -803,7 +803,7 @@ func twoFactorSection(user auth.SessionUser, view WorkspaceView) templ.Component
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, ">Disable two-factor authentication</button></form>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, " data-np-confirm=\"Disable two-factor authentication? Your authenticator and recovery codes will stop working.\">Disable two-factor authentication</button></form>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

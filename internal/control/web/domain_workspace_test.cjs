@@ -420,6 +420,8 @@ test('mobile drawer manages scrim, inert main area, Escape close, and focus rest
     focus() { focusedEl = closeBtn; }
   };
   const sideToggle = { dataset: {}, setAttribute() {} };
+  const lastBtn = {closest: () => null, focus() { focusedEl = lastBtn; }};
+  const drawer = {};
   const scrim = { hidden: true };
   const routedMain = { inert: false };
   let openDialog = null;
@@ -438,6 +440,7 @@ test('mobile drawer manages scrim, inert main area, Escape close, and focus rest
     body,
     querySelector(s) {
       return {
+        '[data-np-sidebar]': drawer,
         '[data-np-menu]': menuBtn,
         '.np-mobile-scrim': scrim,
         '.np-mobile-close': closeBtn,
@@ -460,7 +463,7 @@ test('mobile drawer manages scrim, inert main area, Escape close, and focus rest
     NakpanelUI: {
       format: require('./static/format.js'),
       lifecycle: { onMount() {}, onUnmount() {}, signal: () => new AbortController().signal },
-      createDialogController: () => ({ prepare() {}, unmount() {}, open() {}, close() {}, prefill() {}, top: () => null }),
+      createDialogController: () => ({ focusable: scope => scope === drawer ? [closeBtn,lastBtn] : [], prepare() {}, unmount() {}, open() {}, close() {}, prefill() {}, top: () => null }),
       fetch: async () => ({ ok: true, json: async () => ({}) }),
       setBusy() {}
     }
@@ -491,6 +494,14 @@ test('mobile drawer manages scrim, inert main area, Escape close, and focus rest
   assert.equal(scrim.hidden, false);
   assert.equal(routedMain.inert, true);
   assert.equal(focusedEl, closeBtn);
+
+  for (const reverse of [true, false]) {
+    document.activeElement = focusedEl;
+    let prevented = false;
+    docListeners.keydown.forEach(fn => fn({key: 'Tab', target: document.activeElement, shiftKey: reverse, preventDefault() { prevented = true; }}));
+    assert.equal(prevented, true);
+    assert.equal(focusedEl, reverse ? lastBtn : closeBtn);
+  }
 
   // Open dialog owns Escape while active
   openDialog = { open: true };
@@ -1164,6 +1175,7 @@ test('app.js subscription onboarding handles domain normalization, name sync, pa
   assert.equal(toastMessages.at(-1).tone, 'error');
   assert.equal(dialog.open, true);
 
+  form.dataset.npDirty = "true";
   // 8. Submit success clears revealed password, re-masks toggle, closes dialog, toasts, navigates, and keeps submit locked while navigating
   submitShouldFail = false;
   docListeners.submit.forEach((fn) => fn({ target: form, preventDefault() {} }));
@@ -1172,6 +1184,7 @@ test('app.js subscription onboarding handles domain normalization, name sync, pa
   assert.equal(passwordInput.type, 'password');
   assert.equal(passwordToggleBtn.getAttribute('aria-pressed'), 'false');
   assert.equal(dialog.open, false);
+  assert.equal(form.dataset.npDirty, "false", "a successful creation must bypass the discard warning");
   assert.equal(toastMessages.at(-1).msg, 'Subscription created.');
   assert.deepEqual(navigated, ['/subscriptions/77']);
   assert.deepEqual(busyHistory, [true, false, true]);

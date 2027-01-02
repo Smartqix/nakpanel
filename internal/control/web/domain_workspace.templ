@@ -45,7 +45,7 @@ templ domainWorkspaceHeader(item dashboard.Site, subscription types.Subscription
 		</div>
 		<div class="np-domain-header-actions">
 			if item.Status == "active" && !removalBusy(item) && !item.Delivery.NoWebsite() {
-				<a class="np-btn np-btn-secondary np-domain-open-website" href={ templ.SafeURL(siteWebsiteURL(item)) } target="_blank" rel="noopener noreferrer" aria-label={ "Open " + item.Domain + " in a new tab" }>
+				<a class="np-btn np-btn-secondary np-domain-open-website" href={ templ.SafeURL(siteWebsiteURL(item)) } target="_blank" rel="noopener noreferrer" aria-label={ "Open website " + item.Domain + " in a new tab" }>
 					@icon("external-link")
 					<span>Open website</span>
 				</a>

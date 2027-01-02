@@ -137,6 +137,15 @@
     });
   }
 
+  kit.onDialog("close", function (dialog) {
+    var form = dialog.querySelector("[data-np-dns-record-form]");
+    if (!form) return;
+    form.reset();
+    ui.forms.clearErrors(form);
+    // Native reset does not fire change. Restore the original type's fields.
+    form.elements.record_type.dispatchEvent(new Event("change"));
+  });
+
   function closeMenus(except) {
     each(".np-dns-action-menu[open]", document, function (menu) { if (menu !== except) menu.open = false; });
   }

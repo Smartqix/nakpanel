@@ -202,6 +202,7 @@ func (s *Server) handleBackupFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	model := web.BackupFilesView{ID: id, Domain: b.Domain, CreatedAt: b.CreatedAt, Query: strings.TrimSpace(r.URL.Query().Get("q")), Page: parseBoundedQueryInt(r, "page", 0, 0, 1999), DownloadLimit: backupFileLimit}
+	model.FromSubscription = r.URL.Query().Get("from") == "subscription"
 	if len(model.Query) > 200 {
 		http.Error(w, "Search with a shorter path.", 400)
 		return

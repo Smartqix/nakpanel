@@ -244,7 +244,10 @@ templ securityPolicy() {
 templ hostOperations() {
 	<div class="np-routed-page-head">
 		<div><h1 id="settings-focus-title">Host Operations</h1><p data-np-server-inventory-copy>Checking host inventory…</p></div>
-		<span class="np-pill np-pill-susp" data-np-server-inventory-state>checking</span>
+		<div class="np-page-actions">
+			<span class="np-pill np-pill-susp" data-np-server-inventory-state>Checking</span>
+			@serverRefresh()
+		</div>
 	</div>
 	<p class="np-notice" data-np-power-operation role="status" aria-live="polite" hidden></p>
 	<section class="np-host-section np-host-power">
@@ -265,8 +268,9 @@ templ hostOperations() {
 			</h2>
 			<p>The server will stay offline. You need access to a separate management console to power it on again.</p>
 		</div>
-		<button type="button" class="np-btn np-btn-danger" data-np-power-action="shutdown">Shut down host</button>
+		<button type="button" class="np-btn np-btn-danger" data-np-power-action="shutdown" disabled>Shut down host</button>
 	</section>
+	<p class="np-host-note" data-np-power-guidance role="status">Shutdown requires a verified hostname. Refresh the inventory if the check fails.</p>
 	<p class="np-host-note">Both operations require recent administrator sign-in and a typed confirmation. Each operation is recorded in the audit log.</p>
 	<dialog class="np-dialog" id="host-power-dialog" data-np-dialog aria-labelledby="host-power-title" aria-describedby="host-power-copy">
 		<div class="np-dialog-head">

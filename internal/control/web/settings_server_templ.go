@@ -405,7 +405,15 @@ func hostOperations() templ.Component {
 			templ_7745c5c3_Var10 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Host Operations</h1><p data-np-server-inventory-copy>Checking host inventory…</p></div><span class=\"np-pill np-pill-susp\" data-np-server-inventory-state>checking</span></div><p class=\"np-notice\" data-np-power-operation role=\"status\" aria-live=\"polite\" hidden></p><section class=\"np-host-section np-host-power\"><div><h2>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<div class=\"np-routed-page-head\"><div><h1 id=\"settings-focus-title\">Host Operations</h1><p data-np-server-inventory-copy>Checking host inventory…</p></div><div class=\"np-page-actions\"><span class=\"np-pill np-pill-susp\" data-np-server-inventory-state>Checking</span>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = serverRefresh().Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</div></div><p class=\"np-notice\" data-np-power-operation role=\"status\" aria-live=\"polite\" hidden></p><section class=\"np-host-section np-host-power\"><div><h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -413,7 +421,7 @@ func hostOperations() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "Reboot</h2><p>The panel and all hosted services will be unavailable while the server restarts.</p></div><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-power-action=\"reboot\">Reboot host</button></section><section class=\"np-host-section np-host-power np-host-shutdown\"><div><h2>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "Reboot</h2><p>The panel and all hosted services will be unavailable while the server restarts.</p></div><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-power-action=\"reboot\">Reboot host</button></section><section class=\"np-host-section np-host-power np-host-shutdown\"><div><h2>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -421,7 +429,7 @@ func hostOperations() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "Shut down</h2><p>The server will stay offline. You need access to a separate management console to power it on again.</p></div><button type=\"button\" class=\"np-btn np-btn-danger\" data-np-power-action=\"shutdown\">Shut down host</button></section><p class=\"np-host-note\">Both operations require recent administrator sign-in and a typed confirmation. Each operation is recorded in the audit log.</p><dialog class=\"np-dialog\" id=\"host-power-dialog\" data-np-dialog aria-labelledby=\"host-power-title\" aria-describedby=\"host-power-copy\"><div class=\"np-dialog-head\"><div><h2 id=\"host-power-title\" data-np-power-title>Confirm host operation</h2><p id=\"host-power-copy\" data-np-power-copy></p></div><button type=\"button\" class=\"np-icon-button\" data-np-dialog-close aria-label=\"Close\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "Shut down</h2><p>The server will stay offline. You need access to a separate management console to power it on again.</p></div><button type=\"button\" class=\"np-btn np-btn-danger\" data-np-power-action=\"shutdown\" disabled>Shut down host</button></section><p class=\"np-host-note\" data-np-power-guidance role=\"status\">Shutdown requires a verified hostname. Refresh the inventory if the check fails.</p><p class=\"np-host-note\">Both operations require recent administrator sign-in and a typed confirmation. Each operation is recorded in the audit log.</p><dialog class=\"np-dialog\" id=\"host-power-dialog\" data-np-dialog aria-labelledby=\"host-power-title\" aria-describedby=\"host-power-copy\"><div class=\"np-dialog-head\"><div><h2 id=\"host-power-title\" data-np-power-title>Confirm host operation</h2><p id=\"host-power-copy\" data-np-power-copy></p></div><button type=\"button\" class=\"np-icon-button\" data-np-dialog-close aria-label=\"Close\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -429,7 +437,7 @@ func hostOperations() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "</button></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "</button></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -437,7 +445,7 @@ func hostOperations() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<form method=\"post\" action=\"/tools-settings/operations/power\" class=\"np-dialog-form\" data-np-power-form data-np-full-nav><input type=\"hidden\" name=\"action\"> <label>Typed confirmation<input name=\"confirmation\" autocomplete=\"off\" required data-np-power-confirmation></label> <label class=\"np-check\" data-np-power-oob><input type=\"checkbox\" name=\"out_of_band_acknowledged\" value=\"true\"> I have an out-of-band path to power this host on again.</label><p class=\"np-notice np-notice-fail\" data-np-operation-error role=\"alert\" hidden></p><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-dialog-close autofocus>Cancel</button><button type=\"submit\" class=\"np-btn np-btn-danger\">Queue operation</button></div></form></dialog>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<form method=\"post\" action=\"/tools-settings/operations/power\" class=\"np-dialog-form\" data-np-power-form data-np-full-nav><input type=\"hidden\" name=\"action\"> <label>Typed confirmation<input name=\"confirmation\" autocomplete=\"off\" required data-np-power-confirmation></label> <label class=\"np-check\" data-np-power-oob><input type=\"checkbox\" name=\"out_of_band_acknowledged\" value=\"true\"> I have an out-of-band path to power this host on again.</label><p class=\"np-notice np-notice-fail\" data-np-operation-error role=\"alert\" hidden></p><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-dialog-close autofocus>Cancel</button><button type=\"submit\" class=\"np-btn np-btn-danger\">Queue operation</button></div></form></dialog>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

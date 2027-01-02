@@ -63,9 +63,15 @@
     background: var(--np-surface-2);
   }
   .np-host-security-controls .np-service-auth-details { margin: 0; }
+  .np-settings-focus .np-settings-reauth label { overflow-wrap: anywhere; }
+  .np-settings-focus .np-settings-reauth input { width: 100%; min-width: 0; }
+  .np-settings-focus .np-settings-reauth p { grid-column: 1 / -1; margin: 0; }
+  .np-settings-focus .np-host-security-controls .np-settings-reauth { grid-template-columns: minmax(0, 1fr); }
+  .np-settings-focus #malware .np-form { margin-block: 14px; }
+  .np-settings-focus #malware .np-form label { flex: 1 1 240px; }
+  .np-settings-focus #malware .np-form input { width: 100%; }
   .np-host-security-controls .np-service-auth-details[open] { flex-basis: 100%; }
   #host-power-dialog .np-settings-reauth { padding: 16px 20px; margin: 0; }
-  #host-power-dialog .np-settings-reauth p { grid-column: 1 / -1; margin: 0; }
   .np-settings-focus .np-service-identity small, .np-settings-focus .np-service-state small, .np-settings-focus .np-update-class,
   .np-settings-focus .np-update-filter-label, .np-settings-focus .np-service-metadata dt { font-size: var(--np-text-label); }
   .np-settings-focus .np-service-action-danger { border-top: 1px solid var(--np-border); }

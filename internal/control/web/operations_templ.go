@@ -120,7 +120,7 @@ func operationsTop(view WorkspaceView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<span class=\"np-sr-only\">Notifications</span><span data-np-op-count=\"unread\" class=\"np-nav-badge\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<span class=\"np-sr-only\">Notifications</span><span aria-hidden=\"true\" data-np-op-count=\"unread\" class=\"np-nav-badge\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -137,7 +137,7 @@ func operationsTop(view WorkspaceView) templ.Component {
 		var templ_7745c5c3_Var6 string
 		templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(formatBadgeCount(view.Operations.Counts.Unread))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/operations.templ`, Line: 12, Col: 207}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/operations.templ`, Line: 12, Col: 226}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 		if templ_7745c5c3_Err != nil {

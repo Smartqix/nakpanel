@@ -1026,7 +1026,7 @@ func phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) templ.Compo
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "</dd><small>Self-update disabled</small></div><div><dt>WP-CLI</dt><dd>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "</dd><dd><small>Self-update disabled</small></dd></div><div><dt>WP-CLI</dt><dd>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1039,7 +1039,7 @@ func phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) templ.Compo
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</dd><small>WordPress administration</small></div></dl></section><p class=\"np-muted\">Each runtime must pass CLI, FPM, extension, OPcache and isolated pool checks. PHP 8.3 receives security fixes only.</p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</dd><dd><small>WordPress administration</small></dd></div></dl></section><p class=\"np-muted\">Each runtime must pass CLI, FPM, extension, OPcache and isolated pool checks. PHP 8.3 receives security fixes only.</p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

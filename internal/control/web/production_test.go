@@ -61,6 +61,20 @@ func TestReadinessSubscriptionLimits(t *testing.T) {
 	}
 }
 
+func TestReadinessEmptyRows(t *testing.T) {
+	report := readiness.Report{At: time.Now()}
+	data := dashboard.Data{Plans: []quota.Plan{{IsActive: false}}}
+	html := renderDrawerComponent(t, productionReadiness(data, report))
+	if !strings.Contains(html, "No service checks were reported") || !strings.Contains(html, "No active hosting plans") {
+		t.Error("empty readiness tables need a next step")
+	}
+	data.PlanLoadError = "failed"
+	html = renderDrawerComponent(t, productionReadiness(data, report))
+	if strings.Contains(html, "No active hosting plans") || !strings.Contains(html, "Plan settings could not be read") {
+		t.Error("a failed plan lookup must not appear to be empty")
+	}
+}
+
 func TestReadinessNavigation(t *testing.T) {
 	for _, admin := range []bool{true, false} {
 		view := WorkspaceView{ShowHostingControls: admin}

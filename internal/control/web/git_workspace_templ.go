@@ -926,14 +926,14 @@ func gitSettingsForm(item dashboard.Site, subscription types.SubscriptionSummary
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "SSH server verification</summary><label>Verified SSH host key<textarea name=\"known_host_key\" rows=\"2\" placeholder=\"github.com ssh-ed25519 AAAA...\" spellcheck=\"false\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "<span data-git-verification-label>SSH server verification</span></summary><label>Verified SSH host key<textarea name=\"known_host_key\" rows=\"2\" placeholder=\"github.com ssh-ed25519 AAAA...\" spellcheck=\"false\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var40 string
 		templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(repository.KnownHostKey)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/git_workspace.templ`, Line: 99, Col: 257}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/git_workspace.templ`, Line: 99, Col: 297}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
 		if templ_7745c5c3_Err != nil {

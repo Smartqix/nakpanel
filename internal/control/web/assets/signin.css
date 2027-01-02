@@ -15,17 +15,17 @@
 }
 
 @layer components {
-  .np-auth { display: grid; padding: 24px; place-items: center; }
+  .np-auth { display: grid; grid-template-columns: minmax(0, 1fr); padding: 24px; place-items: center; }
   .np-login { width: min(100%, 420px); }
   .np-login-panel, .np-error-card { background: var(--np-surface); border: 1px solid var(--np-border); border-radius: var(--np-radius-lg); box-shadow: var(--np-shadow-lg); padding: 28px; }
   .np-brand { align-items: center; color: var(--np-primary-ink); display: inline-flex; font-weight: 600; gap: 10px; margin-bottom: 16px; }
   .np-brand-mark { background: var(--np-brand-mark-bg); border-radius: 7px; color: var(--np-on-primary); display: inline-grid; font-weight: 600; height: 30px; place-items: center; width: 30px; }
   .np-login-server { margin: 4px 0 16px; overflow-wrap: anywhere; }
-  .np-login-form { display: grid; gap: 12px; margin-top: 16px; }
+  .np-login-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 16px; }
   .np-login-form label { color: var(--np-ink-soft); display: grid; font-weight: 500; gap: 6px; }
-  .np-login-form input { background: var(--np-surface); border: 1px solid var(--np-border-control); border-radius: var(--np-radius); color: var(--np-ink); min-height: var(--np-control-h); padding: 6px 10px; width: 100%; }
+  .np-login-form input { min-width: 0; background: var(--np-surface); border: 1px solid var(--np-border-control); border-radius: var(--np-radius); color: var(--np-ink); min-height: var(--np-control-h); padding: 6px 10px; width: 100%; }
   .np-login-form input::placeholder { color: var(--np-faint); }
-  .np-password-reveal { display: block; position: relative; }
+  .np-password-reveal { display: block; margin-top: 6px; position: relative; }
   .np-password-reveal input { padding-right: 72px; }
 
   .np-auth .np-password-toggle { cursor: pointer; font-weight: 500; background: transparent; border: 0; color: var(--np-primary-ink); height: 100%; min-height: 0; padding: 0 14px; position: absolute; right: 0; top: 0; }
@@ -33,6 +33,11 @@
 
   .np-login-help { border-top: 1px solid var(--np-border); margin-top: 16px; padding-top: 8px; }
   .np-login-help summary { color: var(--np-primary-ink); cursor: pointer; font-weight: 600; min-height: 44px; padding: 11px 0; }
+
+  @media (max-width: 480px) {
+    .np-auth { padding: 12px; }
+    .np-login-panel, .np-error-card { padding: 20px; }
+  }
 
   .np-error-card { display: grid; gap: 12px; justify-items: start; width: min(100%, 560px); }
   .np-error-card .np-brand { margin-bottom: 8px; }

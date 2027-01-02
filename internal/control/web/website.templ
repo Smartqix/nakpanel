@@ -120,15 +120,20 @@ templ domainAccess(item dashboard.Site, subscription types.SubscriptionSummary, 
 			} else {
 				<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Login</th><th scope="col">Root</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
 					for _, account := range ftpForSite(data.SubscriptionServices.FTP,item.ID) {
-						<tr><td data-label="Login"><strong>{ account.Name }</strong></td><td data-label="Root"><code>public_html</code></td><td data-label="Status">@statusPill(account.ConvergenceStatus)</td><td data-label="Action">@siteSubscriptionServiceDelete(subscription.ID,"ftp",account.ID,item.ID,"site-access",view)</td></tr>
+						<tr><td data-label="Login"><strong>{ account.Name }</strong></td><td data-label="Root"><code>public_html</code></td><td data-label="Status">
+							if !account.Enabled {
+								@statusPill("disabled")
+							}
+							@statusPill(account.ConvergenceStatus)
+						</td><td data-label="Action">@siteSubscriptionServiceDelete(subscription.ID,"ftp",account.ID,item.ID,"site-access",view)</td></tr>
 					}
 				</tbody></table></div>
 			}
-			<dialog class="np-dialog" id={ "ftp-account-dialog-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "ftp-account-title-"+formatJobID(item.ID) }><div class="np-dialog-head"><div><h2 id={ "ftp-account-title-"+formatJobID(item.ID) }>Add FTPS account</h2><p>The account is confined to { item.Domain } public_html and accepts explicit TLS only.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/ftp") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="return_to" value="site-access"/><label>Login name<input name="name" pattern="[a-z][a-z0-9._\-]{2,31}" autocomplete="off" required/></label><label>Password<input type="password" name="password" autocomplete="new-password" placeholder="Generate when blank"/></label><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label><p class="np-form-help">The password is write-only and shown once after creation or reset. Plain FTP and anonymous login are unavailable.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create account</button></div></form></dialog>
+			<dialog class="np-dialog" id={ "ftp-account-dialog-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "ftp-account-title-"+formatJobID(item.ID) }><div class="np-dialog-head"><div><h2 id={ "ftp-account-title-"+formatJobID(item.ID) }>Add FTPS account</h2><p>The account is confined to { item.Domain } public_html and accepts explicit TLS only.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/ftp") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="return_to" value="site-access"/><label>Login name<input name="name" pattern="[a-z][a-z0-9._\-]{2,31}" autocomplete="off" required/></label><label>Password<input type="password" name="password" autocomplete="new-password" placeholder="Generate when blank"/></label><input type="hidden" name="enabled" value="false"/><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label><p class="np-form-help">The password is write-only and shown once after creation or reset. Plain FTP and anonymous login are unavailable.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create account</button></div></form></dialog>
 		</section>
 	}
 	<section class="np-panel"><div class="np-panel-title"><div><h2>SFTP identities</h2><span class="np-muted">Subscription chroot with a domain start directory</span></div><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(subscription.ID)+"/access")) }>Manage SFTP keys</a></div><p>SFTP keys are stored outside the subscription home in a root-owned OpenSSH configuration. Shell, TTY and forwarding are disabled.</p></section>
-	<section class="np-panel"><div class="np-panel-title"><div><h2>Password-protected directories</h2><span class="np-muted">nginx Basic Authentication below this domain only</span></div><button class="np-btn np-btn-primary" type="button" data-np-dialog-open={ "protected-directory-dialog-"+formatJobID(item.ID) }>@icon("plus")<span>Protect directory</span></button></div>
+	<section class="np-panel"><div class="np-panel-title"><div><h2>Password-protected directories</h2><span class="np-muted">nginx Basic Authentication below this domain only</span></div><button class="np-btn np-btn-secondary" type="button" data-np-dialog-open={ "protected-directory-dialog-"+formatJobID(item.ID) }>@icon("plus")<span>Protect directory</span></button></div>
 		if len(protectedDirectoriesForSite(data.SubscriptionServices.ProtectedDirectories,item.ID)) == 0 {
 			<p class="np-empty">No directories are password protected.</p>
 		} else {
@@ -140,11 +145,11 @@ templ domainAccess(item dashboard.Site, subscription types.SubscriptionSummary, 
 						} else {
 							@statusPill("disabled")
 						}
-					</td><td data-label="Action"><form method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/services/protected/"+formatJobID(directory.ID)+"/delete") }>@csrfInput(view)<input type="hidden" name="return_to" value="site-access"/><input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><button class="np-icon-button" type="submit" title="Remove protected directory" aria-label="Remove protected directory">@icon("trash")</button></form></td></tr>
+					</td><td data-label="Action"><form method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/services/protected/"+formatJobID(directory.ID)+"/delete") }>@csrfInput(view)<input type="hidden" name="return_to" value="site-access"/><input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><button class="np-icon-button" type="submit" title="Remove protected directory" aria-label={ "Remove password protection for /"+directory.Path } data-np-confirm={ "Remove password protection for "+item.Domain+"/"+directory.Path+"? Visitors will no longer need these credentials." }>@icon("trash")</button></form></td></tr>
 				}
 			</tbody></table></div>
 		}
-		<dialog class="np-dialog" id={ "protected-directory-dialog-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "protected-directory-title-"+formatJobID(item.ID) }><div class="np-dialog-head"><div><h2 id={ "protected-directory-title-"+formatJobID(item.ID) }>Protect directory</h2><p>Add HTTP authentication below this domain’s public_html.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/protected-directories") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="return_to" value="site-access"/><label>Directory below public_html<input name="path" placeholder="private" required/></label><label>Authentication realm<input name="realm" value="Restricted area" required/></label><label>Username<input name="username" autocomplete="off" required/></label><label>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password placeholder="Generate when blank"/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label><p class="np-form-help">The path is site-relative. Passwords are bcrypt-hashed and write-only.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Protect directory</button></div></form></dialog>
+		<dialog class="np-dialog" id={ "protected-directory-dialog-"+formatJobID(item.ID) } data-np-dialog aria-labelledby={ "protected-directory-title-"+formatJobID(item.ID) }><div class="np-dialog-head"><div><h2 id={ "protected-directory-title-"+formatJobID(item.ID) }>Protect directory</h2><p>Add HTTP authentication below this domain’s public_html.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div><form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/protected-directories") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="return_to" value="site-access"/><label>Directory below public_html<input name="path" placeholder="private" required/></label><label>Authentication realm<input name="realm" value="Restricted area" required/></label><label>Username<input name="username" autocomplete="off" required/></label><label>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password placeholder="Generate when blank"/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label><input type="hidden" name="enabled" value="false"/><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label><p class="np-form-help">The path is site-relative. Passwords are bcrypt-hashed and write-only.</p><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Protect directory</button></div></form></dialog>
 	</section>
 }
 
@@ -307,28 +312,89 @@ templ domainLogs(item dashboard.Site, data dashboard.Data, view WorkspaceView) {
 	<section class="np-panel" data-np-site-logs data-site-id={ formatJobID(item.ID) }>
 		<form class="np-form np-log-filter" data-np-site-log-filter><label>Source<select name="source"><option value="nginx_access" selected?={ siteLogSource(view.LogSource)==types.SiteLogNginxAccess }>nginx access</option><option value="nginx_error" selected?={ siteLogSource(view.LogSource)==types.SiteLogNginxError }>nginx error</option><option value="php_fpm" selected?={ siteLogSource(view.LogSource)==types.SiteLogPHPFPM }>PHP-FPM</option><option value="php_deployment" selected?={ siteLogSource(view.LogSource)==types.SiteLogPHPDeployment }>PHP deployment</option><option value="php_worker" selected?={ siteLogSource(view.LogSource)==types.SiteLogPHPWorker }>PHP worker</option><option value="task" selected?={ siteLogSource(view.LogSource)==types.SiteLogTask }>Scheduled task</option></select></label><label>Search<input name="q" type="search"/></label><label>Severity<select name="severity"><option value="">All</option><option value="error">Error</option><option value="warn">Warning</option></select></label><button class="np-btn np-btn-primary" type="submit">Refresh</button></form>
 		<details class="np-failure-help" data-np-log-help hidden><summary>Explain log errors</summary><div data-np-log-guidance></div></details>
-  <pre class="np-log-output" data-np-site-log-output aria-live="polite">Select a source and refresh.</pre><div class="np-panel-actions"><button type="button" class="np-btn np-btn-secondary" data-np-site-log-more hidden>Load newer lines</button><a class="np-btn np-btn-secondary" data-np-site-log-download href={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/logs/data?source=nginx_access&download=1") }>Download source</a></div>
+  <pre class="np-log-output" data-np-site-log-output aria-live="polite">Select a source and refresh.</pre><div class="np-panel-actions"><button type="button" class="np-btn np-btn-secondary" data-np-site-log-more hidden>Load newer lines</button><a class="np-btn np-btn-secondary" data-np-site-log-download download hidden href={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/logs/data?source=nginx_access&download=1") }>Download displayed lines</a></div>
 	</section>
 	}
 }
 
 templ domainScheduledTasks(item dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
-	@pageSectionHead("Scheduled Tasks", "Run commands, URLs, or PHP scripts as the subscription account.")
+	@pageSectionHead("Scheduled tasks", "Run a command, fetch a URL or run a PHP script as the subscription account.")
 	if policy, found := policyForSite(data.SubscriptionServices.SitePolicies,item.ID); !found {
 		<p class="np-notice np-notice-fail">Scheduled-task policy is unavailable.</p>
 	} else if !policy.Permissions.ScheduledTasks {
 		<p class="np-notice">Scheduled tasks are disabled by this subscription policy.</p>
 	} else {
+	{{ useScripts(ctx, "site-settings.js") }}
 	<section class="np-panel">
-		<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Task</th><th scope="col">Type</th><th scope="col">Schedule</th><th scope="col">Last state</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
-			for _, task := range tasksForSite(data.SubscriptionServices.Tasks,item.ID) {
-				<tr><td data-label="Task"><strong>{ task.Name }</strong><small>{ task.Timezone }</small></td><td data-label="Type">{ task.Kind }</td><td data-label="Schedule"><code>{ task.Schedule }</code></td><td data-label="Last state">@statusPill(task.Status)</td><td data-label="Actions"><div class="np-panel-actions"><form method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/scheduled-tasks/"+formatJobID(task.ID)+"/run") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><button type="submit" class="np-btn np-btn-secondary">Run now</button></form>@siteSubscriptionServiceDelete(subscription.ID,"task",task.ID,item.ID,"site-tasks",view)</div></td></tr>
-				for _, run := range taskRunsForTask(data.SubscriptionServices.TaskRuns,task.ID) {
-					<tr class="np-subrow"><td data-label="Run" colspan="3"><code>{ run.Output }</code></td><td data-label="Status">@statusPill(run.Status)</td><td data-label="Created">{ formatTime(run.CreatedAt) }</td></tr>
-				}
-			}
-		</tbody></table></div>
-		<form class="np-form np-action-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/scheduled-tasks") }>@csrfInput(view)<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/><input type="hidden" name="return_to" value="site-tasks"/><div class="np-form-grid"><label>Name<input name="name" required/></label><label>Task type<select name="kind"><option value="command">Command</option><option value="url">Fetch URL</option><option value="php">PHP script</option></select></label><label>Schedule<input name="schedule" placeholder="0 2 * * *" required/></label><label>Timezone<input name="timezone" value="UTC" required/></label><label>Working directory<input name="working_directory" value="." required/></label><label>Timeout seconds<input type="number" min="1" max="86400" name="timeout_seconds" value="300" required/></label><label class="np-wide-field">Command<input name="command"/></label><label class="np-wide-field">URL<input type="url" name="url"/></label><label class="np-wide-field">PHP script path<input name="script"/></label><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label></div><button class="np-btn np-btn-primary" type="submit">Add task</button></form>
+		{{ tasks := tasksForSite(data.SubscriptionServices.Tasks, item.ID) }}
+		<div class="np-panel-title">
+			<h2>Tasks for { item.Domain }</h2>
+			<button type="button" class="np-btn np-btn-primary" data-np-dialog-open="site-task-dialog">@icon("plus")<span>Add task</span></button>
+		</div>
+		if len(tasks) == 0 {
+			<p class="np-empty">No scheduled tasks for this website yet.</p>
+		} else {
+			<div class="np-table-wrap"><table class="np-table">
+				<thead><tr><th scope="col">Task</th><th scope="col">Type</th><th scope="col">Schedule</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead>
+				<tbody>
+					for _, task := range tasks {
+						<tr>
+							<td data-label="Task"><strong>{ task.Name }</strong></td>
+							<td data-label="Type">{ map[string]string{"command":"Command","url":"Fetch URL","php":"PHP script"}[task.Kind] }</td>
+							<td data-label="Schedule"><code>{ task.Schedule }</code><small>{ task.Timezone }</small></td>
+							<td data-label="Status">
+								if !task.Enabled {
+									@statusPill("disabled")
+								}
+								@statusPill(task.Status)
+							</td>
+							<td data-label="Actions"><div class="np-row-actions">
+								if task.Enabled && item.Status=="active" && item.DesiredStatus=="active" && subscription.Status=="active" {
+									<form method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/scheduled-tasks/"+formatJobID(task.ID)+"/run") }>
+										@csrfInput(view)
+										<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/>
+										<button type="submit" class="np-btn np-btn-secondary" data-np-confirm={ "Run "+task.Name+" now on "+item.Domain+"?" }>Run now</button>
+									</form>
+								}
+								@siteSubscriptionServiceDelete(subscription.ID,"task",task.ID,item.ID,"site-tasks",view)
+							</div></td>
+						</tr>
+						for _, run := range taskRunsForTask(data.SubscriptionServices.TaskRuns,task.ID) {
+							<tr class="np-subrow"><td data-label="Run" colspan="3"><code>{ run.Output }</code></td><td data-label="Status">@statusPill(run.Status)</td><td data-label="Created">{ formatTime(run.CreatedAt) }</td></tr>
+						}
+					}
+				</tbody>
+			</table></div>
+		}
+		<dialog class="np-dialog np-drawer" id="site-task-dialog" data-np-dialog aria-labelledby="site-task-title">
+			<div class="np-dialog-head">
+				<div><h2 id="site-task-title">Add scheduled task</h2><p>{ item.Domain }</p></div>
+				<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button>
+			</div>
+			<form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/scheduled-tasks") } data-np-site-task>
+				@csrfInput(view)
+				<input type="hidden" name="site_id" value={ formatJobID(item.ID) }/>
+				<input type="hidden" name="return_to" value="site-tasks"/>
+				<div class="np-drawer-body">
+					<label>Name<input name="name" required/></label>
+					<label>Task type<select name="kind"><option value="command">Command</option><option value="url">Fetch URL</option><option value="php">PHP script</option></select></label>
+					<label>Command<input name="command" data-np-task-target="command"/></label>
+					<label>URL<input type="url" name="url" pattern="https?://.+" placeholder="https://example.com/jobs" data-np-task-target="url"/></label>
+					<label>PHP script path<input name="script" placeholder="scripts/job.php" data-np-task-target="php"/></label>
+					<label>Schedule<input name="schedule" placeholder="0 2 * * *" aria-describedby="site-task-help" required/></label>
+					<p class="np-form-help" id="site-task-help">Use five cron fields. For example, 0 2 * * * runs daily at 02:00. Use numbers, lists, ranges or *. Leave either day of month or weekday as *.</p>
+					<label>Timezone<input name="timezone" value="UTC" required/></label>
+					<label>Working directory relative to the website<input name="working_directory" value="." required/></label>
+					<label>Timeout in seconds<input type="number" min="1" max="86400" name="timeout_seconds" value="300" required/></label>
+					<input type="hidden" name="enabled" value="false"/>
+					<label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label>
+				</div>
+				<div class="np-dialog-actions">
+					<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button>
+					<button class="np-btn np-btn-primary" type="submit">Create task</button>
+				</div>
+			</form>
+		</dialog>
 	</section>
 	}
 }
@@ -343,6 +409,8 @@ templ domainStaging(item dashboard.Site, subscription types.SubscriptionSummary,
 		<p class="np-notice np-notice-fail">Staging policy is unavailable.</p>
 	} else if !policy.Permissions.Staging {
 		<p class="np-notice">Staging is disabled by this subscription policy.</p>
+	} else if item.Status!="active" || item.DesiredStatus!="active" || subscription.Status!="active" {
+		<p class="np-notice">The source website and subscription must be active before you can copy to staging.</p>
 	} else if len(stagingTargets(data.Sites,item)) == 0 {
 		<p class="np-empty">Add a second website to this subscription, or activate an existing one, to use staging.</p>
 	} else {
@@ -369,8 +437,11 @@ templ domainStaging(item dashboard.Site, subscription types.SubscriptionSummary,
 		</section>
 	}
 	<section class="np-panel"><div class="np-panel-title"><h2>Operation history</h2></div>
+		if operations := stagingForSite(data.SubscriptionServices.Staging,item.ID); len(operations)==0 {
+			<p class="np-empty">No staging operations for this website yet.</p>
+		} else {
 		<div class="np-table-wrap"><table class="np-table"><thead><tr><th scope="col">Flow</th><th scope="col">Mode</th><th scope="col">State</th><th scope="col">Copied</th><th scope="col">Created</th></tr></thead><tbody>
-			for _, operation := range stagingForSite(data.SubscriptionServices.Staging,item.ID) {
+			for _, operation := range operations {
 				<tr><td data-label="Flow"><strong>{ operation.SourceDomain }</strong><small>to { operation.TargetDomain }</small></td><td data-label="Mode">{ map[string]string{"copy_to_staging":"Copy to staging","promote":"Promote"}[operation.Direction] }
                     if operation.IncludeDatabase {
                         <small>Files and databases</small>
@@ -384,6 +455,7 @@ templ domainStaging(item dashboard.Site, subscription types.SubscriptionSummary,
 				</td><td data-label="Copied">{ formatBytes(operation.CopiedBytes) }</td><td data-label="Created">{ formatTime(operation.CreatedAt) }</td></tr>
 			}
 		</tbody></table></div>
+		}
 	</section>
 }
 
@@ -394,7 +466,7 @@ templ domainBackups(user auth.SessionUser, item dashboard.Site, subscription typ
 			<button class="np-btn np-btn-primary" type="button" data-np-dialog-open={ "backup-create-dialog-"+formatJobID(item.ID) }>@icon("plus")<span>Create backup</span></button>
 		}
 	</div>
-		<dl class="np-domain-db-summary"><div><dt>Recovery points</dt><dd>{ formatPlanLimit(storedBackups(backups)) }</dd><small>this website</small></div><div><dt>Subscription usage</dt><dd>{ formatQuotaCompactCount(subscription.BackupsUsed,subscription.MaxBackups,true) }</dd><small>{ formatBytes(subscription.BackupBytesUsed) } stored</small></div><div><dt>Plan retention</dt><dd>{retentionLabel(subscription.BackupRetentionDays)}</dd><small>Rotation · {rotationLabel(view,subscription.BackupRetentionDays,subscription.AllowBackups)}</small></div></dl>
+		<dl class="np-domain-db-summary"><div><dt>Recovery points</dt><dd>{ formatPlanLimit(storedBackups(backups)) }</dd><dd><small>this website</small></dd></div><div><dt>Subscription usage</dt><dd>{ formatQuotaCompactCount(subscription.BackupsUsed,subscription.MaxBackups,true) }</dd><dd><small>{ formatBytes(subscription.BackupBytesUsed) } stored</small></dd></div><div><dt>Plan retention</dt><dd>{retentionLabel(subscription.BackupRetentionDays)}</dd><dd><small>Rotation · {rotationLabel(view,subscription.BackupRetentionDays,subscription.AllowBackups)}</small></dd></div></dl>
 		if user.Role!=auth.RoleAdmin && !subscription.AllowBackups {
 			<p class="np-notice">Backup and restore are disabled by this subscription.</p>
 		}

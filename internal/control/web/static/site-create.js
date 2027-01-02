@@ -334,6 +334,7 @@
     var button = form.querySelector('button[type="submit"]');
     if (!button || button.disabled || form.dataset.npReviewing) return;
     var fields = form.elements;
+    if (ui.forms && ui.forms.clearErrors) ui.forms.clearErrors(form);
     // Catch a mistyped domain here, not after the review.
     if ((!fields.create_site || fields.create_site.checked) && !/^[^\s.]+(\.[^\s.]+)+$/.test(normalizeOnboardingDomain(fields.domain.value))) {
       showFieldRefusal(form, refusal({field: "domain", error: "Enter a full domain name, such as example.com."}));
@@ -407,6 +408,7 @@
       if ((response && response.ok === false) || !payload || payload.ok === false) {
         throw refusal(payload, "Could not create subscription.");
       }
+      if (form.dataset) form.dataset.npDirty = "false";
       clearSensitiveInputs(form);
       if (payload.admin_password) {
         var section = document.createElement("section");
@@ -713,6 +715,7 @@
       if (options.length) pair[0].replaceChildren.apply(pair[0], options);
     });
     if (typeof form.reset === "function") form.reset();
+    if (ui.forms && ui.forms.clearErrors) ui.forms.clearErrors(form);
     kit.setFormBusy(form, false);
     var filter = form.querySelector("[data-np-customer-filter]");
     if (filter) filter.value = "";
@@ -730,6 +733,20 @@
     }
   }
 
+  kit.beforeDialogClose(function (dialog) {
+    if (!dialog.open || dialog.id !== "subscription-onboarding-dialog") return true;
+    var form = dialog.querySelector("form[data-np-onboarding]");
+    if (!form || form.dataset.npDirty !== "true") return true;
+    return askConfirmation("Discard unsaved subscription details?", {textContent:"Discard changes"}, document.activeElement).then(function (confirmed) {
+      if (confirmed) form.dataset.npDirty = "false";
+      return confirmed;
+    });
+  });
+
+  kit.onDialog("close", function (dialog) {
+    if (dialog.id === "subscription-onboarding-dialog") clearSensitiveInputs(dialog);
+  });
+
   kit.onDialog("reset", function (dialog) {
     if (dialog.id === "subscription-onboarding-dialog") resetOnboarding(dialog);
   });
@@ -739,7 +756,11 @@
       var existing = dialog.querySelector('input[name="customer_mode"][value="existing"]');
       if (existing) existing.checked = true;
     }
-    if (dialog.querySelector("form[data-np-onboarding]")) updateOnboarding(dialog);
+    var form = dialog.querySelector("form[data-np-onboarding]");
+    if (form) {
+      updateOnboarding(dialog);
+      form.dataset.npDirty = "false";
+    }
   });
 
   document.addEventListener("change", function (event) {

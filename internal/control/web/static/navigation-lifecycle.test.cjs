@@ -16,7 +16,7 @@ for(const name of ['dns-template','mail-import'])test(name+' ignores a late form
  const lifecycle=createLifecycle(),assigned=[],listeners={};let finish;
  const pending=new Promise(resolve=>{finish=resolve;});
  const error={hidden:true,setAttribute(){},focus(){}},button={};
- const form={action:'https://panel.test/save',dataset:{},isConnected:true,matches:()=>false,
+ const form={action:'https://panel.test/save',dataset:{},isConnected:true,matches:()=>false,closest:()=>null,
   addEventListener:(type,fn)=>{listeners[type]=fn;},
   querySelector:selector=>selector==='[name=source_kind]'?{value:'imap',addEventListener(){}}:selector==='button[type=submit]'?button:selector==='[name=csrf_token]'?{value:'csrf'}:error,
   querySelectorAll:selector=>selector==='[type=submit]'?[button]:[]};

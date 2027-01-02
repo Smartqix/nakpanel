@@ -33,36 +33,48 @@
     if (empty) empty.hidden = visible !== 0;
   }
 
-  function loadServerInventory() {
+  function loadServerInventory(refresh) {
     var target = document.querySelector("[data-np-settings-inventory]");
     if (!target || !window.fetch || document.querySelector('#np-confirmation-dialog[open]')) return Promise.resolve(false);
     var pageSignal = lifetime(target);
+    var request = target.npInventoryRequest = {
+      method: refresh ? "POST" : "GET", credentials: "same-origin", signal: pageSignal,
+      headers: { "Accept": "application/json" }
+    };
+    // The read endpoint may reuse a snapshot. Only the explicit refresh is
+    // audited and asks the agent for live service and host information.
+    if (refresh) request.headers["X-Nakpanel-CSRF"] = csrfToken();
+    function current() { return !pageSignal.aborted && target.npInventoryRequest === request; }
+    var shutdown = document.querySelector('[data-np-power-action="shutdown"]');
+    var guidance = document.querySelector("[data-np-power-guidance]");
     var setText = function (selector, value) {
       each(selector, document, function (element) { element.textContent = value; });
     };
-    return fetch("/tools-settings/inventory", { credentials: "same-origin", signal: pageSignal, headers: { "Accept": "application/json" } })
+    return fetch(refresh ? "/tools-settings/inventory/refresh" : "/tools-settings/inventory", request)
       .then(function (response) {
-        if (pageSignal.aborted) return;
+        if (!current()) return;
         return response.json().then(function (data) {
-          if (pageSignal.aborted) return;
+          if (!current()) return;
           if (!response.ok || !data.ok || !data.inventory) throw new Error("inventory unavailable");
           return data;
         });
       })
       .then(function (payload) {
-        if (pageSignal.aborted) return;
+        if (!current()) return false;
         // Keep the selected form and its focus target mounted until confirmation closes.
         if (document.querySelector('#np-confirmation-dialog[open]')) return false;
         var inventory = payload.inventory;
         var cached = payload.cached === true;
         target.dataset.host = cached ? "" : (inventory.hostname || "");
+        if (shutdown) shutdown.disabled = !target.dataset.host;
+        if (guidance) guidance.hidden = !!target.dataset.host;
         function formatBytes(value) { return Number(value) || value === 0 ? ui.format.size(value) : "Unknown"; }
-        var status = cached ? "stale" : (inventory.status || "unknown").toLowerCase();
+        var status = cached ? "cached" : (inventory.status || "unknown").toLowerCase();
         var statusClass = status === "healthy" ? "np-pill-ok" : (status === "warning" || status === "pending" ? "np-pill-pend" : (status === "critical" ? "np-pill-fail" : "np-pill-susp"));
         var state = document.querySelector("[data-np-server-inventory-state]");
         var checked = inventory.checked_at ? ui.format.time(inventory.checked_at) : "time unknown";
         if (state) { state.textContent = ui.format.state(status); state.className = "np-pill " + statusClass; }
-        setText("[data-np-server-inventory-copy]", (cached ? "Cached · " : "") + (inventory.hostname || "Host") + " · checked " + checked + (inventory.last_error ? " · " + inventory.last_error : ""));
+        setText("[data-np-server-inventory-copy]", (inventory.hostname || "Host") + " · checked " + checked + (inventory.last_error ? " · " + inventory.last_error : ""));
         var time = inventory.time || {};
         var services = inventory.services || [];
         var serviceCount = services.length;
@@ -298,10 +310,12 @@
         return !cached;
       })
       .catch(function () {
-        if (pageSignal.aborted) return;
+        if (!current()) return false;
         var state = document.querySelector("[data-np-server-inventory-state]");
         if (state) { state.textContent = "unavailable"; state.className = "np-pill np-pill-fail"; }
         delete target.dataset.host;
+        if (shutdown) shutdown.disabled = true;
+        if (guidance) guidance.hidden = false;
         setText("[data-np-server-inventory-copy]", "Inventory unavailable. Check the server connection and try again.");
         var serviceList = document.querySelector("[data-np-focus-services]");
         if (serviceList) {
@@ -375,9 +389,10 @@
     });
     var resultKey=finished.sort().join("|");
     if(resultKey && resultKey!==serviceInventoryResult){
-      var resultRoot=serviceTrackerRoot;
+      // A snapshot can legitimately remain cached for two minutes. Its
+      // operation list must not start another read for the same result.
       serviceInventoryResult=resultKey;
-      loadServerInventory().then(function(fresh){if(!fresh && serviceTrackerRoot===resultRoot && serviceInventoryResult===resultKey)serviceInventoryResult="";});
+      loadServerInventory();
     }
   }
 
@@ -414,12 +429,16 @@
         var state = operation.status || "pending";
         status.hidden = false;
         status.textContent = operationID + " · " + state.replace(/_/g, " ") + (operation.error ? " · " + operation.error : "");
-        status.setAttribute("role", state === "failed" ? "alert" : "status");
+        status.setAttribute("role", terminal[state] && state !== "succeeded" ? "alert" : "status");
         if (state === "succeeded" && onSuccess) onSuccess();
         if (!terminal[state] && attempts < 40) later(status, poll, 1500);
         else if (!terminal[state]) status.textContent += ' · Automatic checking paused. Refresh this view to check progress; do not submit the operation again.';
       }).catch(function () {
-        if (attempts < 10) later(status, poll, 2000);
+        if (signal.aborted || status.isConnected === false) return;
+        if (attempts < 10) return later(status, poll, 2000);
+        status.hidden = false;
+        status.setAttribute("role", "alert");
+        status.textContent = operationID + " · Could not confirm the outcome. Check Activity before submitting another operation.";
       });
     }
     later(status, poll, 600);
@@ -718,7 +737,7 @@
     updateUpdateSelectAll();
   }
 
-  function loadServerUpdates(dryRun) {
+  function loadServerUpdates(dryRun, simulationComplete) {
     var target = document.querySelector("[data-np-update-packages]");
     if (!target || !window.fetch) return Promise.resolve(false);
     var pageSignal = lifetime(target);
@@ -733,7 +752,11 @@
     if (dryRun) request.headers["X-Nakpanel-CSRF"] = csrfToken();
     if (button) button.disabled = true;
     if (refresh) refresh.disabled = true;
-    if (operation) { operation.hidden = false; operation.textContent = dryRun ? "Running package simulation..." : "Loading update inventory..."; }
+    if (operation) {
+      operation.hidden = false;
+      operation.setAttribute("role", "status");
+      operation.textContent = dryRun ? "Running package simulation…" : "Loading update inventory…";
+    }
     return fetch(dryRun ? "/tools-settings/updates/dry-run" : "/tools-settings/updates/inventory", request)
       .then(function (response) {
         if (pageSignal.aborted) return;
@@ -750,15 +773,19 @@
             operation.hidden = false;
             operation.textContent = payload.operation_id + " · simulation queued";
           }
-          pollServerOperation(payload.operation_id, operation, function () { loadServerUpdates(false); });
+          pollServerOperation(payload.operation_id, operation, function () { loadServerUpdates(false, true); });
           return true;
         }
-        renderServerUpdates(payload.updates, dryRun, payload.inventory_id);
+        renderServerUpdates(payload.updates, simulationComplete, payload.inventory_id);
+        if (dryRun && operation) {
+          operation.hidden = false;
+          operation.textContent = "No eligible packages remained to simulate.";
+        }
         return true;
       })
       .catch(function (error) {
         if (pageSignal.aborted) return;
-        if (operation) { operation.hidden = false; operation.textContent = error.message; }
+        if (operation) { operation.hidden = false; operation.setAttribute("role", "alert"); operation.textContent = error.message; }
         if (!dryRun) {
           target.dataset.eligible = "0";
           target.replaceChildren();
@@ -791,7 +818,7 @@
     trigger.setAttribute("popovertarget", menu.id);
     trigger.setAttribute("aria-label", "Actions for " + database.name);
     actions.querySelector("form").action = base + "check";
-    actions.querySelector("form button").setAttribute("aria-label", "Check " + database.name);
+    actions.querySelector("form button").setAttribute("aria-label", "Check tables in " + database.name);
     each("[data-np-db-edit]", menu, function (button) {
       button.addEventListener("click", function () {
         menu.hidePopover();
@@ -810,12 +837,32 @@
     return actions;
   }
 
+  // CHECK TABLE can report several messages per table, including a warning
+  // followed by a status. A successful HTTP response alone is not a clean check.
+  function showDatabaseCheck(status, result) {
+    var checks = Array.isArray(result.checks) ? result.checks : [];
+    var tables = new Set(), review = new Set();
+    checks.forEach(function (item) {
+      tables.add(item.table);
+      if (item.status !== "status" || item.message !== "OK") review.add(item.table);
+    });
+    status.setAttribute("role", review.size ? "alert" : "status");
+    status.textContent = !tables.size ? "No tables were checked." :
+      tables.size + (tables.size === 1 ? " table checked." : " tables checked.") +
+      (review.size ? " Review " + Array.from(review).slice(0, 3).join(", ") +
+        (review.size > 3 ? " and " + (review.size - 3) + " more." : ".") : " No issues reported.");
+  }
+
   function loadDatabaseAdmin() {
     var target = document.querySelector("[data-np-database-rows]");
     if (!target || !window.fetch) return;
     var pageSignal = lifetime(target);
     var state = document.querySelector("[data-np-database-state]");
     var summary = document.querySelector("[data-np-database-summary]");
+    var refresh = document.querySelector("[data-np-database-refresh]");
+    var request = target.dataset.request = String(Number(target.dataset.request || 0) + 1);
+    function current() { return !pageSignal.aborted && target.dataset.request === request; }
+    if (refresh) refresh.disabled = true;
     fetch("/tools-settings/databases/status", {
       credentials: "same-origin", signal: pageSignal,
       headers: {"Accept": "application/json"}
@@ -827,20 +874,24 @@
         return payload.database_admin;
       });
     }).then(function (snapshot) {
-      if (pageSignal.aborted) return;
+      if (!current()) return;
       var server = snapshot.server || {};
       if (state) {
         state.textContent = server.available ? "available" : "unavailable";
         state.className = "np-pill " + (server.available ? "np-pill-ok" : "np-pill-fail");
       }
-      if (summary) summary.textContent = (server.engine || "MariaDB") + " " + (server.version || "") + " · " + String(server.connections || 0) + " connections · " + String(server.threads || 0) + " threads.";
+      if (summary) {
+        var connections = Number(server.connections || 0), threads = Number(server.threads || 0);
+        summary.textContent = (server.version || "MariaDB") + " · " + connections + (connections === 1 ? " connection" : " connections") +
+          " · " + threads + (threads === 1 ? " thread." : " threads.");
+      }
       target.replaceChildren();
       (snapshot.databases || []).forEach(function (database) {
         var row = document.createElement("tr");
         [
           database.name || "Unknown",
           database.principal || "Unknown",
-          database.status || "unknown",
+          ui.format.state(database.status),
           database.inspection_error || (database.database_exists && database.principal_exists ? "Database and principal present" : "Review required")
         ].forEach(function (value, index) {
           var cell = document.createElement("td");
@@ -857,23 +908,26 @@
       if (!target.children.length) replaceTableWithMessage(target, 5, "No MariaDB databases are tracked.");
       prepareForms(document);
     }).catch(function (error) {
-      if (pageSignal.aborted) return;
+      if (!current()) return;
       if (state) { state.textContent = "unavailable"; state.className = "np-pill np-pill-fail"; }
       if (summary) summary.textContent = error.message;
       replaceTableWithMessage(target, 5, "Database administration could not be loaded.");
+    }).finally(function () {
+      if (current() && refresh) refresh.disabled = false;
     });
   }
 
   function submitPhase26Form(form, statusSelector, submitter) {
     if (form.getAttribute('aria-busy') === 'true') return;
-    var status = document.querySelector(statusSelector);
+    var check = form.matches("[data-np-database-form]") && form.closest(".np-db-actions");
+    var status = check ? check.querySelector("[data-np-check-result]") : document.querySelector(statusSelector);
     var dialog = form.closest("dialog");
     var errorNotice = dialog && dialog.querySelector("[data-np-operation-error]");
     if (errorNotice) errorNotice.hidden = true;
     var pageSignal = lifetime(form);
     var data = new URLSearchParams(new FormData(form));
     setFormBusy(form, true);
-    if (status) { status.hidden = false; status.setAttribute("role", "status"); status.textContent = "Submitting guarded operation..."; }
+    if (status) { status.hidden = false; status.setAttribute("role", "status"); status.textContent = check ? "Checking tables…" : "Submitting operation…"; }
     // A named "action" field shadows HTMLFormElement.action on the power form.
     fetch(form.getAttribute("action"), {
       method: "POST",
@@ -882,11 +936,12 @@
       headers: {"Accept": "application/json", "X-Nakpanel-CSRF": csrfToken()}
     }).then(function (response) {
       return response.json().then(function (payload) {
-        if (!response.ok || !payload.ok) throw new Error(payload.error || "Operation failed");
+        if (!response.ok || !payload.ok) throw Object.assign(new Error(payload.error || "Operation failed"), {status: response.status});
         return payload;
       });
     }).then(function (payload) {
       if (pageSignal.aborted) return;
+      if (check) return showDatabaseCheck(status, payload.result || {});
       var operationID = payload.operation_id || (payload.result && payload.result.operation_id);
       if (status) status.textContent = operationID ? "Started. Progress appears in Activity." : "Operation completed.";
       if (operationID) {
@@ -897,10 +952,23 @@
       if (dialog && dialog.open) closeDialog(dialog);
     }).catch(function (error) {
       if (pageSignal.aborted) return;
-      if (error.status === 428 && form.matches("[data-np-update-install-form]")) {
-        var authorization = form.closest("section").querySelector(".np-service-auth-details");
-        authorization.open = true;
-        authorization.querySelector("input").focus();
+      if (error.status === 428 && (!dialog || dialog.open)) {
+        var scope = dialog || form.closest("section");
+        var password = scope && scope.querySelector('[data-np-reauth-form] input[name="password"]');
+        if (password) {
+          var details = password.closest("details");
+          if (details) details.open = true;
+          password.focus();
+          error.message = "Confirm your administrator password, then review and submit the change again.";
+          var prompt = scope.querySelector("[data-np-reauth-status]");
+          if (prompt) {
+            if (status) status.hidden = true;
+            prompt.hidden = false;
+            prompt.textContent = error.message;
+            prompt.setAttribute("role", "alert");
+            return;
+          }
+        }
       }
       if (errorNotice && dialog.open) {
         errorNotice.hidden = false;
@@ -1029,9 +1097,6 @@
   document.addEventListener("nakpanel:operations-update", loadServiceOperations);
 
   ui.server = {poll: pollServerOperation, logCount: logCount};
-  kit.onDialog("close", function (dialog) {
-    if (/^(db-edit-password|db-edit-role|host-power-dialog)$/.test(dialog.id)) clearSensitiveInputs(dialog);
-  });
   kit.start(function (root) {
     mountEach("[data-np-settings-search]", root, function (search) {
       var page = search.closest(".np-settings-page");
@@ -1055,7 +1120,7 @@
         var label = button.querySelector("[data-np-service-refresh-label]");
         button.disabled = true;
         if (label) label.textContent = "Refreshing…";
-        loadServerInventory().then(function (fresh) {
+        loadServerInventory(true).then(function (fresh) {
           if(!fresh){if(label)label.textContent="Try again";return;}
           if (!document.querySelector("[data-np-focus-services]")) {
             if (label) label.textContent = "Refresh";
@@ -1094,5 +1159,8 @@
     mountEach("[data-np-journal-entries]", root, function () { loadServerJournal(); });
     mountEach("[data-np-update-packages]", root, function () { loadServerUpdates(false); });
     mountEach("[data-np-database-rows]", root, function () { loadDatabaseAdmin(); });
+    mountEach("[data-np-database-refresh]", root, function (button) {
+      button.addEventListener("click", loadDatabaseAdmin);
+    });
   });
 })();

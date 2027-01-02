@@ -37,6 +37,7 @@ function queuePage() {
     vm.runInContext(code(name),context);
   }
   return {status, first:()=>rows.children[0].children[0].textContent,
+    size:()=>rows.children[0].children[5].textContent,
     refresh() { context.loadMailQueue(); return requests.at(-1); }};
 }
 
@@ -45,9 +46,10 @@ test('queue refresh cancels obsolete reads and ignores late failures', async () 
   const first=h.refresh(), second=h.refresh();
   assert.equal(first.signal.aborted,true);
   assert.equal(second.signal.aborted,false);
-  await second.finish(200,{ok:true,queue:{messages:[{id:'42',state:'deferred'}]}});
+  await second.finish(200,{ok:true,queue:{messages:[{id:'42',state:'deferred',size_bytes:1536}]}});
   await first.finish(502,{error:'private'});
   assert.equal(h.first(),'42');
+  assert.equal(h.size(),'1.5 KB');
   assert.match(h.status.textContent,/1 deferred/);
 });
 

@@ -59,3 +59,66 @@ test('policy errors retain field information and never navigate or replay', asyn
   assert.deepEqual(f.navigation, []);
   assert.equal(f.requests.length, 1);
 });
+
+test('scheduled tasks submit just the selected target and retain other drafts', () => {
+  const fields = ['command', 'url', 'php'].map(npTaskTarget => {
+    const label = {};
+    return {dataset: {npTaskTarget}, closest: () => label};
+  });
+  const kind = {};
+  const form = {elements: {kind}, querySelectorAll: () => fields};
+  const ctx = vm.createContext({});
+  vm.runInContext(code('syncTaskTarget'), ctx);
+  for (kind.value of ['command', 'php', 'url', 'command']) {
+    ctx.syncTaskTarget(form);
+    for (const field of fields) {
+      const active = field.dataset.npTaskTarget === kind.value;
+      assert.equal(field.disabled, !active);
+      assert.equal(field.required, active);
+      assert.equal(field.closest().hidden, !active);
+    }
+  }
+});
+
+test('site log downloads use the displayed cursor and changing filters starts a new page', async () => {
+  const requests = [], controller = new AbortController();
+  const source = new EventTarget(), more = new EventTarget(), download = {}, output = {};
+  source.value = 'nginx_error';
+  const form = Object.assign(new EventTarget(), {elements: {source}, q: ''});
+  const controls = {
+    '[data-np-site-log-filter]': form, '[data-np-site-log-output]': output,
+    '[data-np-site-log-more]': more, '[data-np-site-log-download]': download
+  };
+  const workspace = {isConnected:true, dataset:{siteId:7}, querySelector:s => controls[s]};
+  const ctx = vm.createContext({
+    window: {location: {search: ''}}, URLSearchParams,
+    FormData: class extends URLSearchParams {
+      constructor(form) { super({source: form.elements.source.value, q: form.q}); }
+    },
+    lifetime: () => controller.signal,
+    mountEach: (selector, _, mount) => { if (selector === '[data-np-site-logs]') mount(workspace); },
+    fetch: async url => {
+      requests.push(url);
+      return {ok:true, json:async () => ({lines:['entry'], truncated:true, next_cursor:42})};
+    }
+  });
+  vm.runInContext(code('initSiteLogs'), ctx);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  ctx.initSiteLogs();
+  await settle();
+  more.dispatchEvent(new Event('click'));
+  assert.equal(download.hidden, true);
+  await settle();
+  assert.match(requests[1], /cursor=42&/);
+  assert.equal(download.href, requests[1] + '&download=1');
+  assert.equal(download.hidden, false);
+  form.q = 'timeout';
+  more.dispatchEvent(new Event('click'));
+  await settle();
+  assert.match(requests[2], /q=timeout&cursor=0&/);
+  source.value = 'task';
+  source.dispatchEvent(new Event('change'));
+  await settle();
+  assert.match(requests[3], /source=task&q=timeout&cursor=0&/);
+  assert.equal(download.href, requests[3] + '&download=1');
+});

@@ -242,24 +242,31 @@ templ backupRecoveryActions(backup dashboard.Backup, sites []dashboard.Site, vie
 }
 
 templ browseBackupLink(view WorkspaceView, backup dashboard.Backup) {
-	<a class="np-backup-browse" href={ templ.SafeURL(backupFilesPath(view,backup.ID)) } aria-label={ "Browse files for "+backup.TargetName+" from "+formatTime(backup.CreatedAt) } data-np-full-nav>Browse files</a>
+	<a class="np-backup-browse" href={ templ.SafeURL(backupBrowsePath(view,backup.ID,view.Route=="subscription-detail")) } aria-label={ "Browse files for "+backup.TargetName+" from "+formatTime(backup.CreatedAt) } data-np-full-nav>Browse files</a>
 }
 
 templ backupFileBrowser(view WorkspaceView, model BackupFilesView) {
-	@subpageBar(string(subscriptionTabPath(view, view.DetailID, "backups")), "All backups", model.Domain)
+	if model.FromSubscription {
+		@subpageBar(string(subscriptionTabPath(view, view.DetailID, "backups")), "Subscription backups", model.Domain)
+	} else {
+		@subpageBar(workspacePath(view,"/backups"), "All backups", model.Domain)
+	}
 	@pageHead("Backup Manager", "Browse files", model.Domain+" · "+formatTime(model.CreatedAt)) {
 		<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/backups/"+formatJobID(model.ID)+"/download")) } data-np-full-nav>@icon("download") Download full backup</a>
 	}
 	<section class="np-panel np-backup-manager" aria-label="Website files">
 		if model.Error!="" {
 			<p class="np-notice np-notice-fail" role="alert">{ model.Error }</p>
-			<div class="np-backup-toolbar"><a class="np-btn np-btn-secondary" href={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>Refresh files</a></div>
+			<div class="np-backup-toolbar"><a class="np-btn np-btn-secondary" href={ templ.SafeURL(backupBrowsePath(view,model.ID,model.FromSubscription)) } data-np-full-nav>Refresh files</a></div>
 		} else {
 			<form class="np-backup-toolbar" method="get" action={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>
+				if model.FromSubscription {
+					<input type="hidden" name="from" value="subscription"/>
+				}
 				<label class="np-backup-search"><span class="np-sr-only">Search file paths</span><input type="search" name="q" value={ model.Query } placeholder="Search file paths" maxlength="200"/></label>
 				<button type="submit" class="np-btn np-btn-secondary">@icon("search") Search</button>
 				if model.Query!="" {
-					<a href={ templ.SafeURL(backupFilesPath(view,model.ID)) } data-np-full-nav>Clear</a>
+					<a href={ templ.SafeURL(backupBrowsePath(view,model.ID,model.FromSubscription)) } data-np-full-nav>Clear</a>
 				}
 				<span class="np-muted">{ formatPlanLimit(model.Total) } matching files</span>
 			</form>

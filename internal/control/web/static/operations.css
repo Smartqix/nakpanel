@@ -11,7 +11,7 @@
 .np-op-row{display:flex;align-items:center;gap:18px;padding:20px;border-bottom:1px solid var(--np-border)}
 .np-op-row:last-child{border-bottom:0}
 .np-op-row>div:first-of-type{flex:1;min-width:0}
-.np-op-row p{margin:5px 0;color:var(--np-muted)}
+.np-op-row p{margin:5px 0;color:var(--np-muted);overflow-wrap:anywhere}
 .np-op-row time,.np-op-row small{font-size:var(--np-text-secondary);color:var(--np-muted)}
 .np-op-row time{font-variant-numeric:tabular-nums}
 .np-op-row small{display:block}
@@ -39,8 +39,13 @@
 .np-op-title:focus-visible,.np-op-top button:focus-visible,.np-op-dialog button:focus-visible{outline:2px solid var(--np-primary-ink);outline-offset:2px}
 [data-np-operations-stale] .np-op-status{color:var(--np-pend-ink)}
 .np-op-top .np-nav-badge{min-width:20px}
+@media (max-width: 380px) {
+  .np-op-top {gap:8px}
+  .np-op-top button[data-np-op-toggle] {position:relative; width:44px}
+  .np-op-top button[data-np-op-toggle] .np-nav-badge {position:absolute;right:-3px;top:-6px}
+}
 .np-op-row button{min-height: var(--np-control-h)}
-@media(max-width:760px){.np-op-row{flex-wrap:wrap;padding:16px;gap:10px}.np-op-row>div:first-of-type{flex-basis:70%}.np-op-row time{width:100%}.np-op-row .np-op-actions{width:100%}.np-op-popover{position:fixed;right:16px;top:112px}.np-op-dialog{padding:16px}.np-op-dialog-head{top:-16px}.np-op-filters label{flex:1;min-width:140px}.np-op-filters input{min-width:0}.np-op-toolbar{align-items:flex-start;flex-direction:column}}
+@media(max-width:760px){.np-op-row{flex-wrap:wrap;padding:16px;gap:10px}.np-op-row>div:first-of-type{flex-basis:70%}.np-op-row time{width:100%}.np-op-row .np-op-actions{width:100%}.np-op-popover{position:fixed;right:12px;top:calc(var(--np-topbar-h) + 8px);max-height:calc(100dvh - var(--np-topbar-h) - 20px)}.np-op-dialog{padding:16px}.np-op-dialog-head{top:-16px}.np-op-filters label{flex:1;min-width:140px}.np-op-filters input{min-width:0}.np-op-toolbar{align-items:flex-start;flex-direction:column}}
 @media(prefers-reduced-motion:reduce){.np-op-dialog,.np-op-popover{animation:none;transition:none}}
 
 .np-op-top [hidden],[data-np-operations] [hidden]{display:none!important}
@@ -120,7 +125,7 @@
 .np-notification-detail [hidden]{display:none!important}
 @media(max-width:760px){
  .np-notification-preview{max-height:620px}
- .np-notification-header{padding:10px 12px 6px}.np-notification-heading{gap:8px}
+ .np-notification-header{padding:10px 12px 6px}.np-notification-heading{gap:0 8px;flex-wrap:wrap}
  .np-notification-icon-button{width: var(--np-control-h);height: var(--np-control-h);}
  .np-notification-row,.np-notification-inbox .np-notification-row{grid-template-columns:28px minmax(0,1fr) 44px;gap:9px;padding:13px 12px}
  .np-notification-icon{width:28px;height:28px}.np-notification-message{min-height:44px}

@@ -107,7 +107,7 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 	<div class="np-routed-page-head">
 		<div>
 			<h1 id="settings-focus-title">Production readiness</h1>
-			<p>Recheck updates panel measurements and saved reports. External tests run separately.</p>
+			<p>Review panel checks and saved reports. External tests run separately.</p>
 		</div>
 		<div class="np-page-actions">
 			<a class="np-btn np-btn-secondary" href="#plans">Plan checks</a>
@@ -138,6 +138,9 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 				<table class="np-table" aria-label="Production readiness checks">
 					<thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Evidence and next step</th><th scope="col">Action</th></tr></thead>
 					<tbody>
+						if len(report.Checks)==0 {
+							<tr><td colspan="4">No service checks were reported. Recheck status to try again.</td></tr>
+						}
 						for _,check:=range report.Checks {
 							<tr>
 								<td data-label="Check"><strong>{ check.Name } </strong></td>
@@ -180,8 +183,10 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 				<table class="np-table" aria-label="Hosting plan checks">
 					<thead><tr><th scope="col">Plan</th><th scope="col">Resources</th><th scope="col">Recovery</th><th scope="col">External recipients</th><th scope="col">WordPress</th></tr></thead>
 					<tbody>
+						{{ activePlans := 0 }}
 						for _,plan:=range data.Plans {
 							if plan.IsActive {
+								{{ activePlans++ }}
 								{{ base := "/service-plans/" + formatPlanID(plan.ID) }}
 								{{ policy := plan.HostingPolicy }}
 								<tr id={ "plan-check-" + formatPlanID(plan.ID) } tabindex="-1">
@@ -200,6 +205,9 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 									</td>
 								</tr>
 							}
+						}
+						if activePlans==0 {
+							<tr><td colspan="5">No active hosting plans. <a href="/service-plans">Review service plans</a> to get started.</td></tr>
 						}
 					</tbody>
 				</table>

@@ -241,9 +241,9 @@ func domainWorkspaceHeader(item dashboard.Site, subscription types.SubscriptionS
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var13 string
-			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs("Open " + item.Domain + " in a new tab")
+			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs("Open website " + item.Domain + " in a new tab")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/domain_workspace.templ`, Line: 48, Col: 201}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/domain_workspace.templ`, Line: 48, Col: 209}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {

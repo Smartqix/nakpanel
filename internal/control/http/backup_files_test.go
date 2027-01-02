@@ -94,6 +94,20 @@ func TestBackupFilesBrowseDownloadRestore(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "img/photo.bin") || !strings.Contains(w.Body.String(), f.b.SHA256) || strings.Contains(w.Body.String(), "private.sql") || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
 		t.Fatalf("browse %d %.350s", w.Code, w.Body.String())
 	}
+	for _, tc := range []struct{ query, target, label string }{
+		{"?q=img", "/backups", "All backups"},
+		{"?from=subscription&q=img", "/subscriptions/3?tab=backups", "Subscription backups"},
+		{"?from=elsewhere", "/backups", "All backups"},
+	} {
+		w = request(http.MethodGet, endpoint+tc.query, nil, false)
+		body := w.Body.String()
+		if w.Code != 200 || !strings.Contains(body, `href="`+tc.target+`"`) || !strings.Contains(body, tc.label) {
+			t.Errorf("archive return for %s did not reach %s", tc.query, tc.target)
+		}
+		if tc.label == "Subscription backups" && (!strings.Contains(body, `name="from" value="subscription"`) || !strings.Contains(body, endpoint+"?from=subscription")) {
+			t.Error("search and clear should preserve subscription scope")
+		}
+	}
 	for _, p := range []string{"/support/customers/22" + endpoint, "/backups/2/files", endpoint + "?download=../secret", endpoint + "?download=databases/private.sql"} {
 		if w = request(http.MethodGet, p, nil, false); w.Code < 400 {
 			t.Fatalf("unsafe response %s %d", p, w.Code)

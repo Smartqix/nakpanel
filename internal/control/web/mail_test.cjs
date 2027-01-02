@@ -34,3 +34,17 @@ test('leaving a Mail connection loader aborts its active request',async()=>{
  assert.equal(signal.aborted,true);finish('late mailbox');await pending;
  assert.deepEqual(seen,[]);
 });
+
+test('mail rules require fresh forwarding approval when the address changes',()=>{
+ const listeners={},forward={value:'',addEventListener(name,fn){listeners[name]=fn;}},confirm={checked:false};
+ const form={elements:{forward,confirm_forward:confirm}};
+ const document={getElementById:()=>null,querySelectorAll:s=>s==='[data-np-mail-rules]'?[form]:[],addEventListener(){}};
+ vm.runInNewContext(fs.readFileSync(__dirname+'/static/mail.js','utf8'),{window:{document,NakpanelUI:{}},AbortController});
+ assert.equal(confirm.required,false);
+ forward.value='first@example.test';listeners.input();
+ assert.equal(confirm.required,true);
+ confirm.checked=true;forward.value='second@example.test';listeners.input();
+ assert.equal(confirm.checked,false);
+ forward.value='';listeners.input();
+ assert.equal(confirm.required,false);
+});

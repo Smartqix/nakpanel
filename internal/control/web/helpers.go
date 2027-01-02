@@ -1069,6 +1069,9 @@ func planTabURL(view WorkspaceView, tab string) string {
 	base := "/service-plans/new"
 	switch view.Route {
 	case "plan-new":
+		if view.CloneFrom > 0 {
+			return base + "?clone_from=" + formatPlanID(view.CloneFrom) + "&tab=" + tab
+		}
 		if view.WordPressPlan {
 			return base + "?preset=wordpress&tab=" + tab
 		}
@@ -2010,7 +2013,7 @@ func domainDNSStateForSite(data dashboard.Phase6Data, site dashboard.Site) strin
 func stagingTargets(items []dashboard.Site, site dashboard.Site) []dashboard.Site {
 	result := make([]dashboard.Site, 0)
 	for _, item := range items {
-		if item.ID != site.ID && item.SubscriptionID == site.SubscriptionID && item.Status == "active" && item.DesiredStatus != "suspended" && !item.Delivery.NoWebsite() && !item.Delivery.Redirect() {
+		if item.ID != site.ID && item.SubscriptionID == site.SubscriptionID && item.Status == "active" && item.DesiredStatus == "active" && !removalBusy(item) && !item.Delivery.NoWebsite() && !item.Delivery.Redirect() {
 			result = append(result, item)
 		}
 	}

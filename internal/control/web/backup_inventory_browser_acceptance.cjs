@@ -7,9 +7,10 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw Error('L
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.NP_CHROME_BINARY });
   try {
-    for (const width of [1440, 1024, 390]) {
-      const mobile = width === 390;
+    for (const width of [1440, 1024, 390, 320]) {
+      const mobile = width <= 390;
       const page = await browser.newPage({ viewport: { width, height: mobile ? 844 : 900 }, hasTouch: mobile, isMobile: mobile });
+      page.setDefaultTimeout(4000);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       page.on('request', request => {
@@ -51,27 +52,30 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw Error('L
 
         const info = page.getByRole('button', {name: 'Restore info'});
         await activate(info);
-        const guidance = page.locator('#retained-backup-2');
-        assert.match(await guidance.innerText(), /recreate old\.example\.test/i);
+        const guidance = page.locator('#restore-backup-2');
+        assert.match(await guidance.innerText(), /add old\.example\.test again/i);
         assert.equal(await guidance.locator('form').count(), 0);
         await close(guidance);
         assert.ok(await info.evaluate(el => el === document.activeElement));
 
         const confirm = page.locator('#np-confirmation-dialog');
-        await activate(rows.first().getByRole('button', {name: 'Restore', exact: true}));
-        await confirm.waitFor();
-        assert.match(await confirm.innerText(), /example\.test/);
-        await close(confirm);
-        await activate(rows.nth(2).getByRole('button', {name: 'Restore', exact: true}));
-        const replacement = page.locator('#retained-backup-3');
-        const target = replacement.locator('select[name=target_site_id]');
-        assert.ok(await target.evaluate(el => el.required && !el.value));
-        await target.selectOption('9');
-        await activate(replacement.getByRole('button', {name: 'Restore to replacement'}));
-        await confirm.waitFor();
-        assert.match(await confirm.innerText(), /example\.net/);
-        await close(confirm);
-        await close(replacement);
+        for (const [row, id, domain, site] of [[0,1,'example.test','1'],[2,3,'example.net','9']]) {
+          const trigger = rows.nth(row).getByRole('button', {name:'Restore',exact:true});
+          await activate(trigger);
+          const dialog = page.locator('#restore-backup-'+id);
+          await dialog.waitFor();
+          assert.ok((await dialog.innerText()).includes(domain));
+          assert.equal(await dialog.locator('[name=backup_id]').inputValue(),String(id));
+          assert.equal(await dialog.locator('[name=target_site_id]').inputValue(),site);
+          assert.ok(await dialog.getByRole('button',{name:'Cancel'}).evaluate(el=>el===document.activeElement));
+          const safety = dialog.locator('[name=backup_first]');
+          assert.ok(await safety.isChecked());
+          await safety.uncheck();
+          await close(dialog);
+          await activate(trigger);
+          assert.ok(await safety.isChecked(), 'Each new restore should start with a safety copy');
+          await close(dialog);
+        }
         await activate(page.getByRole('button', {name: 'Create backup'}));
         const create = page.locator('#website-backup-create');
         assert.ok(await create.locator('[name=domain]').isVisible());
@@ -93,6 +97,19 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw Error('L
         await confirm.waitFor();
         assert.match(await confirm.innerText(), /Existing files will be kept/);
         await close(confirm);
+        const back = page.getByRole('link', {name: 'All backups'});
+        assert.equal(await back.getAttribute('href'), '/backups');
+        await activate(back);
+        await page.waitForURL('**/backups');
+        await page.goto(new URL('/subscriptions/20?tab=backups',base).href);
+        await activate(page.locator('[data-backup-id="1"] .np-backup-browse'));
+        await fileSearch.fill('index.php');
+        await fileSearch.press('Enter');
+        await page.waitForURL('**/files?from=subscription&q=index.php');
+        await activate(page.getByRole('link', {name:'Clear',exact:true}));
+        await page.waitForURL('**/files?from=subscription');
+        await activate(page.getByRole('link', {name:'Subscription backups'}));
+        await page.locator('[data-np-backup-manager]').waitFor();
       }
       await visit('?empty=1&readonly=1');
       assert.ok(await page.getByText('No backups yet').isVisible());

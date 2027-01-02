@@ -1,6 +1,8 @@
 package web
 
 import (
+	"slices"
+
 	"github.com/nakroteck/nakpanel/internal/control/auth"
 	"github.com/nakroteck/nakpanel/internal/control/dashboard"
 	"github.com/nakroteck/nakpanel/internal/types"
@@ -192,26 +194,28 @@ templ routedSubscriptions(user auth.SessionUser, data dashboard.Data, view Works
 					@bulkBar() {
 						<label class="np-list-filter">
 							<span class="np-sr-only">New service plan</span>
-							<select name="plan_id">
+							<select name="plan_id" data-np-bulk-target>
 								<option value="">Choose plan</option>
 								for _, plan := range data.Plans {
 									if plan.IsActive {
-										<option value={ formatPlanID(plan.ID) }>{ plan.Name }</option>
+										<option value={ formatPlanID(plan.ID) } data-provider-id={ formatJobID(plan.ResellerID) }>{ plan.Name }</option>
 									}
 								}
 							</select>
 						</label>
-						<button type="submit" formaction="/subscriptions/bulk-plan" class="np-btn np-btn-secondary" data-np-one-provider>Change plan</button>
+						<button type="submit" formaction="/subscriptions/bulk-plan" class="np-btn np-btn-secondary" data-np-one-provider="plan_id" data-np-confirm="Replace custom limits and synchronize all selected subscriptions with this plan?">Change plan</button>
 						<label class="np-list-filter">
 							<span class="np-sr-only">New customer</span>
-							<select name="customer_id">
+							<select name="customer_id" data-np-bulk-target>
 								<option value="">Choose customer</option>
 								for _, customer := range data.Customers {
-									<option value={ formatJobID(customer.ID) }>{ displayCustomer(customer) }</option>
+									if customer.Status == "active" {
+										<option value={ formatJobID(customer.ID) } data-provider-id={ formatJobID(customer.ResellerID) }>{ displayCustomer(customer) }</option>
+									}
 								}
 							</select>
 						</label>
-						<button type="submit" formaction="/subscriptions/bulk-subscriber" class="np-btn np-btn-secondary" data-np-one-provider>Change customer</button>
+						<button type="submit" formaction="/subscriptions/bulk-subscriber" class="np-btn np-btn-secondary" data-np-one-provider="customer_id" data-np-confirm="Transfer the selected subscriptions and all their hosted resources to this customer?">Change customer</button>
 						<button type="submit" name="status" value="active" class="np-btn np-btn-secondary">Activate</button>
 						<button type="submit" name="status" value="suspended" class="np-btn np-btn-danger" data-np-confirm="Suspend the selected subscriptions? Their websites, email, FTP and scheduled tasks go offline. Nothing is deleted.">Suspend</button>
 						<small class="np-muted" data-np-provider-warning aria-live="polite"></small>
@@ -354,30 +358,38 @@ templ resellerDialog(data dashboard.Data, view WorkspaceView) {
 				@icon("x")
 			</button>
 		</div>
-		<form class="np-form np-dialog-form" method="post" action="/resellers">
-			<div class="np-drawer-body">
-				@csrfInput(view)
-				<label>Name<input name="customer_name" required/></label>
-				<label>Company<input name="company"/></label>
-				<label>Email<input type="email" name="customer_email" autocomplete="off" required/></label>
-				<label>Temporary password<input type="password" name="password" autocomplete="new-password" required/></label>
-				<label>
-					Reseller plan
-					<select name="reseller_plan_id" required>
-						<option value="">Select plan</option>
-						for _, plan := range data.ResellerPlans {
-							if plan.IsActive {
-								<option value={ formatJobID(plan.ID) }>{ plan.Name }</option>
-							}
-						}
-					</select>
-				</label>
-				<label>Internal notes<input name="notes"/></label>
-			</div>
+		if !slices.ContainsFunc(data.ResellerPlans, func(plan types.ResellerPlan) bool { return plan.IsActive }) {
+			<div class="np-drawer-body"><p class="np-notice">Create or activate a reseller plan before adding a reseller.</p></div>
 			<div class="np-dialog-actions">
 				<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button>
-				<button class="np-btn np-btn-primary" type="submit">Create reseller</button>
+				<a href="/service-plans?type=reseller" class="np-btn np-btn-primary">Manage reseller plans</a>
 			</div>
-		</form>
+		} else {
+			<form class="np-form np-dialog-form" method="post" action="/resellers">
+				<div class="np-drawer-body">
+					@csrfInput(view)
+					<label>Name<input name="customer_name" required/></label>
+					<label>Company<input name="company"/></label>
+					<label>Email<input type="email" name="customer_email" autocomplete="off" required/></label>
+					<label>Temporary password<input type="password" name="password" autocomplete="new-password" minlength="12" required/><small class="np-form-help">Use at least 12 characters.</small></label>
+					<label>
+						Reseller plan
+						<select name="reseller_plan_id" required>
+							<option value="">Select plan</option>
+							for _, plan := range data.ResellerPlans {
+								if plan.IsActive {
+									<option value={ formatJobID(plan.ID) }>{ plan.Name }</option>
+								}
+							}
+						</select>
+					</label>
+					<label>Internal notes<input name="notes"/></label>
+				</div>
+				<div class="np-dialog-actions">
+					<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button>
+					<button class="np-btn np-btn-primary" type="submit">Create reseller</button>
+				</div>
+			</form>
+		}
 	</dialog>
 }

@@ -33,7 +33,7 @@ templ serverRecovery(view WorkspaceView) {
 		<pre data-np-backup-key-output tabindex="0" hidden></pre>
 		<button class="np-btn np-btn-secondary" type="button" data-np-key-hide>I saved the key. Hide it</button>
 	</section>
-	<p class="np-notice np-notice-fail" data-np-backup-error role="status" hidden></p>
+	<p class="np-notice" data-np-backup-error role="status" hidden></p>
 	<section class="np-recovery-section np-data-panel">
 		<h2>Destinations</h2>
 		<p class="np-muted">Test the connection, then run a backup and check the verification time. A scheduled run waits for the archive key and an available worker.</p>
@@ -156,7 +156,10 @@ templ remoteDestinationForm(view WorkspaceView) {
 templ serverLogViewer() {
 	<div class="np-routed-page-head">
 		<div><h1 id="settings-focus-title">Server logs</h1><p>Review recent system and service messages.</p></div>
-		<a class="np-btn np-btn-secondary" href="/activity">@icon("activity") Tasks and audit history</a>
+		<div class="np-page-actions">
+			<a class="np-btn np-btn-secondary" href="/activity?tab=tasks">@icon("activity") Tasks</a>
+			<a class="np-btn np-btn-secondary" href="/activity?tab=history">Audit history</a>
+		</div>
 	</div>
 	<section class="np-data-panel" aria-label="Server journal">
 		<form class="np-settings-log-toolbar" data-np-journal-filter>
@@ -192,7 +195,7 @@ templ mailQueueAndLogs() {
 		<div><h1 id="settings-focus-title">Mail Queue &amp; Logs</h1><p>Inspect delivery metadata without opening message bodies.</p></div>
 		<a class="np-btn np-btn-secondary" href="/tools-settings/mail-server">@icon("settings") Mail server settings</a>
 	</div>
-	<nav class="np-data-nav" aria-label="Mail delivery" data-np-delivery-nav>
+	<nav class="np-tabs" aria-label="Mail delivery" data-np-delivery-nav>
 		<a href="#queue" aria-current="page">Queue</a>
 		<a href="#delivery-logs">Delivery logs</a>
 	</nav>
@@ -324,7 +327,10 @@ templ mailServerSettings(view WorkspaceView) {
 templ databaseAdministration(view WorkspaceView) {
 	<div class="np-routed-page-head">
 		<div><h1 id="settings-focus-title">MariaDB Administration</h1><p data-np-database-summary>Checking server health…</p></div>
-		<span class="np-pill np-pill-susp" data-np-database-state>Checking</span>
+		<div class="np-page-actions">
+			<span class="np-pill np-pill-susp" data-np-database-state>Checking</span>
+			<button class="np-btn np-btn-secondary" type="button" data-np-database-refresh>@icon("refresh-cw") Refresh</button>
+		</div>
 	</div>
 	<p class="np-notice" data-np-database-operation role="status" hidden></p>
 	<section class="np-data-panel" aria-label="Tracked databases">
@@ -339,13 +345,14 @@ templ databaseAdministration(view WorkspaceView) {
 		<div class="np-db-actions">
 			<form method="post" data-np-database-form data-np-full-nav>
 				@csrfInput(view)
-				<button class="np-btn np-btn-secondary" type="submit">Check</button>
+				<button class="np-btn np-btn-secondary" type="submit">Check tables</button>
 			</form>
 			<button type="button" class="np-btn np-btn-secondary" data-np-db-trigger><span>Actions</span>@icon("chevron-down")</button>
 			<div popover="auto" class="np-db-popover">
 				<button type="button" data-np-db-edit="role">@icon("users") Change role</button>
 				<button type="button" data-np-db-edit="password">@icon("lock") Rotate password</button>
 			</div>
+			<p class="np-notice" data-np-check-result role="status" hidden></p>
 		</div>
 	</template>
 	@databaseEditDialog(view, "role", "Change role")
@@ -357,7 +364,7 @@ templ databaseEditDialog(view WorkspaceView, action, title string) {
 		<div class="np-dialog-head">
 			<h2 id={ "db-title-" + action }>{ title }</h2>
 			<p id={ "db-target-" + action } data-np-db-target></p>
-			<button type="button" class="np-btn np-btn-secondary" aria-label="Close dialog" data-np-dialog-close>@icon("x") </button>
+			<button type="button" class="np-icon-button" aria-label="Close dialog" data-np-dialog-close>@icon("x") </button>
 		</div>
 		@settingsAuthorization(view)
 		<form class="np-dialog-form" method="post" data-np-database-form data-np-full-nav>

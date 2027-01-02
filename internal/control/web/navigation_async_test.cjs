@@ -67,7 +67,7 @@ for (const [name,payload] of [
 ]) test(name+' cancels and ignores its old page response', async()=>{
   let finish,options,left=false,lateWrites=0;
   const pending=new Promise(resolve=>{finish=resolve;});
-  const node=new Proxy({closest:()=>null,dataset:{},children:[],querySelector:()=>null,
+  const node=new Proxy({closest:()=>null,dataset:{},children:[],querySelector:()=>null,setAttribute(){if(left)lateWrites++;},
     replaceChildren(){if(left)lateWrites++;},appendChild(){if(left)lateWrites++;}},
     {set(target,key,value){if(left)lateWrites++;target[key]=value;return true;}});
   const root={contains:element=>element===node};
@@ -139,10 +139,10 @@ test('archive key generation waits for confirmation and ignores cancelled or det
 });
 
 test('server backup actions cannot submit twice while waiting for the server',async()=>{
-  let complete,calls=0;
+  let complete,refreshed,calls=0;
   const trigger={disabled:false},status={closest:()=>null,hidden:true,dataset:{},setAttribute(){}};
   const context=vm.createContext({AbortController,JSON,window:{setTimeout,clearTimeout},
-    document:{querySelector:()=>status},csrfToken:()=>'',loadServerBackups(){},
+    document:{querySelector:()=>status},csrfToken:()=>'',loadServerBackups(){return new Promise(resolve=>{refreshed=resolve})},
     fetch:()=>{calls++;return new Promise(resolve=>{complete=resolve})}});
   installLifecycle(context);
   vm.runInContext(code('backupAction'),context);
@@ -152,6 +152,10 @@ test('server backup actions cannot submit twice while waiting for the server',as
   assert.equal(calls,1);
   assert.equal(trigger.disabled,true);
   complete({ok:true,status:200,json:async()=>({ok:true,backup_id:45})});
+  await new Promise(resolve=>setImmediate(resolve));
+  send();
+  assert.equal(calls,1,'the old button must stay disabled until the destination row refreshes');
+  refreshed();
   await pending;
   assert.equal(status.dataset.job,'45');
   assert.equal(trigger.disabled,false);

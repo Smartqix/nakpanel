@@ -82,7 +82,7 @@ templ extensionGrid(publisher string, packages []integrations.Package) {
      </details>
     </div>
     <div class="np-card-foot">
-     <a href={ templ.SafeURL(item.URL()) } class="np-btn np-btn-secondary" download aria-label={ "Download " + item.Name + " ZIP" }>@icon("download") Download ZIP</a>
+     <a href={ templ.SafeURL(item.URL()) } class="np-btn np-btn-secondary" download aria-label={ "Download ZIP for " + item.Name }>@icon("download") Download ZIP</a>
     </div>
    </article>
   }

@@ -46,17 +46,17 @@ templ LoginPage(view SignInView) {
 					}
 					<form class="np-login-form" method="post" action="/login">
 						<label>Email <input type="email" name="email" value={ view.Email } autocomplete="username" required/></label>
-						<label>Password
+						<div><label for="login-password">Password</label>
 							<span class="np-password-reveal">
-								<input type="password" name="password" autocomplete="current-password" required
+								<input type="password" id="login-password" name="password" autocomplete="current-password" required
 									if view.Error != "" {
 										aria-describedby="login-error"
 										autofocus
 									}
 								/>
-								<button type="button" class="np-password-toggle" data-np-password-toggle aria-pressed="false" hidden>Show</button>
+								<button type="button" class="np-password-toggle" data-np-password-toggle aria-controls="login-password" aria-label="Show password" hidden>Show</button>
 							</span>
-						</label>
+						</div>
 						<button class="np-btn np-btn-primary" type="submit">Sign in</button>
 					</form>
 					if view.PasskeyToken != "" {
@@ -77,7 +77,7 @@ templ LoginPage(view SignInView) {
 	</html>
 }
 
-templ TOTPChallengePage(csrfToken, errorMessage string) {
+templ TOTPChallengePage(csrfToken, errorMessage string, recovery bool) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -98,18 +98,26 @@ templ TOTPChallengePage(csrfToken, errorMessage string) {
 					<h1 id="totp-title">Two-factor verification</h1>
 					<p>Enter the 6-digit code from your authenticator app.</p>
 					if errorMessage != "" {
-						<p class="np-notice np-notice-fail" role="alert">{ errorMessage }</p>
+						<p class="np-notice np-notice-fail" id="verification-error" role="alert">{ errorMessage }</p>
 					}
 					<form class="np-login-form" method="post" action="/login/2fa">
 						<input type="hidden" name="csrf_token" value={ csrfToken }/>
-						<label>Authenticator code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus/></label>
+						<label>Authenticator code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus?={ !recovery }
+							if errorMessage != "" && !recovery {
+								aria-describedby="verification-error" aria-invalid="true"
+							}
+						/></label>
 						<button class="np-btn np-btn-primary" type="submit">Verify</button>
 					</form>
-					<details class="np-login-help">
+					<details class="np-login-help" open?={ recovery }>
 						<summary>Use a recovery code instead</summary>
 						<form class="np-login-form" method="post" action="/login/2fa">
 							<input type="hidden" name="csrf_token" value={ csrfToken }/>
-							<label>Recovery code <input type="text" name="recovery_code" autocomplete="off" placeholder="XXXXX-XXXXX" required/></label>
+							<label>Recovery code <input type="text" name="recovery_code" autocomplete="off" placeholder="XXXXX-XXXXX" required autofocus?={ recovery } spellcheck="false"
+								if errorMessage != "" && recovery {
+									aria-describedby="verification-error" aria-invalid="true"
+								}
+							/></label>
 							<button class="np-btn np-btn-primary" type="submit">Use recovery code</button>
 						</form>
 					</details>

@@ -26,6 +26,7 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
    });
    await page.goto(new URL('/activity?tab='+kind+'s&'+kind+'='+(kind==='issue'?9:17),base).href);
    const dialog=page.locator('#np-operation-detail[open]');
+   assert.equal(await dialog.getByText('Waiting to start.',{exact:true}).count(),0);
    await dialog.getByText('More to check',{exact:true}).click();
    await dialog.locator('details[open] p').waitFor();
    await page.keyboard.press('Escape');
@@ -95,7 +96,7 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
   });
   await run('task notification opening records read without issue mutations',async page=>{
    const posts=await fixture(page);await page.goto(new URL('/activity?tab=inbox&notification_task=1',base).href);
-   await page.locator('[data-np-notification-open="17"]').filter({visible:true}).first().click();await page.getByRole('heading',{name:'Task attempts',exact:true}).waitFor();await page.waitForTimeout(100);
+   await page.locator('[data-np-notification-open="17"]').filter({visible:true}).first().click();await page.getByRole('heading',{name:'Attempts',exact:true}).waitFor();await page.waitForTimeout(100);
    assert.deepEqual(posts,[new URL('/api/workspace/operations/notifications/17/read',base).href]);
   });
   await run('closing before details load does not mark a notification read',async page=>{
@@ -112,14 +113,16 @@ if(!['localhost','127.0.0.1','[::1]'].includes(base.hostname))throw Error('Loopb
    await subscriptions.evaluate(select=>{select.options[0].text='Example Customer with a long subscription name'})
    for(const width of [1440,1024,768,390,320]){
     await page.setViewportSize({width,height:900})
-    const search=header.getByRole('searchbox',{name:'Search Nakpanel'})
-    await search.fill('studio')
-    await search.press('Escape')
+    const search=header.getByRole('button',{name:'Search Nakpanel'})
+    await search.click()
+    const query=page.getByRole('combobox',{name:'Search Nakpanel'})
+    await query.fill('studio')
+    await query.press('Escape')
     await subscriptions.focus()
     assert.ok(await subscriptions.evaluate(el=>el===document.activeElement))
     const [field,selector]=await Promise.all([search.boundingBox(),subscriptions.boundingBox()])
     assert.ok(field.width>=100 && selector.width>=120, 'Search or subscription too narrow at '+width)
-    assert.ok(field.x+field.width<=selector.x && selector.x+selector.width<=width, 'Header collision at '+width)
+    assert.ok((field.y+field.height<=selector.y || field.x+field.width<=selector.x) && selector.x+selector.width<=width, 'Header collision at '+width)
     assert.ok(await header.evaluate(el=>el.scrollWidth<=el.clientWidth), 'Header overflow at '+width)
    }
   })

@@ -16,6 +16,11 @@
   if(typeof module!=='undefined'&&module.exports)module.exports={matchesBackup:matchesBackup,backupStateSignature:backupStateSignature,backupPending:backupPending,backupOperationMessage:backupOperationMessage};
   if(typeof window==='undefined'||!window.NakpanelUI)return;
   var ui=window.NakpanelUI,document=window.document,dialog=document.getElementById('np-backup-removal-dialog'),timer,previewGeneration=0,watching=false,started=0;
+  ui.kit.onDialog('close',function(dialog){
+    // Skipping a safety copy is a decision for this restore only.
+    var safety=dialog.querySelector('form[action="/restores"] [name="backup_first"]');
+    if(safety)safety.checked=safety.defaultChecked;
+  });
   function manager(){return document.querySelector('[data-np-backup-manager]');}
   function managerURL(){var url=new URL(window.location.href);url.searchParams.set('tab','backups');url.searchParams.delete('notice');url.hash='';return url;}
   function showError(form,message){var node=form.querySelector('[data-np-backup-error]');if(!node){node=document.createElement('p');node.className='np-notice np-notice-fail';node.setAttribute('role','alert');form.append(node);}node.textContent=message;node.hidden=false;}
@@ -43,19 +48,36 @@
     var own=++previewGeneration,owner=manager();
     try{var result=await request(url);if(own!==previewGeneration||!owner||!owner.isConnected)return;dialog.innerHTML=result.html;ui.dialogs.open(dialog,opener);}catch(error){if(own===previewGeneration&&owner&&owner.isConnected)announce(error.message||'Could not load confirmation. No backups were removed.');}
   }
+  function editing(root){
+    return document.querySelector('dialog[open]') || (root.contains(document.activeElement) && document.activeElement.matches('input,select,summary'));
+  }
   async function refresh(){
-    var root=manager();if(!root||document.querySelector('dialog[open]')||root.contains(document.activeElement)&&document.activeElement.matches('input,select,summary'))return;
+    var root=manager();
+    if(!root || editing(root)) return false;
+    var url=managerURL();
+    var response=await window.fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'}});
+    if(!response.ok)throw new Error('Unable to refresh backups.');
+    var parsed=new DOMParser().parseFromString(await response.text(),'text/html'),next=parsed.querySelector('[data-np-backup-manager]');
+    if(!root.isConnected || new URL(window.location.href).pathname!==url.pathname || editing(root))return false;
+    if(!next)throw new Error('Sign in again to check backup progress.');
+    // Preserve changes made while the list request was in flight.
     var searchEl=root.querySelector('[data-np-backup-search]'),domainEl=root.querySelector('[data-np-backup-domain]');
-    var url=managerURL(),query=searchEl?searchEl.value:'',domain=domainEl?domainEl.value:'';
+    var query=searchEl?searchEl.value:'',domain=domainEl?domainEl.value:'';
     var selected=Array.from(root.querySelectorAll('[data-np-backup-check]:checked')).map(function(b){return b.value;});
-    var response=await window.fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'}});if(!response.ok)throw new Error('Unable to refresh backups.');
-    var parsed=new DOMParser().parseFromString(await response.text(),'text/html'),next=parsed.querySelector('[data-np-backup-manager]');if(!root.isConnected||new URL(window.location.href).pathname!==url.pathname||document.querySelector('dialog[open]'))return;if(!next)throw new Error('Sign in again to check backup progress.');
+    ui.lifecycle.unmount(root);
     root.replaceWith(next);
-    var oldDialog=document.getElementById('np-backup-create-dialog'),nextDialog=parsed.querySelector('#np-backup-create-dialog');if(oldDialog&&nextDialog)oldDialog.replaceWith(nextDialog);
+    ui.lifecycle.mount(next);
+    var oldDialog=document.getElementById('np-backup-create-dialog'),nextDialog=parsed.querySelector('#np-backup-create-dialog');
+    if(oldDialog&&nextDialog){
+      ui.lifecycle.unmount(oldDialog);
+      oldDialog.replaceWith(nextDialog);
+      ui.lifecycle.mount(nextDialog);
+    }
     var nextSearch=next.querySelector('[data-np-backup-search]'),nextDomain=next.querySelector('[data-np-backup-domain]');
     if(nextSearch)nextSearch.value=query;if(nextDomain)nextDomain.value=domain;
     next.querySelectorAll('[data-np-backup-check]').forEach(function(b){b.checked=selected.includes(b.value)&&!b.disabled;});filter();
     var currentTab=document.querySelector('.np-subscription-head .np-tabs a.is-active'),newTab=parsed.querySelector('.np-subscription-head .np-tabs a.is-active');if(currentTab&&newTab)currentTab.replaceWith(newTab);
+    return true;
   }
   function restores(){return document.querySelector('[data-np-restores]');}
   function restoring(){var node=restores();return !!(node&&node.hasAttribute('data-np-restores-pending'));}
@@ -77,7 +99,7 @@
       return;
     }
     if(!document.hidden&&!document.querySelector('dialog[open]')){
-      try{await refresh();root=manager();if(!root)return;if(!restoring()&&!root.querySelector('[data-backup-status="pending"],[data-backup-status="deleting"]')){watching=false;announce('Backup list updated. Check the status of your recovery points.');return;}}catch(error){watching=false;announce(error.message);return;}
+      try{var updated=await refresh();root=manager();if(!root)return;if(updated&&!restoring()&&!root.querySelector('[data-backup-status="pending"],[data-backup-status="deleting"]')){watching=false;announce('Backup list updated. Check the status of your recovery points.');return;}}catch(error){watching=false;announce(error.message);return;}
     }
     timer=setTimeout(poll,Date.now()-started>300000?30000:3000);
   }
@@ -102,7 +124,15 @@
       var result=await request(form.action,{method:'POST',body:submitted});if(owner&&!owner.isConnected)return;
       var parent=form.closest('dialog');if(parent)ui.dialogs.close(parent);
       if(!manager()){window.location.assign(result.redirect);return;}
-      await refresh();start();var states={};manager().querySelectorAll('[data-np-backup-row]').forEach(function(row){states[row.dataset.backupId]=row.dataset.backupStatus;});
+      // The mutation was accepted. A later read failure must be visible
+      // outside the closed dialog and must never prompt a duplicate request.
+      var updated=false;
+      try {updated=await refresh();} catch (_) { /* Keep the existing list. */ }
+      if(!updated){
+        if(owner&&owner.isConnected)announce('Request accepted. Refresh the backup list to check progress before trying again.');
+        return;
+      }
+      start();var states={};manager().querySelectorAll('[data-np-backup-row]').forEach(function(row){states[row.dataset.backupId]=row.dataset.backupStatus;});
       announce(backupOperationMessage(removing,states,removing?submitted.getAll('backup_id'):[String(result.backup_id)]));
     }catch(error){showError(form,error.message||'The request may have been accepted. Close this dialog and refresh the backup list before retrying.');if(!error.status||error.status>=500){form.dataset.uncertain='true';return;}}finally{if(!form.dataset.uncertain){form.dataset.busy='false';ui.setBusy(form,false);}}
   });

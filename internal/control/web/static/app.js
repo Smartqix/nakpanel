@@ -152,7 +152,7 @@
     var accept = dialog.querySelector("[data-np-confirmation-accept]");
     if (accept) {
       accept.textContent = label;
-      accept.className = /delete|remove|restore|restart|reset|flush|revoke|purge|shutdown|reboot|suspend|overwrite|replace|rotate/i.test(message || "") ? "np-btn np-btn-danger" : "np-btn np-btn-primary";
+      accept.className = /delete|remove|restore|restart|reset|flush|revoke|purge|shutdown|reboot|suspend|overwrite|replace|rotate|disable/i.test(message || "") ? "np-btn np-btn-danger" : "np-btn np-btn-primary";
     }
     if (confirmationResolver) confirmationResolver(false);
     return new Promise(function (resolve) {
@@ -238,6 +238,14 @@
       if ("type" in input) input.type = "password";
     });
     resetPasswordToggle(form);
+  }
+
+  function updateCustomerLogin(toggle) {
+    var wrap = toggle.form.querySelector("[data-np-customer-password]");
+    var password = wrap.querySelector('input[name="password"]');
+    wrap.hidden = password.disabled = !toggle.checked;
+    password.required = toggle.checked;
+    if (!toggle.checked) clearSensitiveInputs(wrap);
   }
 
   function replaceTableWithMessage(target, columns, message) {
@@ -462,6 +470,10 @@
       resolve(false);
     }
     runDialogStep("close", dialog);
+    // Clear values after feature-specific resets, including revealed passwords
+    // and local files selected for certificate or archive uploads.
+    clearSensitiveInputs(dialog);
+    each('input[type="file"]', dialog, function (input) { input.value = ""; });
   }}) : { open: function () { return false; }, close: function () {}, mount: function () {}, unmount: function () {}, prepare: function () {}, prefill: function () {}, top: function () { return null; } };
 
   function openDialog(id, trigger) {
@@ -473,6 +485,7 @@
       var subscription = dialog.querySelector('select[name="subscription_id"]');
       if (subscription) subscription.value = trigger.dataset.npSubscriptionId;
     }
+    if (id === "customer-dialog") each("[data-np-customer-login]", dialog, updateCustomerLogin);
     runDialogStep("prepare", dialog, trigger);
     dialogs.open(dialog, trigger);
     runDialogStep("open", dialog, trigger);
@@ -613,6 +626,7 @@
       else window.location.assign(target.value);
     }
     if (target.matches("[data-np-unlimited]")) updateUnlimited(target);
+    if (target.matches("[data-np-customer-login]")) updateCustomerLogin(target);
     var inlineForm = target.matches('input[type="checkbox"]') && target.closest("form[data-np-inline-toggle]");
     if (inlineForm) submitInlineToggle(inlineForm, target, !target.checked);
   });
@@ -658,8 +672,10 @@
 
   document.addEventListener("keydown", function (event) {
     var dialog = dialogs.top();
-    if (event.key === "Tab" && dialog) {
-      var focusable = dialogs.focusable(dialog);
+    if (event.key === "Tab" && (dialog || isMenuOpen())) {
+      var scope = dialog || document.querySelector("[data-np-sidebar]");
+      if (!scope) return;
+      var focusable = dialogs.focusable(scope);
       if (!focusable.length) return;
       var first = focusable[0], last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
@@ -685,7 +701,7 @@
   // the content above such a section arrives later and would push it away.
   function followSectionLink(section) {
     var hash = window.location.hash;
-    if (!/^#(home-attention|rotation|firewall|ssh|malware|filter|incremental|postgresql|nodejs|python|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter))$/.test(hash)) return;
+    if (!/^#(home-attention|rotation|firewall|ssh|malware|filter|incremental|postgresql|nodejs|python|waf|plan-(applications|wordpress|recovery|security|access|dnssec|filter|retention|check-[0-9]+))$/.test(hash)) return;
     var target = section.matches && section.matches(hash) ? section : section.querySelector(hash);
     if (target) window.requestAnimationFrame(function () {
       if (target.isConnected && window.location.hash === hash && !target.closest("[hidden]")) {

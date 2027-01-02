@@ -266,7 +266,9 @@
       editorInstances.set(textarea, editor);
       lifetime(textarea).addEventListener("abort", function () { editor.destroy(); editorInstances.delete(textarea); }, { once: true });
       editor.setValue(textarea.value, -1);
-      editor.setOptions({ fontSize: "14px", showPrintMargin: false, useWorker: false, tabSize: 2, readOnly: Boolean(textarea.readOnly) });
+      var editorLabel = textarea.getAttribute("aria-label") || "File contents";
+      editor.textInput.getElement().setAttribute("aria-label", editorLabel);
+      editor.setOptions({ textInputAriaLabel: editorLabel, fontSize: "14px", showPrintMargin: false, useWorker: false, tabSize: 2, readOnly: Boolean(textarea.readOnly) });
       var pathField = form.querySelector('input[name="path"]');
       var extension = ((pathField && pathField.value ? pathField.value : "").split(".").pop() || "text").toLowerCase();
       var modes = { php: "php", js: "javascript", json: "json", css: "css", html: "html", htm: "html", xml: "xml", sh: "sh", sql: "sql", yml: "yaml", yaml: "yaml" };
@@ -402,6 +404,7 @@
         textarea.name = "content";
         textarea.spellcheck = false;
         textarea.setAttribute("data-np-code-editor", "");
+        textarea.setAttribute("aria-label", "File contents of " + fileName);
         textarea.value = data.content || "";
         if (data.read_only) textarea.readOnly = true;
 
@@ -575,6 +578,17 @@
     if (body) ui.lifecycle.unmount(body);
   });
 
+  function toggleFolderTree(manager, open, restoreFocus) {
+    if (!manager) return;
+    var trigger = manager.querySelector("[data-np-file-tree-open]");
+    var close = manager.querySelector("[data-np-file-tree-close]");
+    if (!trigger || !close) return;
+    manager.classList.toggle("np-file-tree-open", open);
+    trigger.setAttribute("aria-expanded", String(open));
+    if (open) close.focus();
+    else if (restoreFocus) trigger.focus();
+  }
+
   document.addEventListener("click", function (event) {
     var target = event.target;
     if (!target.closest(".np-file-context-menu")) dismissFileContextMenu();
@@ -601,8 +615,9 @@
       event.preventDefault();
       openFileEditorDrawer(editLink.href, returnFocus || editLink);
     }
-    if (target.closest("[data-np-file-tree-open]")) document.body.classList.add("np-file-tree-open");
-    if (target.closest("[data-np-file-tree-close]")) document.body.classList.remove("np-file-tree-open");
+    if (target.closest("[data-np-file-tree-open]")) toggleFolderTree(manager, true);
+    else if (target.closest("[data-np-file-tree-close]")) toggleFolderTree(manager, false, true);
+    else if (!target.closest("[data-np-file-tree]") || target.closest("a")) toggleFolderTree(document.querySelector(".np-file-tree-open"), false);
   });
 
   document.addEventListener("change", function (event) {
@@ -661,8 +676,11 @@
   });
 
   document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") dismissFileContextMenu();
     var dialog = kit.dialogs.top();
+    if (event.key === "Escape") {
+      dismissFileContextMenu();
+      if (!dialog) toggleFolderTree(document.querySelector(".np-file-tree-open"), false, true);
+    }
     if (!dialog || dialog.id !== "np-file-editor-drawer" || !(event.metaKey || event.ctrlKey) || event.altKey || String(event.key || "").toLowerCase() !== "s") return;
     event.preventDefault();
     var form = dialog.querySelector("[data-np-ajax-editor]");

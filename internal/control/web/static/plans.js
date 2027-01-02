@@ -18,6 +18,14 @@
       var active = link.getAttribute("data-np-plan-tab") === tab;
       link.classList.toggle("is-active", active);
       link.setAttribute("aria-current", active ? "page" : "false");
+      // Validation can select a tab beyond the visible mobile tab strip.
+      var nav = link.parentElement;
+      if (active && nav && nav.scrollWidth > nav.clientWidth) {
+        var item = link.getBoundingClientRect(), bounds = nav.getBoundingClientRect();
+        if (item.left < bounds.left || item.right > bounds.right) {
+          nav.scrollLeft += item.left - bounds.left - (nav.clientWidth - item.width) / 2;
+        }
+      }
     });
     each("[data-np-plan-panel]", document, function (panel) {
       panel.hidden = panel.getAttribute("data-np-plan-panel") !== tab;
@@ -151,7 +159,7 @@
 
     var warning = document.querySelector("[data-np-preview-warning]");
     if (warning) {
-      warning.textContent = preview.warning || "Capacity checks passed.";
+      warning.textContent = preview.warning || (preview.allowed === false ? "Resolve the issues below before saving." : "Capacity checks passed.");
       warning.classList.toggle("np-notice-fail", !preview.allowed);
     }
     var confirm = document.querySelector("[data-np-plan-confirm-submit]");
@@ -159,6 +167,9 @@
   }
 
   function clearPlanPreview() {
+    each("[data-np-preview-synced], [data-np-preview-locked], [data-np-preview-custom], [data-np-preview-disk]", document, function (target) {
+      target.textContent = "—";
+    });
     each("[data-np-preview-changes], [data-np-preview-impacts], [data-np-preview-capabilities], [data-np-preview-blockers], [data-np-preview-warnings]", document, function (target) {
       target.replaceChildren();
       target.hidden = true;
@@ -169,7 +180,23 @@
     if (confirm) confirm.disabled = true;
   }
 
-  function reviewPlan(form) {
+  function planSubmits(form) {
+    return Array.prototype.slice.call(form.querySelectorAll("[data-np-plan-submit]"));
+  }
+
+  function invalidatePlanPreview(event) {
+    if (!pendingPlanForm || event.target.closest("[data-np-plan-editor]") !== pendingPlanForm) return;
+    planSubmits(pendingPlanForm).forEach(function (button) { button.disabled = false; });
+    pendingPlanForm = null;
+    pendingPlanSignal = null;
+    clearPlanPreview();
+  }
+
+  document.addEventListener("input", invalidatePlanPreview);
+  document.addEventListener("change", invalidatePlanPreview);
+  document.addEventListener("reset", invalidatePlanPreview);
+
+  function reviewPlan(form, submitter) {
     var signal = lifetime(form);
     if (signal.aborted || form.isConnected === false) return;
     var generation = (planPreviewGenerations.get(form) || 0) + 1;
@@ -179,8 +206,9 @@
     function current() {
       return !signal.aborted && form.isConnected !== false && pendingPlanForm === form && planPreviewGenerations.get(form) === generation;
     }
-    var submits = form.querySelectorAll ? Array.prototype.slice.call(form.querySelectorAll("[data-np-plan-submit]")) : (form.querySelector && form.querySelector("[data-np-plan-submit]") ? [form.querySelector("[data-np-plan-submit]")] : []);
-    var submit = submits[0] || null;
+    var submits = planSubmits(form);
+    // The dirty bar replaces the regular submit button once a plan changes.
+    var submit = submits.find(function (btn) { return btn.getClientRects && btn.getClientRects().length; }) || submitter || submits[0] || null;
     submits.forEach(function (btn) { if (btn) btn.disabled = true; });
     clearPlanPreview();
     fetch("/plans/preview", {
@@ -248,11 +276,15 @@
       event.preventDefault();
       selectPlanTab(tab.getAttribute("data-np-plan-tab"), true);
     }
-    if (event.target.closest("[data-np-plan-confirm-submit]") && pendingPlanForm && pendingPlanForm.isConnected !== false && !pendingPlanSignal.aborted) {
-      planSubmitBypass = true;
-      pendingPlanForm.dataset.npDirty = "false";
+    var confirm = event.target.closest("[data-np-plan-confirm-submit]");
+    if (confirm && !confirm.disabled && pendingPlanForm && pendingPlanForm.isConnected !== false && !pendingPlanSignal.aborted) {
       kit.closeDialog(document.getElementById("plan-preview-dialog"));
-      pendingPlanForm.requestSubmit();
+      planSubmitBypass = true;
+      try {
+        pendingPlanForm.requestSubmit();
+      } finally {
+        planSubmitBypass = false;
+      }
     }
   });
 
@@ -264,7 +296,7 @@
     if (editor.matches('[action="/plans"]')) {
       if (!planSubmitBypass && document.getElementById("plan-preview-dialog")) {
         event.preventDefault();
-        reviewPlan(editor);
+        reviewPlan(editor, event.submitter);
         return;
       }
       planSubmitBypass = false;

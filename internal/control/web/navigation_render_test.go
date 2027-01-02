@@ -226,6 +226,9 @@ func TestRoutedFileEditorReadOnly(t *testing.T) {
 				t.Errorf("readOnly=%v: incorrect presence of %s", readOnly, marker)
 			}
 		}
+		if !strings.Contains(body, `aria-label="File contents of index.php"`) {
+			t.Error("file editor needs an accessible name in both modes")
+		}
 		if !strings.Contains(body, "fixture content</textarea>") || !strings.Contains(body, ">Download<") {
 			t.Error("file contents and download must be available in both modes")
 		}

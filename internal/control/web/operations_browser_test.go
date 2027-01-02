@@ -321,6 +321,12 @@ func TestOperationsBrowserPreview(t *testing.T) {
 			view.SelectedSubscription, _ = strconv.ParseInt(value, 10, 64)
 		}
 		data := dashboard.Data{}
+		if view.SupportCustomerID == 10 {
+			data.Subscriptions = []types.SubscriptionSummary{
+				{ID: 42, CustomerID: 10, SubscriptionName: "Studio", Status: "active"},
+				{ID: 43, CustomerID: 10, SubscriptionName: "Shop", Status: "active"},
+			}
+		}
 		if r.URL.Path == "/service-plans/5" {
 			plan := planEditorDefault(types.RuntimeCapabilities{PHPVersions: []string{"8.4"}})
 			plan.ID = 5

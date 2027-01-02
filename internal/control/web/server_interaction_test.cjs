@@ -231,7 +231,7 @@ test('update review lists every checked eligible package including filtered rows
 });
 
 test('dashboard, settings and plan section links focus the requested group after navigation', () => {
-  for (const hash of ['', '#home-attention', '#rotation', '#firewall', '#ssh', '#malware', '#postgresql', '#incremental', '#filter', '#plan-security', '#plan-applications', '#plan-filter']) {
+  for (const hash of ['', '#home-attention', '#rotation', '#firewall', '#ssh', '#malware', '#postgresql', '#incremental', '#filter', '#plan-security', '#plan-applications', '#plan-filter', '#plan-retention', '#plan-check-42']) {
     const calls = [];
     const target = {
       isConnected:true, closest:()=>null, hasAttribute:()=>false, setAttribute:(k,v)=>calls.push([k,v]),
@@ -287,4 +287,160 @@ test('late archive and jail rows keep the requested section visible until the us
     resized();
     assert.equal(scrolls, 2);
   }
+});
+
+test('polling failures report an uncertain outcome and where to check it', async () => {
+  const callbacks = [];
+  let calls = 0;
+  const status = {isConnected:true, hidden:true, setAttribute(key, value) { this[key] = value; }};
+  const context = vm.createContext({
+    window:{fetch:true, setTimeout:fn=>callbacks.push(fn)},
+    fetch:async()=>{calls++; throw Error('offline');},
+  });
+  installLifecycle(context);
+  vm.runInContext(code('pollServerOperation'), context);
+  context.pollServerOperation('op_123', status);
+  while (callbacks.length && calls < 20) {
+    callbacks.shift()();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(calls, 10);
+  assert.equal(status.hidden, false);
+  assert.equal(status.role, 'alert');
+  assert.match(status.textContent, /op_123.*Check Activity/);
+});
+
+test('MariaDB check warnings survive a later OK for the same table', () => {
+  const context = vm.createContext({});
+  vm.runInContext(code('showDatabaseCheck'), context);
+  const notice = {setAttribute(key, value) { this[key] = value; }};
+  context.showDatabaseCheck(notice, {});
+  assert.equal(notice.textContent, 'No tables were checked.');
+  const ok = {table:'posts',status:'status',message:'OK'};
+  context.showDatabaseCheck(notice, {checks:[ok]});
+  assert.equal(notice.textContent, '1 table checked. No issues reported.');
+  assert.equal(notice.role, 'status');
+  context.showDatabaseCheck(notice, {checks:[
+    {table:'posts',status:'warning',message:'private message'}, ok, {...ok, table:'comments'},
+  ]});
+  assert.equal(notice.textContent, '2 tables checked. Review posts.');
+  assert.equal(notice.role, 'alert');
+});
+
+test('protected database actions open and focus the password step, without replaying an expired request', async () => {
+  let calls = 0, focused = false;
+  const details = {open:false};
+  const password = {closest:()=>details, focus(){focused=true;}};
+  const prompt = {hidden:true, setAttribute(key, value){this[key]=value;}};
+  const dialog = {open:true, closest:()=>null, querySelector:selector=>({
+    '[data-np-reauth-form] input[name="password"]':password,
+    '[data-np-reauth-status]':prompt,
+  })[selector]};
+  const form = {getAttribute:()=>null, closest:s=>s==='dialog'?dialog:null, matches:()=>true};
+  const notice = {setAttribute(){}};
+  const context = vm.createContext({
+    document:{querySelector:()=>notice}, FormData:class extends Map{constructor(){super();}},
+    URLSearchParams, csrfToken:()=>'', setFormBusy(){}, clearSensitiveInputs(){}, updateInstallSelection(){},
+    fetch:async()=>{calls++;return {ok:false,status:428,json:async()=>({ok:false})};},
+  });
+  installLifecycle(context);
+  vm.runInContext(code('submitPhase26Form'), context);
+  context.submitPhase26Form(form, '[data-np-database-operation]');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls,1);
+  assert.equal(details.open,true);
+  assert.equal(focused,true);
+  assert.equal(prompt.hidden,false);
+  assert.equal(prompt.role,'alert');
+  assert.match(prompt.textContent,/Confirm your administrator password/);
+  assert.equal(notice.hidden,true);
+});
+
+test('firewall status reflects the enabled flag independently of permission to edit', async () => {
+  const status = {};
+  const context = vm.createContext({
+    window:{fetch:true},document:{querySelector:s=>s==='[data-np-security-state]'?status:null},
+    loadSecurityBans(){},lifetime:()=>new AbortController().signal,
+    fetch:async()=>({ok:true,json:async()=>({ok:true,policy:{firewall:{enabled:false}},capabilities:{firewall_mutation:true}})}),
+  });
+  vm.runInContext(code('loadServerSecurity'),context);
+  context.loadServerSecurity();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(status.textContent,'Managed firewall off');
+  assert.match(status.className,/np-pill-pend/);
+});
+
+test('the update simulation outcome stays visible after refreshing the inventory', async () => {
+  const target = {dataset:{eligible:'1'},replaceChildren(){}};
+  const status = {setAttribute(key,value){this[key]=value;}};
+  const context = vm.createContext({
+    window:{fetch:true}, document:{querySelector:s=>({
+      '[data-np-update-packages]':target, '[data-np-update-operation]':status,
+    })[s]},
+    lifetime:()=>new AbortController().signal, csrfToken:()=>'', each(){},
+    filterServerUpdates(){}, updateInstallSelection(){},
+    pollServerOperation:(_id,_status,done)=>done(),
+    fetch:async(url)=>({ok:true,json:async()=>url.endsWith('/dry-run')?{ok:true,operation_id:'op_test'}:{ok:true,updates:{}}}),
+  });
+  vm.runInContext(code('loadServerUpdates','renderServerUpdates'),context);
+  await context.loadServerUpdates(true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(status.hidden,false);
+  assert.equal(status.role,'status');
+  assert.match(status.textContent,/Simulation completed/);
+});
+
+test('a manual host refresh verifies the hostname, ignoring stale reads and blocking shutdown on fallback', async () => {
+  const target={dataset:{}}, shutdown={disabled:true}, guidance={hidden:false};
+  const requests=[];
+  const context=vm.createContext({
+    window:{fetch:true},ui:{format:require('./static/format.js')},each(){},
+    document:{querySelector:s=>({
+      '[data-np-settings-inventory]':target,
+      '[data-np-power-action="shutdown"]':shutdown,
+      '[data-np-power-guidance]':guidance,
+    })[s]},
+    csrfToken:()=>'fixture', lifetime:()=>new AbortController().signal,
+    fetch:(url,init)=>new Promise(resolve=>requests.push({url,init,
+      finish:cached=>resolve({ok:true,json:async()=>({ok:true,cached,inventory:{hostname:'fixture.local'}})}),
+    })),
+  });
+  vm.runInContext(code('loadServerInventory'),context);
+  const read=context.loadServerInventory(), live=context.loadServerInventory(true);
+  assert.equal(requests[0].url,'/tools-settings/inventory');
+  assert.equal(requests[0].init.method,'GET');
+  assert.equal(requests[1].url,'/tools-settings/inventory/refresh');
+  assert.equal(requests[1].init.method,'POST');
+  assert.equal(requests[1].init.headers['X-Nakpanel-CSRF'],'fixture');
+  requests[1].finish(false);
+  assert.equal(await live,true);
+  requests[0].finish(true);
+  assert.equal(await read,false);
+  assert.equal(shutdown.disabled,false);
+  assert.equal(guidance.hidden,true);
+  assert.equal(target.dataset.host,'fixture.local');
+  const fallback=context.loadServerInventory(true);
+  requests[2].finish(true);
+  assert.equal(await fallback,false);
+  assert.equal(shutdown.disabled,true);
+  assert.equal(guidance.hidden,false);
+  assert.equal(target.dataset.host,'');
+});
+
+test('a cached service snapshot cannot start a refresh loop for a completed operation', async () => {
+  const progress={dataset:{renderKey:'op|succeeded|||'}};
+  const row={dataset:{npServiceId:'web'},querySelector:s=>s==='[data-np-service-progress]'?progress:null};
+  let reads=0;
+  const context=vm.createContext({
+    serviceInventoryResult:'',serviceTrackerRoot:{},
+    each:(s,_root,fn)=>{if(s==='[data-np-service-id]')fn(row);},
+    loadServerInventory:async()=>{reads++;return false;},
+    window:{NakpanelServices:require('./static/service-controls.js')},
+  });
+  vm.runInContext(code('renderServiceOperations'),context);
+  const items=new Map([['web',{operation_id:'op',status:'succeeded'}]]);
+  context.renderServiceOperations(items);
+  await new Promise(resolve=>setImmediate(resolve));
+  context.renderServiceOperations(items);
+  assert.equal(reads,1);
 });

@@ -60,7 +60,7 @@ templ RoutedDashboardPage(title string, user auth.SessionUser, data dashboard.Da
 			<dialog class="np-dialog np-command-palette" id="np-command-palette" data-np-dialog aria-label="Search">
 				<div class="np-command-palette-head">
 					@icon("search")
-					<input type="search" placeholder="Search websites, customers, pages…" aria-label="Search Nakpanel" role="combobox" aria-autocomplete="list" aria-controls="np-command-palette-results" aria-expanded="true" autocomplete="off" data-np-palette-input data-np-autofocus/>
+					<input type="search" placeholder="Search Nakpanel" aria-label="Search Nakpanel" role="combobox" aria-autocomplete="list" aria-controls="np-command-palette-results" aria-expanded="true" autocomplete="off" data-np-palette-input data-np-autofocus/>
 					<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close search">@icon("x")</button>
 				</div>
 				<div class="np-command-palette-results" id="np-command-palette-results" data-np-palette-results role="listbox" aria-label="Search results"></div>
@@ -131,7 +131,7 @@ templ RoutedFragment(title string, user auth.SessionUser, data dashboard.Data, a
 
 templ routedSidebar(user auth.SessionUser, data dashboard.Data, view WorkspaceView) {
 	{{ sideHealth := sidebarAttention(user, data, view) }}
-	<aside class="np-routed-side" data-np-sidebar>
+	<aside class="np-routed-side" data-np-sidebar id="np-navigation" aria-label="Main navigation">
 		<div class="np-side-brand">
 			<span class="np-brand-mark" aria-hidden="true">n<span class={ "np-brand-health-dot " + attentionHealthClass(sideHealth) } title={ attentionHealthLabel(sideHealth) }></span></span>
 			<span class="np-side-brand-text">
@@ -177,8 +177,8 @@ if user.PanelBrand!="" && user.Role!=auth.RoleAdmin {
 		<div class="np-side-mobile-search">
 			<button type="button" class="np-side-search-btn" data-np-palette-open data-np-menu-close aria-label="Search and jump to a page">
 				@icon("search")
-				<span>Search</span>
-				<kbd><span class="np-key-mac">⌘K</span><span class="np-key-other">Ctrl K</span></kbd>
+				<span>Search<span class="np-sr-only"> Nakpanel</span></span>
+				<kbd aria-hidden="true"><span class="np-key-mac">⌘K</span><span class="np-key-other">Ctrl K</span></kbd>
 			</button>
 		</div>
 		<nav class="np-routed-nav" aria-label="Primary navigation">
@@ -248,11 +248,11 @@ if user.PanelBrand!="" && user.Role!=auth.RoleAdmin {
 }
 
 templ navRoute(path string, label string, iconName string, active string, badge string) {
-	<a href={ templ.SafeURL(path) } class={ "np-routed-nav-item " + active } aria-current={ ariaCurrent(active) } aria-label={ label } data-np-tooltip={ navTooltipLabel(label, badge) }>
+	<a href={ templ.SafeURL(path) } class={ "np-routed-nav-item " + active } aria-current={ ariaCurrent(active) } data-np-tooltip={ navTooltipLabel(label, badge) }>
 		@icon(iconName)
 		<span>{ label }</span>
 		if label == "Activity" {
-			<span class="np-nav-badge" data-np-op-count="open_issues" hidden?={ badge == "" }>{ badge }</span>
+			<span class="np-nav-badge" aria-hidden="true" data-np-op-count="open_issues" hidden?={ badge == "" }>{ badge }</span>
 		} else if badge != "" {
 			<span class="np-nav-badge">{ badge }</span>
 		}
@@ -262,12 +262,12 @@ templ navRoute(path string, label string, iconName string, active string, badge 
 templ routedTopbar(user auth.SessionUser, data dashboard.Data, view WorkspaceView) {
 	<header class="np-routed-top">
 		<div class="np-top-primary">
-			<button class="np-menu-icon" type="button" data-np-menu aria-label="Open navigation" aria-expanded="false">@icon("menu")</button>
+			<button class="np-menu-icon" type="button" data-np-menu aria-controls="np-navigation" aria-label="Open navigation" aria-expanded="false">@icon("menu")</button>
 			<div class="np-top-title"><span class="np-breadcrumb">{ RouteTitle(view.Route) }</span></div>
-			<button type="button" class="np-global-search" data-np-palette-open aria-haspopup="dialog" aria-label="Search Nakpanel">
+			<button type="button" class="np-global-search" data-np-palette-open aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog">
 				@icon("search")
-				<span>Search</span>
-				<kbd><span class="np-key-mac">⌘K</span><span class="np-key-other">Ctrl K</span></kbd>
+				<span>Search<span class="np-sr-only"> Nakpanel</span></span>
+				<kbd aria-hidden="true"><span class="np-key-mac">⌘K</span><span class="np-key-other">Ctrl K</span></kbd>
 			</button>
 		</div>
 		<div class="np-top-secondary">

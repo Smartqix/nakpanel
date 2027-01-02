@@ -97,7 +97,22 @@
     });
   }
 
+  function syncTaskTarget(form) {
+    form.querySelectorAll("[data-np-task-target]").forEach(function (field) {
+      var active = field.dataset.npTaskTarget === form.elements.kind.value;
+      field.closest("label").hidden = !active;
+      field.disabled = !active;
+      field.required = active;
+    });
+  }
+
   function initSiteLogs(root) {
+    mountEach("[data-np-site-task]", root, function (task) {
+      function sync() { syncTaskTarget(task); }
+      task.elements.kind.addEventListener("change", sync);
+      task.addEventListener("reset", function () { queueMicrotask(sync); });
+      sync();
+    });
     var allowedSiteLogSources = ["nginx_access", "nginx_error", "php_fpm", "php_deployment", "php_worker", "task"];
     mountEach("[data-np-site-logs]", root, function (workspace) {
       var form = workspace.querySelector("[data-np-site-log-filter]");
@@ -114,10 +129,12 @@
         if (explanationScope) explanationScope.abort();
       }, {once: true});
       var requestNumber = 0;
-      var cursor = 0;
+      var cursor = 0, applied;
       function load(reset) {
-        if (reset) cursor = 0;
         var params = new URLSearchParams(new FormData(form));
+        // A cursor belongs to one query. Never skip the first page of a new source.
+        if (reset || applied !== params.toString()) cursor = 0;
+        applied = params.toString();
         params.set("cursor", String(cursor));
         params.set("limit", "250");
         params.set("bytes", String(512 * 1024));
@@ -127,7 +144,7 @@
         if (explanationScope) explanationScope.abort();
         if (help) { help.hidden = true; help.open = false; guidance.replaceChildren(); }
         output.textContent = "Loading…";
-        fetch("/sites/" + workspace.dataset.siteId + "/logs/data?" + params.toString(), {headers: {"Accept": "application/json"}})
+        fetch("/sites/" + workspace.dataset.siteId + "/logs/data?" + params.toString(), {headers: {"Accept": "application/json"}, signal: lifetime(workspace)})
           .then(function (response) { if (!response.ok) throw new Error("Log source is unavailable"); return response.json(); })
           .then(function (result) {
             if (ticket !== requestNumber || !workspace.isConnected) return;
@@ -146,16 +163,18 @@
                 window.NakpanelLocalHelp(guidance, findings.map(function (finding) { return finding.title; }), explanationScope.signal);
               }
             }
-            download.hidden = false;
+            download.hidden = !(result.lines || []).length;
             output.textContent = (result.lines || []).join("\n") || "No matching log entries.";
+            output.scrollTop = 0;
             cursor = result.next_cursor || 0;
             more.hidden = !result.truncated;
-            params.delete("cursor");
+            if (result.rotated) params.set("cursor", "0");
             download.href = "/sites/" + workspace.dataset.siteId + "/logs/data?" + params.toString() + "&download=1";
           })
-          .catch(function (error) { if (ticket === requestNumber) { output.textContent = error.message; more.hidden = true; } });
+          .catch(function (error) { if (ticket === requestNumber && workspace.isConnected) { output.textContent = error.message; more.hidden = true; } });
       }
       form.addEventListener("submit", function (event) { event.preventDefault(); load(true); });
+      form.elements.source.addEventListener("change", function () { load(true); });
       more.addEventListener("click", function () { load(false); });
       load(true);
     });

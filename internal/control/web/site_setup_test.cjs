@@ -254,8 +254,9 @@ test('setup shortcuts follow plan, application and PHP changes without stale lin
 });
 
 test('a mistyped domain is refused beside its field, before the review', () => {
-  let refused, reviewed = 0;
+  let refused, reviewed = 0, cleared = 0;
   const context = vm.createContext({
+    ui: {forms: {clearErrors: () => { cleared++; }}},
     selectedOption:el=>el, normalizeOnboardingDomain:d=>d.replace(/[/].*$/, ''),
     refusal:data=>data, showFieldRefusal:(form, failure)=>{refused=failure},
     askConfirmation:async()=>{reviewed++;return false}
@@ -269,11 +270,13 @@ test('a mistyped domain is refused beside its field, before the review', () => {
   assert.equal(reviewed, 0);
   for (const value of ['example.com', 'shop.example.co.uk', 'müller.example']) { review(value); assert.equal(refused, null, value); }
   assert.equal(reviewed, 3);
+  assert.equal(cleared, 8, 'a fresh review clears earlier field errors');
 });
 
 test('review only describes active hosting fields and never echoes a password', async () => {
   let copy;
   const context = vm.createContext({
+    ui: {forms: {clearErrors() {}}},
     selectedOption:el=>el, normalizeOnboardingDomain:d=>d,
     askConfirmation:async value=>{copy=value;return false}
   });

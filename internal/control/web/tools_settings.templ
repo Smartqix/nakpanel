@@ -188,8 +188,8 @@ templ phpRuntimeInventoryContent(inventory types.RuntimeCapabilities) {
         <section aria-labelledby="php-tool-title">
 			<h2 id="php-tool-title">Command-line tools</h2>
 			<dl class="np-php-tool-summary">
-				<div><dt>Composer</dt><dd>{ phpToolStatus(inventory.ComposerAvailable,"Composer "+inventory.ComposerVersion) }</dd><small>Self-update disabled</small></div>
-				<div><dt>WP-CLI</dt><dd>{ phpToolStatus(inventory.WPCLIAvailable,"WP-CLI "+inventory.WPCLIVersion) }</dd><small>WordPress administration</small></div>
+				<div><dt>Composer</dt><dd>{ phpToolStatus(inventory.ComposerAvailable,"Composer "+inventory.ComposerVersion) }</dd><dd><small>Self-update disabled</small></dd></div>
+				<div><dt>WP-CLI</dt><dd>{ phpToolStatus(inventory.WPCLIAvailable,"WP-CLI "+inventory.WPCLIVersion) }</dd><dd><small>WordPress administration</small></dd></div>
 			</dl>
 		</section>
 		<p class="np-muted">Each runtime must pass CLI, FPM, extension, OPcache and isolated pool checks. PHP 8.3 receives security fixes only.</p>

@@ -37,12 +37,12 @@
             var updating = database.credential_state === 'updating' || database.credential_state === 'unknown';
             if (updating || database.status === 'pending' || database.status === 'provisioning') pending = true;
             if (row) {
-              each('.np-domain-db-actions button',row,function(button){button.disabled=updating;});
+              each('.np-domain-db-actions button',row,function(button){if (!button.closest('dialog')) button.disabled=updating;});
               var state = row.querySelector('.np-domain-db-state small');
               if (state && database.status === 'active') state.textContent=updating?'Updating credentials...':database.credential_state==='failed'?'Password change failed. Contact your provider.':'Ready to connect';
             }
           });
-          if (changed) {await reloadDatabasePanel();return;}
+          if (changed) {if (await reloadDatabasePanel() !== false) return; pending=true;}
         } catch (_) {pending=true;}
       } else {pending=true;}
       if (pending) later(panel, refresh, 2000);
@@ -52,16 +52,17 @@
 
   async function reloadDatabasePanel() {
     var panel = document.querySelector('[data-np-domain-databases]');
-    if (!panel || panel.querySelector('dialog[open]')) return;
+    if (!panel || panel.querySelector('dialog[open]')) return false;
     var signal = lifetime(panel);
     var response = await fetch(window.location.href, {credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'},signal:signal});
     if (!response.ok || response.redirected) throw new Error('Refresh this page to see the latest database status.');
     var next = new DOMParser().parseFromString(await response.text(),'text/html').querySelector('[data-np-domain-databases]');
     if (!next) throw new Error('Refresh this page to see the latest database status.');
-    if (!panel.isConnected || signal.aborted) return;
+    if (!panel.isConnected || signal.aborted || panel.querySelector('dialog[open]')) return false;
     ui.lifecycle.unmount(panel);
     panel.replaceWith(next);
     ui.lifecycle.mount(next);
+    return true;
   }
 
   async function submitDomainDatabase(form) {
@@ -83,10 +84,12 @@
       if (pageSignal.aborted) return;
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The database operation could not be completed.');
       var dialog = form.closest('dialog');
-      if (dialog) closeDialog(dialog);
-      clearSensitiveInputs(form);
+      if (!form.dataset.npDismissed) {
+        if (dialog) closeDialog(dialog);
+        else clearSensitiveInputs(form);
+      }
       var refreshFailed = false;
-      try {await reloadDatabasePanel();} catch (_) {refreshFailed = true;}
+      try {refreshFailed = await reloadDatabasePanel() === false;} catch (_) {refreshFailed = true;}
       if (pageSignal.aborted) return;
       var feedback = document.querySelector('[data-np-db-feedback]');
       if (feedback) {
@@ -96,9 +99,47 @@
       }
     } catch (failure) {
       if (pageSignal.aborted) return;
-      if (error) {error.hidden=false;error.textContent=failure.message;}
-    } finally {form.dataset.npSubmitting='false';setFormBusy(form,false);}
+      if (form.dataset.npDismissed) {
+        error = document.querySelector('[data-np-db-feedback]');
+        if (error) {
+          error.hidden = false;
+          error.textContent = failure.message;
+        }
+        return;
+      }
+      if (error) {
+        error.hidden=false;
+        error.textContent=failure.message;
+        error.tabIndex = -1;
+        error.focus();
+      }
+    } finally {
+      delete form.dataset.npDismissed;
+      form.dataset.npSubmitting = 'false';
+      setFormBusy(form,false);
+    }
   }
+
+  function setPasswordVisibility(form, reveal) {
+    var password = form.querySelector('[data-np-db-password]');
+    var toggle = form.querySelector('[data-np-db-reveal]');
+    password.type = reveal ? 'text' : 'password';
+    toggle.title = reveal ? 'Hide password' : 'Show password';
+    toggle.setAttribute('aria-label', toggle.title);
+  }
+
+  kit.onDialog('close', function (dialog) {
+    var form = dialog.querySelector('[data-np-domain-db-form]');
+    if (!form) return;
+    form.reset();
+    if (form.dataset.npSubmitting === 'true') form.dataset.npDismissed = 'true';
+    delete form.dataset.npUserEdited;
+    var key = form.querySelector('[name="idempotency_key"]');
+    if (key) key.remove();
+    setPasswordVisibility(form, false);
+    form.querySelector('[data-np-db-password-help]').textContent = '';
+    form.querySelector('[data-np-db-form-error]').hidden = true;
+  });
 
   function generateDatabasePassword() {
     var bytes = new Uint8Array(24);
@@ -204,6 +245,14 @@
 
   document.addEventListener("input", function (event) {
     var form = event.target.closest(".np-domain-db-create-form");
+    if (form) {
+      // A retry of unchanged input keeps its key. An edited request is a new operation.
+      var key = form.querySelector('[name="idempotency_key"]');
+      if (key) key.remove();
+    }
+    if (event.target.matches('[data-np-db-password]')) {
+      event.target.form.querySelector('[data-np-db-password-help]').textContent = '';
+    }
     if (!form) return;
     if (event.target.name === "db_user") form.dataset.npUserEdited = "true";
     if (event.target.name === "db_name" && form.dataset.npUserEdited !== "true") form.elements.db_user.value = event.target.value.toLowerCase();
@@ -228,15 +277,19 @@
     var help = form.querySelector("[data-np-db-password-help]");
     if (button.hasAttribute("data-np-db-generate")) {
       password.value = generateDatabasePassword();
+      password.dispatchEvent(new Event('input', {bubbles:true}));
       help.textContent = "Password generated. Copy and save it before submitting.";
     }
     if (button.hasAttribute("data-np-db-reveal")) {
-      password.type = password.type === "password" ? "text" : "password";
-      button.setAttribute("aria-label", password.type === "password" ? "Show password" : "Hide password");
+      setPasswordVisibility(form, password.type === 'password');
     }
     if (button.hasAttribute("data-np-db-copy")) {
       try {
-        if (!password.value) throw new Error();
+        if (!password.value) {
+          help.textContent = "Enter or generate a password first.";
+          password.focus();
+          return;
+        }
         await navigator.clipboard.writeText(password.value);
         help.textContent = "Password copied. Store it securely.";
       } catch (_) {

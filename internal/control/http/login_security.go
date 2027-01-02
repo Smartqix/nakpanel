@@ -672,7 +672,7 @@ func (s *Server) handleTOTPChallengeForm(w http.ResponseWriter, r *http.Request)
 	}
 	cookie, _ := r.Cookie(loginChallengeCookieName)
 	w.Header().Set("Cache-Control", "private, no-store")
-	renderPage(w, r, web.TOTPChallengePage(challengeCSRFToken(cookie.Value), ""))
+	renderPage(w, r, web.TOTPChallengePage(challengeCSRFToken(cookie.Value), "", false))
 }
 
 func (s *Server) handleTOTPChallenge(w http.ResponseWriter, r *http.Request) {
@@ -726,7 +726,7 @@ func (s *Server) handleTOTPChallenge(w http.ResponseWriter, r *http.Request) {
 			reason, message = "recovery_code", "That recovery code is not valid."
 		}
 		s.auditAuth(r.Context(), "auth.totp_challenge_failed", challenge.UserID, email, map[string]any{"ip": ip, "reason": reason})
-		renderPage(w, r, web.TOTPChallengePage(challengeCSRFToken(cookie.Value), message))
+		renderPage(w, r, web.TOTPChallengePage(challengeCSRFToken(cookie.Value), message, recoveryCode != ""))
 		return
 	}
 	if errors.Is(err, errTOTPStateChanged) {

@@ -70,7 +70,7 @@ type BackupFilesView struct {
 	Domain, Query, Version, Error string
 	CreatedAt                     time.Time
 	Page, Total                   int
-	More                          bool
+	More, FromSubscription        bool
 	Files                         []BackupFileItem
 	DownloadLimit, RestoreLimit   int64
 }
@@ -83,8 +83,19 @@ type BackupFileItem struct {
 func backupFilesPath(view WorkspaceView, id int64) string {
 	return workspacePath(view, "/backups/"+formatJobID(id)+"/files")
 }
+func backupBrowsePath(view WorkspaceView, id int64, fromSubscription bool) string {
+	path := backupFilesPath(view, id)
+	if fromSubscription {
+		path += "?from=subscription"
+	}
+	return path
+}
 func (b BackupFilesView) pageURL(view WorkspaceView, page int) string {
-	return backupFilesPath(view, b.ID) + "?" + url.Values{"q": {b.Query}, "page": {strconv.Itoa(page)}}.Encode()
+	params := url.Values{"q": {b.Query}, "page": {strconv.Itoa(page)}}
+	if b.FromSubscription {
+		params.Set("from", "subscription")
+	}
+	return backupFilesPath(view, b.ID) + "?" + params.Encode()
 }
 func (b BackupFilesView) downloadURL(view WorkspaceView, name string) string {
 	return backupFilesPath(view, b.ID) + "?download=" + url.QueryEscape(name)

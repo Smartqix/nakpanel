@@ -6,7 +6,7 @@
     var field = button.closest('.np-password-reveal').querySelector('input'), show = field.type === 'password';
     field.type = show ? 'text' : 'password';
     button.textContent = show ? 'Hide' : 'Show';
-    button.setAttribute('aria-pressed', show ? 'true' : 'false');
+    button.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
     field.focus();
   }
 

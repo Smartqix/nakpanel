@@ -183,9 +183,20 @@
       var row = input.closest('[data-provider-id]');
       if (row) providers[row.getAttribute('data-provider-id')] = true;
     });
-    var oneProvider = Object.keys(providers).length <= 1;
+    var providerIDs = Object.keys(providers), oneProvider = providerIDs.length <= 1;
+    each('[data-np-bulk-target]', form, function (select) {
+      select.disabled = providerIDs.length !== 1;
+      Array.prototype.forEach.call(select.options, function (option) {
+        if (!option.value) return;
+        option.disabled = option.hidden = select.disabled || option.dataset.providerId !== providerIDs[0];
+        if (option.disabled && option.selected) select.value = '';
+      });
+    });
     each('button[type="submit"]', form, function (button) {
-      if (button.form === form) button.disabled = chosen.length === 0 || (button.hasAttribute('data-np-one-provider') && !oneProvider);
+      if (button.form !== form) return;
+      var target = button.dataset && button.dataset.npOneProvider;
+      button.disabled = chosen.length === 0 || (button.hasAttribute('data-np-one-provider') && !oneProvider) ||
+        !!(target && !form.elements[target].value);
     });
     var warning = form.querySelector('[data-np-provider-warning]');
     if (warning) warning.textContent = oneProvider ? '' : 'To change the plan or customer, select subscriptions from one provider at a time.';
@@ -205,7 +216,7 @@
       var form = target.closest('[data-np-bulk-form]');
       visibleChecks(form).forEach(function (input) { input.checked = target.checked; });
       updateBulk(form);
-    } else if (event.type === 'change' && target.matches('[data-np-bulk-check]')) {
+    } else if (event.type === 'change' && (target.matches('[data-np-bulk-check]') || target.matches('[data-np-bulk-target]'))) {
       updateBulk(target.closest('[data-np-bulk-form]'));
     }
   }

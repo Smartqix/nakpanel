@@ -81,22 +81,30 @@ templ routedMail(data dashboard.Data, view WorkspaceView) {
 
 templ domainMail(user auth.SessionUser, site dashboard.Site, subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
 	{{ useScripts(ctx, "mail.js") }}
+	{{ mailAvailable := subscription.Status == "active" && subscriptionMailEnabled(subscription, data.SubscriptionServices) }}
+	{{ canImport := user.Role == auth.RoleAdmin || user.Role == auth.RoleReseller }}
+	{{ importLabel := "Import mail" }}
+	if !mailAvailable {
+		{{ importLabel = "Mail import history" }}
+	}
 	<section class="np-mail-workspace np-domain-mail" aria-labelledby="domain-mail-title">
 		<div class="np-mail-toolbar"><div><h2 id="domain-mail-title">Mail<span class="np-sr-only">{ " for " + site.Domain }</span></h2><p>{ site.Domain }</p></div><div class="np-mail-toolbar-actions">
-			if domain,found:=mailDomainForSite(data.SubscriptionServices.MailDomains,site); found && subscriptionMailEnabled(subscription,data.SubscriptionServices) && subscription.Status=="active" {
+			if domain,found:=mailDomainForSite(data.SubscriptionServices.MailDomains,site); found && mailAvailable {
 				<a class="np-icon-button" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"settings")) } data-np-mail-settings={ mailDialogID("domain",subscription.ID,domain.ID) } title="Mail domain settings" aria-label="Mail domain settings">@icon("settings")</a>
 			}
-			if user.Role==auth.RoleAdmin || user.Role==auth.RoleReseller {
-				<a class="np-btn np-btn-secondary np-mail-import-link" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(site.ID)+"/mail-imports")) }>@icon("upload") Import mail</a>
+			if canImport && (mailAvailable || view.SupportCustomerID == 0) {
+				<a class="np-btn np-btn-secondary np-mail-import-link" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(site.ID)+"/mail-imports")) }>@icon("upload")<span>{ importLabel }</span></a>
 			}
-			if domain,found:=mailDomainForSite(data.SubscriptionServices.MailDomains,site); found && subscriptionMailEnabled(subscription,data.SubscriptionServices) && subscription.Status=="active" {
-				<a class="np-btn np-btn-primary" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"create-address")) } aria-label="Create email address" data-np-dialog-open={ mailDialogID("mailbox",subscription.ID,domain.ID) }>@icon("plus")<span class="np-mail-label-desktop">Create email address</span><span class="np-mail-label-mobile">Create address</span></a>
+			if domain,found:=mailDomainForSite(data.SubscriptionServices.MailDomains,site); found && mailAvailable && (view.MailView == "" || view.MailView == "addresses") {
+				<a class="np-btn np-btn-primary" href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"create-address")) } data-np-dialog-open={ mailDialogID("mailbox",subscription.ID,domain.ID) }>@icon("plus")<span class="np-mail-label-desktop">Create email address</span><span class="np-mail-label-mobile">Create address</span></a>
 			}
 		</div></div>
-		if !subscriptionMailEnabled(subscription, data.SubscriptionServices) || subscription.Status != "active" {
+		if !mailAvailable {
 			<div class="np-notice np-notice-pend" role="status">@icon("shield")<div><strong>Mail unavailable</strong><p>{ mailSubscriptionGate(subscription) }</p>
-				if user.Role == auth.RoleClient {
-					<p>Contact your hosting provider to enable mail for this subscription.</p>
+				if !canImport || view.SupportCustomerID > 0 {
+					<p>Contact your hosting provider to restore mail access.</p>
+				} else if subscription.Status != "active" {
+					<a href={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "?tab=resources") }>Review subscription status</a>
 				} else if subscription.PlanID > 0 {
 					<a href={ templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID)) }>Edit the service plan</a><span>&nbsp;then synchronize this subscription.</span>
 				} else {
@@ -125,8 +133,8 @@ templ domainMail(user auth.SessionUser, site dashboard.Site, subscription types.
 			}
 			@mailDomainDialog(subscription, dashboard.MailDomain{SiteID: site.ID, Domain: site.Domain}, data, view, "site-mail", site.ID)
 		}
-		if user.Role==auth.RoleAdmin || user.Role==auth.RoleReseller {
-			<a class="np-btn np-btn-secondary np-mail-mobile-import" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(site.ID)+"/mail-imports")) }>@icon("upload") Import mail</a>
+		if canImport && (mailAvailable || view.SupportCustomerID == 0) {
+			<a class="np-btn np-btn-secondary np-mail-mobile-import" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(site.ID)+"/mail-imports")) }>@icon("upload")<span>{ importLabel }</span></a>
 		}
 	</section>
 }
@@ -138,7 +146,7 @@ templ mailAliasTable(subscription types.SubscriptionSummary, domain dashboard.Ma
 		} else {
 			<div class="np-table-wrap"><table class="np-table np-mail-table"><thead><tr><th scope="col">Address</th><th scope="col">Destinations</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead><tbody>
 				for _, alias := range aliases {
-					<tr><td data-label="Address"><strong>{ alias.Address }</strong></td><td data-label="Destinations">{ alias.Destinations }</td><td data-label="Actions"><div class="np-row-actions"><a class="np-icon-button" href={ templ.SafeURL(mailWorkspaceURL(view,mailReturnSiteID(returnSiteID,domain.SiteID),"edit-alias")+"&resource_id="+formatJobID(alias.ID)) } title="Edit alias" aria-label="Edit alias" data-np-dialog-open={ mailDialogID("alias-edit", subscription.ID, alias.ID) }>@icon("pencil")</a>@mailServiceDelete(subscription.ID,"mail_alias",alias.ID,view,returnTo,returnSiteID)</div></td></tr>
+					<tr><td data-label="Address"><strong>{ alias.Address }</strong></td><td data-label="Destinations">{ alias.Destinations }</td><td data-label="Actions"><div class="np-row-actions"><a class="np-icon-button" href={ templ.SafeURL(mailWorkspaceURL(view,mailReturnSiteID(returnSiteID,domain.SiteID),"edit-alias")+"&resource_id="+formatJobID(alias.ID)) } title="Edit alias" aria-label={ "Edit alias " + alias.Address } data-np-dialog-open={ mailDialogID("alias-edit", subscription.ID, alias.ID) }>@icon("pencil")</a>@mailServiceDelete(subscription.ID,"mail_alias",alias.ID,alias.Address,view,returnTo,returnSiteID)</div></td></tr>
 				}
 			</tbody></table></div>
 		}
@@ -193,11 +201,11 @@ templ mailAliasDialog(subscription types.SubscriptionSummary, domain dashboard.M
 }
 
 templ mailAliasForm(subscription types.SubscriptionSummary, domain dashboard.MailDomain, alias dashboard.MailAlias, view WorkspaceView, returnTo string, returnSiteID int64) {
-		<form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/mail-aliases") }>@csrfInput(view)@mailReturnFields(view,returnTo,returnSiteID)<input type="hidden" name="resource_id" value={ formatJobID(alias.ID) }/><input type="hidden" name="mail_domain_id" value={ formatJobID(domain.ID) }/><label>Local part<input name="local_part" value={ mailLocalPart(alias.Address) } required/></label><label>Destination mailboxes<textarea name="destinations" rows="3" required>{ alias.Destinations }</textarea></label><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Save alias</button></div></form>
+		<form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/mail-aliases") }>@csrfInput(view)@mailReturnFields(view,returnTo,returnSiteID)<input type="hidden" name="resource_id" value={ formatJobID(alias.ID) }/><input type="hidden" name="mail_domain_id" value={ formatJobID(domain.ID) }/><label>Alias address<span class="np-mail-address-input"><input name="local_part" value={ mailLocalPart(alias.Address) } required autocomplete="off" spellcheck="false" autocapitalize="none" aria-label="Alias address local part"/><span>{ "@" + domain.Domain }</span></span></label><label>Destination mailboxes<textarea name="destinations" rows="3" required spellcheck="false" autocapitalize="none">{ alias.Destinations }</textarea><small>Enter existing mailbox addresses from this subscription, separated by commas.</small></label><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Save alias</button></div></form>
 }
 
-templ mailServiceDelete(subscriptionID int64, kind string, id int64, view WorkspaceView, returnTo string, returnSiteID int64) {
-	<form class="np-inline-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscriptionID)+"/services/"+kind+"/"+formatJobID(id)+"/delete") }>@csrfInput(view)@mailReturnFields(view,returnTo,returnSiteID)<button type="submit" class="np-icon-button is-danger" title="Delete" aria-label="Delete" data-np-confirm={ mailDeleteMessage(kind) }>@icon("trash")<span class="np-mail-delete-label">Delete</span></button></form>
+templ mailServiceDelete(subscriptionID int64, kind string, id int64, address string, view WorkspaceView, returnTo string, returnSiteID int64) {
+	<form class="np-inline-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscriptionID)+"/services/"+kind+"/"+formatJobID(id)+"/delete") }>@csrfInput(view)@mailReturnFields(view,returnTo,returnSiteID)<button type="submit" class="np-icon-button is-danger" title="Delete" aria-label={ "Delete " + address } data-np-confirm={ mailDeleteMessage(kind, address) }>@icon("trash")<span class="np-mail-delete-label">Delete</span></button></form>
 }
 
 templ mailReturnFields(view WorkspaceView, returnTo string, siteID int64) {

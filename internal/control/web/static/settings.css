@@ -7,7 +7,9 @@
     gap: 12px;
     padding: 16px;
   }
-  .np-hosting-toolbar .np-row-actions { flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+  .np-hosting-toolbar .np-row-actions, .np-settings-focus .np-card-body > .np-row-actions {
+    flex-wrap: wrap; gap: 8px; justify-content: flex-start;
+  }
   .np-hosting-toolbar label { min-width: 0; width: min(100%, 320px); }
   .np-hosting-controls [hidden], .np-hosting-toolbar [hidden], .np-plan-requirements[hidden] { display: none; }
   .np-hosting-controls td { vertical-align: top; }
@@ -27,7 +29,11 @@
   }
   .np-plan-requirements ul { margin: 4px 0 0; padding-inline-start: 18px; list-style: disc; }
   @media (max-width: 760px) {
-    .np-hosting-controls td a { display: inline-flex; align-items: center; min-width: 44px; }
+    .np-hosting-controls td a,
+    .np-settings-focus .np-check-item > a,
+    .np-settings-focus .np-panel-title .np-page-actions a {
+      display: inline-flex; align-items: center; min-width: 44px; min-height: var(--np-control-h);
+    }
   }
   .np-hosting-grants { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
   .np-hosting-grant {
@@ -47,10 +53,25 @@
   .np-settings-page .np-dialog { margin: auto; }
   .np-settings-page .np-dialog-head { position: sticky; top: 0; z-index: 7; background: var(--np-surface-elevated); }
   .np-settings-page [hidden] { display: none; }
+  .np-settings-focus .np-notice[role="alert"] {
+    background: var(--np-fail-bg);
+    border-color: var(--np-fail-border);
+    color: var(--np-fail-ink);
+  }
   .np-settings-page :is(section, article, div, label, fieldset, form) { min-width: 0; }
   .np-settings-page :is(input, select, textarea) { max-width: 100%; }
   .np-settings-page :is(h1,h2,h3,p,dd,td,code,summary) { overflow-wrap: anywhere; }
   .np-settings-page .np-subpage-bar { margin-bottom: 18px; }
+  .np-settings-focus .np-extension-grid :is(.np-form, .np-form label) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .np-settings-focus .np-extension-grid .np-form label { gap: 6px; }
+  .np-settings-focus .np-extension-grid .np-form :is(input:not([type="checkbox"]), select, textarea) { width: 100%; }
+  .np-settings-focus :is(.np-extension-grid, .np-data-panel, .np-panel-title) a:not(.np-btn) {
+    color: var(--np-primary-ink); text-decoration: underline; text-underline-offset: 3px;
+  }
   .np-settings-page :is(button,summary,a,input,select):focus-visible { outline: 2px solid var(--np-primary-ink); outline-offset: 2px; }
   .np-tool-health, .np-tool-health a { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .np-tool-health a { min-height: var(--np-control-h); font-size: var(--np-text-secondary); color: var(--np-ink-soft); text-decoration: none; font-weight: 500; }

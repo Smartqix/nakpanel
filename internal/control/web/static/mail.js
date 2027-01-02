@@ -9,7 +9,21 @@
   if(typeof module!=='undefined'&&module.exports)module.exports={mailAddressMatches:mailAddressMatches,createMailConnectionLoader:createMailConnectionLoader};
   if(typeof window==='undefined'||!window.NakpanelUI)return;
   var document=window.document,ui=window.NakpanelUI,dialog=document.getElementById('np-mail-connect-dialog');
+  if(ui.kit)ui.kit.onDialog('close',function(modal){
+    if(!modal.matches('.np-mail-dialog'))return;
+    modal.querySelectorAll('form[method="post"]').forEach(function(form){
+      form.reset();
+      ui.forms.clearErrors(form);
+      form.querySelectorAll('[data-np-drawer-error]').forEach(function(error){error.remove();});
+    });
+  });
   function mount(root){
+    root.querySelectorAll('[data-np-mail-rules]').forEach(function(form){
+      var forward=form.elements.forward, confirm=form.elements.confirm_forward;
+      function update(){confirm.required=!!forward.value.trim();}
+      forward.addEventListener('input',function(){confirm.checked=false;update();});
+      update();
+    });
     root.querySelectorAll('[data-np-mail-protocol-panel="pop"]').forEach(function(panel){panel.hidden=true;});
     root.querySelectorAll('[data-np-mail-client-view]').forEach(function(view){view.classList.add('is-enhanced');});
   }
@@ -40,7 +54,7 @@
     if(!event.target.matches('[data-np-mail-search]'))return;
     var root=event.target.closest('[data-np-mail-list]'),visible=0;
     root.querySelectorAll('[data-np-mail-row]').forEach(function(row){var matched=mailAddressMatches(row.dataset.npMailRow,event.target.value);row.hidden=!matched;if(matched)visible++;});
-    var empty=root.querySelector('[data-np-mail-no-results]'),count=root.querySelector('[data-np-mail-count]');if(empty)empty.hidden=visible!==0;if(count)count.textContent=visible+' email addresses';
+    var empty=root.querySelector('[data-np-mail-no-results]'),count=root.querySelector('[data-np-mail-count]');if(empty)empty.hidden=visible!==0;if(count)count.textContent=visible+(visible===1?' email address':' email addresses');
   });
   document.addEventListener('click',async function(event){
     var link=event.target.closest('[data-np-mail-connect]');

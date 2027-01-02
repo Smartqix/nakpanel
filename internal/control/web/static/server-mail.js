@@ -75,7 +75,7 @@
           message.state || "unknown",
           String(recipients),
           ui.format.time(message.created_at),
-          String(message.size_bytes || 0) + " B"
+          ui.format.size(message.size_bytes)
         ].forEach(function (value, index) {
           var cell = document.createElement("td");
           cell.dataset.label = ["ID", "Sender", "State", "Recipients", "Created", "Size"][index];

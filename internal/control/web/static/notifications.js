@@ -21,7 +21,7 @@
 
   function notificationBadge(count) {
     count=Math.max(0,Number(count)||0);
-    return {text:count>99?'99+':count?String(count):'',label:'Notifications'+(count?', '+count+' unread':''),hidden:count===0};
+    return {text:count>99?'99+':count?String(count):'',label:count>99?'Notifications, 99+ unread ('+count+' total)':'Notifications'+(count?', '+count+' unread':''),hidden:count===0};
   }
 
   function notificationPreviewQuery(scope, status) {
@@ -72,7 +72,7 @@
       const row=make('article',undefined,'np-notification-row');row.dataset.npNotificationId=String(item.id);
       const badge=make('span',undefined,'np-notification-icon'),message=make('button',undefined,'np-notification-message');message.type='button';message.dataset.npNotificationOpen=String(item.id);
       const title=make('span','', 'np-notification-title'),summary=make('span','', 'np-notification-summary'),meta=make('span',undefined,'np-notification-meta'),target=make('span','', 'np-notification-target'),time=make('time');
-      meta.append(target,make('span','·'),time);message.append(title,summary,meta);
+      meta.append(target,make('span','·'),time);message.append(make('span','Unread: ','np-sr-only'),title,summary,meta);
       const end=make('div',undefined,'np-notification-row-actions'),dot=make('span',undefined,'np-notification-dot'),more=action('', 'ellipsis'),menu=make('div',undefined,'np-notification-menu');dot.setAttribute('aria-hidden','true');more.className='np-notification-icon-button';more.dataset.npNotificationMenu=String(item.id);more.setAttribute('aria-expanded','false');menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label','Notification actions');
       const read=action('Mark as read','mail'),archive=action('Archive','archive');read.dataset.npOpRead=String(item.id);archive.dataset.npOpArchive=String(item.id);menu.append(read,archive);end.append(dot,more,menu);row.append(badge,message,end);return row;
     }
@@ -94,7 +94,6 @@
       const unread=!item.read_at, stamp=notificationTime(item.created_at,options.now?options.now():Date.now());
       entry.row.className='np-notification-row'+(unread?' np-notification-unread':'');
       entry.title.textContent=item.title;entry.summary.textContent=item.summary;entry.target.textContent=item.target||'Workspace';
-      entry.message.setAttribute('aria-label',(unread?'Unread: ':'')+item.title+'. '+(item.target||'Workspace')+'. '+stamp.label);
       const announcement=entry.message.querySelector('.np-sr-only');if(announcement)announcement.hidden=!unread;
       entry.time.textContent=stamp.label;entry.time.dateTime=stamp.datetime;entry.time.title=stamp.title;
       const severity=['warning','critical'].includes(item.severity)?item.severity:'info';entry.badge.className='np-notification-icon np-notification-icon-'+severity;

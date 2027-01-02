@@ -93,3 +93,19 @@ test('expired sessions and non-JSON failures have actionable errors', async () =
  await assert.rejects(() => readResponse(new Response('invalid', {status:200})), /invalid response/i);
  assert.deepEqual(await readResponse(new Response('{"ok":true}', {status:200})), {ok:true});
 });
+
+test('changing the remote clears the previous SSH verification and prepared key UI', () => {
+ const controls = {
+  '[name="known_host_key"]':{value:'verified'},
+  '[name="trust_host"]':{checked:true},
+  '[data-git-verification-label]':{textContent:'Verified'},
+  '[data-git-prepared]':{hidden:false},
+  '[data-git-prepare]':{hidden:true}
+ };
+ require('./static/git.js').clearHostVerification({querySelector:s=>controls[s]});
+ assert.equal(controls['[name="known_host_key"]'].value,'');
+ assert.equal(controls['[name="trust_host"]'].checked,false);
+ assert.equal(controls['[data-git-verification-label]'].textContent,'SSH server verification');
+ assert.equal(controls['[data-git-prepared]'].hidden,true);
+ assert.equal(controls['[data-git-prepare]'].hidden,false);
+});

@@ -1299,6 +1299,7 @@ func wordpressInstallDialog(item dashboard.Site, view WorkspaceView) templ.Compo
 			templ_7745c5c3_Var48 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
+		useScripts(ctx, "php-app.js")
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 127, "<dialog class=\"np-dialog\" id=\"wordpress-install-dialog\" data-np-dialog aria-labelledby=\"wordpress-install-title\"><div class=\"np-dialog-head\"><div><span class=\"np-kicker\">WordPress Toolkit</span><h2 id=\"wordpress-install-title\">Install WordPress</h2><p>Install on ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -1306,7 +1307,7 @@ func wordpressInstallDialog(item dashboard.Site, view WorkspaceView) templ.Compo
 		var templ_7745c5c3_Var49 string
 		templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(item.Domain)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 282, Col: 277}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 283, Col: 277}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
 		if templ_7745c5c3_Err != nil {
@@ -1327,7 +1328,7 @@ func wordpressInstallDialog(item dashboard.Site, view WorkspaceView) templ.Compo
 		var templ_7745c5c3_Var50 templ.SafeURL
 		templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/sites/" + formatJobID(item.ID) + "/wordpress/install"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 283, Col: 145}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 284, Col: 145}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
 		if templ_7745c5c3_Err != nil {
@@ -1341,7 +1342,7 @@ func wordpressInstallDialog(item dashboard.Site, view WorkspaceView) templ.Compo
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 131, "<label>Site title<input name=\"site_title\" maxlength=\"200\" required></label><label>Administrator username<input name=\"admin_user\" value=\"siteadmin\" pattern=\"[A-Za-z0-9_.@\\-]{1,60}\" autocomplete=\"off\" required></label><label>Administrator email<input type=\"email\" name=\"admin_email\" maxlength=\"254\" required></label><label>Administrator password<span class=\"np-password-field\"><input type=\"password\" name=\"admin_password\" minlength=\"12\" maxlength=\"256\" autocomplete=\"new-password\" data-np-generated-password required><button type=\"button\" class=\"np-icon-button\" title=\"Generate secure password\" aria-label=\"Generate secure password\" data-np-generate-password>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 131, "<label>Site title<input name=\"site_title\" maxlength=\"200\" required></label><label>Administrator username<input name=\"admin_user\" value=\"siteadmin\" pattern=\"[A-Za-z0-9_.@\\-]{1,60}\" autocomplete=\"off\" required></label><label>Administrator email<input type=\"email\" name=\"admin_email\" maxlength=\"254\" required></label><div><label for=\"wordpress-install-password\">Administrator password</label><span class=\"np-password-field\"><input id=\"wordpress-install-password\" type=\"password\" name=\"admin_password\" minlength=\"12\" maxlength=\"256\" autocomplete=\"new-password\" data-np-generated-password required><button type=\"button\" class=\"np-icon-button\" title=\"Generate secure password\" aria-label=\"Generate secure password\" data-np-generate-password>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1357,7 +1358,7 @@ func wordpressInstallDialog(item dashboard.Site, view WorkspaceView) templ.Compo
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 133, "</button></span></label><label>WordPress version<select name=\"version\"><option value=\"latest\">Latest verified release</option><option value=\"7.1\">WordPress 7.1</option></select></label><p class=\"np-form-help\">Save the password before installing. It is write-only and cannot be viewed later.</p><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-dialog-close>Cancel</button><button class=\"np-btn np-btn-primary\" type=\"submit\">Create database and install</button></div></form></dialog>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 133, "</button></span></div><label>WordPress version<select name=\"version\"><option value=\"latest\">Latest verified release</option><option value=\"7.1\">WordPress 7.1</option></select></label><p class=\"np-form-help\">Save the password before installing. It is write-only and cannot be viewed later.</p><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-dialog-close>Cancel</button><button class=\"np-btn np-btn-primary\" type=\"submit\">Create database and install</button></div></form></dialog>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1386,6 +1387,7 @@ func wordpressPasswordDialog(item dashboard.Site, instance controlwordpress.Inst
 			templ_7745c5c3_Var51 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
+		useScripts(ctx, "php-app.js")
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 134, "<dialog class=\"np-dialog\" id=\"wordpress-password-dialog\" data-np-dialog aria-labelledby=\"wordpress-password-title\"><div class=\"np-dialog-head\"><div><h2 id=\"wordpress-password-title\">Reset administrator password</h2><p>Reset the password for ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -1393,7 +1395,7 @@ func wordpressPasswordDialog(item dashboard.Site, instance controlwordpress.Inst
 		var templ_7745c5c3_Var52 string
 		templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(instance.AdminUser)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 290, Col: 262}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 292, Col: 262}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
 		if templ_7745c5c3_Err != nil {
@@ -1414,7 +1416,7 @@ func wordpressPasswordDialog(item dashboard.Site, instance controlwordpress.Inst
 		var templ_7745c5c3_Var53 templ.SafeURL
 		templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/sites/" + formatJobID(item.ID) + "/wordpress/operations"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 291, Col: 148}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 293, Col: 148}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
 		if templ_7745c5c3_Err != nil {
@@ -1428,7 +1430,7 @@ func wordpressPasswordDialog(item dashboard.Site, instance controlwordpress.Inst
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 138, "<input type=\"hidden\" name=\"action\" value=\"password_reset\"><label>New password<span class=\"np-password-field\"><input type=\"password\" name=\"admin_password\" minlength=\"12\" maxlength=\"256\" autocomplete=\"new-password\" data-np-generated-password required><button type=\"button\" class=\"np-icon-button\" title=\"Generate secure password\" aria-label=\"Generate secure password\" data-np-generate-password>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 138, "<input type=\"hidden\" name=\"action\" value=\"password_reset\"><div><label for=\"wordpress-reset-password\">New password</label><span class=\"np-password-field\"><input id=\"wordpress-reset-password\" type=\"password\" name=\"admin_password\" minlength=\"12\" maxlength=\"256\" autocomplete=\"new-password\" data-np-generated-password required><button type=\"button\" class=\"np-icon-button\" title=\"Generate secure password\" aria-label=\"Generate secure password\" data-np-generate-password>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1444,7 +1446,7 @@ func wordpressPasswordDialog(item dashboard.Site, instance controlwordpress.Inst
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 140, "</button></span></label><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-dialog-close autofocus>Cancel</button><button class=\"np-btn np-btn-primary\" type=\"submit\">Reset password</button></div></form></dialog>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 140, "</button></span></div><div class=\"np-dialog-actions\"><button type=\"button\" class=\"np-btn np-btn-secondary\" data-np-dialog-close autofocus>Cancel</button><button class=\"np-btn np-btn-primary\" type=\"submit\">Reset password</button></div></form></dialog>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1489,7 +1491,7 @@ func wordpressUninstallDialog(item dashboard.Site, instance controlwordpress.Ins
 		var templ_7745c5c3_Var55 templ.SafeURL
 		templ_7745c5c3_Var55, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/sites/" + formatJobID(item.ID) + "/wordpress/uninstall"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 302, Col: 134}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 304, Col: 134}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var55))
 		if templ_7745c5c3_Err != nil {
@@ -1525,7 +1527,7 @@ func wordpressUninstallDialog(item dashboard.Site, instance controlwordpress.Ins
 		var templ_7745c5c3_Var56 string
 		templ_7745c5c3_Var56, templ_7745c5c3_Err = templ.JoinStringErrs(item.Domain)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 311, Col: 46}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/control/web/website_wordpress.templ`, Line: 313, Col: 46}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var56))
 		if templ_7745c5c3_Err != nil {

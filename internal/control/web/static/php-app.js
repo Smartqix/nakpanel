@@ -5,6 +5,15 @@
   var clearSensitiveInputs = kit.clearSensitiveInputs, closeDialog = kit.closeDialog, each = kit.each,
     lifetime = kit.lifetime, mountEach = kit.mountEach, setFormBusy = kit.setFormBusy;
 
+  function clearApplicationDialog(dialog) {
+    if (dialog.id === "wordpress-uninstall-dialog") {
+      var form = dialog.querySelector("[data-np-wordpress-uninstall]");
+      form.reset();
+      form.querySelector("[data-np-uninstall-backup]").dispatchEvent(new Event("change"));
+    }
+  }
+  kit.onDialog("close", clearApplicationDialog);
+
   function initializePHPApplicationWorkspace(root) {
     mountEach("[data-np-php-environment-form]", root, function (form) {
       var toggle = form.querySelector("[data-np-php-secret-toggle]");
@@ -118,10 +127,33 @@
         if (focusPanel) stepPanels[currentStep].focus();
       }
 
+      function goToStep(index) {
+        // Returning to an earlier step can leave a required field empty ahead.
+        for (var i = currentStep; i < index; i++) {
+          if (i !== currentStep) showStep(i, false);
+          if (!stepIsValid(i)) return;
+        }
+        showStep(index, true);
+      }
+
+      // The browser can submit a hidden Review button when Enter is pressed
+      // inside a field. Earlier steps advance without writing configuration.
+      form.addEventListener("submit", function (event) {
+        if (currentStep === stepPanels.length - 1) return;
+        event.preventDefault();
+        goToStep(currentStep + 1);
+      });
+      form.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" || event.isComposing || event.target.tagName !== "INPUT" ||
+            currentStep === stepPanels.length - 1) return;
+        event.preventDefault();
+        goToStep(currentStep + 1);
+      });
+
       form.classList.add("is-enhanced");
       each("[data-np-php-step-next]", form, function (button) {
         button.addEventListener("click", function () {
-          if (stepIsValid(currentStep)) showStep(currentStep + 1, true);
+          goToStep(currentStep + 1);
         });
       });
       each("[data-np-php-step-back]", form, function (button) {
@@ -130,7 +162,7 @@
       stepLinks.forEach(function (link, index) {
         link.addEventListener("click", function (event) {
           event.preventDefault();
-          if (index <= currentStep || stepIsValid(currentStep)) showStep(index, true);
+          goToStep(index);
         });
       });
       showStep(0, false);

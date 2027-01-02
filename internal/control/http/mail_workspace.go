@@ -65,6 +65,9 @@ func (s *Server) redirectSiteMail(w http.ResponseWriter, r *http.Request, user a
 		http.Redirect(w, r, "/subscriptions/"+strconv.FormatInt(subscriptionID, 10)+"?tab=mail&notice="+notice, http.StatusSeeOther)
 		return
 	}
+	if strings.HasSuffix(r.URL.Path, "/mail-aliases") || r.PathValue("kind") == "mail_alias" {
+		target += "&mail_view=aliases"
+	}
 	http.Redirect(w, r, target+"&notice="+notice, http.StatusSeeOther)
 }
 

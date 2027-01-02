@@ -6,7 +6,13 @@ templ domainMailImports(data types.MailImportWorkspace,view WorkspaceView) {
 	{{ useScripts(ctx, "mail-import.js") }}
 	{{ base:=workspacePath(view,"/sites/"+formatJobID(data.SiteID)+"/mail-imports") }}
 	<div class="np-panel-title"><div><h2>Mail imports</h2><p class="np-muted">{ data.Domain }</p></div><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/sites/"+formatJobID(data.SiteID)+"?tab=mail")) }>Back to Mail</a></div>
-	if len(data.Mailboxes)==0 {
+	{{ hasActive := false }}
+	for _, box := range data.Mailboxes {
+		if box.Active {
+			{{ hasActive = true }}
+		}
+	}
+	if !hasActive {
 		<p class="np-notice">Create an active mailbox on this domain before importing mail.</p>
 	} else {
 		<div class="np-button-row"><button class="np-btn np-btn-primary" type="button" data-np-dialog-open="mail-import-source">@icon("upload") Import mail</button></div>

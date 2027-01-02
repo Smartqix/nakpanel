@@ -118,9 +118,9 @@ templ domainDNS(user auth.SessionUser, item dashboard.Site, policies []dashboard
 							if dnsRecordEditable(record) {
 								<button type="button" class="np-icon-button" title="Edit DNS record" aria-label="Edit DNS record" data-np-dialog-open={ "dns-record-edit-"+formatJobID(record.ID) }>@icon("settings")</button>
 								if record.Origin=="template" && record.LocallyModified {
-									<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-records/"+formatJobID(record.ID)+"/restore") }>@csrfInput(view)<button class="np-icon-button" type="submit" title="Restore inherited template value" aria-label="Restore inherited template value">@icon("corner-up-left")</button></form>
+									<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-records/"+formatJobID(record.ID)+"/restore") }>@csrfInput(view)<button class="np-icon-button" type="submit" title="Restore inherited template value" aria-label="Restore inherited template value" data-np-confirm={ "Restore the inherited "+record.Type+" record for "+dnsDisplayHost(record,zone,item.Domain)+"? This replaces your custom value." }>@icon("corner-up-left")</button></form>
 								}
-								<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-records/"+formatJobID(record.ID)+"/delete") }>@csrfInput(view)<button class="np-icon-button" type="submit" title="Delete DNS record" aria-label="Delete DNS record" data-np-confirm="Delete this DNS record?">@icon("x")</button></form>
+								<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/dns-records/"+formatJobID(record.ID)+"/delete") }>@csrfInput(view)<button class="np-icon-button" type="submit" title="Delete DNS record" aria-label="Delete DNS record" data-np-confirm={ "Delete the "+record.Type+" record for "+dnsDisplayHost(record,zone,item.Domain)+" in "+zone.Domain+"?" }>@icon("x")</button></form>
 							} else {
 								<span class="np-dns-managed" title="Service-managed record">@icon("shield-check")<span class="np-sr-only">System-managed record · Service-managed</span></span>
 							}

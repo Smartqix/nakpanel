@@ -169,13 +169,13 @@ templ twoFactorSection(user auth.SessionUser, view WorkspaceView) {
 					<form class="np-form np-login-form" method="post" action="/account/2fa/recovery-codes">
 						@csrfInput(view)
 						<label>Current code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required/></label>
-						<button type="submit" class="np-btn np-btn-secondary" disabled?={ !tf.RecentAuth }>Regenerate recovery codes</button>
+						<button type="submit" class="np-btn np-btn-secondary" disabled?={ !tf.RecentAuth } data-np-confirm="Replace your recovery codes? All previous codes will stop working. Save the new set when it appears.">Regenerate recovery codes</button>
 					</form>
 					<form class="np-form np-login-form" method="post" action="/account/2fa/disable">
 						@csrfInput(view)
-						<label>Current code <input type="text" name="code" inputmode="numeric" maxlength="6"/></label>
-						<label>Or a recovery code <input type="text" name="recovery_code" placeholder="XXXXX-XXXXX"/></label>
-						<button type="submit" class="np-btn np-btn-danger" disabled?={ !tf.RecentAuth }>Disable two-factor authentication</button>
+						<label>Current code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"/></label>
+						<label>Or a recovery code <input type="text" name="recovery_code" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX"/></label>
+						<button type="submit" class="np-btn np-btn-danger" disabled?={ !tf.RecentAuth } data-np-confirm="Disable two-factor authentication? Your authenticator and recovery codes will stop working.">Disable two-factor authentication</button>
 					</form>
 				} else {
 					<p>Protect this account with an authenticator app (TOTP).</p>

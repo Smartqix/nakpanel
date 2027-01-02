@@ -34,7 +34,7 @@ templ routedFileManager(workspace dashboard.Data, actions DashboardActions, view
 				<div class="np-file-toolbar-actions">
 					<button type="button" class="np-btn np-btn-primary" data-np-file-upload-trigger="files" aria-label="Upload files" disabled?={ data.Error != "" }>@icon("upload")<span>Upload files</span></button>
 					<button type="button" class="np-btn np-btn-secondary" data-np-file-upload-trigger="folder" aria-label="Upload folder" title="Upload a folder" disabled?={ data.Error != "" }>@icon("folder-up")<span>Upload folder</span></button>
-					<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open="file-create-dialog" aria-label="Create file or folder" disabled?={ data.Error != "" }>@icon("plus")<span>New</span></button>
+					<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open="file-create-dialog" aria-label="New file or folder" disabled?={ data.Error != "" }>@icon("plus")<span>New</span></button>
 					<button type="button" class="np-btn np-btn-secondary" data-np-file-dialog-open="file-copy-dialog" aria-label="Copy selected items" disabled>@icon("copy")<span>Copy</span></button>
 					<button type="button" class="np-btn np-btn-secondary" data-np-file-dialog-open="file-move-dialog" aria-label="Move selected items" disabled>@icon("move")<span>Move</span></button>
 					<button type="button" class="np-btn np-btn-secondary" data-np-file-dialog-open="file-archive-dialog" aria-label="Archive selected items" disabled>@icon("archive")<span>Archive</span></button>
@@ -64,7 +64,7 @@ templ routedFileManager(workspace dashboard.Data, actions DashboardActions, view
 				}
 			</div>
 			<div class="np-file-layout">
-				<aside class="np-file-tree" data-np-file-tree>
+				<aside class="np-file-tree" id="file-folders" aria-label="Folders" data-np-file-tree>
 					<div class="np-file-tree-head"><strong>Folders</strong><button type="button" class="np-icon-button" data-np-file-tree-close title="Close folders" aria-label="Close folders">@icon("x")</button></div>
 					<a class="is-root" href={ templ.SafeURL(fileManagerPath(view,data.SiteID,"")) }>@icon("folder-open")<span>public_html</span></a>
 					if data.Path != "" {
@@ -76,7 +76,7 @@ templ routedFileManager(workspace dashboard.Data, actions DashboardActions, view
 				</aside>
 				<div class="np-file-content">
 					<div class="np-file-mobile-head">
-						<button type="button" class="np-btn np-btn-secondary" data-np-file-tree-open>@icon("folders")<span>Folders</span></button>
+						<button type="button" class="np-btn np-btn-secondary" data-np-file-tree-open aria-controls="file-folders" aria-expanded="false">@icon("folders")<span>Folders</span></button>
 						if data.Total == 1 {
 							<span>1 item</span>
 						} else {
@@ -185,7 +185,7 @@ templ routedFileEditor(workspace dashboard.Data, actions DashboardActions, view 
 					<span class="np-editor-status" data-np-editor-status>Read-only</span>
 				}
 			</div><div><a class="np-btn np-btn-secondary" href={ templ.SafeURL(fileManagerPath(view, data.SiteID, fileParent(data.Path))) }>@icon("corner-up-left")<span>Back to files</span></a><a class="np-btn np-btn-secondary" href={ templ.SafeURL(fileEntryPath(view,data.SiteID,"download",data.Path)) }>@icon("download")<span>Download</span></a><button class="np-btn np-btn-primary" type="submit" disabled?={ data.ReadOnly }>@icon("save")<span>Save</span></button></div></div>
-			<textarea name="content" spellcheck="false" readonly?={ data.ReadOnly } data-np-code-editor>{ data.Content }</textarea>
+			<textarea name="content" aria-label={ "File contents of " + data.Name } spellcheck="false" readonly?={ data.ReadOnly } data-np-code-editor>{ data.Content }</textarea>
 		</form>
 	}
 }

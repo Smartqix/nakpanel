@@ -27,8 +27,9 @@
       var firewall = policy.firewall || {};
       var ssh = policy.ssh || {};
       var fail2ban = policy.fail2ban || {};
-      state.textContent = capabilities.firewall_mutation ? "managed" : "read only";
-      state.className = "np-pill " + (capabilities.firewall_mutation ? "np-pill-ok" : "np-pill-susp");
+      state.textContent = firewall.enabled === false ? "Managed firewall off" :
+        firewall.enabled ? (capabilities.firewall_mutation ? "Managed firewall on" : "Firewall on · Read only") : "Firewall status unknown";
+      state.className = "np-pill " + (firewall.enabled ? "np-pill-ok" : "np-pill-pend");
       var controls = document.querySelector("[data-np-security-controls]");
       if (controls) controls.hidden = !capabilities.fail2ban_mutation;
       var smtpWarning = document.querySelector("[data-np-security-smtp-warning]");
@@ -38,7 +39,8 @@
       var fail2banCopy = document.querySelector("[data-np-security-fail2ban]");
       var sshCopy = document.querySelector("[data-np-security-ssh]");
       var tlsCopy = document.querySelector("[data-np-security-tls]");
-      if (firewallCopy) firewallCopy.textContent = firewall.enabled ? ((firewall.rules || []).length + " managed rules") : "Not enabled";
+      if (firewallCopy) firewallCopy.textContent = firewall.enabled ? ((firewall.rules || []).length + " managed rules") :
+        firewall.enabled === false ? "Not enabled" : "Unknown";
       if (inboundCopy) inboundCopy.textContent = firewall.default_inbound || "Unknown";
       if (fail2banCopy) fail2banCopy.textContent = fail2ban.enabled ? "Fail2ban enabled" : "Fail2ban disabled";
       if (sshCopy) sshCopy.textContent = ssh.port || "Unknown";

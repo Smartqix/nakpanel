@@ -98,7 +98,11 @@ func TestSubdomainMailFormsKeepChildContext(t *testing.T) {
 		req.Header.Del("X-Nakpanel-CSRF") // Ordinary browser form submission.
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/sites/32?tab=mail&notice=service-saved" {
+		target := "/sites/32?tab=mail"
+		if path == "/subscriptions/20/mail-aliases" {
+			target += "&mail_view=aliases"
+		}
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != target+"&notice=service-saved" {
 			t.Fatalf("POST %s: HTTP %d location=%q", path, rec.Code, rec.Header().Get("Location"))
 		}
 		if services.subscriptionID != 20 {

@@ -9,7 +9,7 @@ templ operationsTop(view WorkspaceView) {
 </div><a href={ templ.SafeURL(operationsPath(view,"tasks")) }>All tasks</a></section>
   </div>
   <div class="np-op-popover-wrap"><button class="np-btn np-btn-secondary" type="button" data-np-op-toggle="inbox" aria-controls="np-op-inbox" aria-expanded="false">
-@icon("bell")<span class="np-sr-only">Notifications</span><span data-np-op-count="unread" class="np-nav-badge" hidden?={ view.Operations.Counts.Unread == 0 }>{ formatBadgeCount(view.Operations.Counts.Unread) }</span></button>
+@icon("bell")<span class="np-sr-only">Notifications</span><span aria-hidden="true" data-np-op-count="unread" class="np-nav-badge" hidden?={ view.Operations.Counts.Unread == 0 }>{ formatBadgeCount(view.Operations.Counts.Unread) }</span></button>
    @notificationPreview(view,view.OperationsInbox)
   </div>
   <span class="np-sr-only" data-np-op-shell-status role="status"></span>

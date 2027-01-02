@@ -29,9 +29,10 @@ test('the password can be shown and hidden on the sign-in page', () => {
   button.listeners.click();
   assert.equal(field.type, 'text');
   assert.equal(button.textContent, 'Hide');
-  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(button.getAttribute('aria-label'), 'Hide password');
   button.listeners.click();
   assert.equal(field.type, 'password');
+  assert.equal(button.getAttribute('aria-label'), 'Show password');
   assert.equal(field.focused, true);
 });
 

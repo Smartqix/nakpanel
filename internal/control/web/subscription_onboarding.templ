@@ -33,7 +33,7 @@ templ subscriptionOnboardingForm(data dashboard.Data, view WorkspaceView, inDraw
 	{{ useScripts(ctx, "site-setup.js", "site-create.js") }}
 	{{ _, hasInitialPlan := firstActivePlan(data.Plans) }}
 	if inDrawer {
-		<form class="np-onboarding-form np-dialog-form" method="post" action="/subscriptions/onboard" data-np-onboarding>
+		<form class="np-onboarding-form np-dialog-form" method="post" action="/subscriptions/onboard" data-np-onboarding data-np-dirty-guard>
 			@csrfInput(view)
 			<div class="np-drawer-body">
 				<div class="np-onboarding-layout np-onboarding-layout--drawer">
@@ -49,7 +49,7 @@ templ subscriptionOnboardingForm(data dashboard.Data, view WorkspaceView, inDraw
 			</div>
 		</form>
 	} else {
-		<form class="np-onboarding-form" method="post" action="/subscriptions/onboard" data-np-onboarding>
+		<form class="np-onboarding-form" method="post" action="/subscriptions/onboard" data-np-onboarding data-np-dirty-guard>
 			@csrfInput(view)
 			<div class="np-onboarding-main">
 				@subscriptionOnboardingFormBody(data, view)
@@ -72,7 +72,7 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
 			<p>Assign this subscription to an existing customer or create a new account.</p>
 		</div>
 		<div class="np-segmented">
-			<label><input type="radio" name="customer_mode" value="existing" checked?={ hasCustomers && !view.NewCustomer }/>Existing customer</label>
+			<label><input type="radio" name="customer_mode" value="existing" disabled?={ !hasCustomers } checked?={ hasCustomers && !view.NewCustomer }/>Existing customer</label>
 			<label><input type="radio" name="customer_mode" value="new" checked?={ !hasCustomers || view.NewCustomer }/>New customer</label>
 		</div>
 		<div class="np-onboarding-fields" data-np-customer-mode="existing" hidden?={ !hasCustomers || view.NewCustomer }>
@@ -86,12 +86,12 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
 				</select>
 			</label>
 		</div>
-		<div class="np-onboarding-fields" data-np-customer-mode="new">
+		<div class="np-onboarding-fields" data-np-customer-mode="new" hidden?={hasCustomers && !view.NewCustomer}>
 			<label>Email<input type="email" name="customer_email"/></label>
 			<label>Name<input name="customer_name"/></label>
 			<label>Company<input name="company"/></label>
 			<label class="np-check"><input type="checkbox" name="enable_login" value="true" data-np-onboarding-login-toggle/>Enable panel login</label>
-			<label data-np-onboarding-password-wrap>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Show password" aria-label="Show password" aria-pressed="false" data-np-toggle-password>@icon("eye")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span></label>
+			<label hidden data-np-onboarding-password-wrap>Password<span class="np-password-field"><input type="password" name="password" autocomplete="new-password" minlength="12" data-np-generated-password/><button type="button" class="np-icon-button" title="Generate secure password" aria-label="Generate secure password" data-np-generate-password>@icon("activity")</button><button type="button" class="np-icon-button" title="Show password" aria-label="Show password" aria-pressed="false" data-np-toggle-password>@icon("eye")</button><button type="button" class="np-icon-button" title="Copy password" aria-label="Copy password" data-np-copy-password>@icon("copy")</button></span><small class="np-form-help">Use at least 12 characters. Save the password before submitting.</small></label>
 		</div>
 	</section>
  <section class="np-panel np-onboarding-section">
@@ -181,7 +181,7 @@ templ subscriptionOnboardingFormBody(data dashboard.Data, view WorkspaceView) {
 			<small class="np-form-help" data-np-onboarding-ssl-note hidden?={ !hasInitialPlan || (initialPlan.AllowTLS && data.Capabilities.ACMEAvailable) }>{ onboardingSSLNote(initialPlan.AllowTLS) }</small>
 		</div>
 		<div class="np-onboarding-fields">
-			<label>Subscription name<input name="subscription_name" placeholder="Auto-filled from domain" data-np-onboarding-name/></label>
+			<label>Subscription name<input name="subscription_name" maxlength="120" placeholder="Auto-filled from domain" data-np-onboarding-name/></label>
 		</div>
 	</section>
 }

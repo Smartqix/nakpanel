@@ -283,11 +283,11 @@ func mailReturnSiteID(primary, fallback int64) int64 {
 	}
 	return fallback
 }
-func mailDeleteMessage(kind string) string {
+func mailDeleteMessage(kind, address string) string {
 	if kind == "mail_alias" {
-		return "Delete this alias? Its destination mailboxes and messages are kept."
+		return "Delete the alias " + address + "? Its destination mailboxes and messages are kept."
 	}
-	return "Delete this email address and permanently remove its messages? Other mailboxes and website files are kept."
+	return "Delete " + address + " and permanently remove its messages? Other mailboxes and website files are kept."
 }
 func mailSelectedMailbox(items []dashboard.Mailbox, id int64, defaultQuota int) dashboard.Mailbox {
 	for _, item := range items {

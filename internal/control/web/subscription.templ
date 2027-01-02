@@ -17,12 +17,12 @@ templ routedSubscriptionDetail(user auth.SessionUser, data dashboard.Data, actio
 				if data.ServiceLoadError != "" {
 					<p class="np-notice np-notice-fail" role="alert">Some hosting service data is unavailable. Resource lists and counts may be incomplete. Refresh the page or contact your provider.</p>
 				}
-				if subscription.Deleting && view.Tab != "delete" {
-					@subscriptionDeletingNote(subscription, view)
-				} else if view.Tab!="backups" && view.Tab != "delete" {
+				if !subscription.Deleting && view.Tab!="backups" && view.Tab != "delete" {
 					@subscriptionAttention(user, subscription, data, view)
 				}
-				if view.Tab == "delete" {
+				if subscription.Deleting && view.Tab != "delete" {
+					@subscriptionDeletingNote(subscription, view)
+				} else if view.Tab == "delete" {
 					@subscriptionDeletePanel(subscription, view)
 				} else if view.Tab == "resources" {
 					if user.Role == auth.RoleClient || view.SupportCustomerID > 0 {
@@ -87,15 +87,15 @@ templ subscriptionObjectHead(user auth.SessionUser, subscription types.Subscript
 				</div>
 				<p>
 					if provider {
-						<a href={ templ.SafeURL(workspacePath(view, "/customers/"+formatJobID(subscription.CustomerID))) }>{ subscription.CustomerName }</a>
+						<a href={ templ.SafeURL(workspacePath(view, "/customers/"+formatJobID(subscription.CustomerID))) }>{ displayFallback(subscription.CustomerName, subscription.CustomerEmail) }</a>
 					} else {
-						{ subscription.CustomerName }
+						{ displayFallback(subscription.CustomerName, subscription.CustomerEmail) }
 					}
 					<span class="np-object-sep">·</span>
-					if provider {
-						plan <a href={ templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID)) }>{ subscription.PlanName }</a>
+					if provider && subscription.PlanID > 0 {
+						plan <a href={ templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID)) }>{ displayFallback(subscription.PlanName,"Custom") }</a>
 					} else {
-						plan { subscription.PlanName }
+						plan { displayFallback(subscription.PlanName,"Custom") }
 					}
 					if account, found := accountForSubscription(data.SubscriptionServices.Accounts,subscription.ID); found {
 						<span class="np-object-sep">·</span>
@@ -108,13 +108,10 @@ templ subscriptionObjectHead(user auth.SessionUser, subscription types.Subscript
 				</p>
 			</div>
 			<div class="np-page-actions">
-				if provider && view.Tab!="backups" && !subscription.Deleting {
-					<a class="np-btn np-btn-secondary" href={ subscriptionTabPath(view, subscription.ID, "resources") }>Change plan</a>
-					if subscription.SyncMode != "custom" {
-						<form method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/sync") }>
-							@csrfInput(view)
-							<button type="submit" class="np-btn np-btn-secondary">Synchronize now</button>
-						</form>
+				if provider && view.Tab!="resources" && view.Tab!="backups" && !subscription.Deleting {
+					<a class="np-btn np-btn-secondary" href={ templ.SafeURL(string(subscriptionTabPath(view, subscription.ID, "resources")) + "&drawer=subscription-plan-dialog-" + formatJobID(subscription.ID)) }>Change plan</a>
+					if subscription.SyncMode != "custom" && subscription.SyncError == "" {
+						@subscriptionSyncButton(subscription,view,"Synchronize now")
 					}
 				}
 				if actions.CanCreateSite && view.Tab!="backups" && !subscription.Deleting {
@@ -188,10 +185,7 @@ templ subscriptionAttention(user auth.SessionUser, subscription types.Subscripti
 				}
 			</div>
 			if user.Role != auth.RoleClient && view.SupportCustomerID == 0 {
-				<form method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/sync") }>
-					@csrfInput(view)
-					<button type="submit" class="np-btn np-btn-secondary">Try again</button>
-				</form>
+				@subscriptionSyncButton(subscription,view,"Try again")
 			}
 		</section>
 	}
@@ -210,30 +204,30 @@ templ subscriptionPropertiesRail(user auth.SessionUser, subscription types.Subsc
 					<dt>Customer</dt>
 					<dd>
 						if provider {
-							<a href={ templ.SafeURL(workspacePath(view, "/customers/"+formatJobID(subscription.CustomerID))) }>{ subscription.CustomerName }</a>
+							<a href={ templ.SafeURL(workspacePath(view, "/customers/"+formatJobID(subscription.CustomerID))) }>{ displayFallback(subscription.CustomerName, subscription.CustomerEmail) }</a>
 						} else {
-							<strong>{ subscription.CustomerName }</strong>
+							<strong>{ displayFallback(subscription.CustomerName, subscription.CustomerEmail) }</strong>
 						}
-						if subscription.CustomerEmail != "" && subscription.CustomerEmail != subscription.CustomerName {
+						if subscription.CustomerName != "" && subscription.CustomerEmail != "" && subscription.CustomerEmail != subscription.CustomerName {
 							<small>{ subscription.CustomerEmail }</small>
 						}
 					</dd>
 				</div>
-				<div class="np-prop-row">
-					<div>
-						<dt>Service plan</dt>
-						<dd>
-							if provider {
-								<a href={ templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID)) }>{ subscription.PlanName }</a>
+				<div>
+					<dt>Service plan</dt>
+					<dd class="np-prop-row">
+						<div>
+							if provider && subscription.PlanID > 0 {
+								<a href={ templ.SafeURL("/service-plans/" + formatJobID(subscription.PlanID)) }>{ displayFallback(subscription.PlanName,"Custom") }</a>
 							} else {
-								<strong>{ subscription.PlanName }</strong>
+								<strong>{ displayFallback(subscription.PlanName,"Custom") }</strong>
 							}
 							<small>Revision { formatPlanLimit(subscription.PlanRevision) } · { subscriptionProviderLabel(subscription) }</small>
-						</dd>
-					</div>
-					if provider {
-						<a class="np-btn np-btn-secondary" href={ subscriptionTabPath(view, subscription.ID, "resources") }>Change</a>
-					}
+						</div>
+						if provider && !subscription.Deleting {
+							<a class="np-btn np-btn-secondary" href={ subscriptionTabPath(view, subscription.ID, "resources") } aria-label="Change service plan">Change</a>
+						}
+					</dd>
 				</div>
 				<div>
 					<dt>Limits</dt>
@@ -284,7 +278,7 @@ templ subscriptionPropertiesRail(user auth.SessionUser, subscription types.Subsc
 					</div>
 				}
 			</dl>
-			if provider {
+			if provider && !subscription.Deleting {
 				<div class="np-prop-actions">
 					if user.Role == auth.RoleAdmin {
 						<form method="post" action={ templ.SafeURL("/support/customers/" + formatJobID(subscription.CustomerID) + "/enter") }>
@@ -292,9 +286,7 @@ templ subscriptionPropertiesRail(user auth.SessionUser, subscription types.Subsc
 							<button type="submit" class="np-btn np-btn-secondary">Open support view</button>
 						</form>
 					}
-					if !subscription.Deleting {
-						<a class="np-removal-link" href={ subscriptionTabPath(view, subscription.ID, "delete") }>Delete subscription</a>
-					}
+					<a class="np-removal-link" href={ subscriptionTabPath(view, subscription.ID, "delete") }>Delete subscription</a>
 				</div>
 			}
 		</section>
@@ -391,11 +383,9 @@ templ subscriptionSettingsPanel(subscription types.SubscriptionSummary, data das
 			</span>
 		</div>
 		<div class="np-panel-actions">
-			if subscription.SyncMode != "custom" {
-				<form method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/sync") }>
-					@csrfInput(view)
-					<button type="submit" class="np-btn np-btn-secondary">Synchronize now</button>
-				</form>
+			<a class="np-btn np-btn-secondary" href={ subscriptionDrawerPath(view, subscription.ID, "subscription-plan-dialog-"+formatJobID(subscription.ID)) } data-np-dialog-open={ "subscription-plan-dialog-"+formatJobID(subscription.ID) }>Change plan…</a>
+			if subscription.SyncMode != "custom" && subscription.SyncError == "" {
+				@subscriptionSyncButton(subscription,view,"Synchronize now")
 			}
 			if subscription.SyncMode == "synced" {
 				<form method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/mode") }>
@@ -407,30 +397,28 @@ templ subscriptionSettingsPanel(subscription types.SubscriptionSummary, data das
 				<form method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/mode") }>
 					@csrfInput(view)
 					<input type="hidden" name="sync_mode" value="synced"/>
-					<button class="np-btn np-btn-primary" type="submit">Return to plan sync</button>
+					<button class="np-btn np-btn-primary" type="submit" data-np-confirm="Replace the locked settings with the current plan and apply future plan changes automatically?">Return to plan sync</button>
 				</form>
 			}
 		</div>
 		@subscriptionLimitsTable(subscription, data)
 		<div class="np-panel-actions">
-			<a class="np-btn np-btn-secondary" href={ subscriptionDrawerPath(view, subscription.ID, "subscription-plan-dialog-"+formatJobID(subscription.ID)) } data-np-dialog-open={ "subscription-plan-dialog-"+formatJobID(subscription.ID) }>Change plan…</a>
-			<dialog class="np-dialog np-drawer" id={ "subscription-plan-dialog-"+formatJobID(subscription.ID) } data-np-dialog aria-labelledby={ "subscription-plan-title-"+formatJobID(subscription.ID) } open?={ view.Drawer == "subscription-plan-dialog-"+formatJobID(subscription.ID) }><div class="np-dialog-head"><h2 id={ "subscription-plan-title-"+formatJobID(subscription.ID) }>Change plan</h2><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button></div><form class="np-form np-action-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/status") }><div class="np-drawer-body">
+			<dialog class="np-dialog np-drawer" id={ "subscription-plan-dialog-"+formatJobID(subscription.ID) } data-np-dialog aria-labelledby={ "subscription-plan-title-"+formatJobID(subscription.ID) } open?={ view.Drawer == "subscription-plan-dialog-"+formatJobID(subscription.ID) }><div class="np-dialog-head"><h2 id={ "subscription-plan-title-"+formatJobID(subscription.ID) }>Change plan</h2><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button></div><form class="np-form np-action-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/plan") }><div class="np-drawer-body">
 				@csrfInput(view)
-				<input type="hidden" name="customer_id" value={ formatJobID(subscription.CustomerID) }/><input type="hidden" name="subscription_name" value={ subscription.SubscriptionName }/><input type="hidden" name="sync_mode" value={ subscription.SyncMode }/><input type="hidden" name="status" value={ subscription.Status }/>
-				<label>Service plan<select name="plan_id">
+				<label>Service plan<select name="plan_id" required>
+					<option value="">Choose plan</option>
 					for _, plan := range data.Plans {
-						if plan.IsActive || plan.ID == subscription.PlanID {
+						if plan.ResellerID == subscription.ResellerID && plan.IsActive {
 							<option value={ formatPlanID(plan.ID) } selected?={ plan.ID == subscription.PlanID }>{ plan.Name }</option>
 						}
 					}
 				</select></label>
-				<p class="np-form-help">Moving plans replaces every limit on this subscription.</p>
+				<p class="np-form-help">The selected plan will replace custom limits and turn on plan synchronization.</p>
 				</div><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit" data-np-confirm="Move this subscription onto the selected plan?">Change plan</button></div>
 			</form></dialog>
 			<a class="np-btn np-btn-secondary" href={ subscriptionDrawerPath(view, subscription.ID, "subscription-status-dialog-"+formatJobID(subscription.ID)) } data-np-dialog-open={ "subscription-status-dialog-"+formatJobID(subscription.ID) }>Change status…</a>
 			<dialog class="np-dialog np-drawer" id={ "subscription-status-dialog-"+formatJobID(subscription.ID) } data-np-dialog aria-labelledby={ "subscription-status-title-"+formatJobID(subscription.ID) } open?={ view.Drawer == "subscription-status-dialog-"+formatJobID(subscription.ID) }><div class="np-dialog-head"><h2 id={ "subscription-status-title-"+formatJobID(subscription.ID) }>Change status</h2><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button></div><form class="np-form np-action-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/status") }><div class="np-drawer-body">
 				@csrfInput(view)
-				<input type="hidden" name="customer_id" value={ formatJobID(subscription.CustomerID) }/><input type="hidden" name="subscription_name" value={ subscription.SubscriptionName }/><input type="hidden" name="sync_mode" value={ subscription.SyncMode }/><input type="hidden" name="plan_id" value={ formatPlanID(subscription.PlanID) }/>
 				<label>Status<select name="status"><option value="active" selected?={ subscription.Status == "active" }>Active</option><option value="suspended" selected?={ subscription.Status == "suspended" }>Suspended — websites stop serving</option><option value="cancelled" selected?={ subscription.Status == "cancelled" }>Cancelled — websites stop, data kept</option></select></label>
 				<p class="np-form-help">Suspending takes { countNoun(len(sitesForSubscription(data.Sites, subscription.ID)), "website", "websites") } offline at once.</p>
 				</div><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close autofocus>Cancel</button><button class="np-btn np-btn-primary" type="submit" data-np-confirm="Apply this status change to the subscription and its websites?">Apply status</button></div>
@@ -527,7 +515,7 @@ templ subscriptionPolicyEditor(subscription types.SubscriptionSummary, data dash
 	{{ useScripts(ctx, "plans.js") }}
 	if account, found := accountForSubscription(data.SubscriptionServices.Accounts,subscription.ID); found {
 		<details class="np-disclosure" open><summary>Hosting policy overrides</summary>
-			<form class="np-form np-action-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/policy") } data-np-policy-builder>
+			<form class="np-form np-action-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/policy") } data-np-policy-builder data-np-dirty-guard>
 				@csrfInput(view)
 				<input type="hidden" name="policy_patch" value="{}" data-np-policy-patch/>
 				<div class="np-plan-field-grid">
@@ -596,7 +584,7 @@ templ subscriptionAccessPanel(subscription types.SubscriptionSummary, data dashb
 				<a class="np-btn np-btn-primary" href={ subscriptionDrawerPath(view, subscription.ID, "subscription-sftp-dialog-"+formatJobID(subscription.ID)) } data-np-dialog-open={ "subscription-sftp-dialog-"+formatJobID(subscription.ID) }>@icon("plus")<span>Add identity…</span></a>
 			</div>
 			<dialog class="np-dialog np-drawer" id={ "subscription-sftp-dialog-"+formatJobID(subscription.ID) } data-np-dialog aria-labelledby={ "subscription-sftp-title-"+formatJobID(subscription.ID) } open?={ view.Drawer == "subscription-sftp-dialog-"+formatJobID(subscription.ID) }><div class="np-dialog-head"><h2 id={ "subscription-sftp-title-"+formatJobID(subscription.ID) }>Add SFTP identity</h2><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button></div><form class="np-form np-action-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/sftp") }><div class="np-drawer-body">@csrfInput(view)
-<div class="np-form-grid"><label>Name<input name="name" required/></label><label>Directory<input name="relative_root" value="." required/></label><label class="np-wide-field">SSH public key<textarea name="public_key" rows="3" required></textarea></label><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label></div></div><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Add SFTP identity</button></div></form></dialog>
+<div class="np-form-grid"><label>Name<input name="name" required/></label><label>Directory<input name="relative_root" value="." required/></label><label class="np-wide-field">SSH public key<textarea name="public_key" rows="3" required></textarea></label>@subscriptionEnabled(true)</div></div><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Add SFTP identity</button></div></form></dialog>
 		}
 	</section>
 	<section class="np-panel">
@@ -613,7 +601,10 @@ templ subscriptionAccessPanel(subscription types.SubscriptionSummary, data dashb
 					<thead><tr><th scope="col">Login</th><th scope="col">Root</th><th scope="col">Status</th><th scope="col"><span class="np-sr-only">Actions</span></th></tr></thead>
 					<tbody>
 						for _, item := range accounts {
-							<tr><td data-label="Login"><code>{ item.Name }</code></td><td data-label="Root">Subscription home</td><td data-label="Status">@statusPill(item.ConvergenceStatus)
+							<tr><td data-label="Login"><code>{ item.Name }</code></td><td data-label="Root">Subscription home</td><td data-label="Status">@tonePill(formatEnabled(item.Enabled), enabledTone(item.Enabled))
+								if item.ConvergenceStatus != "in_sync" {
+									@statusPill(item.ConvergenceStatus)
+								}
 </td><td data-label="Action">@subscriptionServiceDelete(subscription.ID, "ftp", item.ID, view)
 </td></tr>
 						}
@@ -622,13 +613,46 @@ templ subscriptionAccessPanel(subscription types.SubscriptionSummary, data dashb
 			</div>
 		}
 		if !subscriptionFTPSBlocked(data.SubscriptionServices.Accounts, subscription.ID) {
+			{{ title := "Create FTPS account" }}
+			if len(accounts) > 0 {
+				{{ title = "Reset FTPS password" }}
+			}
 			<div class="np-panel-actions">
-				<a class="np-btn np-btn-primary" href={ subscriptionDrawerPath(view, subscription.ID, "subscription-ftps-dialog-"+formatJobID(subscription.ID)) } data-np-dialog-open={ "subscription-ftps-dialog-"+formatJobID(subscription.ID) }>@icon("plus")<span>Create or reset FTPS account…</span></a>
+				<a class="np-btn np-btn-primary" href={ subscriptionDrawerPath(view, subscription.ID, "subscription-ftps-dialog-"+formatJobID(subscription.ID)) } data-np-dialog-open={ "subscription-ftps-dialog-"+formatJobID(subscription.ID) }>@icon("lock")<span>{ title }</span></a>
 			</div>
-			<dialog class="np-dialog np-drawer" id={ "subscription-ftps-dialog-"+formatJobID(subscription.ID) } data-np-dialog aria-labelledby={ "subscription-ftps-title-"+formatJobID(subscription.ID) } open?={ view.Drawer == "subscription-ftps-dialog-"+formatJobID(subscription.ID) }><div class="np-dialog-head"><h2 id={ "subscription-ftps-title-"+formatJobID(subscription.ID) }>Create or reset FTPS account</h2><button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button></div><form class="np-form np-action-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/ftp") }><div class="np-drawer-body">@csrfInput(view)
-<div class="np-form-grid"><label>Login name<input name="name" pattern="[a-z][a-z0-9._\-]{2,31}" required/></label><label>Password<input type="password" name="password" autocomplete="new-password" placeholder="Generate when blank"/></label><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label></div><p class="np-form-help">Only one primary account is allowed. Passwords are shown once and never stored in plaintext.</p></div><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Create or reset FTPS account</button></div></form></dialog>
+			<dialog class="np-dialog np-drawer" id={ "subscription-ftps-dialog-"+formatJobID(subscription.ID) } data-np-dialog aria-labelledby={ "subscription-ftps-title-"+formatJobID(subscription.ID) } open?={ view.Drawer == "subscription-ftps-dialog-"+formatJobID(subscription.ID) }>
+				<div class="np-dialog-head">
+					<h2 id={ "subscription-ftps-title-"+formatJobID(subscription.ID) }>{ title }</h2>
+					<button type="button" class="np-icon-button" data-np-dialog-close aria-label="Close dialog">@icon("x")</button>
+				</div>
+				<form class="np-form np-action-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/ftp") }>
+					<div class="np-drawer-body">
+						@csrfInput(view)
+						if len(accounts) > 0 {
+							<input type="hidden" name="resource_id" value={formatJobID(accounts[0].ID)}/>
+							<label>Login name<input name="name" value={accounts[0].Name} readonly/></label>
+							<label>New password<input type="password" name="password" required autocomplete="new-password"/></label>
+							@subscriptionEnabled(accounts[0].Enabled)
+							<p class="np-form-help">The previous password will stop working. Update any saved credentials in your FTP client.</p>
+						} else {
+							<label>Login name<input name="name" pattern="[a-z][a-z0-9._\-]{2,31}" required/><small>Use 3–32 lowercase letters, digits, dots, underscores or hyphens. Start with a letter.</small></label>
+							<label>Password<input type="password" name="password" autocomplete="new-password" placeholder="Generate when blank"/></label>
+							@subscriptionEnabled(true)
+							<p class="np-form-help">Save the password when it appears. It is shown only once.</p>
+						}
+					</div>
+					<div class="np-dialog-actions">
+						<button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button>
+						<button class="np-btn np-btn-primary" type="submit">{ title }</button>
+					</div>
+				</form>
+			</dialog>
 		}
 	</section>
+}
+
+templ subscriptionEnabled(enabled bool) {
+	<label class="np-check"><input type="hidden" name="enabled" value="false"/><input type="checkbox" name="enabled" value="true" checked?={enabled}/>Enabled</label>
 }
 
 templ subscriptionCachePanel(subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView, siteID int64) {
@@ -822,7 +846,7 @@ templ subscriptionTasksPanel(subscription types.SubscriptionSummary, data dashbo
 									<option value={ formatJobID(site.ID) }>{ site.Domain }</option>
 								}
 							</select>
-						</label><label>Name<input name="name" required/></label><label>Schedule<input name="schedule" placeholder="0 2 * * *" required/></label><label>Working directory<input name="working_directory" value="." required/></label><label>Timeout seconds<input type="number" min="1" max="86400" name="timeout_seconds" value="300" required/></label><label class="np-wide-field">Command<input name="command" required/></label><label class="np-check"><input type="checkbox" name="enabled" value="true" checked/>Enabled</label>
+						</label><label>Name<input name="name" required/></label><label>Schedule (UTC)<input name="schedule" placeholder="0 2 * * *" required/><small>Use five cron fields. For example, 0 2 * * * runs daily at 02:00 UTC. Steps such as */5 are unsupported.</small></label><label>Working directory<input name="working_directory" value="." required/></label><label>Timeout seconds<input type="number" min="1" max="86400" name="timeout_seconds" value="300" required/></label><label class="np-wide-field">Command<input name="command" required/></label>@subscriptionEnabled(true)
 					</div></div><div class="np-dialog-actions"><button type="button" class="np-btn np-btn-secondary" data-np-dialog-close>Cancel</button><button class="np-btn np-btn-primary" type="submit">Add scheduled task</button></div>
 				</form></dialog>
 			} else if len(tasks) > 0 {
@@ -842,7 +866,7 @@ templ subscriptionMailPanel(subscription types.SubscriptionSummary, data dashboa
 			<div>
 				<h2 id="np-mail-gate">Mail is not included in this plan</h2>
 				if mailboxLimit == 0 {
-					<p><strong>{ subscription.PlanName } allows no mailboxes</strong>, so no mailbox, alias or forwarder can be created for these domains. DNS for each domain is unaffected and still editable.</p>
+					<p><strong>{ displayFallback(subscription.PlanName,"Custom") } allows no mailboxes</strong>, so no mailbox, alias or forwarder can be created for these domains. DNS for each domain is unaffected and still editable.</p>
 				} else {
 					<p>Mail is disabled by the effective subscription hosting policy. Contact your provider to enable and synchronize mail service. Existing mail resources and DNS are preserved.</p>
 				}
@@ -895,7 +919,7 @@ templ siteSubscriptionServiceDelete(subscriptionID int64, kind string, id int64,
 
 templ customEntitlementEditor(subscription types.SubscriptionSummary, data dashboard.Data, view WorkspaceView) {
 	<details class="np-disclosure"><summary>Custom limits</summary>
-		<form class="np-form np-action-form np-custom-entitlements" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/mode") }>
+		<form class="np-form np-action-form np-custom-entitlements" data-np-dirty-guard method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/mode") }>
 			@csrfInput(view)
 			<input type="hidden" name="sync_mode" value="custom"/>
 			<div class="np-plan-field-grid">
@@ -951,7 +975,18 @@ templ customEntitlementEditor(subscription types.SubscriptionSummary, data dashb
 			<input type="hidden" name="performance_static_cache" value={ formatBool(subscription.ServicePresets.Performance.StaticFileCache) }/>
 			<input type="hidden" name="logs_rotation_enabled" value={ formatBool(subscription.ServicePresets.Logs.RotationEnabled) }/>
 			<input type="hidden" name="logs_retention_days" value={ formatJobID(int64(subscription.ServicePresets.Logs.RetentionDays)) }/>
-			<button class="np-btn np-btn-primary" type="submit" data-np-confirm="Detach this subscription from automatic plan synchronization?">Save custom snapshot</button>
+			<button class="np-btn np-btn-primary" type="submit" data-np-confirm="Save these limits as a custom snapshot? This removes the service plan and all add-ons from this subscription.">Save custom snapshot</button>
 		</form>
 	</details>
+}
+
+templ subscriptionSyncButton(subscription types.SubscriptionSummary, view WorkspaceView, label string) {
+	<form method="post" action={ templ.SafeURL("/subscriptions/" + formatJobID(subscription.ID) + "/sync") }>
+		@csrfInput(view)
+		<button type="submit" class="np-btn np-btn-secondary"
+			if subscription.SyncMode == "locked" {
+				data-np-confirm="Apply the current plan and add-ons once? This replaces the locked values. Future plan changes stay on hold."
+			}
+		>{ label }</button>
+	</form>
 }

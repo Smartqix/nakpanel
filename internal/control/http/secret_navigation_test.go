@@ -78,12 +78,10 @@ func TestSecretPOSTRepresentations(t *testing.T) {
 					if strings.Contains(body, "<!doctype") || strings.Contains(body, `data-np-shell="sidebar"`) {
 						t.Fatal("fragment replaced shell")
 					}
-				} else if strings.HasSuffix(tc.path, "/valkey") {
+				} else {
 					if !strings.Contains(body, "data-np-copy-secret") || !strings.Contains(body, "np-routed-layout") || rec.Header().Get("X-Robots-Tag") != "noindex" {
-						t.Fatal("cache credential must use the authenticated shell and stay private")
+						t.Fatal("credential must use the authenticated shell and stay private")
 					}
-				} else if !strings.HasPrefix(body, "<!doctype html><meta name=\"robots\" content=\"noindex\">") || strings.Contains(body, "data-np-fragment") {
-					t.Fatal("legacy full page changed")
 				}
 			})
 		}
@@ -112,6 +110,32 @@ func TestValkeyFormKeepsZeroAndSeparatesFlush(t *testing.T) {
 		got, err := valkeyForm(req)
 		if (err == nil) != tc.valid || (tc.valid && got.IdleTimeoutSeconds != 0) || (tc.flush && got != (types.ValkeyInput{Flush: true})) {
 			t.Errorf("%s: got %+v, %v", tc.form, got, err)
+		}
+	}
+}
+
+func TestCredentialSupportReturnLinks(t *testing.T) {
+	data := dashboard.Data{
+		Customers:     []types.Customer{{ID: 88, DisplayName: "Checked Customer"}},
+		Subscriptions: []types.SubscriptionSummary{{ID: 20, CustomerID: 88}},
+	}
+	handler, _ := newTestHandlerWithOptions(t, auth.RoleAdmin, ServerOptions{DomainManager: &secretNavigationServices{}, DashboardReader: &fakeDashboardReader{data: data}})
+	cookie := login(t, handler, "admin@nakpanel.test", "NakpanelAdmin!2026")
+	for _, tc := range []struct{ service, form, target string }{
+		{"ftp", "resource_id=4", "subscriptions/20?tab=access"},
+		{"protected-directories", "site_id=7", "subscriptions/20?tab=access"},
+		{"valkey", "rotate_credential=true", "subscriptions/20?tab=cache"},
+		{"ftp", "return_to=site-access&site_id=7", "sites/7/access"},
+		{"valkey", "return_to=site-redis&site_id=7", "sites/7/redis"},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "https://panel.test/subscriptions/20/"+tc.service, strings.NewReader("support_customer_id=88&"+tc.form))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		addAuthenticatedCookie(req, cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		body := rec.Body.String()
+		if !strings.Contains(body, `href="/support/customers/88/`+tc.target+`">Continue`) || !strings.Contains(body, "Checked Customer") || strings.Contains(body, `id="customer-dialog"`) {
+			t.Errorf("wrong support scope for %s (HTTP %d)", tc.target, rec.Code)
 		}
 	}
 }

@@ -56,3 +56,33 @@ func TestMailImportRenderAndBrowserFixtures(t *testing.T) {
 		})
 	}
 }
+
+func TestMailGateOffersActionsForCurrentScope(t *testing.T) {
+	data, _ := domainDesignFixture()
+	sub := data.Subscriptions[0]
+	sub.PlanID = 9
+	for _, tc := range []struct {
+		role                  auth.Role
+		support               int64
+		status, want, exclude string
+	}{
+		{auth.RoleAdmin, 0, "active", "Edit the service plan", "Review subscription status"},
+		{auth.RoleReseller, 0, "suspended", "Review subscription status", "Edit the service plan"},
+		{auth.RoleAdmin, 88, "active", "Contact your hosting provider", "/service-plans/"},
+		{auth.RoleClient, 0, "active", "Contact your hosting provider", "/service-plans/"},
+	} {
+		sub.Status = tc.status
+		var out bytes.Buffer
+		v := WorkspaceView{Route: "site-detail", Tab: "mail", DetailID: 1, SupportCustomerID: tc.support}
+		if err := domainMail(auth.SessionUser{Role: tc.role}, data.Sites[0], sub, data, v).Render(context.Background(), &out); err != nil {
+			t.Fatal(err)
+		}
+		body := out.String()
+		if !strings.Contains(body, tc.want) || strings.Contains(body, tc.exclude) || strings.Contains(body, "Import mail") {
+			t.Errorf("wrong mail recovery action for role %s, support %d, status %s", tc.role, tc.support, tc.status)
+		}
+		if strings.Contains(body, "Mail import history") != (tc.support == 0 && tc.role != auth.RoleClient) {
+			t.Errorf("unexpected mail history for %s, support %d", tc.role, tc.support)
+		}
+	}
+}

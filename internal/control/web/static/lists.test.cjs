@@ -145,3 +145,30 @@ test('show more and sort order survive opening a shared list address', () => {
   assert.equal(opened.rows[0].dataset.name, 'z29');
   assert.equal(opened.rows.filter(r => !r.hidden).length, 33);
 });
+
+test('subscription transfers only offer active targets under the selected provider', () => {
+  const page = harness(), form = page.one.form;
+  const target = {
+    value: '', closest: () => form, matches: s => s === '[data-np-bulk-target]',
+    options: [{value: ''}, {value:'10', dataset:{providerId:'1'}}, {value:'20', dataset:{providerId:'2'}}]
+  };
+  const original = form.querySelectorAll;
+  form.querySelectorAll = s => s === '[data-np-bulk-target]' ? [target] : original(s);
+  form.elements = {customer_id:target};
+  page.one.dataset = {npOneProvider:'customer_id'};
+  page.rows[0].check.checked = true;
+  page.fire('change', page.rows[0].check);
+  assert.equal(target.options[1].disabled, false);
+  assert.equal(target.options[2].hidden, true);
+  assert.equal(page.one.disabled, true);
+  target.options[1].selected = true;
+  target.value = '10';
+  page.fire('change', target);
+  assert.equal(page.one.disabled, false);
+  page.rows[1].check.checked = true;
+  page.fire('change', page.rows[1].check);
+  assert.equal(target.value, '');
+  assert.equal(target.disabled, true);
+  assert.equal(page.one.disabled, true);
+  assert.equal(page.own.disabled, false);
+});

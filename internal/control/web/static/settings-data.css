@@ -26,15 +26,6 @@
   .np-data-panel .np-settings-log-toolbar :is(select, button) { min-height: var(--np-control-h); }
   .np-data-info { color: var(--np-muted); font-size: var(--np-text-secondary); padding: 12px 16px; }
   .np-data-info:empty { display: none; }
-  .np-data-nav { display: flex; gap: 20px; border-bottom: 1px solid var(--np-border); margin-bottom: 18px; }
-  .np-data-nav a {
-    padding: 10px 4px;
-    min-height: 44px;
-    font-weight: 600;
-    color: var(--np-muted);
-    border-bottom: 3px solid transparent;
-  }
-  .np-data-nav a[aria-current], .np-data-nav a:hover { color: var(--np-primary-ink); border-color: var(--np-primary); }
 
   .np-mail-config {
     display: grid;
@@ -43,6 +34,12 @@
     align-items: start;
   }
   .np-mail-config aside { display: grid; gap: 16px; min-width: 0; }
+  .np-settings-focus :is(#mail-identity, #customer-sending) {
+    display: grid; gap: 12px; justify-items: start; grid-template-columns: minmax(0, 1fr);
+    margin-top: 16px; padding: 16px;
+  }
+  .np-settings-focus #customer-sending > .np-table-wrap { width: 100%; }
+  .np-settings-focus :is(#mail-identity, #customer-sending) > p { margin: 0; color: var(--np-muted); }
   .np-mail-config .np-data-panel { padding: 20px; }
   .np-mail-config h2, .np-mail-config legend { color: var(--np-ink); font-size: var(--np-text-section); font-weight: 600; }
   .np-mail-config legend { margin-bottom: 10px; }
@@ -82,6 +79,7 @@
   .np-db-edit .np-dialog-form :is(select,input) { display: block; width: 100%; min-width: 0; margin-top: 6px; }
   .np-db-edit .np-dialog-form p:not(.np-notice) { color: var(--np-muted); font-size: var(--np-text-secondary); }
   .np-db-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .np-db-actions [data-np-check-result] { width: 100%; margin: 0; white-space: normal; }
   .np-db-popover:popover-open {
     position: fixed;
     inset: auto 12px 12px auto;
@@ -113,7 +111,8 @@
   .np-data-panel.np-recovery-section .np-permission-row { border-bottom: 0; min-height: var(--np-control-h); }
   .np-recovery-summary + .np-notice { margin-top: 12px; }
   .np-data-panel.np-recovery-section h2 { padding: 16px; }
-  .np-data-panel .np-storage-setup { margin: 0 16px 16px; }
+  .np-data-panel.np-recovery-section .np-storage-setup { width: auto; justify-self: stretch; margin: 0 16px 16px; }
+  .np-backup-auth .np-settings-reauth { grid-template-columns: minmax(0, 1fr); }
   .np-data-panel .np-storage-setup[open] { margin-bottom: 16px; background: var(--np-surface-2); }
   .np-storage-fields { margin-top: 16px; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .np-storage-fields > :is(fieldset,p,.np-check) { grid-column: 1/-1; }
@@ -132,7 +131,7 @@
     .np-data-panel .np-settings-log-toolbar { grid-template-columns: repeat(2, minmax(0,1fr)); }
     .np-data-panel .np-settings-log-toolbar button:last-child:nth-child(odd) { grid-column: 1/-1; }
     .np-data-fields, .np-storage-fields { grid-template-columns: minmax(0,1fr); }
-    .np-data-panel .np-storage-setup { margin: 0 10px 10px; padding: 0 6px; }
+    .np-data-panel.np-recovery-section .np-storage-setup { margin: 0 10px 10px; padding: 0 6px; }
     .np-data-panel .np-storage-setup[open] { padding: 10px; }
     .np-data-panel .np-destination-actions button { flex: 1 0 auto; }
     .np-db-popover:popover-open { inset: auto 12px 12px; width: auto; }

@@ -443,7 +443,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /subscriptions/{id}/delete", s.handleDeleteSubscription)
 	mux.HandleFunc("POST /subscriptions/{id}/delete/retry", s.handleRetrySubscriptionDeletion)
 	mux.HandleFunc("POST /subscriptions/bulk-status", s.handleBulkSubscriptionStatus)
-	mux.HandleFunc("POST /subscriptions/bulk-plan", s.handleBulkSubscriptionPlan)
+	mux.HandleFunc("POST /subscriptions/{id}/plan", s.handleSubscriptionPlan)
+	mux.HandleFunc("POST /subscriptions/bulk-plan", s.handleSubscriptionPlan)
 	mux.HandleFunc("POST /subscriptions/bulk-subscriber", s.handleBulkSubscriptionSubscriber)
 	mux.HandleFunc("POST /sites/{id}/hosting", s.handleSiteHosting)
 	mux.HandleFunc("POST /sites/{id}/php", s.handleSitePHPSettings)
@@ -1833,13 +1834,13 @@ func (s *Server) handleSubscriptionStatus(w http.ResponseWriter, r *http.Request
 		http.NotFound(w, r)
 		return
 	}
-	req := types.CreateSubscriptionReq{ID: id, CustomerID: parseFormInt64Default(r, "customer_id", 0), PlanID: parseFormInt64Default(r, "plan_id", 0), SubscriptionName: strings.TrimSpace(r.Form.Get("subscription_name")), Status: strings.TrimSpace(r.Form.Get("status")), SyncMode: strings.TrimSpace(r.Form.Get("sync_mode"))}
-	if _, err = s.quotas.CreateSubscription(r.Context(), user, req); err != nil {
+	status := strings.TrimSpace(r.Form.Get("status"))
+	if err = s.quotas.SetSubscriptionStatus(r.Context(), user, id, status); err != nil {
 		formError(w, r, "Could not update subscription", err)
 		return
 	}
-	s.recordAudit(r.Context(), user, req.CustomerID, id, "subscription.status_changed", "subscription", id, map[string]any{"status": req.Status})
-	http.Redirect(w, r, "/subscriptions/"+strconv.FormatInt(id, 10)+"?notice=subscription-status-saved", http.StatusSeeOther)
+	s.recordAudit(r.Context(), user, 0, id, "subscription.status_changed", "subscription", id, map[string]any{"status": status})
+	http.Redirect(w, r, "/subscriptions/"+strconv.FormatInt(id, 10)+"?tab=resources&notice=subscription-status-saved", http.StatusSeeOther)
 }
 
 func (s *Server) handleClonePlan(w http.ResponseWriter, r *http.Request) {
@@ -3021,7 +3022,7 @@ func (s *Server) handleBulkSubscriptionStatus(w http.ResponseWriter, r *http.Req
 	http.Redirect(w, r, "/subscriptions?notice=subscription-status-saved", http.StatusSeeOther)
 }
 
-func (s *Server) handleBulkSubscriptionPlan(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSubscriptionPlan(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.requireProvider(w, r)
 	if !ok {
 		return
@@ -3034,10 +3035,24 @@ func (s *Server) handleBulkSubscriptionPlan(w http.ResponseWriter, r *http.Reque
 		formFailure(w, r, "Invalid subscription plan form")
 		return
 	}
-	ids, err := parseFormIDs(r, "subscription_id")
-	if err != nil {
-		formError(w, r, "Invalid subscription plan form", err)
-		return
+	var ids []int64
+	redirect := "/subscriptions?notice=subscription-plan-saved"
+	bulk := r.PathValue("id") == ""
+	if bulk {
+		var err error
+		ids, err = parseFormIDs(r, "subscription_id")
+		if err != nil {
+			formError(w, r, "Invalid subscription plan form", err)
+			return
+		}
+	} else {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || id <= 0 {
+			http.NotFound(w, r)
+			return
+		}
+		ids = []int64{id}
+		redirect = "/subscriptions/" + strconv.FormatInt(id, 10) + "?tab=resources&notice=subscription-plan-saved"
 	}
 	planID, err := parseFormInt64(r, "plan_id")
 	if err != nil {
@@ -3049,9 +3064,9 @@ func (s *Server) handleBulkSubscriptionPlan(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	for _, id := range ids {
-		s.recordAudit(r.Context(), user, 0, id, "subscription.plan_changed", "subscription", id, map[string]any{"plan_id": planID, "bulk": true})
+		s.recordAudit(r.Context(), user, 0, id, "subscription.plan_changed", "subscription", id, map[string]any{"plan_id": planID, "bulk": bulk})
 	}
-	http.Redirect(w, r, "/subscriptions?notice=subscription-plan-saved", http.StatusSeeOther)
+	http.Redirect(w, r, redirect, http.StatusSeeOther)
 }
 
 func (s *Server) handleBulkSubscriptionSubscriber(w http.ResponseWriter, r *http.Request) {

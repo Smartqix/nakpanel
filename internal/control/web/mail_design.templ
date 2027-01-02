@@ -55,7 +55,11 @@ templ mailDomainWorkspace(site dashboard.Site, subscription types.SubscriptionSu
         @backLink(mailWorkspaceURL(view,site.ID,"addresses"), "Back to email addresses")
         @mailRuleForm(site,subscription,view)
     } else if mailFormView(view.MailView) {
-		@backLink(mailWorkspaceURL(view,site.ID,"addresses"), "Back to email addresses")
+		if view.MailView=="create-alias" || view.MailView=="edit-alias" {
+			@backLink(mailWorkspaceURL(view,site.ID,"aliases"), "Back to aliases")
+		} else {
+			@backLink(mailWorkspaceURL(view,site.ID,"addresses"), "Back to email addresses")
+		}
 		<section class="np-mail-form-page np-mail-settings-page">
 			if view.MailView=="webmail" {
 				<h3>{ mailWebmailSiteAction(site,subscription,data) }</h3>
@@ -124,13 +128,13 @@ templ mailAddressList(site dashboard.Site, subscription types.SubscriptionSummar
 						if webmailURL!="" && mailbox.Enabled {
 							<a class="np-btn np-btn-secondary" href={ templ.SafeURL(webmailURL) } target="_blank" rel="noopener noreferrer" aria-label={ "Open webmail for "+mailbox.Address+" (new tab)" }>@icon("external-link")<span class="np-mail-label-desktop">Open webmail</span><span class="np-mail-label-mobile">Webmail</span></a>
 						}
-						<a class="np-mail-connect-link" href={ templ.SafeURL(mailConnectionURL(view,site.ID,mailbox.ID)) } data-np-mail-connect aria-label={ "Connect a mail app for "+mailbox.Address }>@icon("help-circle")<span class="np-mail-label-desktop">Connect a mail app</span><span class="np-mail-label-mobile">Connect app</span></a>
+						<a class="np-mail-connect-link" href={ templ.SafeURL(mailConnectionURL(view,site.ID,mailbox.ID)) } data-np-mail-connect >@icon("help-circle")<span class="np-mail-label-desktop">Connect a mail app</span><span class="np-mail-label-mobile">Connect app</span><span class="np-sr-only">{ " for "+mailbox.Address }</span></a>
 						<details class="np-domain-actions np-mail-actions" data-np-domain-menu><summary class="np-icon-button" aria-label={ "More actions for "+mailbox.Address } title="More actions">@icon("ellipsis")</summary><div class="np-domain-actions-menu"><a href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"edit-address")+"&resource_id="+formatJobID(mailbox.ID)) } data-np-dialog-open={ mailDialogID("mailbox-edit",subscription.ID,mailbox.ID) }>@icon("pencil") Edit email address</a>
                             if mailbox.Enabled && domain.Enabled && domain.EffectiveEnabled && view.SupportCustomerID==0 {
                                 <a href={ templ.SafeURL(mailWorkspaceURL(view,site.ID,"rules")+"&mailbox_id="+formatJobID(mailbox.ID)) }>@icon("mail") Replies and forwarding</a>
                             }
                             if !mailbox.HasRules {
-                                @mailServiceDelete(subscription.ID,"mailbox",mailbox.ID,view,returnTo,returnSiteID)
+                                @mailServiceDelete(subscription.ID,"mailbox",mailbox.ID,mailbox.Address,view,returnTo,returnSiteID)
                             } else {
                                 <small>Clear rules before deletion.</small>
                             }</div></details>
@@ -182,7 +186,7 @@ templ mailRuleForm(site dashboard.Site, subscription types.SubscriptionSummary, 
             } else if rules.Settings.Empty() {
                 <p class="np-muted">No rules saved in Nakpanel. Existing filters from other apps will be preserved.</p>
             }
-            <form class="np-form np-dialog-form" method="post" action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/mail-rules") }>
+            <form class="np-form np-dialog-form" method="post" data-np-mail-rules data-np-dirty-guard action={ templ.SafeURL("/subscriptions/"+formatJobID(subscription.ID)+"/mail-rules") }>
                 @csrfInput(view)
                 <input type="hidden" name="site_id" value={ formatJobID(site.ID) }/>
                 <input type="hidden" name="mailbox_id" value={ formatJobID(view.MailEditID) }/>

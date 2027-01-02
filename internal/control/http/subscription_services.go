@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"net/http"
 	"strconv"
 	"strings"
@@ -279,30 +278,21 @@ func (s *Server) handleFTPAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "ftp_account.saved", "ftp_account", id, map[string]any{"site_id": input.SiteID})
-	continuePath := "/subscriptions/" + strconv.FormatInt(subscriptionID, 10) + "/access"
-	if r.Form.Get("return_to") == "site-access" && input.SiteID > 0 {
-		continuePath = "/sites/" + strconv.FormatInt(input.SiteID, 10) + "/access"
-	}
+	view, path := serviceAccessTarget(r, subscriptionID, input.SiteID)
 	if password == "" {
-		http.Redirect(w, r, supportRedirectPath(r, user, continuePath+"?notice=service-saved"), http.StatusSeeOther)
+		s.redirectSubscriptionService(w, r, user, subscriptionID, "access")
 		return
 	}
-	continuePath = supportRedirectPath(r, user, continuePath)
-	w.Header().Set("Cache-Control", "no-store")
-	if r.Header.Get("X-Nakpanel-Fragment") == "main" {
-		w.Header().Add("Vary", "X-Nakpanel-Fragment")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusCreated)
-		_ = web.OneTimeSecretFragment("FTPS credential", "FTPS account created", "This password is shown once.", password, continuePath).Render(r.Context(), w)
-		return
+	heading := "FTPS account created"
+	if input.ID > 0 {
+		heading = "FTPS account updated"
 	}
-	if strings.Contains(r.Header.Get("Accept"), "application/json") {
+	if r.Header.Get("X-Nakpanel-Fragment") != "main" && strings.Contains(r.Header.Get("Accept"), "application/json") {
+		w.Header().Set("Cache-Control", "no-store")
 		writeSPAJSON(w, http.StatusCreated, map[string]any{"id": id, "password": password})
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusCreated)
-	_, _ = w.Write([]byte("<!doctype html><meta name=\"robots\" content=\"noindex\"><title>FTPS credential</title><h1>FTPS account created</h1><p>This password is shown once.</p><pre>" + html.EscapeString(password) + "</pre><p><a href=\"" + html.EscapeString(continuePath) + "\">Continue</a></p>"))
+	s.showServiceCredential(w, r, user, view, http.StatusCreated, "FTPS credential", heading, "This password is shown once.", password, path)
 }
 
 func valkeyForm(r *http.Request) (types.ValkeyInput, error) {
@@ -362,39 +352,28 @@ func (s *Server) handleValkey(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.recordAudit(r.Context(), user, 0, subscriptionID, "valkey.saved", "subscription", subscriptionID, map[string]any{"state": input.DesiredState, "memory_mb": input.MemoryMB, "credential_rotated": input.RotateCredential})
 	}
-	continuePath := "/subscriptions/" + strconv.FormatInt(subscriptionID, 10) + "/cache"
+	view := web.WorkspaceView{Route: "subscription-detail", DetailID: subscriptionID, Tab: "cache"}
+	continuePath := "/subscriptions/" + strconv.FormatInt(subscriptionID, 10) + "?tab=cache"
+	separator := "&"
 	if r.Form.Get("return_to") == "site-redis" {
 		if siteID := parseFormInt64Default(r, "site_id", 0); siteID > 0 {
+			view = web.WorkspaceView{Route: "site-detail", DetailID: siteID, Tab: "redis"}
 			continuePath = "/sites/" + strconv.FormatInt(siteID, 10) + "/redis"
+			separator = "?"
 		}
 	}
 	if credential == "" {
-		http.Redirect(w, r, supportRedirectPath(r, user, continuePath+"?notice="+notice), http.StatusSeeOther)
+		http.Redirect(w, r, supportRedirectPath(r, user, continuePath+separator+"notice="+notice), http.StatusSeeOther)
 		return
 	}
-	continuePath = supportRedirectPath(r, user, continuePath)
-	const note = "This password is shown once. Save it now and update every application using this subscription’s cache. Connect as app over the private socket."
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Robots-Tag", "noindex")
-	if r.Header.Get("X-Nakpanel-Fragment") == "main" {
-		w.Header().Add("Vary", "X-Nakpanel-Fragment")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_ = web.OneTimeSecretFragment("Cache credential", "Cache credential rotated", note, credential, continuePath).Render(r.Context(), w)
-		return
-	}
-	if strings.Contains(r.Header.Get("Accept"), "application/json") {
+	if r.Header.Get("X-Nakpanel-Fragment") != "main" && strings.Contains(r.Header.Get("Accept"), "application/json") {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Robots-Tag", "noindex")
 		writeSPAJSON(w, http.StatusOK, map[string]string{"username": "app", "password": credential})
 		return
 	}
-	view := web.WorkspaceView{Route: "subscription-detail", DetailID: subscriptionID, Tab: "cache", CSRFToken: csrfToken(r),
-		OneTimeSecret: web.OneTimeSecretPanel("Cache credential rotated", note, credential, continuePath)}
-	if user.Role == auth.RoleAdmin {
-		view.SupportCustomerID = parseFormInt64Default(r, "support_customer_id", 0)
-	}
-	// A sidebar load failure must not lose the only copy of the credential.
-	data, _ := s.loadDashboardSections(r.Context(), user, workspaceSections(r, view.Route, view.Tab, view.SupportCustomerID, true))
-	renderPage(w, r, web.RoutedDashboardPage("Cache credential", user, data, s.dashboardActions(user), view))
+	const note = "This password is shown once. Save it now and update every application using this subscription’s cache. Connect as app over the private socket."
+	s.showServiceCredential(w, r, user, view, http.StatusOK, "Cache credential", "Cache credential rotated", note, credential, continuePath)
 }
 
 func (s *Server) handleGitRepository(w http.ResponseWriter, r *http.Request) {
@@ -500,22 +479,14 @@ func (s *Server) handleGitWebhookRotate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "git.webhook_rotated", "site", siteID, nil)
-	continuePath := supportRedirectPath(r, user, "/sites/"+strconv.FormatInt(siteID, 10)+"/git")
-	w.Header().Set("Cache-Control", "no-store")
-	if r.Header.Get("X-Nakpanel-Fragment") == "main" {
-		w.Header().Add("Vary", "X-Nakpanel-Fragment")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusCreated)
-		_ = web.OneTimeSecretFragment("Git webhook", "Webhook credential rotated", "This URL is shown once.", "/git/hooks/"+strconv.FormatInt(siteID, 10)+"/"+token, continuePath).Render(r.Context(), w)
+	path := "/git/hooks/" + strconv.FormatInt(siteID, 10) + "/" + token
+	if r.Header.Get("X-Nakpanel-Fragment") != "main" && wantsSPAJSON(r) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeSPAJSON(w, http.StatusCreated, map[string]any{"ok": true, "webhook_path": path, "notice": "Webhook credential rotated. Copy it now. It is shown only once. Configure push events with a unique delivery ID."})
 		return
 	}
-	if wantsSPAJSON(r) {
-		writeSPAJSON(w, http.StatusCreated, map[string]any{"ok": true, "webhook_path": "/git/hooks/" + strconv.FormatInt(siteID, 10) + "/" + token, "notice": "Webhook credential rotated. Copy it now; it is shown only once. Configure push events with a unique delivery ID."})
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusCreated)
-	_, _ = w.Write([]byte("<!doctype html><meta name=\"robots\" content=\"noindex\"><title>Git webhook</title><h1>Webhook credential rotated</h1><p>This URL is shown once.</p><pre>/git/hooks/" + strconv.FormatInt(siteID, 10) + "/" + html.EscapeString(token) + "</pre><p><a href=\"" + html.EscapeString(continuePath) + "\">Continue</a></p>"))
+	view := web.WorkspaceView{Route: "site-detail", DetailID: siteID, Tab: "git"}
+	s.showServiceCredential(w, r, user, view, http.StatusCreated, "Git webhook", "Webhook credential rotated", "This URL is shown once.", path, "/sites/"+strconv.FormatInt(siteID, 10)+"/git")
 }
 
 func (s *Server) handleGitWebhook(w http.ResponseWriter, r *http.Request) {
@@ -749,26 +720,55 @@ func (s *Server) handleProtectedDirectory(w http.ResponseWriter, r *http.Request
 	s.recordAudit(r.Context(), user, 0, subscriptionID, "protected_directory.saved", "protected_directory", id, map[string]any{
 		"site_id": input.SiteID, "path": input.Path, "enabled": input.Enabled,
 	})
-	continuePath := "/subscriptions/" + strconv.FormatInt(subscriptionID, 10) + "/access"
-	if r.Form.Get("return_to") == "site-access" && input.SiteID > 0 {
-		continuePath = "/sites/" + strconv.FormatInt(input.SiteID, 10) + "/access"
-	}
 	if password == "" {
-		http.Redirect(w, r, supportRedirectPath(r, user, continuePath+"?notice=service-saved"), http.StatusSeeOther)
+		s.redirectSubscriptionService(w, r, user, subscriptionID, "access")
 		return
 	}
-	continuePath = supportRedirectPath(r, user, continuePath)
+	view, path := serviceAccessTarget(r, subscriptionID, input.SiteID)
+	s.showServiceCredential(w, r, user, view, http.StatusCreated, "Protected directory credential", "Protected directory saved", "This password is shown once.", password, path)
+}
+
+func serviceAccessTarget(r *http.Request, subscriptionID, siteID int64) (web.WorkspaceView, string) {
+	if r.Form.Get("return_to") == "site-access" && siteID > 0 {
+		return web.WorkspaceView{Route: "site-detail", DetailID: siteID, Tab: "access"}, "/sites/" + strconv.FormatInt(siteID, 10) + "/access"
+	}
+	return web.WorkspaceView{Route: "subscription-detail", DetailID: subscriptionID, Tab: "access"}, "/subscriptions/" + strconv.FormatInt(subscriptionID, 10) + "?tab=access"
+}
+
+// Full-page and enhanced requests use the same one-time panel and return path.
+func (s *Server) showServiceCredential(w http.ResponseWriter, r *http.Request, user auth.SessionUser, view web.WorkspaceView, status int, title, heading, note, secret, path string) {
+	continuePath := supportRedirectPath(r, user, path)
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Robots-Tag", "noindex")
+	w.Header().Add("Vary", "X-Nakpanel-Fragment")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("X-Nakpanel-Fragment") == "main" {
-		w.Header().Add("Vary", "X-Nakpanel-Fragment")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusCreated)
-		_ = web.OneTimeSecretFragment("Protected directory credential", "Protected directory saved", "This password is shown once.", password, continuePath).Render(r.Context(), w)
+		w.WriteHeader(status)
+		_ = web.OneTimeSecretFragment(title, heading, note, secret, continuePath).Render(r.Context(), w)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusCreated)
-	_, _ = w.Write([]byte("<!doctype html><meta name=\"robots\" content=\"noindex\"><title>Protected directory credential</title><h1>Protected directory saved</h1><p>This password is shown once.</p><pre>" + html.EscapeString(password) + "</pre><p><a href=\"" + html.EscapeString(continuePath) + "\">Continue</a></p>"))
+	view.CSRFToken = csrfToken(r)
+	view.OneTimeSecret = web.OneTimeSecretPanel(heading, note, secret, continuePath)
+	if user.Role == auth.RoleAdmin {
+		view.SupportCustomerID = parseFormInt64Default(r, "support_customer_id", 0)
+	}
+	// A sidebar load failure must not lose the only copy of the credential.
+	data, _ := s.loadDashboardSections(r.Context(), user, workspaceSections(r, view.Route, view.Tab, view.SupportCustomerID, true))
+	actions := s.dashboardActions(user)
+	if view.SupportCustomerID > 0 {
+		data = filterDashboardForCustomer(data, view.SupportCustomerID)
+		actions = s.dashboardActions(auth.SessionUser{Role: auth.RoleClient})
+		for _, customer := range data.Customers {
+			if customer.ID == view.SupportCustomerID {
+				view.SupportCustomerName = customer.DisplayName
+				if view.SupportCustomerName == "" {
+					view.SupportCustomerName = customer.Email
+				}
+			}
+		}
+	}
+	w.WriteHeader(status)
+	_ = web.RoutedDashboardPage(title, user, data, actions, view).Render(web.WithPanelHostname(r.Context(), r.Host), w)
 }
 
 func (s *Server) handleDeleteSubscriptionService(w http.ResponseWriter, r *http.Request) {

@@ -52,6 +52,7 @@ func TestDatabaseSettingsKeepProtectedEditsInNamedDialogs(t *testing.T) {
 	for _, marker := range []string{
 		`popover="auto"`, `id="db-edit-role"`, `id="db-edit-password"`, `aria-describedby="db-target-role"`, `aria-describedby="db-target-password"`,
 		"Choose a role", `value="schema-manager"`, `autocomplete="new-password"`,
+		"data-np-database-refresh", "Check tables", "data-np-check-result",
 	} {
 		if !strings.Contains(body, marker) {
 			t.Errorf("missing database control %q", marker)

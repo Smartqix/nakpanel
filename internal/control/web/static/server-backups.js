@@ -26,7 +26,7 @@
     var guidance = document.querySelector("[data-np-recovery-guidance]");
     if (refresh) refresh.disabled = true;
     if (init) init.disabled = true;
-    fetch("/tools-settings/backups/status", {
+    return fetch("/tools-settings/backups/status", {
       credentials: "same-origin", signal: pageSignal,
       headers: {"Accept": "application/json"}
     }).then(function (response) {
@@ -275,7 +275,7 @@
         error.textContent = successMessage || "Done.";
         error.hidden = !!payload.key;
       }
-      if (!body.name) loadServerBackups();
+      if (!body.name) return loadServerBackups();
     }).catch(function (err) {
       if (signal.aborted) return;
       if (err.status === 428) requestBackupAuthorization();

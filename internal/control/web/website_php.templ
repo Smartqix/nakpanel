@@ -72,10 +72,10 @@ templ phpApplicationOverview(item dashboard.Site, subscription types.Subscriptio
 	<section class="np-panel">
 		<div class="np-panel-title"><div><h3>Runtime summary</h3><span class="np-muted">Desired, observed, and host capability state are reported separately.</span></div>@statusPill(workspace.ObservedState)</div>
 		<dl class="np-php-summary-band">
-			<div><dt>Mode</dt><dd>{ phpHostingModeLabel(workspace.Application.HostingMode) }</dd><small>{ workspace.Application.FrameworkProfile }</small></div>
-			<div><dt>PHP runtime</dt><dd>PHP { workspace.Application.PHPVersion }</dd><small>{ phpSupportLabel(workspace.Runtime.SupportStatus) }</small></div>
-			<div><dt>Observed</dt><dd>{ workspace.ObservedState }</dd><small>{ workspace.ObservedMessage }</small></div>
-			<div><dt>Revision</dt><dd>{ formatJobID(workspace.AppliedRevision) } / { formatJobID(workspace.Application.DesiredRevision) }</dd><small>applied / desired</small></div>
+			<div><dt>Mode</dt><dd>{ phpHostingModeLabel(workspace.Application.HostingMode) }</dd><dd><small>{ workspace.Application.FrameworkProfile }</small></dd></div>
+			<div><dt>PHP runtime</dt><dd>PHP { workspace.Application.PHPVersion }</dd><dd><small>{ phpSupportLabel(workspace.Runtime.SupportStatus) }</small></dd></div>
+			<div><dt>Observed</dt><dd>{ displayFallback(workspace.ObservedState, "Unknown") }</dd><dd><small>{ workspace.ObservedMessage }</small></dd></div>
+			<div><dt>Revision</dt><dd>{ formatJobID(workspace.AppliedRevision) } / { formatJobID(workspace.Application.DesiredRevision) }</dd><dd><small>applied / desired</small></dd></div>
 			<div><dt>Release</dt><dd>
 				if workspace.ActiveDeploymentID > 0 {
 					<span>#{ formatJobID(workspace.ActiveDeploymentID) }</span>
@@ -84,7 +84,7 @@ templ phpApplicationOverview(item dashboard.Site, subscription types.Subscriptio
 				}
 			</dd>
 				if workspace.PreviousDeploymentID > 0 {
-					<small>Previous release #{ formatJobID(workspace.PreviousDeploymentID) }</small>
+					<dd><small>Previous release #{ formatJobID(workspace.PreviousDeploymentID) }</small></dd>
 				}
 			</div>
 		</dl>
@@ -112,7 +112,7 @@ templ phpApplicationOverview(item dashboard.Site, subscription types.Subscriptio
 			if mutationGate.CanConfigure {
 				<button type="button" class="np-btn np-btn-secondary" data-np-dialog-open="php-managed-setup-dialog">Application settings</button>
 			}
-			if mutationGate.CanDeploy {
+			if mutationGate.CanDeploy && workspace.Application.FrameworkProfile!=types.PHPFrameworkLaravel {
 				<button class="np-btn np-btn-primary" type="button" data-np-dialog-open="php-deploy-dialog">Deploy release</button>
 			}
 		</div></div>

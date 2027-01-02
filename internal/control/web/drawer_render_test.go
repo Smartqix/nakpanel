@@ -85,10 +85,10 @@ func TestSubscriptionInlineFormsMoveIntoDrawers(t *testing.T) {
 		fields          []string
 	}{
 		{"access", "subscription-sftp-dialog-42", "/subscriptions/42/sftp", []string{`name="name"`, `name="relative_root"`, `name="public_key"`, `name="enabled"`, "Add SFTP identity"}},
-		{"access", "subscription-ftps-dialog-42", "/subscriptions/42/ftp", []string{`name="name"`, `name="password"`, `name="enabled"`, "Create or reset FTPS account"}},
+		{"access", "subscription-ftps-dialog-42", "/subscriptions/42/ftp", []string{`name="name"`, `name="password"`, `name="enabled"`, "Create FTPS account"}},
 		{"tasks", "subscription-task-dialog-42", "/subscriptions/42/scheduled-tasks", []string{`name="site_id"`, `name="name"`, `name="schedule"`, `name="working_directory"`, `name="timeout_seconds"`, `name="command"`, `name="enabled"`, "Add scheduled task"}},
-		{"resources", "subscription-plan-dialog-42", "/subscriptions/42/status", []string{`name="customer_id"`, `name="subscription_name"`, `name="sync_mode"`, `name="status"`, `name="plan_id"`, `data-np-confirm="Move this subscription onto the selected plan?"`, ">Change plan</button>"}},
-		{"resources", "subscription-status-dialog-42", "/subscriptions/42/status", []string{`name="customer_id"`, `name="subscription_name"`, `name="sync_mode"`, `name="plan_id"`, `name="status"`, `data-np-confirm="Apply this status change to the subscription and its websites?"`, "Apply status"}},
+		{"resources", "subscription-plan-dialog-42", "/subscriptions/42/plan", []string{`name="plan_id"`, `data-np-confirm="Move this subscription onto the selected plan?"`, ">Change plan</button>"}},
+		{"resources", "subscription-status-dialog-42", "/subscriptions/42/status", []string{`name="status"`, `data-np-confirm="Apply this status change to the subscription and its websites?"`, "Apply status"}},
 	} {
 		t.Run(tt.id, func(t *testing.T) {
 			data := detailFixture()

@@ -115,11 +115,17 @@ func TestServicesBrowserPreview(t *testing.T) {
 		defer mu.Unlock()
 		jsonOut(w, map[string]any{"accepted": accepted, "operations": items})
 	})
-	mux.HandleFunc("GET /tools-settings/inventory", func(w http.ResponseWriter, r *http.Request) {
+	inventory := func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.Header.Get("X-Nakpanel-CSRF") != "fixture-token" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		jsonOut(w, map[string]any{"ok": true, "inventory": types.ServerInventory{Hostname: "services.fixture.example", Status: types.ServerStateHealthy, CheckedAt: time.Now(), Services: services}})
-	})
+	}
+	mux.HandleFunc("GET /tools-settings/inventory", inventory)
+	mux.HandleFunc("POST /tools-settings/inventory/refresh", inventory)
 	mux.HandleFunc("GET /tools-settings/services/operations", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()

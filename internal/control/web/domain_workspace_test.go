@@ -705,3 +705,49 @@ func TestSetupLinksAndServerAvailability(t *testing.T) {
 		}
 	}
 }
+
+func TestDomainDesignAccessAndTasksRespectDisabledState(t *testing.T) {
+	data, actions := domainDesignFixture()
+	data.SubscriptionServices.SitePolicies = []dashboard.SitePolicy{{
+		SiteID: 1, EffectivePolicy: types.HostingPolicy{
+			Permissions: types.HostingPermissionPolicy{FTPS: true, ScheduledTasks: true},
+			Access:      types.HostingAccessPolicy{FTPSEnabled: true},
+		},
+	}}
+	data.SubscriptionServices.ProtectedDirectories = []types.ProtectedDirectory{{SiteID: 1, ID: 35, Path: "invoices", Realm: "Restricted", Username: "joe", Enabled: true}}
+	data.SubscriptionServices.Tasks = []dashboard.ScheduledTask{{SiteID: 1, SubscriptionID: 20, ID: 36, Name: "Dispatch site jobs", Kind: "php", Status: "in_sync", Schedule: "5 4 * * *", Timezone: "UTC"}}
+	tab := func(name string) string {
+		return renderDrawerComponent(t, routedSiteDetail(auth.SessionUser{Role: auth.RoleAdmin}, data, actions, WorkspaceView{DetailID: 1, Tab: name}))
+	}
+	const unchecked = `type="hidden" name="enabled" value="false"`
+	access := tab("access")
+	if strings.Count(access, unchecked) != 2 || !strings.Contains(access, `data-np-confirm="Remove password protection for example.test/invoices?`) {
+		t.Error("access forms must submit an explicit disabled state and name the protected path before removal")
+	}
+	const run = "/scheduled-tasks/36/run"
+	tasks := tab("scheduled-tasks")
+	if strings.Contains(tasks, run) || !strings.Contains(tasks, unchecked) || !strings.Contains(tasks, "Dispatch site jobs") || !strings.Contains(tasks, "data-np-site-task") {
+		t.Error("disabled jobs should remain listed without a run action, and new jobs should support explicit opt-out")
+	}
+	data.SubscriptionServices.Tasks[0].Enabled = true
+	if !strings.Contains(tab("scheduled-tasks"), run) {
+		t.Error("enabled task should be runnable")
+	}
+	data.Sites[0].DesiredStatus = "suspended"
+	if strings.Contains(tab("scheduled-tasks"), run) {
+		t.Error("a site pending suspension should not offer Run now")
+	}
+}
+
+func TestDomainDesignStagingOffersOnlyActiveTargets(t *testing.T) {
+	data, _ := domainDesignFixture()
+	source, target := data.Sites[0], data.Sites[1]
+	suspended, pending, removing := target, target, target
+	suspended.ID, suspended.Status = 8, "suspended"
+	pending.ID, pending.DesiredStatus = 9, "suspended"
+	removing.ID, removing.RemovalState = 10, "queued"
+	got := stagingTargets([]dashboard.Site{source, target, suspended, pending, removing}, source)
+	if len(got) != 1 || got[0].ID != target.ID {
+		t.Error("staging should only offer another active website with no pending removal")
+	}
+}

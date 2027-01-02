@@ -53,6 +53,13 @@
     if (!value || ['null','[]'].includes(value.trim())) return ['pending','running','queued'].includes(status) ? 'No log output yet.' : status === 'failed' ? 'No log output available.' : 'Operation completed.';
     return safeError(value);
   }
+  function clearHostVerification(form) {
+    form.querySelector('[name="known_host_key"]').value = '';
+    form.querySelector('[name="trust_host"]').checked = false;
+    form.querySelector('[data-git-verification-label]').textContent = 'SSH server verification';
+    form.querySelector('[data-git-prepared]').hidden = true;
+    form.querySelector('[data-git-prepare]').hidden = false;
+  }
   function init(root) {
     if (!root || root.dataset.gitReady) return;
     root.dataset.gitReady = 'true';
@@ -113,7 +120,28 @@
     }
     function rows(selector, entries, columns) {
       var body = root.querySelector(selector); if (!body) return; body.replaceChildren();
-      (entries || []).forEach(function (entry) { var tr = document.createElement('tr'); columns.forEach(function (column) { var td = document.createElement('td'); td.textContent = entry[column] || ''; tr.appendChild(td); }); if (selector === '[data-git-deployments]') { var td = document.createElement('td'), details = document.createElement('details'), summary = document.createElement('summary'), pre = document.createElement('pre'); summary.textContent = 'View log'; pre.textContent = logOutput(entry.output,entry.status); details.append(summary, pre); td.appendChild(details); tr.appendChild(td); } body.appendChild(tr); });
+      var headings = body.closest('table').querySelectorAll('thead th');
+      (entries || []).forEach(function (entry) {
+        var tr = document.createElement('tr');
+        function cell() {
+          var td = document.createElement('td');
+          td.dataset.label = headings[tr.children.length].textContent.trim();
+          tr.appendChild(td);
+          return td;
+        }
+        columns.forEach(function (column) {
+          var value = entry[column] || '';
+          cell().textContent = column === 'id' ? '#' + value : value;
+        });
+        if (selector === '[data-git-deployments]') {
+          var details = document.createElement('details'), summary = document.createElement('summary'), pre = document.createElement('pre');
+          summary.textContent = 'View log';
+          pre.textContent = logOutput(entry.output,entry.status);
+          details.append(summary, pre);
+          cell().appendChild(details);
+        }
+        body.appendChild(tr);
+      });
     }
     function controls() {
       root.querySelectorAll('[data-git-action]').forEach(function (form) { var button = form.querySelector('[type=submit]'); if (button) button.disabled = !loaded || actionDisabled(repository,form.dataset.gitAction,busy || keyBusy); });
@@ -231,11 +259,13 @@
       if (event.target.name === 'remote_url') {
         clearTimeout(keyTimer);
         var value = event.target.value.trim();
-        if (value !== preparedURL) {
-          form.querySelector('[data-git-prepared]').hidden = true;
-          form.querySelector('[data-git-prepare]').hidden = false;
-          if (sshRemote(value)) keyTimer = later(function() { prepareKey(form); },600);
-        }
+        preparedURL = '';
+        clearHostVerification(form);
+        message('');
+        if (sshRemote(value)) keyTimer = later(function() { prepareKey(form); },600);
+      } else if (event.target.name === 'known_host_key') {
+        form.querySelector('[name="trust_host"]').checked = false;
+        form.querySelector('[data-git-verification-label]').textContent = 'SSH server verification';
       }
     });
     async function prepareKey(form) {
@@ -256,7 +286,7 @@
         if (result.trusted_host_key) {
           form.querySelector('[name="known_host_key"]').value = result.trusted_host_key;
           form.querySelector('[name="trust_host"]').checked = true;
-          form.querySelector('[data-git-host-details] summary').textContent = 'GitHub SSH server verified';
+          form.querySelector('[data-git-verification-label]').textContent = 'GitHub SSH server verified';
         }
         message('Add this key to your Git provider, then select Add repository. Nothing has been connected yet.');
       } catch(error) { form.querySelector('[data-git-prepare]').hidden = false; message(safeError(error.message)); }
@@ -290,7 +320,7 @@
     controls();
     refresh();
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = {actionDisabled, operationFields, operationKey, safeError, logOutput, readResponse, sshRemote, preparationFields, removed, repositoryName, connectionError};
+  if (typeof module !== 'undefined' && module.exports) module.exports = {clearHostVerification, actionDisabled, operationFields, operationKey, safeError, logOutput, readResponse, sshRemote, preparationFields, removed, repositoryName, connectionError};
   if (typeof document !== 'undefined') {
     function mount(scope) { scope.querySelectorAll('[data-np-git]').forEach(init); }
     if (window.NakpanelUI && window.NakpanelUI.lifecycle) window.NakpanelUI.lifecycle.onMount(mount);

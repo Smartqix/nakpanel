@@ -1298,14 +1298,14 @@
     $('#np-op-detail-title').textContent = selectedIssue?.operation_id === op.id ? selectedIssue.title : op.title;
     root.append(node('h3', selectedIssue ? 'Task' : 'Status'), node('p', label(op.state) + ' · ' + op.target));
     const known = $('[data-np-cause]', root);
-    if (op.cause && !known) failureHelp(root, op.kind, op.cause, data.technical);
+    if ((op.cause || op.state === 'failed') && !known && !$('.np-failure-help', root)) failureHelp(root, op.kind, op.cause, data.technical);
     else if (known && data.technical && !$('.np-technical', known)) {
       const raw = node('details', null, 'np-technical');
       raw.open = true;
       raw.append(node('summary', 'Technical details'), node('pre', data.technical));
       known.append(raw);
     }
-    if (op.cause) {
+    if (op.cause || op.state === 'failed') {
       const actions = node('div', null, 'np-op-actions');
       if (op.can_retry) actions.append(button('Retry', event => retryTask(op.id, event.currentTarget)));
       const link = $('a.np-btn-secondary', root) ? null : settingsLink(data);
@@ -1318,7 +1318,7 @@
       row.append(node('strong', 'Attempt ' + a.number + ' · ' + label(a.state)), node('p', ui.format.time(a.started_at) + (a.finished_at ? ' → ' + ui.format.time(a.finished_at) : '')));
       root.append(row);
     });
-    if (!(data.attempts || []).length) root.append(node('p', 'Waiting to start.'));
+    if (!(data.attempts || []).length && op.state === 'queued') root.append(node('p', 'Waiting to start.'));
   }
 
   async function mutateIssue(id, action) {

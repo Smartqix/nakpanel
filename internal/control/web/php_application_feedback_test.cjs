@@ -117,3 +117,41 @@ test('Laravel guide sets defaults only for a new managed application', () => {
     assert.equal(fields.public.value, expected === 'laravel' ? 'public' : '');
   }
 });
+
+test('managed setup advances on Enter and validates every step before showing Review', () => {
+  const start = app.indexOf('mountEach("[data-np-php-setup]"');
+  const setup = app.slice(start, app.indexOf('mountEach("[data-np-php-app] form', start));
+  const handlers = {};
+  let invalidFocus = false;
+  const invalid = {checkValidity:()=>false,reportValidity(){},focus(){invalidFocus=true;}};
+  const panels = [0,1,2,3].map(i=>({querySelectorAll:()=>i===1?[invalid]:[],focus(){}}));
+  const links = panels.map(()=>({classList:{toggle(){}}, setAttribute(){}, removeAttribute(){},
+    addEventListener(_, fn){this.click=fn;}}));
+  const form = {
+    classList:{add(){}}, querySelector:()=>null,
+    querySelectorAll:s=>s.includes('target')?links:panels,
+    addEventListener:(name,fn)=>{handlers[name]=fn;}
+  };
+  vm.runInNewContext(setup,{root:{},each(){},mountEach:(_,__,mount)=>mount(form)});
+  const event = {target:{tagName:'INPUT'},key:'Enter',preventDefault(){this.defaultPrevented=true;}};
+  handlers.keydown(event);
+  assert.equal(event.defaultPrevented,true);
+  assert.equal(panels[1].hidden,false);
+  links[0].click(event);
+  links[3].click(event);
+  assert.equal(panels[1].hidden,false);
+  assert.equal(panels[3].hidden,true);
+  assert.equal(invalidFocus,true);
+  const submit = {preventDefault(){this.defaultPrevented=true;}};
+  handlers.submit(submit);
+  assert.equal(submit.defaultPrevented,true);
+});
+
+test('WordPress dismissal resets uninstall choices', () => {
+  const env = {Event};
+  vm.runInNewContext(code('clearApplicationDialog'), env);
+  const steps = [];
+  const form = {reset:()=>steps.push('reset'),querySelector:()=>({dispatchEvent:e=>steps.push(e.type)})};
+  env.clearApplicationDialog({id:'wordpress-uninstall-dialog',querySelector:s=>s.includes('uninstall')?form:null});
+  assert.deepEqual(steps,['reset','change']);
+});

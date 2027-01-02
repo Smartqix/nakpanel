@@ -159,7 +159,7 @@ func TestShellPagesShareColorSchemeAndEarlyInit(t *testing.T) {
 			name: "TOTPChallengePage",
 			component: func() string {
 				var buf bytes.Buffer
-				if err := TOTPChallengePage("csrf", "Invalid code").Render(context.Background(), &buf); err != nil {
+				if err := TOTPChallengePage("csrf", "Invalid code", false).Render(context.Background(), &buf); err != nil {
 					t.Fatal(err)
 				}
 				return buf.String()
@@ -866,5 +866,23 @@ func TestPhoneTouchTargetsComeFromOneRule(t *testing.T) {
 	}
 	if !strings.Contains(css, "--np-control-h:44px") {
 		t.Error("phones must raise --np-control-h to 44px")
+	}
+}
+
+func TestRejectedVerificationKeepsTheCorrectFormActive(t *testing.T) {
+	for _, recovery := range []bool{false, true} {
+		var buf bytes.Buffer
+		if err := TOTPChallengePage("csrf", "Try again", recovery).Render(context.Background(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		code, alternate, found := strings.Cut(buf.String(), "<details")
+		if !found || strings.Contains(alternate, " open") != recovery {
+			t.Fatal("the recovery disclosure must reflect the submitted method")
+		}
+		for _, marker := range []string{"autofocus", `aria-describedby="verification-error"`, `aria-invalid="true"`} {
+			if strings.Contains(code, marker) == recovery || strings.Contains(alternate, marker) != recovery {
+				t.Errorf("expected %s only on the failed field (recovery=%v)", marker, recovery)
+			}
+		}
 	}
 }

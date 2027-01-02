@@ -12,7 +12,7 @@ function deferred() {
 
 // harness runs the plan editor's own script against stand-ins for the page.
 function harness() {
-  const forms = [], requests = [], previews = [], opened = [], submitted = [], listeners = {};
+  const forms = [], requests = [], previews = [], opened = [], triggers = [], submitted = [], listeners = {};
   const warning = {textContent:'', classList:{add(){}, toggle(){}}}, confirm = {disabled:true};
   const root = {contains:element => forms.includes(element)};
   const document = {querySelectorAll:()=>[], getElementById:()=>({}), addEventListener:(type, fn) => { listeners[type] = fn; },
@@ -28,12 +28,12 @@ function harness() {
     fetch:(url, init)=>{ const response = deferred(); requests.push({url, init, response}); return response.promise; }}};
   const lifecycle = context.window.NakpanelUI.lifecycle = installLifecycle(context);
   context.window.NakpanelUI.kit = {csrfToken:()=> 'csrf', each:()=>{}, lifetime:element=>lifecycle.signal(element),
-    openDialog:id=>opened.push(id), closeDialog:()=>{}};
+    openDialog:(id, trigger)=>{ opened.push(id); triggers.push(trigger); }, closeDialog:()=>{}};
   vm.runInContext(fs.readFileSync(__dirname + '/static/plans.js', 'utf8'), context);
   function form() {
     const button = {disabled:false};
     const element = {dataset:{npDirty:'true'}, isConnected:true, closest:()=>null, matches:()=>true,
-      querySelector:()=>button, requestSubmit:()=>submitted.push(element)};
+      querySelectorAll:()=>[button], requestSubmit:()=>submitted.push(element)};
     forms.push(element);
     return {element, button};
   }
@@ -46,9 +46,10 @@ function harness() {
       prevented:false, preventDefault(){this.prevented=true;}};
     listeners.submit(event); return event;
   };
-  return {context, form, requests, previews, opened, warning, submitted, settle, submit, review:submit,
+  return {context, form, requests, previews, opened, triggers, warning, submitted, settle, submit, review:submit,
     unmount:()=>lifecycle.unmount(root),
-    confirm:()=>listeners.click({target:{closest:selector=>selector === '[data-np-plan-confirm-submit]' ? {} : null}})};
+    edit:form=>listeners.input({target:{closest:()=>form.element}}),
+    confirm:()=>listeners.click({target:{closest:selector=>selector === '[data-np-plan-confirm-submit]' ? confirm : null}})};
 }
 
 test('plan preview requests share the form lifetime and cannot open after unmount', async () => {
@@ -114,4 +115,40 @@ test('unmount clears plan confirmation and its bypass before another page submit
   const next = h.form();
   assert.equal(h.submit(next).prevented, true, 'the next plan still requires review');
   assert.equal(h.requests.length, 2);
+});
+
+test('editing a plan invalidates its pending review and unlocks the editor', async () => {
+  const h = harness(), form = h.form();
+  h.review(form);
+  h.edit(form);
+  assert.equal(form.button.disabled, false);
+  await h.settle(0, {allowed:true, synced_subscriptions:5});
+  assert.deepEqual(h.opened, []);
+  h.confirm();
+  assert.equal(h.submitted.length, 0);
+  h.review(form);
+  await h.settle(1, {allowed:false});
+  assert.equal(h.warning.textContent, 'Resolve the issues below before saving.');
+  h.confirm();
+  assert.equal(h.submitted.length, 0);
+});
+
+test('native validation blocking confirmation does not bypass the next review', async () => {
+  const h = harness(), form = h.form();
+  h.review(form);
+  await h.settle(0, {allowed:true});
+  h.confirm();
+  assert.equal(form.element.dataset.npDirty, 'true');
+  assert.equal(h.submit(form).prevented, true);
+});
+
+test('preview returns focus to the visible save button after editing a plan', async () => {
+  const h = harness(), form = h.form();
+  form.button.getClientRects = () => [];
+  const visible = {disabled:false, getClientRects:()=>[{}]};
+  form.element.querySelectorAll = () => [form.button, visible];
+  h.review(form);
+  await h.settle(0, {synced_subscriptions:2});
+  assert.equal(h.triggers[0], visible);
+  assert.equal(visible.disabled, false);
 });

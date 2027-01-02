@@ -54,7 +54,7 @@
 .np-mail-dialog .np-password-field { display:flex; min-width:0; gap:8px; }
 .np-mail-dialog .np-password-field input { flex:1; }
 .np-mail-address-input { display:flex; width:100%; min-width:0; align-items:stretch; }
-.np-mail-address-input input { flex:1; border-top-right-radius:0; border-bottom-right-radius:0; }
+.np-mail-address-input input { flex:1; min-width:0; border-top-right-radius:0; border-bottom-right-radius:0; }
 .np-mail-address-input>span { display:flex; align-items:center; padding:8px 12px; background:var(--np-surface-2); border:1px solid var(--np-border); border-left:0; border-radius:0 6px 6px 0; color:var(--np-ink); font-weight:400; max-width:65%; overflow-wrap:anywhere; }
 .np-dialog.np-mail-dialog .np-dialog-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; width:100%; background:var(--np-surface-elevated,var(--np-surface)); position:sticky; bottom:-24px; padding:20px 0 0; margin:0; border-top:1px solid var(--np-border); }
 .np-mail-dialog .np-dialog-actions>button {min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;}
@@ -161,6 +161,10 @@
  .np-mail-mobile-segments>button[aria-pressed=true] {background:var(--np-surface);color:var(--np-primary-ink);border:1px solid var(--np-border);}
  .np-mail-client-view.is-enhanced:not([data-np-mail-direction=outgoing]) [data-np-mail-endpoint=outgoing],.np-mail-client-view.is-enhanced[data-np-mail-direction=outgoing] [data-np-mail-endpoint=incoming] {display:none;}
  .np-mail-address-input>span {max-width:60%;padding:8px;}
+ .np-mail-client-body .np-tabs {gap:12px;}
+ .np-mail-client-body .np-tabs > button {flex-direction:column;gap:2px;align-items:flex-start;flex:1;}
+ .np-mail-client-body .np-tabs > button > span {font-size:var(--np-text-label);}
+ .np-mail-endpoint-fields>div:first-child {grid-template-columns:minmax(0,1fr);gap:2px;}
  .np-mail-settings-page {padding:20px;}
 }
 }
