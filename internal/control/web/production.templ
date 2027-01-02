@@ -70,7 +70,16 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 			<div><span>Passed or reported</span><strong>{ fmt.Sprint(report.Reviewed) } </strong></div>
 		</section>
 		<section class="np-panel">
-			<div class="np-panel-title"><div><h2>Service checks</h2><span class="np-muted">Checked @exactTime(report.At)</span></div><a href="/activity">Activity</a></div>
+			<div class="np-panel-title">
+				<div>
+					<h2>Service checks</h2>
+					<span class="np-muted">
+						{ "Checked " }
+						@exactTime(report.At)
+					</span>
+				</div>
+				<a href="/activity">Activity</a>
+			</div>
 			<div class="np-table-wrap">
 				<table class="np-table" aria-label="Production readiness checks">
 					<thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Evidence and next step</th><th scope="col">Action</th></tr></thead>
@@ -97,8 +106,13 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 		</section>
 	}
 	<section class="np-panel" id="plans">
-		<div class="np-panel-title"><h2>Plan checks</h2><a href="/tools-settings/hosting-controls">Compare permissions</a></div>
-		<p class="np-form-help">Check active plan defaults before assigning customers. Subscription overrides can differ. The lowest active customer allowance applies to external recipients each hour.</p>
+		<div class="np-panel-title">
+			<div>
+				<h2>Plan checks</h2>
+				<p class="np-form-help">These are active plan defaults. Subscription overrides can differ. The lowest active customer allowance applies to external recipients each hour.</p>
+			</div>
+			<a href="/tools-settings/hosting-controls">Compare permissions</a>
+		</div>
 		if data.PlanLoadError!="" {
 			<p class="np-notice np-notice-fail">Plan settings could not be read.</p>
 		} else {
