@@ -36,7 +36,7 @@
       catch (error) { if(stopped||own!==generation)return; update({state:error.status===401?'signin':'uncertain',message:error.status===404?'No accepted removal was found. Review the website before making another request.':error.message,progress_url:progressURL}); return; }
       if(stopped||own!==generation)return;
       update(result);
-      if (result.status_url) await watch(result.status_url,result.progress_url);
+      if (result.state !== 'failed' && result.status_url) await watch(result.status_url,result.progress_url);
     }
     async function submit(url,body,lookupURL) {
       if (submitted) return;
@@ -48,7 +48,7 @@
           submitted = false; update({state:'validation',message:error.message,refresh_preview:!!(error.payload&&error.payload.refresh_preview)}); return;
         }
         update({state:error.status===401?'signin':'uncertain',message:'The request may already have been accepted. Check removal status; do not submit it again.'});
-        if (error.status !== 401) await check(lookupURL);
+        if (error.status !== 401 && lookupURL) await check(lookupURL);
         return;
       }
       if(stopped||own!==generation)return;
@@ -80,7 +80,14 @@
       signal.addEventListener('abort',done,{once:true});
     });},redirect:function(path){window.location.assign(path);},update:function(value){
       if(signal.aborted)return;
-      if (value.html && signature!==value.state+':'+value.stage) {root.innerHTML=value.html;signature=value.state+':'+value.stage;}
+      if (value.html && signature!==value.html) {
+        root.innerHTML=value.html;
+        signature=value.html;
+        if (root.matches && root.matches('.np-removal-page')) {
+          var title=root.querySelector('#np-site-removal-title');
+          if (title) title.id='np-site-removal-page-title';
+        }
+      }
       var error=root.querySelector('[data-np-removal-error]'), recovery=root.querySelector('[data-np-removal-recovery]'), form=root.querySelector('[data-np-removal-form],[data-np-removal-retry]');
       if (value.message && error && ['validation','signin','uncertain','background'].includes(value.state)) {error.textContent=value.message;error.hidden=false;}
       if (recovery && ['signin','uncertain'].includes(value.state)) recovery.hidden=false;
@@ -92,7 +99,7 @@
         if (value.state==='validation') {var target=form.querySelector('[name="confirm_domain"]');if(target)target.focus();}
       }
       if (window.NakpanelDomains) window.NakpanelDomains.updateRemovalGate(root);
-      if (value.progress_url) root.dataset.npRemovalProgressURL=value.progress_url;
+
       if (value.state==='background' && root.querySelector('[data-np-removal-message]')) root.querySelector('[data-np-removal-message]').textContent=value.message;
     }});
     signal.addEventListener('abort', function () { controller.stop(); }, {once:true});
@@ -122,7 +129,7 @@
     var form=event.target.closest('[data-np-removal-form],[data-np-removal-retry]');if(!form)return;
     event.preventDefault();if(form.dataset.npRemovalUncertain==='true'||form.dataset.npRemovalStale==='true')return;
     var root=rootFor(form),controller=controllers.get(root)||mount(root),body=new URLSearchParams(new FormData(form));
-    var lookup=form.dataset.npRemovalLookup || root.dataset.npRemovalProgressURL;
+    var lookup=form.dataset.npRemovalLookup || root.dataset.npRemovalStatus;
     if(form.hasAttribute('data-np-removal-retry')) {var prior=controllers.get(root);if(prior)prior.stop();controller=mount(root);}
     ui.setBusy(form,true);await controller.submit(form.action,body,lookup);
   });

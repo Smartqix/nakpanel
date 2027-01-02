@@ -4401,8 +4401,21 @@
   .np-setup-tracker [data-np-setup-retry] > button { min-height: 44px; display: inline-flex; align-items: center; }
   .np-dialog-head p[hidden] { display: none !important; }
   .np-dialog .np-setup-tracker { padding: 20px 24px 0; }
+  .np-setup-tracker[data-np-setup-page] {
+    background: var(--np-surface);
+    border: 1px solid var(--np-border);
+    border-radius: var(--np-radius-md);
+    max-width: 760px;
+    padding: var(--np-space-4);
+  }
+  .np-setup-tracker[data-np-setup-page] .np-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--np-space-2);
+    margin-top: var(--np-space-4);
+  }
   .np-setup-heading { display: flex; align-items: center; gap: 10px; }
-  .np-setup-heading h3 { margin: 0; font-size: var(--np-text-section); line-height: 1.4; }
+  .np-setup-heading h2 { margin: 0; font-size: var(--np-text-section); line-height: 1.4; }
   .np-setup-heading [data-np-setup-spinner] { display: inline-flex; color: var(--np-primary-ink); }
   .np-setup-tracker[data-np-setup-state="pending"] [data-np-setup-spinner] { animation: np-setup-spin 1.2s linear infinite; }
   .np-setup-message { font-size: var(--np-text-body); line-height: 1.5; margin: 12px 0; overflow-wrap: anywhere; }
@@ -4410,8 +4423,8 @@
   .np-setup-steps { list-style: none; padding: 0; margin: 12px 0; }
   .np-setup-steps li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--np-border); font-size: var(--np-text-body); }
   .np-setup-steps strong { font-weight: 600; color: var(--np-muted); text-align: right; }
-  .np-setup-steps strong[data-state="active"] { color: var(--np-ok); }
-  .np-setup-steps strong[data-state="failed"] { color: var(--np-fail); }
+  .np-setup-steps strong:is([data-state="active"], [data-state="in_sync"]) { color: var(--np-ok-ink); }
+  .np-setup-steps strong[data-state="failed"] { color: var(--np-fail-ink); }
   .np-setup-tracker > strong { display: block; margin-top: 8px; overflow-wrap: anywhere; }
   .np-setup-tracker[hidden], .np-setup-tracker [hidden], .np-subdomain-dialog form[data-np-create-subdomain-form][hidden] { display: none !important; }
   @keyframes np-setup-spin { to { transform: rotate(360deg); } }
@@ -4443,7 +4456,7 @@
   .np-removal-databases { display: grid; gap: 12px; padding-block: 8px; }
   .np-removal-stages { list-style: none; padding: 0; margin: 0; }
   .np-removal-stages li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--np-border); }
-  .np-removal-stages .is-complete { color: var(--np-ok); }
+  .np-removal-stages .is-complete { color: var(--np-ok-ink); }
   .np-removal-stages .is-current { font-weight: 600; color: var(--np-primary-ink); }
   .np-site-removal-dialog .np-dialog-actions, .np-removal-page .np-dialog-actions { position: sticky; bottom: 0; display: flex; gap: 10px; flex-wrap: wrap; margin: 0; padding: 16px 24px; background: var(--np-surface); border-top: 1px solid var(--np-border); z-index: 2; }
   .np-site-removal-dialog .np-dialog-actions button, .np-site-removal-dialog .np-dialog-actions a, .np-removal-page .np-dialog-actions button, .np-removal-page .np-dialog-actions a { min-height: 44px; font-size: var(--np-text-body); }
@@ -5649,6 +5662,12 @@
   .np-allowance-table tr:not(.np-limit-over) > th[scope="row"] { background: transparent; }
   .np-routed .np-allowance-table tbody th { color: var(--np-ink); font-size: var(--np-text-body); font-weight: 500; text-align: left; }
   .np-allowance-table .np-usage-bar { display: block; margin: 4px 0 0 auto; width: 96px; }
+  @media (max-width: 1024px) {
+    .np-allowance-table th[scope="row"] { display: block; padding: 6px 0; }
+    .np-allowance-table td { padding: 4px 0; row-gap: 0; }
+    .np-allowance-table td::before { text-align: left; }
+    .np-allowance-table .np-usage-bar { grid-column: 2; max-width: 100%; }
+  }
 
   .np-site-row { gap: 6px 16px; grid-template-columns: minmax(0, 1fr) auto; }
   .np-site-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }

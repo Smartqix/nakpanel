@@ -79,7 +79,7 @@ This pass started from `16e122a`. The earlier review missed a real spacing defec
 
 ## Live follow-up after the first deployment
 
-The first signed deployment of `5c6f7aa` served 397 signed-in URLs across 30 routed page types. The inspection used seven desktop, tablet and phone combinations in light and dark themes. Live checks blocked form submissions. The inspection included administrator and customer support views. The customer-only resource page and the temporary setup and removal progress screens still need role-specific or in-progress fixture data.
+The first signed deployment of `5c6f7aa` served 397 signed-in URLs across 30 routed page types. The inspection used seven desktop, tablet and phone combinations in light and dark themes. Live checks blocked form submissions. The inspection included administrator and customer support views. The reseller-only resource page and the temporary setup and removal progress screens still need role-specific or in-progress fixture data.
 
 The live checks reproduced a hidden subdomain form footer, clipped File Manager actions at tablet width, crowded DNS record labels and unreadable add-on names on small phones. The plans list also showed zero disk and domain increases for a backup-only add-on. The follow-up patch shows the additive resources supplied by each plan. It leaves entitlement calculations unchanged.
 

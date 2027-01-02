@@ -9,19 +9,35 @@ templ siteSetupProgress(status types.SiteSetupStatus, view WorkspaceView, dialog
 	{{ path := "/sites/"+formatJobID(status.SiteID) }}
 	{{ next := ""; if view.SiteSetupNext!="" { next="?next="+view.SiteSetupNext } }}
 	{{ steps := status.Steps; if len(steps)==0 {steps=[]types.SiteSetupStep{{Code:"hosting",Label:"Hosting",State:"pending"},{Code:"dns",Label:"DNS",State:"pending"},{Code:"tls",Label:"SSL/TLS",State:"pending"},{Code:"https",Label:"HTTPS",State:"pending"}}} }}
-	<section class="np-setup-tracker" data-np-setup-tracker data-np-setup-site-id={ formatJobID(status.SiteID) } data-np-setup-state={ status.State } data-np-setup-status-url={ setupStatusURL(status,view) } data-np-setup-timed-out?={ view.SiteSetupTimedOut } data-np-setup-redirect={ workspacePath(view,path+"?tab=overview&notice=subdomain-created") } hidden?={ status.SiteID==0 }>
+	<section class="np-setup-tracker" data-np-setup-tracker data-np-setup-page?={ view.Route=="site-setup" } data-np-setup-site-id={ formatJobID(status.SiteID) } data-np-setup-state={ status.State } data-np-setup-kind={ status.Kind } data-np-setup-status-url={ setupStatusURL(status,view) } data-np-setup-timed-out?={ view.SiteSetupTimedOut } data-np-setup-redirect={ workspacePath(view,path+SetupTool(view.SiteSetupNext)) } hidden?={ status.SiteID==0 }>
 		<div class="np-setup-heading"><span data-np-setup-spinner hidden?={ status.State!="pending" || view.SiteSetupTimedOut }>@icon("refresh-cw")</span>
 			if dialog {
 				<span class="sr-only" data-np-setup-title>{ setupLabel(status) } setup</span>
 			} else {
-				<h3 data-np-setup-title>{ setupLabel(status) } setup</h3>
+				<h2 data-np-setup-title>
+					if status.State=="failed" || status.State=="attention" {
+						Setup needs attention
+					} else if view.SiteSetupTimedOut {
+						Setup continues in the background
+					} else {
+						{ setupLabel(status) } setup
+					}
+				</h2>
 			}
 		</div>
-		<strong data-np-setup-domain>{ status.Domain }</strong>
-		<p class="np-setup-message" data-np-setup-message role="status" aria-live="polite">{ status.Message }</p>
+		if dialog || status.SiteID==0 {
+			<strong data-np-setup-domain>{ status.Domain }</strong>
+		}
+		<p class="np-setup-message" data-np-setup-message role="status" aria-live="polite">
+			if view.SiteSetupTimedOut {
+				Setup is taking longer than expected. Check its status again when ready.
+			} else {
+				{ status.Message }
+			}
+		</p>
 		<ol class="np-setup-steps" aria-label="Setup progress">
 			for _,step:=range steps {
-				<li data-np-setup-https?={step.Code=="https"} hidden?={step.Code=="https"&&!status.SSLRequested}><span>{ step.Label }</span><strong data-np-setup-step={ step.Code }>{ setupStepLabel(step.State) }</strong></li>
+				<li data-np-setup-https?={step.Code=="https"} hidden?={step.Code=="https"&&!status.SSLRequested}><span>{ step.Label }</span><strong data-np-setup-step={ step.Code } data-state={ step.State }>{ setupStepLabel(step.State) }</strong></li>
 			}
 		</ol>
 		<p class="np-form-help">DNS configuration does not guarantee that public DNS propagation has finished.</p>
@@ -29,7 +45,7 @@ templ siteSetupProgress(status types.SiteSetupStatus, view WorkspaceView, dialog
 			if dialog {
 				<button type="button" class="np-btn np-btn-secondary" data-np-setup-background>Continue in background</button>
 			} else {
-				<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/sites")) }>Continue in background</a>
+				<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/sites")) }>Back to websites</a>
 			}
 			<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,path+"/setup"+next)) } data-np-setup-check hidden?={ status.State=="pending" && !view.SiteSetupTimedOut }>Check status again</a>
 				<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,path+SetupTool(view.SiteSetupNext))) } data-np-setup-view>Open website</a>
@@ -44,10 +60,7 @@ templ siteSetupProgress(status types.SiteSetupStatus, view WorkspaceView, dialog
 
 templ routedSiteSetup(view WorkspaceView) {
 	if view.SiteSetup!=nil {
-		@pageHead(setupLabel(*view.SiteSetup),view.SiteSetup.Domain,"Setting up hosting and domain services.") { }
+		@pageHead(setupLabel(*view.SiteSetup),view.SiteSetup.Domain,"Check hosting, DNS and certificate status.") { }
 		@siteSetupProgress(*view.SiteSetup,view,false)
-		if view.SiteSetupTimedOut {
-			<p class="np-notice" role="status">Setup is taking longer than expected. It continues in the background.</p>
-		}
 	}
 }

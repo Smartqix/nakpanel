@@ -70,3 +70,17 @@ test('unmount aborts a pending removal preview before any replacement opens',asy
  assert.equal(h.pending.get('/sites/1/remove/preview').options.signal.aborted,true);
  assert.notEqual(h.dialog.innerHTML,'Stale domain removal form');
 });
+
+test('lost retry response checks failed status once without replaying the removal',async()=>{
+ const calls=[];
+ const status='/support/customers/88/site-removals/42/status';
+ const env=environment(async(url,options={})=>{
+  calls.push([url,options.method||'GET']);
+  if(options.method==='POST')throw new Error('response lost');
+  return {state:'failed',status_url:status,html:'retry form'};
+ });
+ const retry='/support/customers/88/site-removals/42/retry';
+ await createSiteRemovalController(env).submit(retry,'body',status);
+ assert.deepEqual(calls,[[retry,'POST'],[status,'GET']]);
+ assert.equal(env.updates.at(-1).state,'failed');
+});

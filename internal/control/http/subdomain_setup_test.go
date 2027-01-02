@@ -184,7 +184,7 @@ func TestSubdomainSetupPageWaitsWithoutJavaScriptAndStopsOnFailureOrTimeout(t *t
 		started time.Time
 		refresh bool
 	}{
-		{"pending", time.Now(), true}, {"failed", time.Now(), false}, {"pending", time.Now().Add(-6 * time.Minute), false}, {"ready", time.Now(), false},
+		{"pending", time.Now(), true}, {"failed", time.Now(), false}, {"failed", time.Now().Add(-6 * time.Minute), false}, {"attention", time.Now().Add(-6 * time.Minute), false}, {"pending", time.Now().Add(-6 * time.Minute), false}, {"ready", time.Now(), false},
 	} {
 		t.Run(tc.state+tc.started.String(), func(t *testing.T) {
 			creator := &fakeSetupCreator{fakeSiteCreator: &fakeSiteCreator{}, setup: types.SiteSetupStatus{SiteID: 7, ParentID: 1, Domain: "blog.example.test", State: tc.state, StartedAt: tc.started}}
@@ -201,6 +201,10 @@ func TestSubdomainSetupPageWaitsWithoutJavaScriptAndStopsOnFailureOrTimeout(t *t
 			}
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "data-np-setup-tracker") {
 				t.Fatalf("progress=%d %s", rec.Code, rec.Body.String())
+			}
+			timedOut := tc.state == "pending" && !tc.refresh
+			if strings.Contains(rec.Body.String(), "data-np-setup-timed-out") != timedOut || strings.Contains(rec.Body.String(), "Setup continues in the background") != timedOut {
+				t.Fatalf("misleading timeout state for %s", tc.state)
 			}
 			if strings.Contains(rec.Body.String(), `http-equiv="refresh"`) != tc.refresh {
 				t.Fatalf("refresh does not match state %s", tc.state)

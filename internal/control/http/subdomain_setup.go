@@ -172,7 +172,7 @@ func (s *Server) handleSiteSetupPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Notice, data.NoticeKind = workspaceNotice(w, r)
-	view := web.WorkspaceView{Route: "site-setup", Title: "Website setup", DetailID: setup.SiteID, CSRFToken: csrfToken(r), SiteSetup: &setup, SiteSetupNext: setupNext(r.URL.Query().Get("next")), SupportCustomerID: supportID, SiteSetupTimedOut: !setup.StartedAt.IsZero() && time.Since(setup.StartedAt) >= 5*time.Minute}
+	view := web.WorkspaceView{Route: "site-setup", Title: "Website setup", DetailID: setup.SiteID, CSRFToken: csrfToken(r), SiteSetup: &setup, SiteSetupNext: setupNext(r.URL.Query().Get("next")), SupportCustomerID: supportID, SiteSetupTimedOut: setup.State == "pending" && !setup.StartedAt.IsZero() && time.Since(setup.StartedAt) >= 5*time.Minute}
 	if supportID > 0 {
 		data = filterDashboardForCustomer(data, supportID)
 		for _, customer := range data.Customers {

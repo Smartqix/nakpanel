@@ -104,8 +104,10 @@
     if (domain && data.domain) domain.textContent = data.domain;
     var spinner = panel.querySelector('[data-np-setup-spinner]');
     if (spinner) spinner.hidden = data.state !== 'pending';
+    var background = panel.querySelector('[data-np-setup-background]');
+    if (background) background.textContent = ['pending', 'timeout'].includes(data.state) ? 'Continue in background' : 'Close';
     var label = panel.dataset.npSetupKind === 'subdomain' ? 'Subdomain' : 'Website';
-    var titles = {pending:label + ' setup',ready:label + ' ready',failed:'Website created; setup needs attention',attention:'Setup needs attention',timeout:'Setup continues in background'};
+    var titles = {pending:label + ' setup',ready:label + ' ready',failed:'Setup needs attention',attention:'Setup needs attention',timeout:'Setup continues in background'};
     var title = panel.querySelector('[data-np-setup-title]');
     if (title) title.textContent = titles[data.state] || 'Subdomain setup';
     var dialog = panel.closest('dialog');
@@ -162,7 +164,7 @@
     signal.addEventListener('abort', stop, {once:true});
     if (dialog) dialog.addEventListener('close', stop, {once:true});
     var view = panel.querySelector('[data-np-setup-view]');
-    if (view) view.href = base + '?tab=overview';
+    if (view && !panel.hasAttribute('data-np-setup-page')) view.href = base + '?tab=overview';
     var check = panel.querySelector('[data-np-setup-check]');
     var nextTab = statusURL.searchParams.get('next');
     var nextQuery = nextTab ? '?next=' + encodeURIComponent(nextTab) : '';

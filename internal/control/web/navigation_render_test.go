@@ -234,3 +234,35 @@ func TestRoutedFileEditorReadOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestResellerResourcesIncludeMobileLabels(t *testing.T) {
+	var b bytes.Buffer
+	data := dashboard.Data{ResellerPlans: []types.ResellerPlan{{Name: "Partner", MaxBackups: 24, BackupStorageMB: 4096}}}
+	if err := routedMyResources(data, WorkspaceView{}).Render(context.Background(), &b); err != nil {
+		t.Fatal(err)
+	}
+	html := b.String()
+	rows := strings.Count(html, `scope="row"`)
+	for _, label := range []string{"In use", "Sold", "Left to sell", "Your limit"} {
+		if rows == 0 || strings.Count(html, `data-label="`+label+`"`) != rows {
+			t.Errorf("missing %q label on a reseller resource", label)
+		}
+	}
+}
+
+func TestRemovalRetryChecksStatusInSameWorkspace(t *testing.T) {
+	view := WorkspaceView{Route: "site-removal-progress", SupportCustomerID: 88}
+	op := types.SiteRemovalOperation{ID: 42, Domain: "sample.test", SubscriptionID: 3, State: "failed"}
+	var out bytes.Buffer
+	if err := SiteRemovalProgressPage(view, SiteRemovalView{Operation: &op}).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-np-removal-lookup="/support/customers/88/site-removals/42/status"`, "Could not remove sample.test", "Back to websites"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(out.String(), "Continue in background") {
+		t.Error("failed removal should not promise background work")
+	}
+}

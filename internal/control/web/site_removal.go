@@ -21,6 +21,17 @@ type SiteRemovalView struct {
 	Redirect             string
 }
 
+func removalProgressHeading(op types.SiteRemovalOperation) string {
+	switch op.State {
+	case "failed":
+		return "Could not remove " + op.Domain
+	case "completed":
+		return "Removed " + op.Domain
+	default:
+		return "Removing " + op.Domain
+	}
+}
+
 func removalHeadingID(view WorkspaceView) string {
 	if view.Route == "site-removal" || view.Route == "site-removal-progress" {
 		return "np-site-removal-page-title"

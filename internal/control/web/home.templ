@@ -184,15 +184,15 @@ templ allowanceTable(rows []allowanceRow) {
 				for _, row := range rows {
 					<tr class={ limitTableRowClass(limitRow{Tone: row.Tone}) }>
 						<th scope="row">{ row.Label }</th>
-						<td>{ row.Used }</td>
-						<td>{ row.Committed }</td>
-						<td>
+						<td data-label="In use">{ row.Used }</td>
+						<td data-label="Sold">{ row.Committed }</td>
+						<td data-label="Left to sell">
 							<strong>{ row.Left }</strong>
 							if row.HasBar {
 								<span class={ limitBarClass(limitRow{Tone: row.Tone}) } aria-hidden="true"><span style={ "width:" + formatPlanLimit(row.Percent) + "%" }></span></span>
 							}
 						</td>
-						<td>{ row.Limit }</td>
+						<td data-label="Your limit">{ row.Limit }</td>
 					</tr>
 				}
 			</tbody>

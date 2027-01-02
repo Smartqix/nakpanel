@@ -11,7 +11,7 @@ function harness(responses, options = {}) {
   let closed = false, now = 0, sequence = 0;
   const timers = new Map(), requests = [], navigations = [];
   const dialog = {closest:()=>null,open:true,addEventListener(name,fn){if(name === 'close') this.close = fn;},removeEventListener(name,fn){if(this.close===fn)this.close=null;},querySelector:node,querySelectorAll:()=>[panel]};
-  const panel = {dataset:{},isConnected:true,closest:()=>options.page ? null : dialog,querySelector:node,setAttribute(){},hasAttribute:()=>false};
+  const panel = {dataset:{},isConnected:true,closest:()=>options.page ? null : dialog,querySelector:node,setAttribute(){},hasAttribute:name=>name==="data-np-setup-page" && options.page};
   const context = vm.createContext({URL,AbortController,Date:{now:()=>now},document:{hidden:false,querySelector:()=>options.dirty ? {} : null},window:{location:{href:'https://panel.test/sites/1',origin:'https://panel.test',assign:url=>navigations.push(url)},setTimeout:(fn,delay)=>{timers.set(++sequence,{fn,delay});return sequence;},clearTimeout:id=>timers.delete(id),fetch:async (url,init)=>{requests.push({url,init});const response=responses.shift();if(response instanceof Error) throw response;return {ok:true,status:200,redirected:false,json:async()=>response,...response};}}});
   installLifecycle(context);
   context.window.NakpanelUI={lifecycle:context.testLifecycle};
@@ -296,4 +296,14 @@ test('review only describes active hosting fields and never echoes a password', 
     assert.equal(copy.includes('index.html'),kind==='static');
     assert.doesNotMatch(copy,/test-only/);
   }
+});
+
+test('pending setup keeps the requested tool and never claims failed hosting was created', async () => {
+  const h = harness([{ok:true, site_id:7, state:'failed', message:'Hosting setup failed.'}], {page:true});
+  h.nodes['[data-np-setup-view]'] = {href:'/sites/7?tab=overview&guide=git'};
+  h.begin();
+  assert.equal(h.nodes['[data-np-setup-view]'].href, '/sites/7?tab=overview&guide=git');
+  await h.tick();
+  assert.equal(h.nodes['[data-np-setup-title]'].textContent, 'Setup needs attention');
+  assert.deepEqual(h.navigations, []);
 });

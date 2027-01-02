@@ -120,7 +120,7 @@ templ SiteRemovalProgressPage(view WorkspaceView,model SiteRemovalView) {
 templ SiteRemovalProgressContent(view WorkspaceView,model SiteRemovalView) {
 	{{ useScripts(ctx, "site-removal.js") }}
 	if op:=model.Operation;op!=nil {
-		<div class="np-dialog-head"><div><span class="np-kicker">Hosting removal</span><h2 id={ removalHeadingID(view) }>Removing { op.Domain }</h2><p>Databases and backups selected for retention remain under this subscription.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Continue in background" aria-label="Continue in background">@icon("x")</button></div>
+		<div class="np-dialog-head"><div><span class="np-kicker">Hosting removal</span><h2 id={ removalHeadingID(view) }>{ removalProgressHeading(*op) }</h2><p>Databases and backups selected for retention remain under this subscription.</p></div><button type="button" class="np-icon-button" data-np-dialog-close title="Close" aria-label="Close">@icon("x")</button></div>
 		<div class="np-removal-body" aria-live="polite">
 			@statusPill(op.State)
 			<ol class="np-removal-stages">
@@ -139,9 +139,9 @@ templ SiteRemovalProgressContent(view WorkspaceView,model SiteRemovalView) {
 			<div data-np-removal-recovery hidden><a class="np-btn np-btn-secondary" href="/login">Sign in again</a><a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(op.ID))) }>Check removal status</a></div>
 		</div>
 		<div class="np-dialog-actions">
-			<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(op.SubscriptionID))+"?tab=websites") }>Continue in background</a>
+			<a class="np-btn np-btn-secondary" href={ templ.SafeURL(workspacePath(view,"/subscriptions/"+formatJobID(op.SubscriptionID))+"?tab=websites") }>Back to websites</a>
 			if op.State=="failed" {
-				<form method="post" action={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(op.ID)+"/retry")) } data-np-removal-retry>@csrfInput(view)<button type="submit" class="np-btn np-btn-danger">Retry removal</button></form>
+				<form method="post" action={ templ.SafeURL(workspacePath(view,"/site-removals/"+formatJobID(op.ID)+"/retry")) } data-np-removal-retry data-np-removal-lookup={ workspacePath(view,"/site-removals/"+formatJobID(op.ID)+"/status") }>@csrfInput(view)<button type="submit" class="np-btn np-btn-danger">Retry removal</button></form>
 			} else if op.State=="completed" && model.Redirect!="" {
 				<a class="np-btn np-btn-secondary" href={ templ.SafeURL(model.Redirect) }>Return to websites</a>
 			} else {
