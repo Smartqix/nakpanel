@@ -27,6 +27,11 @@ assert.equal(base.hostname, '127.0.0.1');
      return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
        button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
     })), 'subdomain form actions must stay reachable at '+size);
+    assert.ok(await buttons.last().evaluate(button => {
+     const label = button.querySelector('span');
+     return button.offsetWidth > button.previousElementSibling.offsetWidth &&
+       label.offsetHeight <= 2 * parseFloat(getComputedStyle(label).lineHeight) + 1;
+    }), 'Create subdomain should have enough space for two lines');
     await page.keyboard.press('Escape');
     await dialog.waitFor({state:'hidden'});
    }

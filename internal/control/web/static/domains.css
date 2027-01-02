@@ -181,7 +181,10 @@ details.np-domain-menu-up>.np-domain-actions-menu,details.np-domain-menu-up>.np-
   .np-domain-form-body,.np-dialog.np-site-removal-dialog .np-removal-body { gap: 20px; padding: 16px; }
   .np-dialog.np-domain-create-dialog .np-dialog-actions,.np-dialog.np-site-removal-dialog .np-dialog-actions { flex-wrap: nowrap; padding: 16px; }
   .np-dialog.np-domain-create-dialog .np-dialog-actions>button { min-width: 0; width: auto; white-space: normal; overflow-wrap: anywhere; }
-  .np-dialog.np-domain-create-dialog .np-dialog-actions>button:last-child { flex: 1; }
+  .np-dialog.np-domain-create-dialog .np-dialog-actions>button[type=button] { flex: 0 0 auto; }
+  .np-dialog.np-domain-create-dialog .np-dialog-actions>button[type=submit] { flex: 1 1 auto; }
+  .np-dialog.np-domain-create-dialog>.np-dialog-actions { flex-wrap: wrap; }
+  .np-dialog.np-domain-create-dialog>.np-dialog-actions>a { flex: 1 1 auto; }
   .np-dialog.np-site-removal-dialog .np-dialog-actions>button { min-width: 0; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) {
