@@ -234,3 +234,23 @@ func TestAdditionalMailLimits(t *testing.T) {
 		t.Fatal("exceeded mailbox ceiling")
 	}
 }
+
+func TestAutomaticUpdatePrerequisites(t *testing.T) {
+	p := types.HostingPolicy{SchemaVersion: 5,
+		Resources:   types.HostingResourcePolicy{MaxWordPressSites: 2, MaxSites: 2, MaxDatabases: 2, MaxDatabaseUsers: 2, MaxBackups: 1},
+		Permissions: types.HostingPermissionPolicy{Hosting: true, Databases: true, WordPressToolkit: true, WordPressAutoUpdates: true, Backups: true},
+		Backups:     types.HostingBackupPolicy{Enabled: true}}
+	caps := types.RuntimeCapabilities{WPCLIAvailable: true, PHPVersions: []string{"8.4"}}
+	found := map[string]bool{}
+	for _, issue := range ValidatePlanCapabilities(p, caps) {
+		found[issue.Code] = issue.Blocking
+	}
+	if !found["automatic_updates_require_staging"] || !found["automatic_updates_require_backups"] {
+		t.Fatal(found)
+	}
+	p.Permissions.Staging = true
+	p.Resources.BackupStorageMB = -1
+	if issues := ValidatePlanCapabilities(p, caps); len(issues) > 0 {
+		t.Fatal(issues)
+	}
+}

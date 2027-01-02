@@ -64,6 +64,25 @@ func TestGuestChecks(t *testing.T) {
 	if _, err := db.Exec(`WITH d AS (INSERT INTO server_backup_destinations(name,kind) VALUES('fixture','s3') RETURNING id) INSERT INTO server_backups(destination_id,status,scheduled,verified_at,completed_at) SELECT id,'active',true,now(),now() FROM d`); err != nil {
 		t.Fatal(err)
 	}
+	check("Remote server backups", "Check coverage")
+	if _, err := db.Exec(`UPDATE server_backups SET manifest='{"mail_included":true}'`); err != nil {
+		t.Fatal(err)
+	}
+	check("Remote server backups", "Verified")
+	for _, update := range []string{
+		`UPDATE server_backup_destinations SET include_mail_data=false`,
+		`UPDATE server_backup_destinations SET include_mail_data=true; UPDATE server_backups SET verified_at=now()+interval '1 hour'`,
+		`UPDATE server_backups SET verified_at=NULL`,
+		`UPDATE server_backups SET verified_at=now(); INSERT INTO server_backups(destination_id,status,scheduled,verified_at,completed_at,manifest) SELECT id,'active',true,now(),now(),'{"mail_included":false}' FROM server_backup_destinations`,
+	} {
+		if _, err := db.Exec(update); err != nil {
+			t.Fatal(err)
+		}
+		check("Remote server backups", "Check coverage")
+	}
+	if _, err := db.Exec(`UPDATE server_backups SET manifest='{"mail_included":true}'`); err != nil {
+		t.Fatal(err)
+	}
 	check("Remote server backups", "Verified")
 	if _, err := db.Exec("UPDATE server_backups SET completed_at=now()-interval '2 days'"); err != nil {
 		t.Fatal(err)

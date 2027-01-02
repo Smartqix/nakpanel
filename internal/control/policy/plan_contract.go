@@ -124,6 +124,11 @@ func WordPressDatabaseAllowed(p types.HostingPolicy) bool {
 	return p.Permissions.Databases && p.Resources.MaxDatabases != 0 && p.Resources.MaxDatabaseUsers != 0
 }
 
+// WordPressUpdateBackupsAllowed checks the plan capacity for a safety backup.
+func WordPressUpdateBackupsAllowed(policy types.HostingPolicy) bool {
+	return policy.Permissions.Backups && policy.Backups.Enabled && policy.Resources.MaxBackups != 0 && policy.Resources.BackupStorageMB != 0
+}
+
 // ValidatePlanCapabilities returns deterministic, user-safe readiness issues.
 // It never probes the machine itself; callers provide the agent's signed
 // runtime inventory so draft editing remains possible while activation fails
@@ -161,8 +166,13 @@ func ValidatePlanCapabilities(policy types.HostingPolicy, capabilities types.Run
 	if (policy.Permissions.Valkey || policy.Valkey.Enabled) && !capabilities.ValkeyAvailable {
 		issues = append(issues, capabilityIssue("valkey_runtime_unavailable", "permissions.valkey", "The native Valkey service is unavailable."))
 	}
-	if policy.Permissions.WordPressAutoUpdates && (!policy.Permissions.WordPressToolkit || !policy.Permissions.Backups) {
-		issues = append(issues, capabilityIssue("automatic_updates_require_backups", "permissions.wordpress_auto_updates", "Automatic WordPress updates require WordPress Toolkit and backups."))
+	if policy.Permissions.WordPressAutoUpdates {
+		if !policy.Permissions.WordPressToolkit || !WordPressUpdateBackupsAllowed(policy) {
+			issues = append(issues, capabilityIssue("automatic_updates_require_backups", "permissions.wordpress_auto_updates", "Automatic WordPress updates require WordPress Toolkit, backups, a backup slot and backup storage."))
+		}
+		if !policy.Permissions.Staging {
+			issues = append(issues, capabilityIssue("automatic_updates_require_staging", "permissions.staging", "Enable Staging workflows under Application hosting to verify automatic WordPress updates."))
+		}
 	}
 	if policy.Permissions.PostgreSQL {
 		if !capabilities.PostgreSQLAvailable {

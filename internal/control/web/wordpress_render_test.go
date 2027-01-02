@@ -257,6 +257,12 @@ func TestWordPressUpdatePolicyEntitlementAndOptOut(t *testing.T) {
 	ws.Policy.Permissions.Backups = true
 	ws.Policy.Backups.Enabled = true
 	ws.Policy.Resources.MaxBackups = 2
+	ws.Policy.Resources.BackupStorageMB = 4096
+	ws.Policy.Permissions.Staging = false
+	if strings.Contains(render(), "Enable automatic updates") {
+		t.Fatal("enabled without staging")
+	}
+	ws.Policy.Permissions.Staging = true
 	body := render()
 	for _, text := range []string{"Enable automatic updates", "/sites/7/wordpress/operations", "wpcsrf", `name="update_policy" value="maintenance"`, "every 24 hours", "backup covering the site and database"} {
 		if !strings.Contains(body, text) {

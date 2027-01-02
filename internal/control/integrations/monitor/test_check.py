@@ -86,6 +86,27 @@ class TestAlerts(unittest.TestCase):
                     check.heartbeat(self.history, 900)
 
 
+class TestMailTLS(unittest.TestCase):
+    @patch("check.imaplib.IMAP4_SSL")
+    @patch("check.smtplib.SMTP")
+    @patch("check.time.time", return_value=0)
+    def test_each_certificate_horizon(self, clock, smtp_client, imap_client):
+        smtp = smtp_client.return_value.__enter__.return_value
+        imap = imap_client.return_value.__enter__.return_value
+        smtp.ehlo.return_value = smtp.noop.return_value = (250, b"")
+        imap.noop.return_value = ("OK", [])
+        for days_smtp, days_imap in ((13, 20), (20, 13), (14, 20)):
+            with self.subTest(smtp=days_smtp, imap=days_imap):
+                for client, days in ((smtp, days_smtp), (imap, days_imap)):
+                    expiry = f"Jan {days + 1} 00:00:00 1970 GMT"
+                    client.sock.getpeercert.return_value = {"notAfter": expiry}
+                if min(days_smtp, days_imap) < 14:
+                    with self.assertRaisesRegex(ValueError, "expires soon"):
+                        check.mail_tls("mail.test", 14)
+                else:
+                    check.mail_tls("mail.test", 14)
+
+
 class TestReplication(unittest.TestCase):
     def test_requires_authority_freshness(self):
         servers = ["192.0.2.1", "192.0.2.2"]

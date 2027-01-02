@@ -230,6 +230,9 @@ templ routedPlanEditor(plan controlquota.Plan, data dashboard.Data, view Workspa
 			<a class="np-btn np-btn-secondary" href="/service-plans/new?preset=wordpress">Start with WordPress</a>
 		}
 		if !addon && plan.ID > 0 {
+            if view.ShowHostingControls && plan.IsActive {
+                <a class="np-btn np-btn-secondary" href={ templ.SafeURL("/tools-settings/readiness#plan-check-" + formatPlanID(plan.ID)) }>Production readiness</a>
+            }
 			<a class="np-btn np-btn-secondary" href={ templ.SafeURL("/service-plans/new?clone_from=" + formatPlanID(plan.ID)) }>
 				@icon("layers")
 				<span>Clone</span>
@@ -369,7 +372,7 @@ templ routedPlanEditor(plan controlquota.Plan, data dashboard.Data, view Workspa
   </div>
   <p class="np-form-help" data-np-wordpress-plan-error>Allow at least one installation for WordPress Toolkit.</p>
   <p class="np-form-help">Each new installation needs Classic PHP hosting, WP-CLI, a MariaDB database and a database user. Review the limits in Resources.</p>
-  <p class="np-form-help">Automatic updates and network management require the Toolkit and backups.</p>
+  <p class="np-form-help">Automatic updates and network management require the Toolkit and backups. For automatic updates, enable Staging workflows under Application hosting and allow backup slots and storage in Resources.</p>
  </fieldset>
  <fieldset class="np-field-group" id="plan-recovery"><legend>Data and recovery</legend>
   <div class="np-permission-list">

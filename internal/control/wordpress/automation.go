@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/nakroteck/nakpanel/internal/control/auth"
+	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -33,7 +34,7 @@ func (m *Manager) SetUpdatePolicy(ctx context.Context, actor auth.SessionUser, s
 
 func AllowsMaintenance(policy types.HostingPolicy) bool {
 	p := policy.Permissions
-	return p.Hosting && p.WordPressToolkit && p.WordPressAutoUpdates && p.Backups && policy.Backups.Enabled && policy.Resources.MaxWordPressSites != 0 && policy.Resources.MaxBackups != 0
+	return p.Hosting && p.WordPressToolkit && p.WordPressAutoUpdates && p.Staging && policy.Resources.MaxWordPressSites != 0 && controlpolicy.WordPressUpdateBackupsAllowed(policy)
 }
 
 func maintenanceReady(i Instance) bool {
@@ -189,6 +190,8 @@ func stagedUpdate(ctx context.Context, q interface {
  AND a.result AND a.kind=$2 AND a.slug=$3 AND a.version=$4
  AND now()>=a.starts_at AND now()<a.starts_at+interval '6 hours'
  AND a.checked_at BETWEEN now()-interval '30 hours' AND now() AND s.finished_at<=a.checked_at
+ AND EXISTS (SELECT FROM production_feed WHERE id AND published BETWEEN now()-interval '7 days' AND now())
+ AND w.last_scanned_at BETWEEN now()-interval '24 hours' AND now()
  AND w.last_scanned_at>=s.finished_at AND w.observed_state='healthy' AND w.desired_state='present'
  AND w.convergence_status='in_sync' AND w.checksum_status='valid'
  AND EXISTS(SELECT FROM jsonb_array_elements(CASE WHEN $2='plugin' THEN w.plugins ELSE w.themes END) item WHERE item->>'slug'=$3 AND item->>'version'=$4 AND item->>'status'='active')

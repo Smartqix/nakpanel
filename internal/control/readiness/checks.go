@@ -19,6 +19,7 @@ type Check struct {
 	At                                      time.Time
 }
 type Report struct {
+	MailByCustomer      map[int64]types.MailSendingStatus
 	Checks              []Check
 	Reviewed, Attention int
 	At                  time.Time
@@ -142,8 +143,20 @@ func Inspect(ctx context.Context, db *sql.DB, inv *types.ServerInventory, fresh 
 	local("Administrator security", total > 0 && enrolled == total && required && codes == total, fmt.Sprintf("Two-factor sign-in is %s. %d of %d administrators enrolled, %d with unused recovery codes.", policy, enrolled, total, codes), "/account/2fa", "Account security")
 	var remote, healthy, bad int
 	var latest sql.NullTime
-	err = db.QueryRowContext(ctx, `WITH copies AS (SELECT d.id,d.last_error,d.include_mail_data,max(b.completed_at) AS copied FROM server_backup_destinations d LEFT JOIN server_backups b ON b.destination_id=d.id AND b.status='active' AND b.scheduled AND b.verified_at IS NOT NULL WHERE d.enabled AND d.kind IN ('sftp','s3') AND trim(d.schedule_cron)<>'' GROUP BY d.id)
- SELECT count(*),count(*) FILTER(WHERE copied BETWEEN now()-interval '26 hours' AND now() AND last_error='' AND include_mail_data),max(copied),count(*) FILTER(WHERE last_error<>'') FROM copies`).Scan(&remote, &healthy, &latest, &bad)
+	err = db.QueryRowContext(ctx, `WITH copies AS (
+ SELECT d.last_error,d.include_mail_data,b.completed_at AS copied,b.verified_at,b.manifest
+ FROM server_backup_destinations d
+ LEFT JOIN LATERAL (
+   SELECT completed_at,verified_at,manifest FROM server_backups
+   WHERE destination_id=d.id AND status='active' AND scheduled
+   ORDER BY completed_at DESC NULLS LAST,id DESC LIMIT 1
+ ) b ON true
+ WHERE d.enabled AND d.kind IN ('sftp','s3') AND trim(d.schedule_cron)<>''
+ )
+ SELECT count(*),count(*) FILTER(WHERE copied BETWEEN now()-interval '26 hours' AND now()
+ AND verified_at BETWEEN now()-interval '26 hours' AND now() AND last_error=''
+ AND include_mail_data AND manifest @> '{"mail_included":true}'::jsonb),
+ max(copied),count(*) FILTER(WHERE last_error<>'') FROM copies`).Scan(&remote, &healthy, &latest, &bad)
 	if err != nil {
 		return Report{}, err
 	}
@@ -159,7 +172,7 @@ func Inspect(ctx context.Context, db *sql.DB, inv *types.ServerInventory, fresh 
 	default:
 		label, tone = "Verified", "ok"
 	}
-	r.add("Remote server backups", label, tone, fmt.Sprintf("%d of %d remote schedules have a verified copy from the last 26 hours and include mail. Confirm storage independence separately.", healthy, remote), "/tools-settings/backups", "Manage backups", latest.Time)
+	r.add("Remote server backups", label, tone, fmt.Sprintf("%d of %d remote schedules include mail in both the settings and the latest verified archive within 26 hours. Confirm storage independence separately.", healthy, remote), "/tools-settings/backups", "Manage backups", latest.Time)
 	var zones, drift, externalCount, web, tls, critical, refused, paused int
 	err = db.QueryRowContext(ctx, `SELECT count(*) FILTER(WHERE mode='primary'),count(*) FILTER(WHERE mode='primary' AND (status<>'active' OR desired_revision<>applied_revision OR template_status='failed')),count(*) FILTER(WHERE mode='secondary') FROM dns_zones`).Scan(&zones, &drift, &externalCount)
 	if err != nil {
@@ -184,11 +197,27 @@ func Inspect(ctx context.Context, db *sql.DB, inv *types.ServerInventory, fresh 
 		return Report{}, err
 	}
 	local("Critical incidents", critical == 0, fmt.Sprintf("%d unresolved critical issues, including acknowledged issues.", critical), "/activity", "Investigate")
-	err = db.QueryRowContext(ctx, `SELECT coalesce(sum(refused),0),count(*) FILTER(WHERE paused) FROM mail_sending_status`).Scan(&refused, &paused)
+	rows, err := db.QueryContext(ctx, "SELECT customer_id,hourly_limit,paused,refused FROM mail_sending_status")
 	if err != nil {
 		return Report{}, err
 	}
-	local("Outbound mail", paused+refused == 0, fmt.Sprintf("%d paused customers and %d external recipient refusals this UTC hour.", paused, refused), "/tools-settings/mail-server", "Sending limits")
+	r.MailByCustomer = make(map[int64]types.MailSendingStatus)
+	for rows.Next() {
+		var status types.MailSendingStatus
+		if err := rows.Scan(&status.CustomerID, &status.Limit, &status.Paused, &status.Refused); err != nil {
+			rows.Close()
+			return Report{}, err
+		}
+		r.MailByCustomer[status.CustomerID] = status
+		refused += status.Refused
+		if status.Paused {
+			paused++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return Report{}, err
+	}
+	local("Outbound mail", paused+refused == 0, fmt.Sprintf("%d paused customers and %d external recipient refusals this UTC hour.", paused, refused), "/tools-settings/mail-server#customer-sending", "Sending limits")
 	r.capacity(inv, fresh)
 	if err = r.wordpress(ctx, db); err != nil {
 		return Report{}, err

@@ -21,7 +21,7 @@ func testMaintenance() loadedOperation {
 		instance:           Instance{ID: 3, SiteID: 7, SubscriptionID: 5, DatabaseID: 11, DatabaseManaged: true, InstalledVersion: "7.1", UpdatePolicy: PolicyMaintenance, DesiredRevision: 4, DesiredState: "present", ObservedState: "healthy", ChecksumStatus: "valid", ConvergenceStatus: "in_sync", LastScannedAt: time.Now(), Inventory: types.WordPressInventory{CollectedAt: time.Now(), Plugins: []types.WordPressComponent{candidate}}},
 		operation:          Operation{Kind: types.WordPressActionUpdate, TargetType: types.WordPressTargetPlugin, TargetSlug: "akismet", RequestedVersion: "5.6", RequestedByUserID: 42, CreatedAt: time.Now(), Status: "waiting_backup", BackupID: 11},
 		identity:           SiteIdentity{SiteID: 7, Domain: "site.test", SubscriptionID: 5, HostingMode: types.PHPHostingModeClassic},
-		policy:             types.HostingPolicy{Permissions: types.HostingPermissionPolicy{Hosting: true, WordPressToolkit: true, WordPressAutoUpdates: true, Backups: true}, Resources: types.HostingResourcePolicy{MaxWordPressSites: 1, MaxBackups: 5}, Backups: types.HostingBackupPolicy{Enabled: true}},
+		policy:             types.HostingPolicy{Permissions: types.HostingPermissionPolicy{Hosting: true, WordPressToolkit: true, WordPressAutoUpdates: true, Staging: true, Backups: true}, Resources: types.HostingResourcePolicy{MaxWordPressSites: 1, MaxBackups: 5, BackupStorageMB: 4096}, Backups: types.HostingBackupPolicy{Enabled: true}},
 		subscriptionStatus: "active", customerStatus: "active", siteStatus: "active", siteProvisionStatus: "active", providerActive: true,
 		backupArchive: "/backup.tar.zst", backupChecksum: strings.Repeat("a", 64), backupStatus: "active", backupSiteID: 7, backupSubscriptionID: 5, backupSize: 6400, backupDatabases: []string{"wp_site"}, databaseName: "wp_site", databaseStatus: "active",
 	}
@@ -34,6 +34,8 @@ func TestWordPressAutomaticPolicyAndSafetyGates(t *testing.T) {
 	}
 	for name, change := range map[string]func(*loadedOperation){
 		"revoked permission": func(l *loadedOperation) { l.policy.Permissions.WordPressAutoUpdates = false },
+		"staging disabled":   func(l *loadedOperation) { l.policy.Permissions.Staging = false },
+		"no backup storage":  func(l *loadedOperation) { l.policy.Resources.BackupStorageMB = 0 },
 		"backup disabled":    func(l *loadedOperation) { l.policy.Backups.Enabled = false },
 		"wrong database":     func(l *loadedOperation) { l.databaseName = "other" },
 		"wrong backup owner": func(l *loadedOperation) { l.backupSiteID = 17 },
@@ -140,6 +142,7 @@ func TestWordPressAutomaticReservationPostgres(t *testing.T) {
  CREATE TEMP TABLE staging_operations(source_site_id bigint,target_site_id bigint,status text,id bigserial,direction text,include_database boolean,finished_at timestamptz);
  ALTER TABLE wordpress_instances ADD checksum_status text, ADD plugins jsonb, ADD themes jsonb;
  CREATE TEMP TABLE production_staging(copy_id bigint,kind text,slug text,version text,result boolean,checked_at timestamptz,starts_at timestamptz);
+ CREATE TEMP TABLE production_feed(id boolean PRIMARY KEY,published timestamptz);
  CREATE TEMP TABLE production_advisories(kind text,slug text,version text);
  INSERT INTO staging_operations VALUES(7,8,'succeeded',DEFAULT,'copy_to_staging',true,now()-interval '1 hour');
  INSERT INTO wordpress_instances VALUES(4,8,5,12,true,42,'manual',1,'healthy','present','in_sync',now(),now(),NULL,'valid','[{"slug":"akismet","status":"active","version":"5.6"}]','[]');
@@ -173,6 +176,24 @@ func TestWordPressAutomaticReservationPostgres(t *testing.T) {
 		t.Fatalf("early: %v", err)
 	}
 	if _, err = db.Exec("UPDATE production_staging SET starts_at=now()"); err != nil {
+		t.Fatal(err)
+	}
+	for _, update := range []string{
+		"DELETE FROM production_feed",
+		"INSERT INTO production_feed VALUES(true,now()-interval '8 days')",
+		"UPDATE production_feed SET published=now()+interval '1 hour'",
+		"UPDATE production_feed SET published=now();INSERT INTO production_advisories VALUES('plugin','akismet','5.6')",
+		"DELETE FROM production_advisories; UPDATE wordpress_instances SET last_scanned_at=now()+interval '1 hour' WHERE site_id=8",
+		"UPDATE staging_operations SET finished_at=now()-interval '26 hours';UPDATE wordpress_instances SET last_scanned_at=now()-interval '25 hours' WHERE site_id=8",
+	} {
+		if _, err = db.Exec(update); err != nil {
+			t.Fatal(err)
+		}
+		if err = reserve(); !errors.Is(err, ErrBusy) {
+			t.Fatalf("unverified update after %s: %v", update, err)
+		}
+	}
+	if _, err = db.Exec("UPDATE wordpress_instances SET last_scanned_at=now() WHERE site_id=8"); err != nil {
 		t.Fatal(err)
 	}
 	if err = reserve(); err != nil {

@@ -135,13 +135,22 @@ def replicas(zone, servers):
     return serials.pop()
 
 
-def mail_tls(host):
+def require_validity(tls, days):
+    if days:
+        expires = ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"])
+        if expires - time.time() < days * 86400:
+            raise ValueError("Certificate expires soon")
+
+
+def mail_tls(host, days):
     ctx = ssl.create_default_context()
     with smtplib.SMTP(host, 587, timeout=8) as smtp:
         smtp.starttls(context=ctx)
+        require_validity(smtp.sock, days)
         if smtp.ehlo()[0] != 250 or smtp.noop()[0] != 250:
             raise ValueError("SMTP check failed")
     with imaplib.IMAP4_SSL(host, 993, ssl_context=ctx, timeout=8) as imap:
+        require_validity(imap.sock, days)
         if imap.noop()[0] != "OK":
             raise ValueError("IMAP check failed")
 
@@ -149,9 +158,7 @@ def mail_tls(host):
 def check_expiry(host, port, days):
     with socket.create_connection((host, port), timeout=8) as conn:
         with ssl.create_default_context().wrap_socket(conn, server_hostname=host) as tls:
-            expires = ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"])
-            if expires - time.time() < days * 86400:
-                raise ValueError("Certificate expires soon")
+            require_validity(tls, days)
 
 
 def heartbeat(path, max_age):
@@ -204,7 +211,7 @@ def main():
                 record["serial"] = replicas(args.zone, args.authority)
             if args.mail_host:
                 record["service"] = "Mail TLS"
-                mail_tls(args.mail_host)
+                mail_tls(args.mail_host, args.expiry_days)
         record["ok"] = True
     except urllib.error.HTTPError as exc:
         record["status"] = exc.code

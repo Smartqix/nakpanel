@@ -1397,7 +1397,9 @@ func workspaceSections(r *http.Request, route, tab string, supportID int64, incl
 	sections := sectionsForRoute(route, tab, supportID, includeShell)
 	if route == "tools-settings" {
 		switch r.URL.Path {
-		case "/tools-settings/readiness", "/tools-settings/hosting-controls":
+		case "/tools-settings/readiness":
+			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadResellers | dashboard.LoadSubscriptions | dashboard.LoadCapabilities
+		case "/tools-settings/hosting-controls":
 			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadResellers
 		case "/tools-settings", "/tools-settings/currency":
 			sections |= dashboard.LoadPlansAndSettings

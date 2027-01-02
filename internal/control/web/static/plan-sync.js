@@ -14,6 +14,10 @@
     if ((access.wordpress_auto_updates || access.wordpress_multisite) && (!access.wordpress_toolkit || !access.backups)) {
       messages.push("Enable WordPress Toolkit and backups for automatic updates or network management.");
     }
+    if (access.wordpress_auto_updates) {
+      if (!access.staging) messages.push("Enable Staging workflows under Application hosting to verify automatic WordPress updates.");
+      if (!limits.max_backups || !limits.backup_storage_mb) messages.push("Allow backup slots and storage in Resources for automatic WordPress updates.");
+    }
     if (access.incremental_backups && !access.backups) messages.push("Enable backups for incremental recovery.");
     if (access.postgresql && (!limits.max_databases || !limits.max_database_users)) {
       messages.push("Set Databases and Database users above zero or Unlimited in Resources for PostgreSQL.");
@@ -35,7 +39,7 @@
     form.querySelectorAll('input[type="checkbox"][name]').forEach(function (field) {
       access[field.name.replace(/^allow_/, "")] = field.checked;
     });
-    ["max_sites", "max_databases", "max_database_users", "cpu_percent", "memory_limit_mb", "max_tasks"].forEach(function (name) {
+    ["max_sites", "max_backups", "backup_storage_mb", "max_databases", "max_database_users", "cpu_percent", "memory_limit_mb", "max_tasks"].forEach(function (name) {
       var field = form.elements.namedItem(name);
       var unit = form.elements.namedItem(name + "_unit");
       var scale = unit && {GB:1024, TB:1048576}[unit.value] || 1;

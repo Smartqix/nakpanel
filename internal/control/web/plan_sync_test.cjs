@@ -55,3 +55,10 @@ test('WordPress warns about missing hosting or database capacity', () => {
   assert.deepEqual(ui.requirements({wordpress_toolkit:true, hosting_enabled:true},
     {max_sites:1, max_databases:1, max_database_users:-1}, ''), []);
 });
+
+test('WordPress automation needs staging and space for its safety backup', () => {
+  const access = {hosting_enabled:true, wordpress_toolkit:true, wordpress_auto_updates:true, backups:true};
+  const limits = {max_sites:2, max_databases:2, max_database_users:2, max_backups:0, backup_storage_mb:4096};
+  assert.match(ui.requirements(access,limits,'').join(' '), /Staging workflows.*backup slots/);
+  assert.deepEqual(ui.requirements({...access,staging:true},{...limits,max_backups:-1},''), []);
+});

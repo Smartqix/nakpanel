@@ -54,7 +54,7 @@ func wordpressUpdatePolicy(siteID int64, instance controlwordpress.Instance, vie
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</div><p>Nakpanel can update one active plugin or theme every 24 hours. Scheduled updates wait for an administrator to verify that exact version on a database clone and open a six-hour maintenance window. Core and major upgrades stay manual. Components managed by WordPress auto-updates are skipped.</p><p class=\"np-form-help\">Each update waits for a backup covering the site and database. If an update fails, automatic updates stop. Review the backup in <a href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</div><p>Nakpanel can update one active plugin or theme every 24 hours. Scheduled updates wait for an administrator to verify that exact version on a database clone and open a six-hour maintenance window. A clone scan within 24 hours and a reviewed advisory list published within seven days are required. Core and major upgrades stay manual. Components managed by WordPress auto-updates are skipped.</p><p class=\"np-form-help\">Each update waits for a backup covering the site and database. If an update fails, automatic updates stop. Review the backup in <a href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
