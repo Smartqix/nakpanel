@@ -128,6 +128,8 @@ type HostingPHPPolicy struct {
 }
 
 type HostingMailPolicy struct {
+	MailboxRecipientsPerHour  int    `json:"mailbox_recipients_per_hour"`
+	DomainRecipientsPerHour   int    `json:"domain_recipients_per_hour"`
 	ExternalRecipientsPerHour int    `json:"external_recipients_per_hour"`
 	Enabled                   bool   `json:"enabled"`
 	MailboxQuotaMB            int    `json:"mailbox_quota_mb"`

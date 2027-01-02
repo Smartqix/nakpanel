@@ -41,6 +41,19 @@ func TestSMTPRecipientBudgetPostgres(t *testing.T) {
 		}
 		return ok
 	}
+	exec(`INSERT INTO mailboxes(mail_domain_id,local_part,password_hash,enabled)
+ SELECT id,'two','fixture',true FROM mail_domains WHERE domain='one.test'`)
+	exec(`UPDATE subscription_entitlements SET hosting_policy='{"mail":{"external_recipients_per_hour":10,"domain_recipients_per_hour":2,"mailbox_recipients_per_hour":1}}'`)
+	if !allowed("test@one.test") || allowed("TEST@one.test") || !allowed("two@one.test") || !allowed("test@two.test") {
+		t.Fatal("mailbox isolation or cap failed")
+	}
+	exec(`UPDATE subscription_entitlements SET hosting_policy='{"mail":{"external_recipients_per_hour":10,"domain_recipients_per_hour":2}}'`)
+	if allowed("two@one.test") {
+		t.Fatal("domain cap failed after policy change")
+	}
+	exec(`UPDATE mail_recipient_usage SET window_start=window_start-interval '1 hour'`)
+	exec(`UPDATE mail_sending SET window_start=window_start-interval '1 hour'`)
+	exec(`UPDATE subscription_entitlements SET hosting_policy='{"mail":{"external_recipients_per_hour":3,"domain_recipients_per_hour":3}}'`)
 	var count atomic.Int32
 	var wg sync.WaitGroup
 	for i := range 12 {

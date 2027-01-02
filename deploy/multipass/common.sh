@@ -224,9 +224,31 @@ wait_for_cloud_init() {
   local name="${1:-${NAKPANEL_MULTIPASS_VM}}"
   local cloud_init_done=0
   for _ in $(seq 1 90); do
-    if multipass_exec_short "${name}" -- cloud-init status 2>/dev/null | grep -q 'status: done'; then
+    local status rc=0
+    status="$(multipass_exec_short "${name}" -- cloud-init status 2>/dev/null)" || rc=$?
+    if [[ "$rc" == 0 && "$status" == *"status: done"* ]]; then
       cloud_init_done=1
       break
+    fi
+    # Resolute can complete with just a busy interface rename on Apple
+    # Silicon. Only accept that exact warning with working IPv4 and time.
+    if [[ "$rc" == 2 && "$status" == *"status: done"* && "$(uname -s)" == Darwin && "${NAKPANEL_MULTIPASS_ARCH}" == arm64 ]]; then
+      if multipass_exec_short "$name" -- python3 - <<'CHECK'
+import json, subprocess
+p = subprocess.run(["cloud-init","status","--format","json"],capture_output=True,check=False)
+s = json.loads(p.stdout)
+warnings = s.get("recoverable_errors", {})
+assert p.returncode == 2 and s["status"] == "done" and s["errors"] == []
+assert set(warnings) == {"WARNING"} and warnings["WARNING"]
+assert all(w.startswith(("Unable to rename interfaces:", "Failed to rename devices:")) and "[busy] Error renaming mac=" in w and " from enp0s1 to eth0" in w for w in warnings["WARNING"])
+assert b"dev enp0s1" in subprocess.check_output(["ip","-4","route","show","default"])
+assert subprocess.check_output(["timedatectl","show","-p","NTPSynchronized","--value"]).strip()==b"yes"
+CHECK
+      then
+        echo "cloud-init completed with a verified busy interface rename warning" >&2
+        cloud_init_done=1
+        break
+      fi
     fi
     sleep 2
   done

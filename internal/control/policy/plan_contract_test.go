@@ -210,3 +210,27 @@ func TestMailSendingPolicyBounds(t *testing.T) {
 		t.Fatal("site can override customer limit")
 	}
 }
+
+func TestAdditionalMailLimits(t *testing.T) {
+	p := Upgrade(testPolicy())
+	p.Mail.MailboxRecipientsPerHour = 10
+	p.Mail.DomainRecipientsPerHour = 60
+	if err := Validate(p); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"domain_recipients_per_hour", "mailbox_recipients_per_hour"} {
+		if _, err := Resolve(p, nil, []byte(`{"mail":{"`+key+`":1000}}`)); err == nil {
+			t.Fatal(key)
+		}
+	}
+	child := p
+	child.Mail.DomainRecipientsPerHour = 0
+	if ValidateWithin(child, p) == nil {
+		t.Fatal("removed domain ceiling")
+	}
+	child = p
+	child.Mail.MailboxRecipientsPerHour = 11
+	if ValidateWithin(child, p) == nil {
+		t.Fatal("exceeded mailbox ceiling")
+	}
+}

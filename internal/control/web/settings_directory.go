@@ -18,6 +18,7 @@ type settingsGroup struct {
 // always has a destination, including tasks managed under a subscription.
 func settingsGroups(actions DashboardActions) []settingsGroup {
 	server := settingsGroup{"Server", "server", []settingsTool{
+		{"Production readiness", "Check access, hosting plans, recovery, mail and external evidence", "/tools-settings/readiness", "monitoring secondary DNS backup SSL WordPress limits readiness incidents recovery drills production"},
 		{"Server overview", "Host identity, date and time, CPU and memory", "/tools-settings/server", "hostname ntp timezone clock resource monitoring disk load"},
 		{"Managed services", "Check, restart or stop a service", "/tools-settings/services", "systemd reload start service management fpm"},
 		{"Server components", "Check dependencies and resolve missing tools", "/tools-settings/components", "health repair phpmyadmin composer wp-cli goaccess node.js nodejs python wordpress laravel php runtime application readiness acme ssl"},
@@ -27,7 +28,7 @@ func settingsGroups(actions DashboardActions) []settingsGroup {
 	}}
 	web := settingsGroup{"Web & DNS", "globe", []settingsTool{
 		{"IP addresses", "Shared defaults, dedicated subscriptions and website routing", "/tools-settings/dns#dns-addresses", "ipv4 ipv6 network allocation dual stack"},
-  {"DNS settings", "Record templates, nameservers and zone changes", "/tools-settings/dns", "bind soa axfr sync transfer dnssec signing"},
+		{"DNS settings", "Record templates, nameservers and zone changes", "/tools-settings/dns", "bind soa axfr sync transfer dnssec signing"},
 		{"PHP runtimes", "Compare extensions and manage APCu", "/tools-settings/php", "inventory fpm cli opcache apcu versions 8.3 8.4 8.5 8.6"},
 		{"Web server", "Inspect nginx in Managed services", "/tools-settings/services#service-web", "http hosting"},
 		{"Web statistics", "Report schedule, retention and visitor privacy", "/tools-settings/web-statistics", "analytics goaccess"},

@@ -11,7 +11,8 @@ import (
 templ routedPlans(data dashboard.Data, user auth.SessionUser, view WorkspaceView) {
 	@pageHead("Account management", "Service plans", "Define reusable hosting resources, permissions and service presets.") {
 			if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
-				<a class="np-btn np-btn-secondary" href="/tools-settings/hosting-controls">Compare hosting controls</a><a class="np-btn np-btn-secondary" href="/tools-settings/components">Runtime readiness</a>
+				<a class="np-btn np-btn-secondary" href="/tools-settings/readiness#plans">Production readiness</a>
+ <a class="np-btn np-btn-secondary" href="/tools-settings/hosting-controls">Compare hosting controls</a><a class="np-btn np-btn-secondary" href="/tools-settings/components">Runtime readiness</a>
 			}
 			if planListType(view) == "hosting" {
 				<a class="np-btn np-btn-secondary" href="/service-plans/new?preset=wordpress">Create WordPress plan</a>
@@ -307,7 +308,9 @@ templ routedPlanEditor(plan controlquota.Plan, data dashboard.Data, view Workspa
 			}
 				<div class="np-plan-field-grid">@planLimitField("Disk space","disk_mb",plan.DiskMB,"MB") @planLimitField("Monthly traffic","bandwidth_mb",plan.BandwidthMB,"MB") @planLimitField("Websites","max_sites",plan.MaxSites,"count") @planLimitField("Subdomains","max_subdomains",plan.MaxSubdomains,"count") @planLimitField("Domain aliases","max_domain_aliases",plan.MaxDomainAliases,"count") @planLimitField("Databases","max_databases",plan.MaxDatabases,"count") @planLimitField("Mailboxes","max_mailboxes",plan.MaxMailboxes,"count") @planLimitField("FTP accounts","max_ftp_accounts",plan.MaxFTPAccounts,"count") @planLimitField("Backups","max_backups",plan.MaxBackups,"count") @planLimitField("Backup storage","backup_storage_mb",plan.BackupStorageMB,"MB") @planLimitField("Backup retention","backup_retention_days",plan.BackupRetentionDays,"days")
 				if !addon {
-					<label>External recipients per hour<input type="number" name="external_recipients_per_hour" min="0" max="1000000" required value={ formatPlanLimit(plan.HostingPolicy.Mail.ExternalRecipientsPerHour) }/><small>Shared across a customer’s mailboxes. Zero uses 200. The lowest active mail limit applies.</small></label>
+					<label>Per domain per hour<input type="number" name="domain_recipients_per_hour" min="0" max="1000000" required value={ formatPlanLimit(plan.HostingPolicy.Mail.DomainRecipientsPerHour) }/><small>External recipients. Zero adds no extra limit.</small></label>
+ <label>Per mailbox per hour<input type="number" name="mailbox_recipients_per_hour" min="0" max="1000000" required value={ formatPlanLimit(plan.HostingPolicy.Mail.MailboxRecipientsPerHour) }/><small>External recipients. Zero adds no extra limit.</small></label>
+ <label>External recipients per hour<input type="number" name="external_recipients_per_hour" min="0" max="1000000" required value={ formatPlanLimit(plan.HostingPolicy.Mail.ExternalRecipientsPerHour) }/><small>Shared across a customer’s mailboxes. Zero uses 200. The lowest active mail limit applies.</small></label>
                     @planLimitField("Subscription validity","validity_days",plan.ValidityDays,"days")
 				}
 				</div>

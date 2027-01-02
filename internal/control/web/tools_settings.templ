@@ -27,7 +27,9 @@ templ settingsFocusPanel(data dashboard.Data, actions DashboardActions, view Wor
 				@settingsCurrency(data, actions, view)
 			case "mail-server":
 				@mailServerSettings(view)
-			case "hosting-controls":
+			case "readiness":
+ @productionReadiness(data,view.Production)
+ case "hosting-controls":
  @hostingControls(data)
  case "migration":
 				@migrationWizard(data, view)

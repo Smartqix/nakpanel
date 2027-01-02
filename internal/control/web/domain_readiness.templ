@@ -26,7 +26,10 @@ templ domainReadinessFact(label, href, state, detail string) {
 templ domainReadiness(item dashboard.Site, sub types.SubscriptionSummary, data dashboard.Data, actions DashboardActions, view WorkspaceView) {
 	{{ tools := item.Delivery.DomainTools(actions.CanUseFileManager) }}
 	<section class="np-panel np-domain-facts" aria-label="Domain readiness">
-		<div class="np-panel-title"><h2>Domain readiness</h2></div>
+		<div class="np-panel-title"><h2>Domain readiness</h2>
+ if view.ShowHostingControls && view.SupportCustomerID==0 {
+ <a href="/tools-settings/readiness">Server readiness</a>
+ }</div>
 		<dl>
 			{{ dns, addresses := domainAddressReadiness(item, data) }}
 			@domainReadinessFact("DNS and IP addresses", domainToolURL(item.ID, "dns", view), dns, addresses)

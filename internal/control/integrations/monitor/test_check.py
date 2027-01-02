@@ -72,3 +72,23 @@ class TestAlerts(unittest.TestCase):
             self.assertEqual(self.record(False)["delivery"], "down")
             self.assertEqual(self.record(True)["delivery"], "failed")
             self.assertEqual(self.record(True)["delivery"], "recovered")
+
+class TestReplication(unittest.TestCase):
+    def test_requires_authority_freshness(self):
+        servers = ["192.0.2.1", "192.0.2.2"]
+        with patch.object(check, "authority_serial", return_value=74):
+            self.assertEqual(check.replicas("site.test", servers), 74)
+            with self.assertRaises(ValueError):
+                check.replicas("site.test", servers[:1] * 2)
+        with patch.object(check, "authority_serial", side_effect=[73, 74]):
+            with self.assertRaises(ValueError):
+                check.replicas("site.test", servers)
+
+    def test_reject_cached_serial(self):
+        with patch.object(check.subprocess, "run") as dig:
+            dig.return_value.returncode = 0
+            dig.return_value.stdout = ";; status: NOERROR\n;; flags: qr aa;\nsite.test. 300 IN SOA ns.test. info.test. 92 1 2 3 4"
+            self.assertEqual(check.authority_serial("site.test", "192.0.2.1"), 92)
+            dig.return_value.stdout = dig.return_value.stdout.replace("qr aa", "qr ra")
+            with self.assertRaises(ValueError):
+                check.authority_serial("site.test", "192.0.2.1")

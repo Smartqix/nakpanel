@@ -582,6 +582,13 @@ type MailImportMessage struct {
 	LastError         string
 }
 
+type MailRecipientUsage struct {
+	DomainID    int64
+	LocalPart   string
+	WindowStart time.Time
+	Accepted    int32
+}
+
 type MailSending struct {
 	CustomerID  int64
 	Paused      bool
@@ -924,6 +931,28 @@ type PlanServicePreset struct {
 	Performance   json.RawMessage
 	Logs          json.RawMessage
 	UpdatedAt     time.Time
+}
+
+type ProductionAdvisory struct {
+	Kind      string
+	Slug      string
+	Version   string
+	Reference string
+	Severity  string
+}
+
+type ProductionCheck struct {
+	Name       string
+	Result     bool
+	CheckedAt  time.Time
+	RecordedAt time.Time
+	Reference  string
+	Actor      string
+}
+
+type ProductionFeed struct {
+	ID        bool
+	Published time.Time
 }
 
 type ProtectedDirectory struct {

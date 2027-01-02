@@ -67,7 +67,7 @@ func classifyPlanField(path string) types.PlanEnforcementKind {
 	case "php.allowed_versions", "mail.enabled", "mail.dkim", "mail.webmail",
 		"dns.dedicated_ip", "dns.dnssec", "dns.enabled", "access.ftps_enabled", "backups.enabled", "valkey.enabled":
 		return types.PlanEnforcementServicePermission
-	case "mail.external_recipients_per_hour":
+	case "mail.external_recipients_per_hour", "mail.mailbox_recipients_per_hour", "mail.domain_recipients_per_hour":
 		return types.PlanEnforcementHardLimit
 	case "mail.autoresponders":
 		return types.PlanEnforcementManagementPermission
@@ -93,6 +93,12 @@ func planFieldLabel(path string) string {
 }
 
 func planFieldDescription(path string) string {
+	if path == "mail.domain_recipients_per_hour" {
+		return "Additional authenticated external recipient limit per domain. Zero uses the shared allowance."
+	}
+	if path == "mail.mailbox_recipients_per_hour" {
+		return "Additional authenticated external recipient limit per mailbox. Zero uses the shared allowance."
+	}
 	if path == "mail.external_recipients_per_hour" {
 		return "Authenticated SMTP submissions share a customer limit across mailboxes and domains. The lowest active mail plan limit applies."
 	}

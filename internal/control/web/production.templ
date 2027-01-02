@@ -1,0 +1,146 @@
+package web
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	"github.com/nakroteck/nakpanel/internal/control/readiness"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+func reviewLimits(p types.HostingPolicy) string {
+	if !p.Permissions.Hosting {
+		return "No website hosting"
+	}
+	var missing []string
+	if p.Resources.CPUPercent <= 0 {
+		missing = append(missing, "CPU")
+	}
+	if p.Resources.MemoryMB <= 0 {
+		missing = append(missing, "memory")
+	}
+	if p.Resources.MaxTasks <= 0 {
+		missing = append(missing, "tasks")
+	}
+	if p.Resources.DiskMB <= 0 {
+		missing = append(missing, "disk")
+	}
+	if len(missing) == 0 {
+		return "Limits set"
+	}
+	return "Review " + strings.Join(missing, ", ")
+}
+
+func reviewMail(p types.HostingPolicy) string {
+	if !p.Permissions.Mail || !p.Mail.Enabled {
+		return "Off"
+	}
+	n := p.Mail.ExternalRecipientsPerHour
+	if n == 0 {
+		n = 200
+	}
+	budget := fmt.Sprintf("%d shared", n)
+	if p.Mail.DomainRecipientsPerHour > 0 {
+		budget += fmt.Sprintf(" · %d per domain", p.Mail.DomainRecipientsPerHour)
+	}
+	if p.Mail.MailboxRecipientsPerHour > 0 {
+		budget += fmt.Sprintf(" · %d per mailbox", p.Mail.MailboxRecipientsPerHour)
+	}
+	return budget
+}
+
+templ productionReadiness(data dashboard.Data, report readiness.Report) {
+	<div class="np-routed-page-head">
+		<div>
+			<h1 id="settings-focus-title">Production readiness</h1>
+			<p>Review local checks and time-limited operator reports. Rechecking reads saved evidence without running external tests.</p>
+		</div>
+		<div class="np-row-actions">
+			<a class="np-btn np-btn-secondary" href="#plans">Plan checks</a>
+			<a class="np-btn np-btn-primary" href="/tools-settings/readiness" data-np-no-prefetch>Recheck status</a>
+		</div>
+	</div>
+	if report.At.IsZero() {
+		<p role="alert" class="np-notice np-notice-fail">Checks unavailable. Review database connectivity and migrations, then recheck.</p>
+	} else {
+		<section class="np-settings-summary" aria-label="Check summary">
+			<div><span>Needs attention</span><strong>{ fmt.Sprint(report.Attention) } </strong></div>
+			<div><span>Pending or unverified</span><strong>{ fmt.Sprint(len(report.Checks)-report.Attention-report.Reviewed) } </strong></div>
+			<div><span>Passed or reported</span><strong>{ fmt.Sprint(report.Reviewed) } </strong></div>
+			<div><span>Checked</span><strong>@timeAgo(report.At)
+</strong></div>
+		</section>
+		<section class="np-panel">
+			<div class="np-panel-title"><h2>Service checks</h2><a href="/activity">Activity</a></div>
+			<div class="np-table-wrap">
+				<table class="np-table" aria-label="Production readiness checks">
+					<thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Evidence and next step</th><th scope="col">Action</th></tr></thead>
+					<tbody>
+						for _,check:=range report.Checks {
+							<tr>
+								<td data-label="Check"><strong>{ check.Name } </strong></td>
+								<td data-label="Status">@tonePill(check.Label, check.Tone)
+</td>
+								<td data-label="Evidence">
+									{ check.Detail }
+									if !check.At.IsZero() {
+										<div class="np-muted">@exactTime(check.At)
+</div>
+									}
+								</td>
+								<td data-label="Action"><a href={ templ.SafeURL(check.Link) }>{ check.Action } </a></td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</section>
+	}
+	<section class="np-panel" id="plans">
+		<div class="np-panel-title"><h2>Plan checks</h2><a href="/tools-settings/hosting-controls">Compare permissions</a></div>
+		<p class="np-form-help">Check active plan defaults before assigning customers. Subscription overrides can differ. The lowest active customer allowance applies to external recipients each hour.</p>
+		if data.PlanLoadError!="" {
+			<p class="np-notice np-notice-fail">Plan settings could not be read.</p>
+		} else {
+			<div class="np-table-wrap">
+				<table class="np-table" aria-label="Hosting plan checks">
+					<thead><tr><th scope="col">Plan</th><th scope="col">Resources</th><th scope="col">Recovery</th><th scope="col">External recipients</th><th scope="col">WordPress</th></tr></thead>
+					<tbody>
+						for _,plan:=range data.Plans {
+							if plan.IsActive {
+								{{ base := "/service-plans/" + formatPlanID(plan.ID) }}
+								{{ policy := plan.HostingPolicy }}
+								<tr>
+									<td data-label="Plan"><strong><a href={ templ.SafeURL(base) }>{ plan.Name } </a></strong></td>
+									<td data-label="Resources"><a href={ templ.SafeURL(base + "?tab=resources") }>{ reviewLimits(policy) } </a></td>
+									<td data-label="Recovery">
+										<a href={ templ.SafeURL(base + "?tab=services#plan-recovery") }>
+											if policy.Permissions.Backups && policy.Backups.Enabled {
+												{ formatPlanLimit(policy.Resources.MaxBackups) } slots · { formatPlanLimitMB(policy.Resources.BackupStorageMB) }
+											} else {
+												<span>Off</span>
+											}
+										</a>
+									</td>
+									<td data-label="External recipients"><a href={ templ.SafeURL(base + "?tab=resources") }>{ reviewMail(policy) } </a></td>
+									<td data-label="WordPress">
+										<a href={ templ.SafeURL(base + "?tab=services#plan-wordpress") }>
+											if !policy.Permissions.WordPressToolkit {
+												<span>Off</span>
+											} else if policy.Permissions.WordPressAutoUpdates {
+												<span>Updates allowed</span>
+											} else {
+												<span>Manual updates</span>
+											}
+										</a>
+									</td>
+								</tr>
+							}
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</section>
+}

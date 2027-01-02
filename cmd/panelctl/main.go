@@ -78,6 +78,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 		return runSecretKey(args[1:], stdout, stderr)
 	}
+	if args[0] == "readiness" {
+		return runReadiness(ctx, databaseURL, actor, args[1:], stdin)
+	}
 	if args[0] == "platform" {
 		return runPlatform(ctx, databaseURL, agentSocket, actor, args[1:], stdout, stderr)
 	}
@@ -951,6 +954,7 @@ Commands:
   backup-server destination list | remove NAME --yes | test NAME
   backup-server run --destination NAME [--wait] | backup-server list
   restore-server --archive FILE --backup-key-file FILE [--yes] [--allow-schema-mismatch]
+  readiness record CHECK pass|fail RFC3339 EVIDENCE-ID | readiness advisories < file
   security show | security set [--require-admin-2fa=BOOL]
   secret-key init [--path FILE]
   reconcile --system | agent ping | version`)

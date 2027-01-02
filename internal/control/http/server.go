@@ -31,6 +31,7 @@ import (
 	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
 	"github.com/nakroteck/nakpanel/internal/control/provision"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
+	"github.com/nakroteck/nakpanel/internal/control/readiness"
 	"github.com/nakroteck/nakpanel/internal/control/serveradmin"
 	"github.com/nakroteck/nakpanel/internal/control/servertiming"
 	"github.com/nakroteck/nakpanel/internal/control/sitehook"
@@ -570,6 +571,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /tools-settings/php", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/security", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/backups", s.handleServerAdminWorkspace)
+	mux.HandleFunc("GET /tools-settings/readiness", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/hosting-controls", s.handleServerAdminWorkspace)
 	mux.HandleFunc("GET /tools-settings/migration", s.handleServerAdminWorkspace)
 	mux.HandleFunc("POST /tools-settings/migration", s.handleServerAdminWorkspace)
@@ -702,6 +704,24 @@ func (s *Server) handleWorkspace(route string) http.HandlerFunc {
 		view.LogSource = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
 		if route == "tools-settings" {
 			view.SettingsFocus = strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/tools-settings"), "/")
+			if view.SettingsFocus == "readiness" {
+				if user.Role != auth.RoleAdmin || view.SupportCustomerID != 0 {
+					http.Error(w, "Forbidden", http.StatusForbidden)
+					return
+				}
+				w.Header().Set("Cache-Control", "private, no-store")
+				var inventory *types.ServerInventory
+				fresh := false
+				if reader, ok := s.serverAdmin.(interface {
+					CachedServerInventory(context.Context) (*types.ServerInventory, bool)
+				}); ok {
+					inventory, fresh = reader.CachedServerInventory(r.Context())
+				}
+				view.Production, err = readiness.Inspect(r.Context(), s.securityDB, inventory, fresh)
+				if err != nil {
+					view.Production = readiness.Report{}
+				}
+			}
 			if view.SettingsFocus == "security" && user.Role == auth.RoleAdmin {
 				if manager, ok := s.serverAdmin.(siteScanManager); ok {
 					if domain := site.NormalizeDomain(r.URL.Query().Get("domain")); site.ValidateDomain(domain) == nil {
@@ -1377,7 +1397,7 @@ func workspaceSections(r *http.Request, route, tab string, supportID int64, incl
 	sections := sectionsForRoute(route, tab, supportID, includeShell)
 	if route == "tools-settings" {
 		switch r.URL.Path {
-		case "/tools-settings/hosting-controls":
+		case "/tools-settings/readiness", "/tools-settings/hosting-controls":
 			sections |= dashboard.LoadPlansAndSettings | dashboard.LoadResellers
 		case "/tools-settings", "/tools-settings/currency":
 			sections |= dashboard.LoadPlansAndSettings
@@ -4533,6 +4553,8 @@ func parsePlan(r *http.Request) (controlquota.Plan, error) {
 		"max_php_workers": &plan.HostingPolicy.Resources.MaxPHPWorkers, "max_php_releases": &plan.HostingPolicy.Resources.MaxPHPReleases,
 		"max_wordpress_sites":     &plan.HostingPolicy.Resources.MaxWordPressSites,
 		"request_rate_per_second": &plan.HostingPolicy.Web.RequestRatePerSecond, "request_burst": &plan.HostingPolicy.Web.RequestBurst,
+		"domain_recipients_per_hour":   &plan.HostingPolicy.Mail.DomainRecipientsPerHour,
+		"mailbox_recipients_per_hour":  &plan.HostingPolicy.Mail.MailboxRecipientsPerHour,
 		"mailbox_quota_mb":             &plan.HostingPolicy.Mail.MailboxQuotaMB,
 		"external_recipients_per_hour": &plan.HostingPolicy.Mail.ExternalRecipientsPerHour,
 	} {

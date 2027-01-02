@@ -8,6 +8,12 @@ import stat
 import os
 from pathlib import Path
 import ssl
+import socket
+import smtplib
+import imaplib
+import subprocess
+import ipaddress
+import re
 import tempfile
 import time
 import urllib.parse
@@ -75,7 +81,7 @@ def alert(record, last, file):
     event["text"] = f'HTTPS {state} · {record["host"]}'
     try:
         notify(file, event)
-    except (OSError, ValueError, http.client.HTTPException):
+    except (OSError, ValueError, http.client.HTTPException, imaplib.IMAP4.error, subprocess.TimeoutExpired):
         record["delivery"] = "failed"
     else:
         record["delivery"] = state
@@ -98,13 +104,67 @@ def retain(path, record, webhook=None):
     os.replace(target.name, path)
 
 
+def authority_serial(zone, address):
+    # An explicit address and an authoritative UDP/TCP response are
+    # required. Recursive cache answers cannot establish replication.
+    ip = ipaddress.ip_address(address)
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]{0,251}", zone):
+        raise ValueError("Invalid zone")
+    answer = subprocess.run(["dig", "@" + str(ip), zone, "SOA", "+norecurse", "+time=3",
+                             "+tries=1", "+noall", "+comments", "+answer"], capture_output=True,
+                            text=True, timeout=6)
+    if answer.returncode or "status: NOERROR" not in answer.stdout or not re.search(
+            r"flags: [^;]*\baa\b", answer.stdout):
+        raise ValueError("Not authoritative")
+    for line in answer.stdout.splitlines():
+        fields = line.split()
+        if (len(fields) >= 11 and fields[0].lower() == zone.lower().rstrip(".") + "."
+                and fields[2:4] == ["IN", "SOA"]):
+            return int(fields[6])
+    raise ValueError("SOA missing")
+
+
+def replicas(zone, servers):
+    if len(set(map(ipaddress.ip_address, servers))) < 2:
+        raise ValueError("Distinct authoritative addresses required")
+    serials = {authority_serial(zone, address) for address in servers}
+    if len(serials) != 1:
+        raise ValueError("SOA serials differ")
+    return serials.pop()
+
+
+def mail_tls(host):
+    ctx = ssl.create_default_context()
+    with smtplib.SMTP(host, 587, timeout=8) as smtp:
+        smtp.starttls(context=ctx)
+        if smtp.ehlo()[0] != 250 or smtp.noop()[0] != 250:
+            raise ValueError("SMTP check failed")
+    with imaplib.IMAP4_SSL(host, 993, ssl_context=ctx, timeout=8) as imap:
+        if imap.noop()[0] != "OK":
+            raise ValueError("IMAP check failed")
+
+
+def check_expiry(host, port, days):
+    with socket.create_connection((host, port), timeout=8) as conn:
+        with ssl.create_default_context().wrap_socket(conn, server_hostname=host) as tls:
+            expires = ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"])
+            if expires - time.time() < days * 86400:
+                raise ValueError("Certificate expires soon")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url")
     parser.add_argument("--expect", default="")
     parser.add_argument("--history", type=Path)
     parser.add_argument("--webhook-file", type=Path, help="Private file containing the alert receiver HTTPS URL")
+    parser.add_argument("--zone")
+    parser.add_argument("--authority", action="append", default=[])
+    parser.add_argument("--mail-host")
+    parser.add_argument("--expiry-days", type=int, default=0)
     args = parser.parse_args()
+    if bool(args.zone) != bool(args.authority) or len(args.authority) > 8 or not 0 <= args.expiry_days <= 90:
+        parser.error("Specify a zone and two to eight authorities, and a valid certificate horizon")
     if args.webhook_file and not args.history:
         parser.error("--webhook-file requires --history")
     if args.webhook_file and args.webhook_file.resolve() == args.history.resolve():
@@ -113,10 +173,17 @@ def main():
     record = {"utc": datetime.datetime.now(datetime.timezone.utc).isoformat(), "ok": False}
     try:
         record["status"] = probe(args.url, args.expect, 10)
+        if args.expiry_days:
+            target = urllib.parse.urlsplit(args.url)
+            check_expiry(target.hostname, target.port or 443, args.expiry_days)
+        if args.zone:
+            record["serial"] = replicas(args.zone, args.authority)
+        if args.mail_host:
+            mail_tls(args.mail_host)
         record["ok"] = True
     except urllib.error.HTTPError as exc:
         record["status"] = exc.code
-    except (OSError, ValueError, http.client.HTTPException) as exc:
+    except (OSError, ValueError, http.client.HTTPException, imaplib.IMAP4.error, subprocess.TimeoutExpired) as exc:
         record["error"] = type(exc).__name__
     record["ms"] = round(1000 * (time.monotonic() - started))
     if args.webhook_file:

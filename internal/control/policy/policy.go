@@ -56,7 +56,7 @@ func apply(base types.HostingPolicy, patch []byte, scope Scope) (types.HostingPo
 		return types.HostingPolicy{}, err
 	}
 	if scope == ScopeSite {
-		if mail, ok := patchValue["mail"].(map[string]any); ok && mail["external_recipients_per_hour"] != nil {
+		if mail, ok := patchValue["mail"].(map[string]any); ok && ((mail["external_recipients_per_hour"] != nil || mail["mailbox_recipients_per_hour"] != nil) || mail["domain_recipients_per_hour"] != nil) {
 			return types.HostingPolicy{}, errors.New("set the sending limit on the subscription, not a website")
 		}
 		// A site override saved before a plan change must never bypass a higher
@@ -183,6 +183,12 @@ func decodeStrict(data []byte, target any) error {
 }
 
 func Validate(p types.HostingPolicy) error {
+	if p.Mail.DomainRecipientsPerHour < 0 || p.Mail.DomainRecipientsPerHour > 1000000 {
+		return errors.New("domain recipients per hour must be between 0 and 1000000")
+	}
+	if p.Mail.MailboxRecipientsPerHour < 0 || p.Mail.MailboxRecipientsPerHour > 1000000 {
+		return errors.New("mailbox recipients per hour must be between 0 and 1000000")
+	}
 	if p.Mail.ExternalRecipientsPerHour < 0 || p.Mail.ExternalRecipientsPerHour > 1000000 {
 		return errors.New("external recipients per hour must be between 0 and 1000000")
 	}
@@ -487,6 +493,8 @@ func ValidateWithin(child, ceiling types.HostingPolicy) error {
 		{"fpm_idle_timeout_seconds", child.PHP.FPMIdleTimeoutSecs, ceiling.PHP.FPMIdleTimeoutSecs},
 		{"request_terminate_timeout_seconds", child.PHP.RequestTerminateSecs, ceiling.PHP.RequestTerminateSecs},
 		{"opcache_memory_mb", child.PHP.OPcacheMemoryMB, ceiling.PHP.OPcacheMemoryMB},
+		{"domain_recipients_per_hour", child.Mail.DomainRecipientsPerHour, ceiling.Mail.DomainRecipientsPerHour},
+		{"mailbox_recipients_per_hour", child.Mail.MailboxRecipientsPerHour, ceiling.Mail.MailboxRecipientsPerHour},
 		{"mailbox_quota_mb", child.Mail.MailboxQuotaMB, ceiling.Mail.MailboxQuotaMB},
 		{"external_recipients_per_hour", child.Mail.ExternalRecipientsPerHour, ceiling.Mail.ExternalRecipientsPerHour},
 		{"valkey_memory_mb", child.Valkey.MemoryMB, ceiling.Valkey.MemoryMB},

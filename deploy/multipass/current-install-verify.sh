@@ -25,8 +25,19 @@ case "${NAKPANEL_QUALIFICATION_APT_NO_TRANSLATIONS:-0}" in
 esac
 VM_NAME="${NAKPANEL_MULTIPASS_VM}"
 IMAGE="${NAKPANEL_MULTIPASS_IMAGE}"
+private_soak=0
+if [[ -n "${NAKPANEL_SOAK_VM:-}" && "${NAKPANEL_SOAK_VM}" == "$VM_NAME" && -z "${GITHUB_ACTIONS:-}" && -n "${NAKPANEL_RELEASE_BUNDLE:-}" ]]; then
+  [[ -n "${NAKPANEL_SOAK_LOG_DIR:-}" && -f "$NAKPANEL_SOAK_LOG_DIR/run.env" &&
+     "${NAKPANEL_RELEASE_ALLOW_DEVELOPMENT:-0}" == 0 && "${NAKPANEL_RELEASE_LEGACY_INSTALLER:-0}" == 0 ]] || {
+    echo 'local endurance requires a production-signed release and an initialized run directory' >&2; exit 1;
+  }
+  cmp "$NAKPANEL_SOAK_LOG_DIR/initial-release-manifest.json" "$NAKPANEL_RELEASE_BUNDLE/manifest.json"
+  cmp "$NAKPANEL_SOAK_LOG_DIR/initial-release-public.pem" "$NAKPANEL_RELEASE_PUBLIC_KEY"
+  private_soak=1
+  export NAKPANEL_QUALIFICATION_ADMIN_PASSWORD_FILE="$HOME/.config/nakpanel/admin-bootstrap-password"
+fi
 if [[ -n "${NAKPANEL_QUALIFICATION_ADMIN_PASSWORD_FILE:-}" ]]; then
-  [[ "${NAKPANEL_INSTALL_ONLY:-0}" == 1 && "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${NAKPANEL_RUN_TOKEN:-}" =~ ^p2-[0-9]+-[0-9]+$ ]] || {
+  [[ "$private_soak" == 1 ]] || [[ "${NAKPANEL_INSTALL_ONLY:-0}" == 1 && "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${NAKPANEL_RUN_TOKEN:-}" =~ ^p2-[0-9]+-[0-9]+$ ]] || {
     echo 'private owner credential requires the isolated hosted install-only rehearsal' >&2; exit 1;
   }
   python3 - "${NAKPANEL_QUALIFICATION_ADMIN_PASSWORD_FILE}" <<'PRIVATE_CHECK'
@@ -130,15 +141,26 @@ wait_for(){
   done
   echo "current-install: expected $2, observed ${value:-empty}" >&2; exit 1
 }
+panel_pin=()
+if [[ "$private_soak" == 1 ]]; then
+  assert_current_vm_identity
+  pin="$(multipass_exec_short "$VM_NAME" -- sudo openssl x509 -in /var/lib/nakpanel/tls/panel.crt -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)"
+  [[ -n "$pin" ]]
+  panel_pin=(--pinnedpubkey "sha256//$pin")
+  python3 -c 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read().rstrip(b"\r\n"))' <"$NAKPANEL_QUALIFICATION_ADMIN_PASSWORD_FILE" |
+    curl -skfL "${panel_pin[@]}" --max-time 30 -c "${tmpdir}/cookies" -d email=admin@nakpanel.test \
+      --data-urlencode password@- "${base}/login" -o "${tmpdir}/login.html"
+else
 curl -skfL --max-time 30 -c "${tmpdir}/cookies" -d email=admin@nakpanel.test \
   -d 'password=NakpanelAdmin!2026' "${base}/login" -o "${tmpdir}/login.html"
+fi
 grep -q 'data-np-role="admin"' "${tmpdir}/login.html"
 if [[ "${NAKPANEL_RELEASE_LEGACY_INSTALLER:-0}" != 1 ]]; then
   [[ "$(db "SELECT count(*) FROM users WHERE email IN ('client@nakpanel.test','reseller@nakpanel.test') AND NOT login_disabled")" == 0 ]] || { echo 'public seed clients remain enabled' >&2; exit 1; }
 fi
 post(){
   local path="$1" code; shift
-  code="$(curl -sk --max-time 30 -b "${tmpdir}/cookies" \
+  code="$(curl -sk "${panel_pin[@]}" --max-time 30 -b "${tmpdir}/cookies" \
     -H "X-Nakpanel-CSRF: $(csrf_token "${tmpdir}/cookies")" -H 'X-Nakpanel-SPA: true' "$@" \
     -o "${tmpdir}/response" -w '%{http_code}' "${base}/${path}")"
   if [[ "${code}" != 303 && "${code}" != 202 ]]; then

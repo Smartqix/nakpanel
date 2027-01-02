@@ -22,6 +22,7 @@ import (
 	"github.com/nakroteck/nakpanel/internal/control/operations"
 	controlphpapp "github.com/nakroteck/nakpanel/internal/control/phpapp"
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
+	"github.com/nakroteck/nakpanel/internal/control/readiness"
 	"github.com/nakroteck/nakpanel/internal/control/sitehook"
 	"github.com/nakroteck/nakpanel/internal/control/webstatistics"
 	controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
@@ -60,6 +61,7 @@ type DNSAnswer struct{ Name, Resolver, State, Addresses, Nameservers, MX, MailPo
 type ServedCertificate struct{ Name, Result string }
 
 type WorkspaceView struct {
+	Production                     readiness.Report
 	RotationEnabled, RotationKnown bool
 	RotationRevision               int64
 	NativeRuntime                  string
