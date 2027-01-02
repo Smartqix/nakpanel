@@ -55,6 +55,9 @@ func reviewRecovery(p types.HostingPolicy) string {
 	if !p.Permissions.Backups || !p.Backups.Enabled {
 		return "Off"
 	}
+	if p.Resources.MaxBackups < 0 && p.Resources.BackupStorageMB < 0 {
+		return "Unlimited"
+	}
 	return formatPlanLimit(p.Resources.MaxBackups) + " slots · " + formatPlanLimitMB(p.Resources.BackupStorageMB)
 }
 
@@ -106,7 +109,7 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 			<h1 id="settings-focus-title">Production readiness</h1>
 			<p>Recheck updates panel measurements and saved reports. External tests run separately.</p>
 		</div>
-		<div class="np-row-actions">
+		<div class="np-page-actions">
 			<a class="np-btn np-btn-secondary" href="#plans">Plan checks</a>
 			<a class="np-btn np-btn-secondary" href="#subscriptions">Active subscriptions</a>
 			<a class="np-btn np-btn-primary" href="/tools-settings/readiness" data-np-no-prefetch>Recheck status</a>
@@ -165,7 +168,7 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 				<h2>Plan checks</h2>
 				<p class="np-form-help">Active plan defaults before add-ons and overrides. Compare the limits in effect under Active subscriptions.</p>
 			</div>
-			<div class="np-row-actions">
+			<div class="np-page-actions">
 				<a href="/tools-settings/hosting-controls">Compare permissions</a>
 				<a href="/service-plans/new?preset=wordpress">Create WordPress plan</a>
 			</div>
@@ -225,24 +228,28 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 								{{ resources := "/subscriptions/" + formatJobID(sub.ID) + "?tab=resources" }}
 								<tr>
 									<td data-label="Subscription">
-										<strong>
-											<a href={ templ.SafeURL(resources) }>
-												if sub.SubscriptionName!="" {
-													{ sub.SubscriptionName }
-												} else {
-													Subscription { formatJobID(sub.ID) }
-												}
-											</a>
-										</strong>
-										<div class="np-muted">{ sub.CustomerName }</div>
+										<div>
+											<strong>
+												<a href={ templ.SafeURL(resources) }>
+													if sub.SubscriptionName!="" {
+														{ sub.SubscriptionName }
+													} else {
+														Subscription { formatJobID(sub.ID) }
+													}
+												</a>
+											</strong>
+											<div class="np-muted">{ sub.CustomerName }</div>
+										</div>
 									</td>
 									<td data-label="Plan">
-										<a href={ templ.SafeURL("/service-plans/" + formatPlanID(sub.PlanID)) }>{ sub.PlanName }</a>
-										<div class="np-muted">
-											{ subscriptionSyncModeLabel(sub.SyncMode) }
-											if len(sub.AddonIDs)>0 {
-												{ fmt.Sprintf(" · Add-ons (%d)",len(sub.AddonIDs)) }
-											}
+										<div>
+											<a href={ templ.SafeURL("/service-plans/" + formatPlanID(sub.PlanID)) }>{ sub.PlanName }</a>
+											<div class="np-muted">
+												{ subscriptionSyncModeLabel(sub.SyncMode) }
+												if len(sub.AddonIDs)>0 {
+													{ fmt.Sprintf(" · Add-ons (%d)",len(sub.AddonIDs)) }
+												}
+											</div>
 										</div>
 									</td>
 									if sub.SetupPolicy==nil {

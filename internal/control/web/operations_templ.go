@@ -206,7 +206,7 @@ func operationsCenter(user auth.SessionUser, view WorkspaceView) templ.Component
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\" aria-labelledby=\"np-operations-title\"><div class=\"np-routed-page-head\"><div><span class=\"np-kicker\">Operations</span><h1 id=\"np-operations-title\">Activity</h1><p>What needs you, what is running, and what has finished.</p></div><div class=\"np-row-actions\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\" aria-labelledby=\"np-operations-title\"><div class=\"np-routed-page-head\"><div><span class=\"np-kicker\">Operations</span><h1 id=\"np-operations-title\">Activity</h1><p>What needs you, what is running, and what has finished.</p></div><div class=\"np-page-actions\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
