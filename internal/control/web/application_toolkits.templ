@@ -42,7 +42,7 @@ templ wordpressInstallComponent(item dashboard.Site, target string, view Workspa
 	<details class="np-v2-create-advanced">
 		<summary>Install a { target } from WordPress.org</summary>
 		<form class="np-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>
-			@csrfInput(view)
+			@wordpressFields(view)
 			<input type="hidden" name="action" value="add_component"/>
 			<input type="hidden" name="target_type" value={ target }/>
 			<input type="hidden" name="confirm" value="add_component"/>
@@ -50,14 +50,14 @@ templ wordpressInstallComponent(item dashboard.Site, target string, view Workspa
 				<input type="text" name="target_slug" maxlength="128" required pattern="[a-z0-9][a-z0-9\-]{0,127}" autocomplete="off" placeholder={ map[string]string{"theme":"twentytwentyfive","plugin":"akismet"}[target] }/>
 			</label>
 			<p class="np-form-help">Use the name from the WordPress.org directory URL. Nakpanel backs up your site and database before installing the latest stable version. Activate it separately.</p>
-			<button class="np-btn np-btn-primary" type="submit" data-np-confirm={ "Back up "+item.Domain+" and install this "+target+" from WordPress.org?" }>Back up and install</button>
+			<button class="np-btn np-btn-secondary" type="submit" data-np-confirm={ "Back up "+item.Domain+" and install this "+target+" from WordPress.org?" }>Back up and install</button>
 		</form>
 	</details>
 }
 
 templ wordpressComponentState(item dashboard.Site, target, slug, action, label string, view WorkspaceView) {
 	<form method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>
-		@csrfInput(view)
+		@wordpressFields(view)
 		<input type="hidden" name="action" value={ action }/>
 		<input type="hidden" name="target_type" value={ target }/>
 		<input type="hidden" name="target_slug" value={ slug }/>
@@ -70,7 +70,7 @@ templ wordpressCoreRepair(item dashboard.Site, instance controlwordpress.Instanc
 	<details class="np-v2-create-advanced">
 		<summary>Repair WordPress core files</summary>
 		<form class="np-form" method="post" action={ templ.SafeURL("/sites/"+formatJobID(item.ID)+"/wordpress/operations") }>
-			@csrfInput(view)
+			@wordpressFields(view)
 			<input type="hidden" name="action" value="repair_core"/>
 			<input type="hidden" name="target_type" value="core"/>
 			<input type="hidden" name="version" value={ instance.InstalledVersion }/>

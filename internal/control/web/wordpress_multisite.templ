@@ -7,12 +7,10 @@ import (
 )
 
 templ wordpressNetwork(item dashboard.Site, instance controlwordpress.Instance, view WorkspaceView) {
- if view.WordPress != nil && view.WordPress.Policy.Permissions.WordPressMultisite {
+ if instance.Inventory.Multisite && view.WordPress != nil && view.WordPress.Policy.Permissions.WordPressMultisite {
   <section class="np-panel">
    <div class="np-panel-title"><h2>WordPress Multisite</h2></div>
-   if !instance.Inventory.Multisite {
-    <p class="np-form-help">Refresh the inventory after configuring a WordPress network. Subsite controls require one network with subdirectories on this domain.</p>
-   } else if len(instance.Inventory.Sites)==0 {
+   if len(instance.Inventory.Sites)==0 {
     <p class="np-notice">Network management is unavailable. Verify the main site, domain and subdirectory paths, then refresh. Nakpanel supports up to 100 sites on one network. Remove spam and deleted entries from the network list in WordPress before trying again.</p>
    } else {
     <p class="np-form-help">Archiving makes a subsite unavailable and keeps its content. Restoring makes it available again. Both actions back up the full installation and database first.</p>

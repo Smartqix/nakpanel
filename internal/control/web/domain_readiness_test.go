@@ -50,7 +50,7 @@ func TestWordPressPlanAdviceOnlyLinksToProviderControlsAsAdmin(t *testing.T) {
 	sub.PlanID = 31
 	wp := controlwordpress.Workspace{Reason: controlwordpress.ErrDisabled.Error()}
 	for _, v := range []WorkspaceView{{ShowHostingControls: true}, {}, {ShowHostingControls: true, SupportCustomerID: 88}} {
-		html := renderDrawerComponent(t, domainWordPress(data.Sites[0], sub, wp, v))
+		html := renderDrawerComponent(t, domainWordPress(data.Sites[0], sub, wp, v, nil))
 		admin := v.ShowHostingControls && v.SupportCustomerID == 0
 		for _, link := range []string{"/service-plans/31?tab=services#plan-wordpress", "/service-plans/new?preset=wordpress", "/subscriptions/20?tab=resources"} {
 			if strings.Contains(html, link) != admin {

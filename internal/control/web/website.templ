@@ -79,7 +79,7 @@ templ routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashb
 				@domainApplications(item,subscription,data,view)
 			} else if view.Tab == "wordpress" {
 				if view.WordPress != nil {
-					@domainWordPress(item,subscription,*view.WordPress,view)
+					@domainWordPress(item,subscription,*view.WordPress,view,data.Phase6.Backups)
 				}
 			} else if view.Tab == "staging" {
 				@domainStaging(item,subscription,data,view)

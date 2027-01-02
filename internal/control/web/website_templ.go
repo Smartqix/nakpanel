@@ -357,7 +357,7 @@ func routedSiteDetail(user auth.SessionUser, data dashboard.Data, actions Dashbo
 					}
 				} else if view.Tab == "wordpress" {
 					if view.WordPress != nil {
-						templ_7745c5c3_Err = domainWordPress(item, subscription, *view.WordPress, view).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = domainWordPress(item, subscription, *view.WordPress, view, data.Phase6.Backups).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}

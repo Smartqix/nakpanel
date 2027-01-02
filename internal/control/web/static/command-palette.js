@@ -3,6 +3,7 @@
 
   // Same names and order as domainToolGroups in domain_tools.go.
   var DOMAIN_TOOLS = [
+    { key: 'wordpress', aliases: ['wp', 'wordpress'], label: 'WordPress Toolkit', suffix: '/wordpress' },
     { key: 'files', aliases: ['files', 'file'], label: 'Files', suffix: '/files' },
     { key: 'databases', aliases: ['db', 'database', 'databases', 'mysql'], label: 'Databases', suffix: '?tab=databases' },
     { key: 'mail', aliases: ['mail', 'email', 'mailbox'], label: 'Mail', suffix: '?tab=mail' },
@@ -15,7 +16,6 @@
     { key: 'access', aliases: ['ftp', 'sftp', 'access'], label: 'FTP & SFTP', suffix: '/access' },
     { key: 'scheduled-tasks', aliases: ['cron', 'tasks', 'scheduled-tasks'], label: 'Scheduled tasks', suffix: '/scheduled-tasks' },
     { key: 'statistics', aliases: ['stats', 'statistics'], label: 'Statistics', suffix: '/statistics' },
-    { key: 'wordpress', aliases: ['wp', 'wordpress'], label: 'WordPress Toolkit', suffix: '/wordpress' },
     { key: 'applications', aliases: ['apps', 'applications', 'laravel', 'composer', 'node', 'python'], label: 'Applications', suffix: '/applications' },
     { key: 'git', aliases: ['git'], label: 'Git', suffix: '/git' },
     { key: 'staging', aliases: ['staging'], label: 'Staging', suffix: '/staging' },

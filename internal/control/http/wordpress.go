@@ -201,7 +201,7 @@ func (s *Server) writeWordPressSuccess(w http.ResponseWriter, r *http.Request, a
 		writeSPAJSON(w, status, payload)
 		return
 	}
-	target := "/sites/" + strconv.FormatInt(siteID, 10) + "/wordpress?notice=" + notice
+	target := wordpressReturnPath(r, siteID, notice)
 	http.Redirect(w, r, supportRedirectPath(r, actor, target), http.StatusSeeOther)
 }
 
@@ -253,6 +253,19 @@ func (s *Server) writeWordPressError(w http.ResponseWriter, r *http.Request, act
 		writeSPAError(w, status, message)
 		return
 	}
-	target := "/sites/" + strconv.FormatInt(siteID, 10) + "/wordpress?notice=" + notice
+	target := wordpressReturnPath(r, siteID, notice)
 	http.Redirect(w, r, supportRedirectPath(r, actor, target), http.StatusSeeOther)
+}
+
+// Only accept a known Toolkit section. The site and support scope come from
+// the authorized request, never from a client-supplied return URL.
+func wordpressReturnPath(r *http.Request, siteID int64, notice string) string {
+	path := "/sites/" + strconv.FormatInt(siteID, 10) + "/wordpress?notice=" + notice
+	if tab := r.PostForm.Get("wp_tab"); strings.HasSuffix(r.URL.Path, "/wordpress/operations") {
+		switch tab {
+		case "plugins", "themes", "updates", "security", "activity":
+			return path + "&wp_tab=" + tab
+		}
+	}
+	return path
 }

@@ -1,0 +1,251 @@
+package web
+
+import (
+	"strings"
+	"github.com/nakroteck/nakpanel/internal/control/dashboard"
+	controlpolicy "github.com/nakroteck/nakpanel/internal/control/policy"
+	controlwordpress "github.com/nakroteck/nakpanel/internal/control/wordpress"
+	"github.com/nakroteck/nakpanel/internal/types"
+)
+
+templ wordpressPlanFacts(workspace controlwordpress.Workspace) {
+	<section class="np-settings-summary np-wordpress-summary" aria-label="WordPress hosting">
+		<div><span>Toolkit available</span><strong>{ yesNo(workspace.Available) }</strong></div>
+		<div><span>Installation limit</span><strong>{ formatPlanLimit(workspace.Policy.Resources.MaxWordPressSites) }</strong></div>
+		<div><span>Hosting mode</span><strong>{ phpHostingModeLabel(workspace.Site.HostingMode) }</strong></div>
+		<div><span>WP-CLI runs as</span><strong>Subscription account</strong></div>
+	</section>
+}
+
+templ wordpressFields(view WorkspaceView) {
+	@csrfInput(view)
+	<input type="hidden" name="wp_tab" value={ wordpressTab(view.WordPressTab) }/>
+}
+
+templ domainWordPressInstalled(item dashboard.Site, instance controlwordpress.Instance, workspace controlwordpress.Workspace, view WorkspaceView, subscription types.SubscriptionSummary, backups []dashboard.Backup) {
+	{{ tab := wordpressTab(view.WordPressTab) }}
+	{{ full := (subscription.MaxBackups > 0 && subscription.BackupsUsed >= subscription.MaxBackups) || (subscription.BackupStorageMB > 0 && subscription.BackupBytesUsed >= int64(subscription.BackupStorageMB)*1024*1024) }}
+	{{ canBackup := !full && instance.DatabaseID > 0 && controlpolicy.WordPressUpdateBackupsAllowed(workspace.Policy) }}
+	{{ busy := wordpressRunning(workspace.Operations) }}
+	<div class="np-wordpress-commandbar">
+		<div>
+			<span class="np-muted">WordPress Toolkit</span>
+			<div class="np-wp-title">
+				<h2>{ displayFallback(instance.SiteTitle,item.Domain) }</h2>
+				@statusPill(instance.ObservedState)
+				if instance.MaintenanceMode {
+					@tonePill("Maintenance mode", "pend")
+				}
+			</div>
+		</div>
+		<div class="np-button-row">
+			<form method="post" action={ templ.SafeURL("/sites/" + formatJobID(item.ID) + "/wordpress/operations") }>
+				@wordpressFields(view)
+				<input type="hidden" name="action" value="refresh"/>
+				<button type="submit" class="np-btn np-btn-secondary" disabled?={ busy }>@icon("refresh-cw")
+<span>Refresh</span></button>
+			</form>
+			if item.TLSStatus == "active" {
+				<a class="np-btn np-btn-primary" href={ templ.URL("https://" + item.Domain + "/wp-admin/") } target="_blank" rel="noopener noreferrer">@icon("external-link")
+<span>Log in to WordPress</span></a>
+			} else {
+				<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID, "ssl", view)) }>@icon("lock")
+<span>Set up HTTPS for login</span></a>
+			}
+		</div>
+	</div>
+	if busy {
+		{{ useScripts(ctx, "php-app.js") }}
+		<div role="status" class="np-notice" data-np-wordpress-progress>
+			{ stateLabel(string(workspace.Operations[0].Kind)) }
+			@statusPill(workspace.Operations[0].Status)
+			<a href={ wordpressTabURL(view, item.ID, "activity") }>View activity</a>
+		</div>
+	} else if instance.LastError != "" {
+		@failureNote("wordpress", instance.LastError, view)
+	}
+	if full && workspace.Policy.Permissions.Backups && tab != "activity" {
+		<p class="np-notice np-notice-pend">The subscription’s backup allowance is full. Free space before making changes that need a recovery backup. <a href={ templ.SafeURL(domainToolURL(item.ID,"backups",view)) }>Manage backups</a></p>
+	}
+	<nav class="np-tabs" aria-label="WordPress Toolkit sections">
+		@wordpressTabLink(item.ID, "overview", "Overview", view)
+		@wordpressTabLink(item.ID, "plugins", "Plugins", view)
+		@wordpressTabLink(item.ID, "themes", "Themes", view)
+		<a href={ wordpressTabURL(view, item.ID, "updates") } class={ wordpressTabClass(view, "updates") } aria-current={ ariaCurrent(wordpressTabClass(view, "updates")) }>
+			Updates
+			if instance.Inventory.UpdatesAvailable > 0 {
+				<span class="np-wp-count">{ formatPlanLimit(instance.Inventory.UpdatesAvailable) }</span>
+			}
+		</a>
+		@wordpressTabLink(item.ID, "security", "Security", view)
+		@wordpressTabLink(item.ID, "activity", "Activity", view)
+	</nav>
+	if tab == "overview" {
+		@wordpressOverview(item, instance, workspace, view, backups)
+	} else if tab == "plugins" {
+		@wordpressComponents(item, instance.Inventory.Plugins, "plugin", canBackup, view)
+	} else if tab == "themes" {
+		@wordpressComponents(item, instance.Inventory.Themes, "theme", canBackup, view)
+	} else if tab == "updates" {
+		@wordpressUpdates(item, instance, canBackup, view)
+		@wordpressUpdatePolicy(item.ID, instance, view)
+	} else if tab == "security" {
+		@wordpressSecurity(item, instance, canBackup, view)
+	} else if tab == "activity" {
+		@wordpressHistory(item, workspace.Operations, view)
+	}
+}
+
+templ wordpressOverview(item dashboard.Site, instance controlwordpress.Instance, workspace controlwordpress.Workspace, view WorkspaceView, backups []dashboard.Backup) {
+	{{ inv := instance.Inventory }}
+	<div class="np-wp-metrics">
+		<a href={ wordpressTabURL(view, item.ID, "updates") }>
+			<span>@icon("refresh-cw")
+<span>Updates</span></span>
+			if inv.UpdatesAvailable > 0 {
+				<strong class="np-wp-attention">{ formatPlanLimit(inv.UpdatesAvailable) } available</strong>
+			} else {
+				<strong>None reported</strong>
+			}
+		</a>
+		<a href={ wordpressTabURL(view, item.ID, "security") }>
+			<span>@icon("shield-check")
+<span>Security checks</span></span>
+			<strong>{ formatPlanLimit(instance.Security.Score/20) } of 5 passed</strong>
+		</a>
+		<a href={ wordpressTabURL(view, item.ID, "plugins") }><span>@icon("package-open")
+<span>Plugins</span></span><strong>{ formatPlanLimit(len(inv.Plugins)) } installed</strong></a>
+		<a href={ wordpressTabURL(view, item.ID, "themes") }><span>@icon("layers")
+<span>Themes</span></span><strong>{ formatPlanLimit(len(inv.Themes)) } installed</strong></a>
+	</div>
+	<div class="np-wp-columns">
+		<section class="np-panel">
+			<div class="np-panel-title"><h2>Installation</h2>@statusPill(instance.ConvergenceStatus)
+</div>
+			<dl class="np-facts np-wordpress-facts">
+				<div><dt>WordPress</dt><dd>{ instance.InstalledVersion }</dd></div>
+				<div><dt>Site URL</dt><dd>{ inv.SiteURL }</dd></div>
+				<div><dt>Administrator</dt><dd>{ instance.AdminUser }</dd></div>
+				<div><dt>Contact email</dt><dd>{ instance.AdminEmail }</dd></div>
+				<div><dt>PHP</dt><dd><a href={ templ.SafeURL(domainToolURL(item.ID, "php", view)) }>{ displayFallback(inv.PHPVersion,item.PHPVersion) }</a></dd></div>
+				<div><dt>Last scan</dt><dd>{ formatTime(instance.LastScannedAt) }</dd></div>
+				if workspace.Policy.Permissions.Backups && workspace.Policy.Backups.Enabled {
+					<div><dt>Latest site backup</dt><dd>{ lastWebsiteBackup(backups,item) }</dd></div>
+					<div><dt>Maintenance mode</dt><dd>{ yesNo(instance.MaintenanceMode) }</dd></div>
+				}
+			</dl>
+		</section>
+		<section class="np-panel">
+			<div class="np-panel-title"><h2>Quick actions</h2></div>
+			<div class="np-wp-actions">
+				if workspace.Policy.Permissions.Backups && workspace.Policy.Backups.Enabled {
+					<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID, "backups", view)) }>@icon("archive")
+<span>Backups and restore</span></a>
+				}
+				if workspace.Policy.Permissions.Staging && instance.DatabaseManaged && !inv.Multisite {
+					<a class="np-btn np-btn-secondary" href={ templ.SafeURL(domainToolURL(item.ID, "staging", view)) }>@icon("copy")
+<span>Copy to staging</span></a>
+				}
+				<button class="np-btn np-btn-secondary" type="button" data-np-dialog-open="wordpress-password-dialog">@icon("lock")
+<span>Reset password</span></button>
+				<form method="post" action={ templ.SafeURL("/sites/" + formatJobID(item.ID) + "/wordpress/operations") }>
+					@wordpressFields(view)
+					<input type="hidden" name="action" value="maintenance"/>
+					if instance.MaintenanceMode {
+						<input type="hidden" name="maintenance" value="false"/>
+						<button type="submit" class="np-btn np-btn-secondary" data-np-confirm="Make this website public again?">@icon("globe")
+<span>Disable maintenance mode</span></button>
+					} else {
+						<input type="hidden" name="maintenance" value="true"/>
+						<button type="submit" class="np-btn np-btn-secondary" data-np-confirm="Temporarily make this website unavailable to visitors?">@icon("pause")
+<span>Enable maintenance mode</span></button>
+					}
+				</form>
+			</div>
+		</section>
+	</div>
+	@wordpressNetwork(item, instance, view)
+	<section class="np-panel">
+		<details class="np-v2-create-advanced">
+			<summary>Hosting and runtime details</summary>
+			@wordpressPlanFacts(workspace)
+			<dl class="np-facts">
+				<div><dt>Desired state</dt><dd>{ instance.DesiredState }</dd></div>
+				<div><dt>Observed state</dt><dd>{ instance.ObservedState }</dd></div>
+				<div><dt>Applied / requested revision</dt><dd>{ formatJobID(instance.AppliedRevision) } / { formatJobID(instance.DesiredRevision) }</dd></div>
+				<div><dt>Core checksums</dt><dd>{ instance.ChecksumStatus }</dd></div>
+			</dl>
+		</details>
+		@toolkitComparison()
+		<details class="np-v2-create-advanced np-wp-danger">
+			<summary>Detach or uninstall WordPress</summary>
+			<div class="np-wp-row">
+				<div><h3>Detach from Toolkit</h3><p>Removes tracking and operation history. It does not delete WordPress files or its database.</p></div>
+				<form method="post" action={ templ.SafeURL("/sites/" + formatJobID(item.ID) + "/wordpress/detach") }>
+					@csrfInput(view)
+					<input type="hidden" name="confirm" value="detach"/>
+					<button type="submit" class="np-btn np-btn-secondary" data-np-confirm={ "Detach " + item.Domain + " and remove its Toolkit history? The website will keep running." }>Detach tracking</button>
+				</form>
+			</div>
+			<div class="np-wp-row">
+				<div><h3>Uninstall WordPress</h3><p>Replace WordPress with the Nakpanel placeholder. Review the recovery backup and database options first.</p></div>
+				<button type="button" class="np-btn np-btn-danger" data-np-dialog-open="wordpress-uninstall-dialog">Review uninstall</button>
+			</div>
+		</details>
+	</section>
+	@wordpressPasswordDialog(item, instance, view)
+	@wordpressUninstallDialog(item, instance, view)
+}
+
+templ wordpressUpdates(item dashboard.Site, instance controlwordpress.Instance, canBackup bool, view WorkspaceView) {
+	{{ inv := instance.Inventory }}
+	<section class="np-panel">
+		<div class="np-panel-title"><h2>Available updates</h2><strong>{ formatPlanLimit(inv.UpdatesAvailable) } available</strong></div>
+		if !canBackup {
+			<p class="np-notice">Updates require a tracked database and backup capacity in the subscription. Refresh after updating through WordPress.</p>
+		}
+		if inv.UpdatesAvailable == 0 {
+			<p>No updates were reported at the last scan. Use Refresh to check again.</p>
+		} else {
+			if inv.CoreUpdate != "" {
+				<div class="np-wp-row">
+					<div><h3>WordPress core</h3><p>{ instance.InstalledVersion } → { inv.CoreUpdate }</p></div>
+					if canBackup {
+						@wordpressUpdateForm(item.ID, "core", "", "Update core", view)
+					}
+				</div>
+			}
+			for _, group := range []struct{kind string; items []types.WordPressComponent}{{"plugin",inv.Plugins},{"theme",inv.Themes}} {
+				for _, component := range group.items {
+					if component.HasUpdate() {
+						<div class="np-wp-row">
+							<div><h3>{ component.Slug }</h3><p>{ stateLabel(group.kind) } · { component.Version } → { displayFallback(component.UpdateVersion,"Latest") }</p></div>
+							if canBackup {
+								@wordpressUpdateForm(item.ID, group.kind, component.Slug, "Update", view)
+							}
+						</div>
+					}
+				}
+			}
+			if canBackup {
+				<div class="np-wp-row">
+					<p>Every update waits for a recovery-point backup. Track progress in <a href={ wordpressTabURL(view, item.ID, "activity") }>Activity</a>.</p>
+					@wordpressUpdateForm(item.ID, "all", "", "Back up and update all", view)
+				</div>
+			}
+		}
+	</section>
+}
+
+templ wordpressUpdateForm(siteID int64, target, slug, label string, view WorkspaceView) {
+	<form method="post" action={ templ.SafeURL("/sites/" + formatJobID(siteID) + "/wordpress/operations") }>
+		@wordpressFields(view)
+		<input type="hidden" name="action" value="update"/>
+		<input type="hidden" name="target_type" value={ target }/>
+		if slug != "" {
+			<input type="hidden" name="target_slug" value={ slug }/>
+		}
+		<input type="hidden" name="confirm" value="update"/>
+		<button class="np-btn np-btn-secondary" type="submit" aria-label={ strings.TrimSpace(label + " " + slug) } data-np-confirm={ "Create a backup and update " + displayFallback(slug, target) + " on this website?" }>{ label }</button>
+	</form>
+}

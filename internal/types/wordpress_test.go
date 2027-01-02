@@ -70,3 +70,19 @@ func TestWordPressOperationRequestKeepsCredentialsInRPCPayload(t *testing.T) {
 		t.Fatalf("protected RPC payload omitted credentials: %s", encoded)
 	}
 }
+
+func TestWordPressUpdateCountExcludesVersionNotices(t *testing.T) {
+	i := WordPressInventory{UpdatesAvailable: 3, Themes: []WordPressComponent{
+		{Update: "version higher than expected", UpdateVersion: "1.0"},
+		{Update: "none"}, {Update: "unavailable"},
+	}}
+	if n := i.UpdateCount(); n != 0 {
+		t.Fatalf("counted %d non-upgrades", n)
+	}
+	i.CoreUpdate = "7.2"
+	i.Plugins = []WordPressComponent{{Update: "available", UpdateVersion: "2.1"}}
+	i.Themes = append(i.Themes, WordPressComponent{Update: "available"})
+	if n := i.UpdateCount(); n != 3 {
+		t.Fatalf("got %d updates, want 3", n)
+	}
+}

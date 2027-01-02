@@ -128,3 +128,24 @@ type WordPressOperationArgs struct {
 	OperationID     int64 `json:"operation_id"`
 	DesiredRevision int64 `json:"desired_revision"`
 }
+
+// WP-CLI also returns notices such as "version higher than expected" in the
+// update field. Only the explicit available state offers an upgrade.
+func (c WordPressComponent) HasUpdate() bool {
+	return c.Update == "available"
+}
+
+func (i WordPressInventory) UpdateCount() int {
+	total := 0
+	if i.CoreUpdate != "" {
+		total++
+	}
+	for _, group := range [][]WordPressComponent{i.Plugins, i.Themes} {
+		for _, c := range group {
+			if c.HasUpdate() {
+				total++
+			}
+		}
+	}
+	return total
+}

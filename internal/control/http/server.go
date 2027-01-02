@@ -4266,7 +4266,8 @@ var noticeCatalogue = map[string]noticeEntry{
 	"php-reconcile-queued":       {"Checking the application on the server now.", dashboard.NoticeSuccess},
 	"wordpress-install-queued":   {"WordPress installation started. Its database is created first.", dashboard.NoticeSuccess},
 	"wordpress-policy-saved":     {"WordPress update policy saved.", dashboard.NoticeSuccess},
-	"wordpress-operation-queued": {"WordPress change started. Updates wait until a backup has finished.", dashboard.NoticeSuccess},
+	"wordpress-operation-queued": {"WordPress change queued. Follow its progress in Activity.", dashboard.NoticeSuccess},
+	"wordpress-uninstall-queued": {"WordPress removal queued. The domain and hosting settings will stay in place.", dashboard.NoticeSuccess},
 	"wordpress-detached":         {"WordPress tracking detached. Site files and databases were left unchanged.", dashboard.NoticeSuccess},
 
 	// Outcomes that are not successes. These rendered in success green before.

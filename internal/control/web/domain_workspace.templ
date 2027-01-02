@@ -125,7 +125,13 @@ templ domainNavigation(siteID int64, domain string, delivery types.WebDelivery, 
 }
 
 templ domainTab(siteID int64, tool domainTool, current string, view WorkspaceView) {
-	<a class={ domainTabActive(current,tool.Key) } href={ templ.SafeURL(domainToolURL(siteID,tool.Key,view)) } aria-current={ ariaCurrent(domainTabActive(current,tool.Key)) }>{ tool.Label }</a>
+	<a class={ domainTabActive(current,tool.Key) } href={ templ.SafeURL(domainToolURL(siteID,tool.Key,view)) } aria-current={ ariaCurrent(domainTabActive(current,tool.Key)) }>
+		if tool.Key == "wordpress" {
+			WordPress
+		} else {
+			{ tool.Label }
+		}
+	</a>
 }
 
 templ domainSSLRecovery(item dashboard.Site, view WorkspaceView) {

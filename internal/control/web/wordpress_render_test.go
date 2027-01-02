@@ -21,8 +21,9 @@ func wordpressRenderData() dashboard.Data {
 func wordpressPolicy() types.HostingPolicy {
 	return types.HostingPolicy{
 		SchemaVersion: 4,
-		Permissions:   types.HostingPermissionPolicy{Hosting: true, Databases: true, WordPressToolkit: true},
-		Resources:     types.HostingResourcePolicy{MaxWordPressSites: 3, MaxDatabases: 3, MaxDatabaseUsers: 3},
+		Permissions:   types.HostingPermissionPolicy{Hosting: true, Databases: true, WordPressToolkit: true, Backups: true},
+		Resources:     types.HostingResourcePolicy{MaxWordPressSites: 3, MaxDatabases: 3, MaxDatabaseUsers: 3, MaxBackups: 2, BackupStorageMB: 4096},
+		Backups:       types.HostingBackupPolicy{Enabled: true},
 	}
 }
 
@@ -133,8 +134,8 @@ func TestWordPressWorkspaceRendersInventoryWithoutSecrets(t *testing.T) {
 			ID: 9, SiteID: 7, SubscriptionID: 20, DatabaseID: 41, AdminUser: "siteadmin", AdminEmail: "admin@owned.test", SiteTitle: "Owned site",
 			InstalledVersion: "7.1", DesiredState: "present", ObservedState: "healthy", DesiredRevision: 4, AppliedRevision: 4,
 			ConvergenceStatus: "in_sync", ChecksumStatus: "valid", LastScannedAt: now,
-			Inventory: types.WordPressInventory{CoreVersion: "7.1", SiteURL: "https://owned.test", HomeURL: "https://owned.test", PHPVersion: "8.4", UpdatesAvailable: 1,
-				Plugins: []types.WordPressComponent{{Slug: "akismet", Version: "5.4", Status: "active", UpdateVersion: "5.5"}},
+			Inventory: types.WordPressInventory{CoreVersion: "7.1", SiteURL: "https://owned.test", HomeURL: "https://owned.test", PHPVersion: "8.4", CoreUpdate: "7.2", UpdatesAvailable: 2,
+				Plugins: []types.WordPressComponent{{Slug: "akismet", Version: "5.4", Status: "active", Update: "available", UpdateVersion: "5.5"}},
 				Themes:  []types.WordPressComponent{{Slug: "twentytwentyfive", Version: "1.0", Status: "active"}}},
 			Security: types.WordPressSecurityState{CoreChecksumsValid: true, FilePermissionsSafe: true, FileEditingDisabled: true, DebugDisabled: true, HTTPSConfigured: true, Score: 100},
 		},
@@ -310,5 +311,50 @@ func TestWordPressNetworkControlsRenderOnlyEntitledSubsites(t *testing.T) {
 	ws.Instance.DatabaseManaged = false
 	if strings.Contains(render("overview"), `name="target_type" value="subsite"`) {
 		t.Fatal("network operation without managed database")
+	}
+}
+
+func TestWordPressToolkitNavigationAndPermissions(t *testing.T) {
+	data := wordpressRenderData()
+	data.Sites[0].TLSStatus = "active"
+	ws := controlwordpress.Workspace{Available: true, Policy: wordpressPolicy(), Instance: &controlwordpress.Instance{
+		InstalledVersion: "7.2", DatabaseID: 2, DatabaseManaged: true, DesiredState: "present", ObservedState: "healthy",
+		Inventory: types.WordPressInventory{SiteURL: "https://untrusted.test", UpdatesAvailable: 1, Plugins: []types.WordPressComponent{{Slug: "example", Update: "available"}}},
+	}}
+	ws.Policy.Permissions.WordPressMultisite = true
+	ws.Policy.Permissions.Staging = true
+	render := func(tab string) string {
+		return renderPhase30Page(t, data, WorkspaceView{Route: "site-detail", Tab: "wordpress", DetailID: 7, WordPressTab: tab, WordPress: &ws, SupportCustomerID: 88})
+	}
+	body := render("overview")
+	for _, want := range []string{`href="https://owned.test/wp-admin/"`, `rel="noopener noreferrer"`, "/support/customers/88/sites/7/wordpress?wp_tab=updates", "/support/customers/88/sites/7/staging", "/support/customers/88/sites/7?tab=backups", "1 available", "Quick actions"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(body, "WordPress Multisite") || strings.Contains(body, `href="https://untrusted.test`) {
+		t.Fatal("unexpected multisite controls or inventory login URL")
+	}
+	data.Sites[0].TLSStatus = "pending"
+	if body := render("overview"); strings.Contains(body, "/wp-admin/") || !strings.Contains(body, "Set up HTTPS") {
+		t.Fatal("login offered before TLS")
+	}
+	ws.Operations = []controlwordpress.Operation{{Kind: types.WordPressActionUpdate, Status: "waiting_backup"}}
+	body = render("updates")
+	if !strings.Contains(body, `data-np-wordpress-progress`) || !strings.Contains(body, `name="wp_tab" value="updates"`) || !strings.Contains(body, "example") || strings.Contains(body, "Update core") {
+		t.Fatal("incorrect pending update view")
+	}
+	ws.Operations[0].Status = "succeeded"
+	ws.Policy.Permissions.Backups = false
+	for _, tab := range []string{"updates", "plugins", "themes", "security"} {
+		body = render(tab)
+		if strings.Contains(body, "data-np-wordpress-progress") || strings.Contains(body, `name="confirm" value="update"`) || strings.Contains(body, "Back up and") {
+			t.Errorf("%s allowed changes without backups or polled a completed job", tab)
+		}
+	}
+	ws.Instance.ObservedState = "removed"
+	ws.Instance.DesiredState = "absent"
+	if body = render("activity"); !strings.Contains(body, "Operation history") || !strings.Contains(body, "WordPress overview") {
+		t.Fatal("removed site lost access to operation history")
 	}
 }

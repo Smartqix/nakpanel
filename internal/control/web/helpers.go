@@ -884,6 +884,17 @@ func domainTabActive(current, candidate string) string {
 	return ""
 }
 
+func wordpressRunning(ops []controlwordpress.Operation) bool {
+	if len(ops) == 0 {
+		return false
+	}
+	switch ops[0].Status {
+	case "pending", "running", "waiting_backup":
+		return true
+	}
+	return false
+}
+
 func wordpressTab(value string) string {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "overview", "plugins", "themes", "security", "updates", "activity":
@@ -910,16 +921,6 @@ func statisticsReportURL(siteID int64, view WorkspaceView) string {
 		path += "?support_customer_id=" + strconv.FormatInt(view.SupportCustomerID, 10)
 	}
 	return path
-}
-
-func wordpressSecurityLabel(state types.WordPressSecurityState) string {
-	if state.Score >= 80 {
-		return "Good"
-	}
-	if state.Score >= 60 {
-		return "Review"
-	}
-	return "Attention required"
 }
 
 func phpVersions(allowlist string) []string {

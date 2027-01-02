@@ -21,6 +21,7 @@ type domainToolGroup struct {
 var domainToolGroups = []domainToolGroup{
 	{"Everyday", []domainTool{
 		{"overview", "Overview", "home"},
+		{"wordpress", "WordPress Toolkit", "layers"},
 		{"files", "Files", "folder"},
 		{"databases", "Databases", "database"},
 		{"mail", "Mail", "mail"},
@@ -37,7 +38,6 @@ var domainToolGroups = []domainToolGroup{
 		{"statistics", "Statistics", "chart"},
 	}},
 	{"Apps and code", []domainTool{
-		{"wordpress", "WordPress Toolkit", "layers"},
 		{"applications", "Applications", "package-open"},
 		{"git", "Git", "git-branch"},
 		{"staging", "Staging", "copy"},

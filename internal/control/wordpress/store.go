@@ -714,6 +714,7 @@ func loadInstance(row interface{ Scan(...any) error }) (Instance, error) {
 	if err = json.Unmarshal(inventoryJSON, &item.Inventory); err != nil {
 		return item, err
 	}
+	item.Inventory.UpdatesAvailable = item.Inventory.UpdateCount()
 	if err = json.Unmarshal(securityJSON, &item.Security); err != nil {
 		return item, err
 	}

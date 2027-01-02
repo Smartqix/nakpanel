@@ -576,22 +576,14 @@ func (p *WordPressProvisioner) InspectWordPress(ctx context.Context, req types.W
 		}
 	}
 	security := p.securityState(ctx, req.Site, root, strings.TrimSpace(string(siteURL)))
-	updates := 0
-	if coreUpdate != "" {
-		updates++
-	}
-	for _, item := range append(append([]types.WordPressComponent{}, plugins...), themes...) {
-		if item.Update != "" && item.Update != "none" {
-			updates++
-		}
-	}
 	inventory := types.WordPressInventory{
 		CoreVersion: strings.TrimSpace(string(version)), CoreUpdate: coreUpdate,
 		SiteTitle: siteTitle, AdminUser: adminUser, AdminEmail: adminEmail,
 		SiteURL: strings.TrimSpace(string(siteURL)), HomeURL: strings.TrimSpace(string(homeURL)),
 		PHPVersion: req.Site.PHPVersion, Plugins: plugins, Themes: themes,
-		UpdatesAvailable: updates, CollectedAt: time.Now().UTC(),
+		CollectedAt: time.Now().UTC(),
 	}
+	inventory.UpdatesAvailable = inventory.UpdateCount()
 	if networkConfig(root) {
 		inventory.Multisite = true
 		// A failed or out-of-scope list never grants a network action. Keep the

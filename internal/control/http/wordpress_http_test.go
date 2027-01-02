@@ -384,3 +384,18 @@ func TestWordPressPolicyRequiresExplicitValidConfirmation(t *testing.T) {
 		}
 	}
 }
+
+func TestWordPressReturnPathPreservesOnlyToolkitTabs(t *testing.T) {
+	for _, tab := range []string{"plugins", "themes", "updates", "activity", "security", "overview", "https://other.test/", "plugins&notice=bad"} {
+		r := httptest.NewRequest(http.MethodPost, "/sites/7/wordpress/operations", nil)
+		r.PostForm = url.Values{"wp_tab": {tab}}
+		want := "/sites/7/wordpress?notice=wordpress-conflict"
+		switch tab {
+		case "plugins", "themes", "updates", "activity", "security":
+			want += "&wp_tab=" + tab
+		}
+		if got := wordpressReturnPath(r, 7, "wordpress-conflict"); got != want {
+			t.Fatalf("tab %q returned %s", tab, got)
+		}
+	}
+}
