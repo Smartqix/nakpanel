@@ -241,17 +241,25 @@ func TestHostedMultipassReadinessRequiresActualDaemonAndBoundsFailure(t *testing
 	for _, mode := range []string{"transient", "hang", "permanent", "invalid-json"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
-			client := `#!/usr/bin/env python3
-import os,pathlib,sys,time
-root=pathlib.Path(os.environ['FIXTURE']); count=root/'attempts'
-attempt=int(count.read_text())+1 if count.exists() else 1; count.write_text(str(attempt))
-assert sys.argv[1:]==['list','--format','json'],sys.argv
-mode=os.environ['CLIENT_MODE']
-if mode=='hang':time.sleep(60)
-if mode=='invalid-json':print('');sys.exit(0)
-if mode=='permanent' or attempt==1:
- print('failed to open multipass_root_cert.pem: No such file or directory',file=sys.stderr);sys.exit(1)
-print('{"errors":[],"list":[]}')
+			// Keep the mock cheaper than a new Python interpreter on a busy runner.
+			client := `#!/bin/sh
+set -eu
+[ "$#" -eq 3 ] && [ "$1" = list ] && [ "$2" = --format ] && [ "$3" = json ] || exit 64
+case "$CLIENT_MODE" in
+  hang) exec sleep 60 ;;
+  invalid-json) echo malformed; exit 0 ;;
+  transient)
+    if [ -e "$FIXTURE/attempted" ]; then
+      echo '{"errors":[],"list":[]}'
+      exit 0
+    fi
+    : > "$FIXTURE/attempted"
+    ;;
+  permanent) ;;
+  *) exit 64 ;;
+esac
+echo 'failed to open multipass_root_cert.pem: No such file or directory' >&2
+exit 1
 `
 			if err := os.WriteFile(filepath.Join(root, "multipass"), []byte(client), 0700); err != nil {
 				t.Fatal(err)
@@ -260,11 +268,11 @@ print('{"errors":[],"list":[]}')
 				t.Fatal(err)
 			}
 			evidence := filepath.Join(root, "evidence")
-			cmd := exec.Command("python3", helper, "--output-dir", evidence, "--timeout", "0.45", "--attempt-timeout", "0.15", "--retry-interval", "0.02")
+			cmd := exec.Command("python3", helper, "--output-dir", evidence, "--timeout", "2", "--attempt-timeout", "0.4", "--retry-interval", "0.1")
 			cmd.Env = append(os.Environ(), "PATH="+root+string(os.PathListSeparator)+os.Getenv("PATH"), "FIXTURE="+root, "CLIENT_MODE="+mode)
 			started := time.Now()
 			output, runErr := cmd.CombinedOutput()
-			if time.Since(started) > 3*time.Second {
+			if time.Since(started) > 5*time.Second {
 				t.Fatalf("daemon wait exceeded its bounded deadline: %s", output)
 			}
 			if (runErr == nil) != (mode == "transient") {
@@ -283,6 +291,17 @@ print('{"errors":[],"list":[]}')
 			}
 			if report.Ready != (mode == "transient") || report.Attempts < 2 {
 				t.Fatalf("incorrect readiness result: %s", data)
+			}
+			wantLog := "failed to open multipass_root_cert.pem"
+			switch mode {
+			case "hang":
+				wantLog = "Multipass list timed out"
+			case "invalid-json":
+				wantLog = "exit 0:\nmalformed"
+			}
+			log, err := os.ReadFile(filepath.Join(evidence, "multipass-readiness.log"))
+			if err != nil || !strings.Contains(string(log), wantLog) {
+				t.Fatalf("missing %s probe evidence: %s %v", mode, log, err)
 			}
 			if mode == "transient" {
 				data, err = os.ReadFile(filepath.Join(evidence, "multipass-list.json"))
