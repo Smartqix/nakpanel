@@ -179,6 +179,14 @@ const currentIssueSQL = `(i.resource_kind <> 'site' OR EXISTS (
  SELECT 1 FROM sites current_site JOIN subscriptions current_sub ON current_sub.id=current_site.subscription_id
  WHERE current_site.id=i.resource_id AND current_sub.status <> 'cancelled'))`
 
+// CurrentCriticalCount is the server-wide Operations Center count for the
+// administrator readiness report. Acknowledging a current incident keeps it open.
+func CurrentCriticalCount(ctx context.Context, db *sql.DB) (int, error) {
+	var count int
+	err := db.QueryRowContext(ctx, `SELECT count(*) FROM issues i WHERE i.severity='critical' AND i.resolved_at IS NULL AND `+currentIssueSQL).Scan(&count)
+	return count, err
+}
+
 func counts(ctx context.Context, q queryer, actor auth.SessionUser, f Filter) (Counts, error) {
 	var c Counts
 	args := []any{actor.ID, string(actor.Role)}

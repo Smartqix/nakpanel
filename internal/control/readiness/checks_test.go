@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nakroteck/nakpanel/internal/control/operations"
 	"github.com/nakroteck/nakpanel/internal/testutil/removaldb"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
@@ -106,5 +107,52 @@ func TestStagingRecord(t *testing.T) {
 	}
 	if report("2.0", true, now) == nil {
 		t.Fatal("previous pass overrode failure")
+	}
+}
+
+func TestCriticalIncidentsFollowCurrentSites(t *testing.T) {
+	db := removaldb.New(t, "")
+	ctx := t.Context()
+	site := removaldb.Site(t, db, 1, "incident.test", nil)
+	store := operations.NewStore(db)
+	add := func(id int64, key string) {
+		_, err := store.ObserveIssue(ctx, operations.Observation{
+			EventKey: key, Resource: operations.Resource{Kind: operations.ResourceSite, ID: id},
+			Kind: "backup", Condition: "daily", Severity: "critical", Title: "Backup is overdue",
+			Summary: "No verified fresh archive", IntentRevision: 3, ObservedAt: time.Now().UTC(),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(want string) {
+		t.Helper()
+		report, err := Inspect(ctx, db, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range report.Checks {
+			if c.Name == "Critical incidents" {
+				if c.Label != want {
+					t.Fatalf("want %s, got %+v", want, c)
+				}
+				return
+			}
+		}
+		t.Fatal("missing incident count")
+	}
+	add(site+10000, "removed-site")
+	expect("Passed")
+	add(site, "live-site")
+	expect("Check needed")
+	for _, status := range []string{"cancelled", "active"} {
+		if _, err := db.Exec("UPDATE subscriptions SET status=$1 WHERE id=1", status); err != nil {
+			t.Fatal(err)
+		}
+		if status == "cancelled" {
+			expect("Passed")
+		} else {
+			expect("Check needed")
+		}
 	}
 }

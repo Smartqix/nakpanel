@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/nakroteck/nakpanel/internal/control/operations"
 	"github.com/nakroteck/nakpanel/internal/types"
 )
 
@@ -178,7 +179,7 @@ func Inspect(ctx context.Context, db *sql.DB, inv *types.ServerInventory, fresh 
 	} else {
 		r.add("Website certificates", "No sites", "susp", "No active website certificates to evaluate.", "/sites", "Open websites", r.At)
 	}
-	err = db.QueryRowContext(ctx, `SELECT count(*) FROM issues WHERE severity='critical' AND state<>'resolved'`).Scan(&critical)
+	critical, err = operations.CurrentCriticalCount(ctx, db)
 	if err != nil {
 		return Report{}, err
 	}
