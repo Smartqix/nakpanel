@@ -988,7 +988,8 @@ v=json.loads(pathlib.Path(os.environ['CANONICAL_TEST_DATA']).read_text())
 source=pathlib.Path(v['source']);case=pathlib.Path(v['case']);manifest=pathlib.Path(v['manifest'])
 with (case/'child-count').open('a') as stream:stream.write('invoked\n')
 (case/'owned-child-group').write_text(str(os.getpgrp()))
-if v['mode']=='hang':time.sleep(10)
+# Leave a wide margin for interpreter startup on saturated CI machines.
+if v['mode']=='hang':time.sleep(30)
 if v['mode']=='interrupt':os.kill(os.getppid(),signal.SIGINT);time.sleep(10)
 if v['mode']=='terminate':os.kill(os.getppid(),signal.SIGTERM);time.sleep(10)
 if v['mode']=='missing-envelope':raise SystemExit(0)
@@ -1080,7 +1081,7 @@ if v['mode'] in {'background','failure-background'}:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 source, case, manifest, bindings, env, _ = self.fixture(folder, mode)
                 with self.assertRaises(helper.QualificationError):
-                    helper.execute_canonical(source, manifest, case, bindings, environment=env, timeout=0.2 if mode == "hang" else 5)
+                    helper.execute_canonical(source, manifest, case, bindings, environment=env, timeout=2 if mode == "hang" else 5)
                 path = case / "internal-tools-diagnostic.json"
                 self.assertTrue(path.is_file(), "failed hosted gate omitted its nonhidden safe diagnostic")
                 diagnostic = json.loads(path.read_text())
@@ -1215,7 +1216,7 @@ if v['mode'] in {'background','failure-background'}:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 source, case, manifest, bindings, env, _ = self.fixture(folder, mode)
                 with self.assertRaises(helper.QualificationError) as failure:
-                    helper.execute_canonical(source, manifest, case, bindings, environment=env, timeout=0.2 if mode == "hang" else 5)
+                    helper.execute_canonical(source, manifest, case, bindings, environment=env, timeout=2 if mode == "hang" else 5)
                 self.assertFalse((case / "roundcube-send-read.execution.json").exists())
                 outcome_path = case / ".roundcube-canonical-execution/outcome.json"
                 diagnostic = case / "internal-tools-diagnostic.json"

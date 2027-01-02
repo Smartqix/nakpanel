@@ -204,7 +204,14 @@ func (r *Report) capacity(inv *types.ServerInventory, fresh bool) {
 		stamp = inv.CheckedAt
 	}
 	remaining := 101
+	fpmLabel, fpmTone, fpmDetail := "Unavailable", "pend", "Refresh server inventory to review recent worker limits."
 	if fresh && inv != nil && !stamp.IsZero() && r.At.Sub(stamp) < 5*time.Minute && !stamp.After(r.At) {
+		fpmDetail = fmt.Sprintf("%d worker limit warnings in the last hour across %d of 3 PHP-FPM log tails.", inv.FPMWarnings, inv.FPMLogsRead)
+		if inv.FPMWarnings > 0 {
+			fpmLabel, fpmTone = "At capacity", "fail"
+		} else if inv.FPMLogsRead == 3 {
+			fpmLabel, fpmTone = "No warnings", "ok"
+		}
 		for _, f := range inv.Filesystems {
 			if f.Mountpoint != "/" && f.Mountpoint != "/home" && f.Mountpoint != "/var" {
 				continue
@@ -225,6 +232,7 @@ func (r *Report) capacity(inv *types.ServerInventory, fresh bool) {
 		detail = fmt.Sprintf("%d%% minimum free space or free inodes across reported system and hosting volumes.", remaining)
 	}
 	r.add("Storage capacity", label, tone, detail, "/tools-settings/server", "Server overview", stamp)
+	r.add("PHP workers", fpmLabel, fpmTone, fpmDetail, "/tools-settings/php", "Review PHP", stamp)
 }
 
 func (r *Report) wordpress(ctx context.Context, db *sql.DB) error {

@@ -137,7 +137,12 @@ func TestWordPressAutomaticReservationPostgres(t *testing.T) {
  CREATE TEMP TABLE databases(id bigint,site_id bigint,db_name text);
  CREATE TEMP TABLE wordpress_instances(id bigint,site_id bigint,subscription_id bigint,database_id bigint,database_managed boolean,update_actor_id bigint,update_policy text,desired_revision bigint,observed_state text,desired_state text,convergence_status text,last_scanned_at timestamptz,updated_at timestamptz,last_automatic_update_at timestamptz);
  CREATE TEMP TABLE wordpress_operations(id bigserial,instance_id bigint,subscription_id bigint,kind text,desired_revision bigint,status text default 'pending',requested_version text);
- CREATE TEMP TABLE staging_operations(source_site_id bigint,target_site_id bigint,status text);
+ CREATE TEMP TABLE staging_operations(source_site_id bigint,target_site_id bigint,status text,id bigserial,direction text,include_database boolean,finished_at timestamptz);
+ ALTER TABLE wordpress_instances ADD checksum_status text, ADD plugins jsonb, ADD themes jsonb;
+ CREATE TEMP TABLE production_staging(copy_id bigint,kind text,slug text,version text,result boolean,checked_at timestamptz,starts_at timestamptz);
+ CREATE TEMP TABLE production_advisories(kind text,slug text,version text);
+ INSERT INTO staging_operations VALUES(7,8,'succeeded',DEFAULT,'copy_to_staging',true,now()-interval '1 hour');
+ INSERT INTO wordpress_instances VALUES(4,8,5,12,true,42,'manual',1,'healthy','present','in_sync',now(),now(),NULL,'valid','[{"slug":"akismet","status":"active","version":"5.6"}]','[]');
  INSERT INTO users VALUES (42,'client',false);
  INSERT INTO sites VALUES (7,5,'site.test');
  INSERT INTO databases VALUES(11,7,'wp_site');
@@ -158,6 +163,18 @@ func TestWordPressAutomaticReservationPostgres(t *testing.T) {
 		}
 		return tx.Commit()
 	}
+	if err = reserve(); !errors.Is(err, ErrBusy) {
+		t.Fatalf("missing stage: %v", err)
+	}
+	if _, err = db.Exec("INSERT INTO production_staging VALUES(1,'plugin','akismet','5.6',true,now(),now()+interval '1 hour')"); err != nil {
+		t.Fatal(err)
+	}
+	if err = reserve(); !errors.Is(err, ErrBusy) {
+		t.Fatalf("early: %v", err)
+	}
+	if _, err = db.Exec("UPDATE production_staging SET starts_at=now()"); err != nil {
+		t.Fatal(err)
+	}
 	if err = reserve(); err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +194,13 @@ func TestWordPressAutomaticReservationPostgres(t *testing.T) {
 	if err = store.checkAutomaticActor(ctx, loaded); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec(`UPDATE users SET login_disabled=true;UPDATE wordpress_instances SET last_automatic_update_at=NULL`); err != nil {
+	if _, err = db.Exec("UPDATE production_staging SET result=false"); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.checkAutomaticActor(ctx, loaded); !errors.Is(err, ErrBusy) {
+		t.Fatalf("withdrawn staging: %v", err)
+	}
+	if _, err = db.Exec(`UPDATE production_staging SET result=true;UPDATE users SET login_disabled=true;UPDATE wordpress_instances SET last_automatic_update_at=NULL`); err != nil {
 		t.Fatal(err)
 	}
 	if err = reserve(); !errors.Is(err, ErrBusy) {

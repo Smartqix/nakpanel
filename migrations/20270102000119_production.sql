@@ -97,7 +97,17 @@ CREATE TABLE production_advisories(
  severity text NOT NULL CHECK(severity IN ('low','medium','high','critical')),
  PRIMARY KEY(kind,slug,version,reference)
 );
+CREATE TABLE production_staging(
+ copy_id bigint NOT NULL REFERENCES staging_operations(id) ON DELETE CASCADE,
+ kind text NOT NULL CHECK(kind IN ('plugin','theme')),slug text NOT NULL,version text NOT NULL,
+ actor text NOT NULL,reference text NOT NULL,result boolean NOT NULL,
+ checked_at timestamptz NOT NULL,starts_at timestamptz NOT NULL,
+ PRIMARY KEY(copy_id,kind,slug,version)
+);
+CREATE INDEX production_staging_source ON staging_operations(source_site_id,id DESC);
 -- +goose Down
+DROP INDEX production_staging_source;
+DROP TABLE production_staging;
 DROP TABLE production_advisories,production_feed;
 DROP TABLE production_checks;
 -- +goose StatementBegin

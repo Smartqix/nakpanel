@@ -54,7 +54,7 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 	<div class="np-routed-page-head">
 		<div>
 			<h1 id="settings-focus-title">Production readiness</h1>
-			<p>Review local checks and time-limited operator reports. Rechecking reads saved evidence without running external tests.</p>
+			<p>Recheck updates panel measurements and saved reports. External tests run separately.</p>
 		</div>
 		<div class="np-row-actions">
 			<a class="np-btn np-btn-secondary" href="#plans">Plan checks</a>
@@ -68,11 +68,9 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 			<div><span>Needs attention</span><strong>{ fmt.Sprint(report.Attention) } </strong></div>
 			<div><span>Pending or unverified</span><strong>{ fmt.Sprint(len(report.Checks)-report.Attention-report.Reviewed) } </strong></div>
 			<div><span>Passed or reported</span><strong>{ fmt.Sprint(report.Reviewed) } </strong></div>
-			<div><span>Checked</span><strong>@timeAgo(report.At)
-</strong></div>
 		</section>
 		<section class="np-panel">
-			<div class="np-panel-title"><h2>Service checks</h2><a href="/activity">Activity</a></div>
+			<div class="np-panel-title"><div><h2>Service checks</h2><span class="np-muted">Checked @exactTime(report.At)</span></div><a href="/activity">Activity</a></div>
 			<div class="np-table-wrap">
 				<table class="np-table" aria-label="Production readiness checks">
 					<thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Evidence and next step</th><th scope="col">Action</th></tr></thead>
@@ -83,11 +81,12 @@ templ productionReadiness(data dashboard.Data, report readiness.Report) {
 								<td data-label="Status">@tonePill(check.Label, check.Tone)
 </td>
 								<td data-label="Evidence">
-									{ check.Detail }
+									<div>{ check.Detail }
 									if !check.At.IsZero() {
 										<div class="np-muted">@exactTime(check.At)
 </div>
 									}
+									</div>
 								</td>
 								<td data-label="Action"><a href={ templ.SafeURL(check.Link) }>{ check.Action } </a></td>
 							</tr>

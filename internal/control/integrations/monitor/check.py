@@ -70,6 +70,8 @@ def notify(file, event):
 def alert(record, last, file):
     record["failures"] = 0 if record["ok"] else last.get("failures", 0) + 1
     record["alerted"] = last.get("alerted", False)
+    if record["alerted"]:
+        record["service"] = last.get("service", "HTTPS")
     if record["alerted"] and record["ok"]:
         state = "recovered"
     elif not record["alerted"] and record["failures"] >= 2:
@@ -78,7 +80,7 @@ def alert(record, last, file):
         return
     event = {key: record[key] for key in ("host", "utc", "ms", "status", "error") if key in record}
     event["event"] = state
-    event["text"] = f'HTTPS {state} · {record["host"]}'
+    event["text"] = f'{record.get("service", "HTTPS")} {state} · {record["host"]}'
     try:
         notify(file, event)
     except (OSError, ValueError, http.client.HTTPException, imaplib.IMAP4.error, subprocess.TimeoutExpired):
@@ -152,6 +154,18 @@ def check_expiry(host, port, days):
                 raise ValueError("Certificate expires soon")
 
 
+def heartbeat(path, max_age):
+    if not path.is_file() or path.stat().st_size > 2000000:
+        raise ValueError("Probe history unavailable")
+    lines = path.read_text().splitlines()
+    last = json.loads(lines[-1]) if lines else None
+    if not isinstance(last, dict) or not isinstance(last.get("utc"), str):
+        raise ValueError("Probe timestamp missing")
+    stamp = datetime.datetime.fromisoformat(last["utc"])
+    if not stamp.tzinfo or not 0 <= time.time() - stamp.timestamp() < max_age:
+        raise ValueError("Probe heartbeat stale")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url")
@@ -162,7 +176,12 @@ def main():
     parser.add_argument("--authority", action="append", default=[])
     parser.add_argument("--mail-host")
     parser.add_argument("--expiry-days", type=int, default=0)
+    parser.add_argument("--watch-history", type=Path, help="Check another probe's heartbeat instead of contacting the target")
+    parser.add_argument("--max-age", type=int, default=900)
     args = parser.parse_args()
+    if args.watch_history and (not args.history or args.history.resolve() == args.watch_history.resolve()
+                               or not 60 <= args.max_age <= 86400 or args.mail_host or args.zone or args.expiry_days or args.expect):
+        parser.error("Use a separate heartbeat history and an age in seconds between 60 and 86400")
     if bool(args.zone) != bool(args.authority) or len(args.authority) > 8 or not 0 <= args.expiry_days <= 90:
         parser.error("Specify a zone and two to eight authorities, and a valid certificate horizon")
     if args.webhook_file and not args.history:
@@ -172,14 +191,20 @@ def main():
     started = time.monotonic()
     record = {"utc": datetime.datetime.now(datetime.timezone.utc).isoformat(), "ok": False}
     try:
-        record["status"] = probe(args.url, args.expect, 10)
-        if args.expiry_days:
-            target = urllib.parse.urlsplit(args.url)
-            check_expiry(target.hostname, target.port or 443, args.expiry_days)
-        if args.zone:
-            record["serial"] = replicas(args.zone, args.authority)
-        if args.mail_host:
-            mail_tls(args.mail_host)
+        if args.watch_history:
+            record["service"] = "Monitor heartbeat"
+            heartbeat(args.watch_history, args.max_age)
+        else:
+            record["status"] = probe(args.url, args.expect, 10)
+            if args.expiry_days:
+                target = urllib.parse.urlsplit(args.url)
+                check_expiry(target.hostname, target.port or 443, args.expiry_days)
+            if args.zone:
+                record["service"] = "Authoritative DNS"
+                record["serial"] = replicas(args.zone, args.authority)
+            if args.mail_host:
+                record["service"] = "Mail TLS"
+                mail_tls(args.mail_host)
         record["ok"] = True
     except urllib.error.HTTPError as exc:
         record["status"] = exc.code

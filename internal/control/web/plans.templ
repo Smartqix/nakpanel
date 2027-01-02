@@ -10,10 +10,6 @@ import (
 
 templ routedPlans(data dashboard.Data, user auth.SessionUser, view WorkspaceView) {
 	@pageHead("Account management", "Service plans", "Define reusable hosting resources, permissions and service presets.") {
-			if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
-				<a class="np-btn np-btn-secondary" href="/tools-settings/readiness#plans">Production readiness</a>
- <a class="np-btn np-btn-secondary" href="/tools-settings/hosting-controls">Compare hosting controls</a><a class="np-btn np-btn-secondary" href="/tools-settings/components">Runtime readiness</a>
-			}
 			if planListType(view) == "hosting" {
 				<a class="np-btn np-btn-secondary" href="/service-plans/new?preset=wordpress">Create WordPress plan</a>
 				<a class="np-btn np-btn-primary" href="/service-plans/new">Create plan</a>
@@ -25,6 +21,13 @@ templ routedPlans(data dashboard.Data, user auth.SessionUser, view WorkspaceView
 				<a class="np-btn np-btn-primary" href="/service-plans/resellers/new">Add Reseller Plan</a>
 			}
 	}
+		if user.Role == auth.RoleAdmin && view.SupportCustomerID == 0 {
+			<nav class="np-setup-links" aria-label="Server checks">
+				<a href="/tools-settings/readiness#plans">Production readiness</a>
+				<a href="/tools-settings/hosting-controls">Compare hosting controls</a>
+				<a href="/tools-settings/components">Runtime readiness</a>
+			</nav>
+		}
 		<nav class="np-tabs" aria-label="Plan type">
 			<a class={ planTypeClass(planListType(view), "hosting") } if planListType(view) == "hosting" { aria-current="page" } href="/service-plans?type=hosting">Hosting Plans</a>
 			<a class={ planTypeClass(planListType(view), "addon") } if planListType(view) == "addon" { aria-current="page" } href="/service-plans?type=addon">Add-on Plans</a>

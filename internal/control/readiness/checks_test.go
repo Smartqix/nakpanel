@@ -79,3 +79,32 @@ func TestStoragePressure(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestStagingRecord(t *testing.T) {
+	db := removaldb.New(t, "")
+	src := removaldb.Site(t, db, 1, "source.test", nil)
+	dst := removaldb.Site(t, db, 1, "stage.test", nil)
+	var copyID int64
+	if err := db.QueryRow(`INSERT INTO staging_operations(source_site_id,target_site_id,direction,include_database,status,finished_at) VALUES($1,$2,'copy_to_staging',true,'succeeded',now()-interval '1 hour') RETURNING id`, src, dst).Scan(&copyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO wordpress_instances(subscription_id,site_id,plugins,observed_state,convergence_status,checksum_status,last_scanned_at) VALUES(1,$1,'[{"slug":"sample","version":"2.0","status":"active"}]','healthy','in_sync','valid',now())`, dst); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	report := func(version string, pass bool, at time.Time) error {
+		return RecordStage(t.Context(), db, copyID, "plugin", "sample", version, "operator", "build-1", pass, at, now.Add(time.Hour))
+	}
+	if report("3.0", true, now) == nil {
+		t.Fatal("unverified target approved")
+	}
+	if err := report("2.0", true, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := report("2.0", false, now.Add(time.Microsecond)); err != nil {
+		t.Fatal(err)
+	}
+	if report("2.0", true, now) == nil {
+		t.Fatal("previous pass overrode failure")
+	}
+}

@@ -307,7 +307,7 @@ func TestCollectMailQueueAggregatesSenderDomains(t *testing.T) {
 			return
 		}
 		_, _ = w.Write([]byte(`{"data":{"items":[
-			{"return_path":"wp@compromised.test"},
+			{"return_path":"wp@compromised.test","created":"2026-01-01T00:00:00Z"},
 			{"return_path":"wp@compromised.test"},
 			{"return_path":"alice@calm.test"},
 			{"return_path":""}
@@ -327,7 +327,7 @@ func TestCollectMailQueueAggregatesSenderDomains(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.TotalQueued != 4 || result.SenderDomains["compromised.test"] != 2 || result.SenderDomains["calm.test"] != 1 {
+	if result.OldestUnix["compromised.test"] != 1767225600 || result.TotalQueued != 4 || result.SenderDomains["compromised.test"] != 2 || result.SenderDomains["calm.test"] != 1 {
 		t.Fatalf("queue aggregation = %+v", result)
 	}
 }

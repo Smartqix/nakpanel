@@ -42,3 +42,23 @@ python3 deploy/release/check-promotion.py "$bundle" "$run_id" --architecture "$a
 ```
 
 Preserve a verified backup, the prior signed bundle and a tested rollback procedure. A successful CI run cannot qualify skipped architectures or replace independent recovery evidence.
+
+## Approve a staged update
+
+Create a same-subscription WordPress staging copy including its database. Manually apply the proposed plugin or theme version on the clone. Check the login, forms and key pages, refresh the clone inventory, then report the result with the staging operation ID. Use RFC 3339 for the observation time and window start.
+
+```sh
+panelctl --actor "$operator" readiness stage "$copy_id" plugin "$slug" "$version" "$result" "$observed_at" "$start" "$evidence_id"
+```
+
+A pass opens one six-hour window beginning within 24 hours of observation. Record a newer failure to revoke it. The scheduled scan still needs an eligible active component, an opted-in site, plan permission and a safety backup. The clone must remain healthy, current and on the requested version. Imported advisories on the target version block the automatic operation. The worker checks approval again before execution. If the window closes before a scan or backup finishes, review and reschedule. Manual Toolkit actions remain separate.
+
+## Monitoring details
+
+The readiness page summarizes worker saturation warnings found in the latest 256 KiB of each required PHP-FPM log in the past hour. Rotation may hide earlier events. Mail queue alerts also flag a sampled sender domain when an observed message is at least one hour old. The sample is capped at 1000 messages.
+
+Run a watchdog from a separate scheduler with read access to the probe history. The URL identifies the monitored host. This mode checks timestamps without contacting the site. Use separate state for each probe and watchdog.
+
+```sh
+python3 internal/control/integrations/monitor/check.py "$url" --watch-history "$probe_history" --max-age 900 --history "$watchdog_history" --webhook-file "$receiver_file"
+```

@@ -34,6 +34,8 @@ const (
 type InspectServerReq struct{}
 
 type ServerInventory struct {
+	FPMWarnings     int               `json:"fpm_warnings"`
+	FPMLogsRead     int               `json:"fpm_logs_read"`
 	Hostname        string            `json:"hostname"`
 	OperatingSystem string            `json:"operating_system"`
 	Kernel          string            `json:"kernel"`

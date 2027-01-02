@@ -323,9 +323,10 @@ type MailDomainDKIM struct {
 // CollectMailQueueResult summarizes Stalwart's outbound queue backlog per
 // sender domain so the control plane can alert on spikes.
 type CollectMailQueueResult struct {
-	TotalQueued   int            `json:"total_queued"`
-	SenderDomains map[string]int `json:"sender_domains,omitempty"`
-	Truncated     bool           `json:"truncated,omitempty"`
+	OldestUnix    map[string]int64 `json:"oldest_unix,omitempty"`
+	TotalQueued   int              `json:"total_queued"`
+	SenderDomains map[string]int   `json:"sender_domains,omitempty"`
+	Truncated     bool             `json:"truncated,omitempty"`
 }
 
 type ApplyScheduledTasksReq struct {

@@ -73,6 +73,19 @@ class TestAlerts(unittest.TestCase):
             self.assertEqual(self.record(True)["delivery"], "failed")
             self.assertEqual(self.record(True)["delivery"], "recovered")
 
+    def test_missing_stale_and_future_heartbeat(self):
+        with self.assertRaises(ValueError):
+            check.heartbeat(self.history, 900)
+        for offset in [-901, 30, -5]:
+            stamp = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=offset)
+            self.history.write_text(json.dumps({"utc": stamp.isoformat(), "ok": False}))
+            if offset == -5:
+                check.heartbeat(self.history, 900)
+            else:
+                with self.assertRaises(ValueError):
+                    check.heartbeat(self.history, 900)
+
+
 class TestReplication(unittest.TestCase):
     def test_requires_authority_freshness(self):
         servers = ["192.0.2.1", "192.0.2.2"]

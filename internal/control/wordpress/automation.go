@@ -172,6 +172,37 @@ func (s *SQLStore) scheduleMaintenance(ctx context.Context, loaded loadedOperati
 	}
 }
 
+// Recheck both before reserving a backup and immediately before execution.
+// Only the newest clone may authorize an update. A later failure, a changed
+// component or another copy of the staging site invalidates previous evidence.
+func stagedUpdate(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, site int64, kind types.WordPressTargetType, slug, version string) error {
+	var ok bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT FROM staging_operations s
+ JOIN production_staging a ON a.copy_id=s.id
+ JOIN wordpress_instances w ON w.site_id=s.target_site_id
+ JOIN wordpress_instances origin ON origin.site_id=s.source_site_id AND origin.subscription_id=w.subscription_id
+ WHERE s.source_site_id=$1 AND s.direction='copy_to_staging' AND s.include_database AND s.status='succeeded'
+ AND NOT EXISTS (SELECT FROM staging_operations newer WHERE newer.id>s.id AND (newer.source_site_id=$1 OR newer.target_site_id IN ($1,s.target_site_id)))
+ AND a.result AND a.kind=$2 AND a.slug=$3 AND a.version=$4
+ AND now()>=a.starts_at AND now()<a.starts_at+interval '6 hours'
+ AND a.checked_at BETWEEN now()-interval '30 hours' AND now() AND s.finished_at<=a.checked_at
+ AND w.last_scanned_at>=s.finished_at AND w.observed_state='healthy' AND w.desired_state='present'
+ AND w.convergence_status='in_sync' AND w.checksum_status='valid'
+ AND EXISTS(SELECT FROM jsonb_array_elements(CASE WHEN $2='plugin' THEN w.plugins ELSE w.themes END) item WHERE item->>'slug'=$3 AND item->>'version'=$4 AND item->>'status'='active')
+ AND NOT EXISTS (SELECT FROM production_advisories WHERE kind=$2 AND slug=$3 AND version=$4)
+ )`, site, kind, slug, version).Scan(&ok)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrBusy
+	}
+	return nil
+}
+
 func reserveAutomaticTx(ctx context.Context, tx *sql.Tx, i Instance, input OperationInput, actorID int64, policy types.HostingPolicy) error {
 	if !AllowsMaintenance(policy) || i.UpdatePolicy != PolicyMaintenance {
 		return ErrDisabled
@@ -179,6 +210,9 @@ func reserveAutomaticTx(ctx context.Context, tx *sql.Tx, i Instance, input Opera
 	candidate, ok := maintenanceCandidate(i.Inventory, i.DesiredRevision)
 	if !maintenanceReady(i) || !ok || candidate != input {
 		return ErrBusy
+	}
+	if err := stagedUpdate(ctx, tx, i.SiteID, input.TargetType, input.TargetSlug, input.RequestedVersion); err != nil {
+		return err
 	}
 	// Apply the daily limit under the same row lock as the backup reservation.
 	res, err := tx.ExecContext(ctx, `UPDATE wordpress_instances i SET last_automatic_update_at=now()
@@ -212,7 +246,7 @@ func (s *SQLStore) checkAutomaticActor(ctx context.Context, loaded loadedOperati
 	if err != nil || identity.SubscriptionID != loaded.instance.SubscriptionID || identity.Domain != loaded.identity.Domain {
 		return ErrDisabled
 	}
-	return nil
+	return stagedUpdate(ctx, s.db, identity.SiteID, loaded.operation.TargetType, loaded.operation.TargetSlug, loaded.operation.RequestedVersion)
 }
 
 func automaticPreflight(loaded loadedOperation, now time.Time) error {

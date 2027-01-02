@@ -447,6 +447,7 @@ func (p *MailProvisioner) CollectMailQueue(ctx context.Context) (types.CollectMa
 		Data struct {
 			Items []struct {
 				ReturnPath string `json:"return_path"`
+				Created    string `json:"created"`
 			} `json:"items"`
 			Total *int `json:"total"`
 		} `json:"data"`
@@ -458,7 +459,7 @@ func (p *MailProvisioner) CollectMailQueue(ctx context.Context) (types.CollectMa
 		return types.CollectMailQueueResult{}, errors.New("incomplete Stalwart queue metadata")
 	}
 	result := types.CollectMailQueueResult{
-		TotalQueued: len(payload.Data.Items), SenderDomains: map[string]int{},
+		OldestUnix: map[string]int64{}, TotalQueued: len(payload.Data.Items), SenderDomains: map[string]int{},
 		Truncated: len(payload.Data.Items) == 1000,
 	}
 	if payload.Data.Total != nil {
@@ -470,7 +471,13 @@ func (p *MailProvisioner) CollectMailQueue(ctx context.Context) (types.CollectMa
 	}
 	for _, item := range payload.Data.Items {
 		if _, domain, ok := strings.Cut(item.ReturnPath, "@"); ok && domain != "" {
-			result.SenderDomains[strings.ToLower(domain)]++
+			domain = strings.ToLower(domain)
+			result.SenderDomains[domain]++
+			if at, err := time.Parse(time.RFC3339, item.Created); err == nil && at.Unix() > 0 {
+				if previous := result.OldestUnix[domain]; previous == 0 || at.Unix() < previous {
+					result.OldestUnix[domain] = at.Unix()
+				}
+			}
 		}
 	}
 	return result, nil

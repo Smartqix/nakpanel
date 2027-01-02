@@ -955,6 +955,18 @@ type ProductionFeed struct {
 	Published time.Time
 }
 
+type ProductionStaging struct {
+	CopyID    int64
+	Kind      string
+	Slug      string
+	Version   string
+	Actor     string
+	Reference string
+	Result    bool
+	CheckedAt time.Time
+	StartsAt  time.Time
+}
+
 type ProtectedDirectory struct {
 	ID           int64
 	SiteID       int64

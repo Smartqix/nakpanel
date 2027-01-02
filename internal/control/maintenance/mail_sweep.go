@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
+
 	"github.com/nakroteck/nakpanel/internal/control/operations"
 
 	controlquota "github.com/nakroteck/nakpanel/internal/control/quota"
@@ -90,7 +92,9 @@ WHERE md.enabled AND NOT md.delete_requested ORDER BY md.domain`)
 	for _, tenant := range tenants {
 		backlog := queue.SenderDomains[tenant.domain]
 		key := "mail-spike:" + tenant.domain
-		if backlog < settings.QueueAlertThreshold {
+		oldest := queue.OldestUnix[tenant.domain]
+		delayed := oldest > 0 && time.Since(time.Unix(oldest, 0)) >= time.Hour
+		if !delayed && backlog < settings.QueueAlertThreshold {
 			// A capped snapshot proves only a lower bound. Preserve an existing
 			// alert until a complete collection confirms the backlog recovered.
 			if queue.Truncated {
@@ -106,14 +110,19 @@ WHERE md.enabled AND NOT md.delete_requested ORDER BY md.domain`)
 			return err
 		}
 		body := fmt.Sprintf("%d outbound messages from %s are queued (alert threshold %d). Review the delivery logs for delays and check mailboxes and sites for unusual activity.", backlog, tenant.domain, settings.QueueAlertThreshold)
+		title := "Outbound mail spike"
+		if delayed {
+			title = "Outbound mail delayed"
+			body = fmt.Sprintf("%d outbound messages from %s are queued. The oldest observed message has waited at least one hour. Review the queue and delivery logs.", backlog, tenant.domain)
+		}
 		var notificationID int64
 		if err = tx.QueryRowContext(ctx, `WITH recipient AS (
 SELECT id,login_user_id,reseller_id,email FROM customers WHERE id=$1
 ), upserted AS (
 INSERT INTO notifications(recipient_user_id,customer_id,reseller_id,subscription_id,kind,severity,title,body,dedupe_key)
-SELECT login_user_id,id,reseller_id,NULLIF($2,0),'mail_outbound_spike','warning','Outbound mail spike',$3,$4 FROM recipient
-ON CONFLICT(dedupe_key) WHERE resolved_at IS NULL DO UPDATE SET body=EXCLUDED.body,updated_at=now()
-RETURNING id) SELECT id FROM upserted`, tenant.customerID, tenant.subscriptionID, body, key).Scan(&notificationID); err != nil {
+SELECT login_user_id,id,reseller_id,NULLIF($2,0),'mail_outbound_spike','warning',$5,$3,$4 FROM recipient
+ON CONFLICT(dedupe_key) WHERE resolved_at IS NULL DO UPDATE SET title=EXCLUDED.title,body=EXCLUDED.body,updated_at=now()
+RETURNING id) SELECT id FROM upserted`, tenant.customerID, tenant.subscriptionID, body, key, title).Scan(&notificationID); err != nil {
 			_ = tx.Rollback()
 			return err
 		}

@@ -816,7 +816,11 @@ func (s *SQLStore) EnqueueRefreshDue(ctx context.Context, staleAfter time.Durati
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT instance.id,instance.subscription_id,instance.desired_revision
 FROM wordpress_instances instance WHERE instance.desired_state='present' AND instance.observed_state='healthy'
-AND (instance.last_scanned_at IS NULL OR instance.last_scanned_at < $1)
+AND (instance.last_scanned_at IS NULL OR instance.last_scanned_at < $1 OR
+ (instance.update_policy='maintenance' AND EXISTS(
+ SELECT FROM staging_operations copy JOIN production_staging report ON report.copy_id=copy.id
+ WHERE copy.source_site_id=instance.site_id AND report.result AND report.starts_at<=now()
+ AND report.starts_at>now()-interval '6 hours' AND instance.last_scanned_at<report.starts_at)))
 AND NOT EXISTS(SELECT 1 FROM staging_operations stage WHERE instance.site_id IN (stage.source_site_id,stage.target_site_id) AND stage.status IN ('pending','running'))
 AND NOT EXISTS(SELECT 1 FROM wordpress_operations operation WHERE operation.instance_id=instance.id AND operation.status IN ('pending','waiting_backup','running'))
 ORDER BY instance.last_scanned_at NULLS FIRST,instance.id LIMIT $2 FOR UPDATE OF instance SKIP LOCKED`, time.Now().UTC().Add(-staleAfter), limit)

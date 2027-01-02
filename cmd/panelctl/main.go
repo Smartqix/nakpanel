@@ -955,6 +955,7 @@ Commands:
   backup-server run --destination NAME [--wait] | backup-server list
   restore-server --archive FILE --backup-key-file FILE [--yes] [--allow-schema-mismatch]
   readiness record CHECK pass|fail RFC3339 EVIDENCE-ID | readiness advisories < file
+  readiness stage COPY-ID plugin|theme SLUG VERSION pass|fail OBSERVED START EVIDENCE-ID
   security show | security set [--require-admin-2fa=BOOL]
   secret-key init [--path FILE]
   reconcile --system | agent ping | version`)

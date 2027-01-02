@@ -201,6 +201,7 @@ func (i *ServerAdminInspector) InspectServer(ctx context.Context) (types.ServerI
 		problems = append(problems, host.errorDescription)
 	}
 
+	result.FPMWarnings, result.FPMLogsRead = fpmWarnings(checkedAt)
 	result.Filesystems = i.inspectFilesystems(ctx)
 	if len(result.Filesystems) == 0 {
 		problems = append(problems, "filesystem inventory unavailable")
